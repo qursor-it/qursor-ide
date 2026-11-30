@@ -63,7 +63,10 @@ export function mockCore(): CoreClient {
 	const slots = new Map<string, number>();
 	const outputs = new Map<string, (bytes: Uint8Array) => void>();
 	const decoder = new TextDecoder();
-	let listening = false;
+	// Output that arrives before a terminal is attached, replayed on attach the
+	// way the core replays scrollback. A pane attaches only after its spawn
+	// resolves, so a line fired the moment it appears would otherwise be lost.
+	const unattached = new Map<string, Uint8Array[]>();
 
 	const slotOf = (terminalId: string) => {
 		let slot = slots.get(terminalId);
@@ -104,6 +107,13 @@ export function mockCore(): CoreClient {
 		return mockInvoke(command, args);
 	};
 
+	void mockListen<TerminalDataEvent>('terminal:data', (e) => {
+		const bytes = base64ToBytes(e.bytesB64);
+		const out = outputs.get(e.id);
+		if (out) out(bytes);
+		else unattached.set(e.id, [...(unattached.get(e.id) ?? []), bytes]);
+	});
+
 	const status: CoreStatus = { state: 'connected', since: Date.now() };
 
 	return {
@@ -115,13 +125,9 @@ export function mockCore(): CoreClient {
 			return () => void unlisten.then((fn) => fn());
 		},
 		async attach(terminalId, onOutput) {
-			if (!listening) {
-				listening = true;
-				void mockListen<TerminalDataEvent>('terminal:data', (e) =>
-					outputs.get(e.id)?.(base64ToBytes(e.bytesB64)),
-				);
-			}
 			outputs.set(terminalId, onOutput);
+			for (const bytes of unattached.get(terminalId) ?? []) onOutput(bytes);
+			unattached.delete(terminalId);
 			return {
 				slot: slotOf(terminalId),
 				detach: () => {

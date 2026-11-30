@@ -54,7 +54,17 @@ export default defineConfig({
 			// It goes **here** and not in the top-level `use`: a project's `use`
 			// replaces it, and `devices['Desktop Chrome']` carries a viewport of
 			// its own that would win.
-			use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+			//
+			// **The user agent is pinned to Linux.** `devices['Desktop Chrome']` takes
+			// the host's OS, and on Windows `isWindows()` then moves the visible
+			// terminal onto the WebGL renderer (PERF-19), which draws no
+			// `.xterm-rows` for the specs to read. The suite reads the DOM renderer.
+			use: {
+				...devices['Desktop Chrome'],
+				viewport: { width: 1440, height: 900 },
+				userAgent:
+					'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+			},
 		},
 	],
 	webServer: {
