@@ -27,7 +27,7 @@ Failing: `file-links` ×5, `shell-footer` ×2, `spawn-failure` ×1, `terminal-co
 
 ## #2 Quit guard: ask when qursor-core is unreachable and sessions are live
 
-**State:** open · **Labels:** `enhancement` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
+**State:** closed (6b2b22f, 2026-11-30) · **Labels:** `enhancement` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
 Quit guard (`apps/desktop/src-tauri/src/lib.rs`, `CloseRequested`): it waits up to 1 s for a link to qursor-core and fresh counts, then decides on the **last counts heard**. If the link is down at quit, the re-link misses the 1 s window, and an agent started working while the link was down, the app closes without asking (ADR-0020). Kill-on-quit still holds through `--parent-pid` (ADR-0005).
 
@@ -47,7 +47,7 @@ Make it deterministic: e.g. hold the start at a known point (a hook or a slow fa
 
 ## #4 Re-link callback reads focus through the main thread and can stall a quit
 
-**State:** open · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
+**State:** closed (6b2b22f, 2026-11-30) · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
 `apps/desktop/src-tauri/src/lib.rs` setup: the `keep_linked` callback calls `window.is_focused()` on every re-link, which waits for the main thread. If a re-link lands while the quit guard holds the main thread in `block_on` (up to 1 s), the callback waits for it; with a single runtime worker (1-CPU machine) this could stall the quit.
 
