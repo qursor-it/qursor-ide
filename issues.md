@@ -14,14 +14,16 @@ Labels: `bug`, `enhancement`, `test`, `docs`, `chore`.
 
 ## #1 test: find the cause of the 12 e2e failures that predate qursor-core
 
-**State:** open · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
+**State:** closed (0b41382, b87a6bb, cae19ac, 2026-11-30) · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
 `pnpm e2e` fails the same 12 tests on `develop` (b5cb196), `feat/opencode` @ 79154e9 and after the qursor-core merge (ae73373), so plan 1 did not cause them — but nobody knows what does, and a new regression can hide among them.
 
 Failing: `file-links` ×5, `shell-footer` ×2, `spawn-failure` ×1, `terminal-copy` ×3, `terminal-grid` ×1 (Windows 11).
 
-- [ ] Find the cause of each group (timeouts vs. real assertion failures).
-- [ ] Fix, or mark with an issue link if it is environment-only.
+- [x] Find the cause of each group (timeouts vs. real assertion failures).
+- [x] Fix, or mark with an issue link if it is environment-only.
+
+Causes: on a Windows host the smoke lane's user agent said Windows, so the terminal went to the WebGL renderer and drew no `.xterm-rows` (user agent pinned to Linux; the suite no longer exercises `isWindows()` branches); the mock core dropped output fired before a pane attached; `shell-footer` had an ambiguous `Terminal` locator and a one-second time window.
 
 ---
 
