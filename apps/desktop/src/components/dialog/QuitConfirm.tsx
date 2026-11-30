@@ -9,12 +9,13 @@ import {
 } from '@factorai/ui';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { type LiveCounts, quitConfirmSentence } from '@lib/quitConfirm';
+import { type LiveCounts, quitConfirmSentence, staleQuitSentence } from '@lib/quitConfirm';
 import { cmd, events } from '@lib/tauri';
 
 /**
  * Listens for `app:quit-requested` (fired from Rust when the user tries to
- * close the window **with Claude working in one of them**). Shows a mandatory
+ * close the window **with Claude working in one of them**, or with qursor-core
+ * not answering while sessions were live: `stale`). Shows a mandatory
  * confirm dialog — see ADR-0005, kill-on-quit is non-optional.
  *
  * The gate is Rust's, not this component's: a close with live-but-idle sessions
@@ -25,12 +26,14 @@ import { cmd, events } from '@lib/tauri';
 export function QuitConfirm() {
 	const [open, setOpen] = useState(false);
 	const [counts, setCounts] = useState<LiveCounts>({ live: 0, working: 0 });
+	const [stale, setStale] = useState(false);
 
 	useEffect(() => {
 		let unlisten: (() => void) | undefined;
 		events
 			.onQuitRequested((p) => {
 				setCounts({ live: p.liveCount, working: p.workingCount });
+				setStale(p.stale);
 				setOpen(true);
 			})
 			.then((fn) => {
@@ -53,7 +56,7 @@ export function QuitConfirm() {
 						Quit Qursor IDE?
 					</DialogTitle>
 					<DialogDescription>
-						{quitConfirmSentence(counts, 'Quitting')} This cannot be undone.
+						{stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This cannot be undone.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>

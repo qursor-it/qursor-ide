@@ -456,8 +456,12 @@ export interface QuitRequestedEvent {
 	/** Every live PTY, i.e. what quitting terminates. */
 	liveCount: number;
 	/** How many of those Claude is working in — the reason the dialog exists.
-	 *  Always at least 1 when this event fires. */
+	 *  At least 1 unless `stale`. */
 	workingCount: number;
+	/** The counts are the last ones heard: qursor-core did not answer in time,
+	 *  so `workingCount` may be 0 or out of date. The dialog says so and does
+	 *  not claim how many are working. */
+	stale: boolean;
 }
 
 // ── Files ───────────────────────────────────────────────────────────────────

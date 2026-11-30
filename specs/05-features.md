@@ -3991,6 +3991,19 @@ When the user closes the window:
    Tauri's exit promises to run.
 4. **Nothing live** — the close proceeds untouched.
 
+**Counts that cannot be refreshed** (qursor-core down, or silent past the 1 s the
+guard waits). The last counts heard decide, but `working_count() == 0` no longer
+means "nothing is working": the core may hold busy sessions this side never heard
+about. So if **`live_count() > 0`**, the guard still asks, with
+`app:quit-requested { liveCount, workingCount, stale: true }` and a sentence that
+does not claim how many are working:
+
+> Quit factorai? qursor-core is not answering — 3 sessions may still be running.
+> Quitting terminates them — work in progress may be lost. This cannot be undone.
+
+With nothing live the close proceeds. The fresh case (items 2–4) is unchanged. The
+decision is `quit_decision(fresh, live, working)` in `lib.rs`.
+
 **An analysis is a child process too** (F33, ADR-0084). Whichever of the above
 happens, `CloseRequested` and `app_quit_confirmed` first call
 `IntelligenceService::cancel_all()`, which kills each running analysis's process

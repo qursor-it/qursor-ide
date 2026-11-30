@@ -8,6 +8,7 @@ pub mod tauri_sink;
 pub use qursor_core::{agents, db, error, models};
 pub(crate) use qursor_core::{claude_dir, epoch_ms};
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -147,16 +148,19 @@ pub fn run() {
 				core_link::sidecar().expect("the app's executable has a folder"),
 				go_key,
 			));
+			// Read by the re-link callback below, which must not ask the window:
+			// that waits for the main thread, and the quit guard can hold it.
+			let window_focused = Arc::new(AtomicBool::new(
+				app.get_webview_window("main")
+					.and_then(|w| w.is_focused().ok())
+					.unwrap_or(false),
+			));
 			{
-				let (core, app) = (core.clone(), app.handle().clone());
+				let (core, focused) = (core.clone(), window_focused.clone());
 				tauri::async_runtime::spawn(async move {
 					core.keep_linked(|link| {
 						// The window may have changed focus while there was no link.
-						let focused = app
-							.get_webview_window("main")
-							.and_then(|w| w.is_focused().ok())
-							.unwrap_or(false);
-						tell_focus(link, focused);
+						tell_focus(link, focused.load(Ordering::Relaxed));
 					})
 					.await;
 				});
@@ -256,6 +260,7 @@ pub fn run() {
 				db,
 				indexer: indexer.clone(),
 				core: core.clone(),
+				window_focused,
 				claude_dir: cd,
 				data_dir,
 				routines: routines.clone(),
@@ -313,8 +318,11 @@ pub fn run() {
 			if let WindowEvent::Focused(focused) = event {
 				// The core's notifier only notifies a window that is not in front,
 				// and cannot see the window itself (F32).
-				if let Some(link) = window.try_state::<AppState>().and_then(|s| s.core.ready()) {
-					tell_focus(&link, *focused);
+				if let Some(state) = window.try_state::<AppState>() {
+					state.window_focused.store(*focused, Ordering::Relaxed);
+					if let Some(link) = state.core.ready() {
+						tell_focus(&link, *focused);
+					}
 				}
 				if *focused {
 					services::attention::clear_attention(window.app_handle());
@@ -338,16 +346,23 @@ pub fn run() {
 						})
 						.await
 					});
-					match asked {
-						Ok(Ok(())) => {}
-						Ok(Err(error)) => warn!("quit guard: no fresh counts: {error:#}"),
-						Err(_) => warn!("quit guard: qursor-core did not answer in time"),
-					}
+					let fresh = match asked {
+						Ok(Ok(())) => true,
+						Ok(Err(error)) => {
+							warn!("quit guard: no fresh counts: {error:#}");
+							false
+						}
+						Err(_) => {
+							warn!("quit guard: qursor-core did not answer in time");
+							false
+						}
+					};
 					// **What is working decides whether we ask; what is live decides
 					// what dies** (ADR-0020). Both go to the renderer so the dialog
 					// can say the second thing rather than imply it.
 					let (live, working) = state.core.last_counts();
-					if working > 0 {
+					let decision = quit_decision(fresh, live, working);
+					if let QuitDecision::Ask { stale } = decision {
 						api.prevent_close();
 						// Emit via the AppHandle, NOT `window.emit`: in Tauri v2 the
 						// `Window` from `on_window_event` emits to window-level
@@ -358,7 +373,7 @@ pub fn run() {
 						// nothing while sessions were live.
 						let _ = window.app_handle().emit(
 							"app:quit-requested",
-							json!({ "liveCount": live, "workingCount": working }),
+							json!({ "liveCount": live, "workingCount": working, "stale": stale }),
 						);
 					} else {
 						// Nothing is working, so nothing is asked — but kill-on-quit
@@ -373,7 +388,7 @@ pub fn run() {
 						tauri::async_runtime::block_on(state.core.shutdown());
 					}
 					// The close goes ahead: the widget goes with it.
-					if working == 0 {
+					if decision == QuitDecision::Close {
 						state.taskbar_widget.stop();
 					}
 				}
@@ -509,6 +524,25 @@ pub fn run() {
 /// How long the quit guard waits for fresh counts before it uses the last ones.
 const COUNTS_AT_CLOSE: std::time::Duration = std::time::Duration::from_secs(1);
 
+#[derive(Debug, PartialEq, Eq)]
+enum QuitDecision {
+	/// Prevent the close and ask. `stale`: the counts are the last ones heard,
+	/// not fresh ones, so the dialog must not claim how many are working.
+	Ask { stale: bool },
+	Close,
+}
+
+/// Whether the quit guard asks (ADR-0020). Fresh counts: only when an agent is
+/// working. Counts that could not be refreshed: whenever anything was live,
+/// since the core may hold work this side never heard about.
+fn quit_decision(fresh: bool, live: usize, working: usize) -> QuitDecision {
+	match (fresh, live, working) {
+		(true, _, 1..) => QuitDecision::Ask { stale: false },
+		(false, 1.., _) => QuitDecision::Ask { stale: true },
+		_ => QuitDecision::Close,
+	}
+}
+
 /// Tell the core whether the window is in front; best effort, like an emit.
 fn tell_focus(link: &CoreLink, focused: bool) {
 	let link = link.clone();
@@ -521,3 +555,22 @@ fn tell_focus(link: &CoreLink, focused: bool) {
 
 #[cfg(test)]
 pub(crate) use qursor_core::test_support;
+
+#[cfg(test)]
+mod tests {
+	use super::{quit_decision, QuitDecision::*};
+
+	#[test]
+	fn fresh_counts_ask_only_when_working() {
+		assert_eq!(quit_decision(true, 4, 0), Close);
+		assert_eq!(quit_decision(true, 0, 0), Close);
+		assert_eq!(quit_decision(true, 4, 1), Ask { stale: false });
+	}
+
+	#[test]
+	fn stale_counts_ask_when_anything_is_live() {
+		assert_eq!(quit_decision(false, 3, 0), Ask { stale: true });
+		assert_eq!(quit_decision(false, 3, 2), Ask { stale: true });
+		assert_eq!(quit_decision(false, 0, 0), Close);
+	}
+}
