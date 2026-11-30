@@ -333,30 +333,7 @@ pub fn run() {
 					// An analysis is a child process too (ADR-0005, ADR-0084): it ends
 					// with the window whether or not a session is asking to be kept.
 					state.intelligence.cancel_all();
-					// Asked now, not the last counts heard: a terminal that has not
-					// changed status since it started has sent no event. A link that
-					// dropped is coming back (`keep_linked`), and is waited for within
-					// the same bound; past it, the last counts heard decide, never an
-					// assumed zero.
-					// The timeout is made inside `block_on`: it needs the runtime's
-					// timer, which this (main) thread does not have.
-					let asked = tauri::async_runtime::block_on(async {
-						tokio::time::timeout(COUNTS_AT_CLOSE, async {
-							state.core.link().await?.refresh().await
-						})
-						.await
-					});
-					let fresh = match asked {
-						Ok(Ok(())) => true,
-						Ok(Err(error)) => {
-							warn!("quit guard: no fresh counts: {error:#}");
-							false
-						}
-						Err(_) => {
-							warn!("quit guard: qursor-core did not answer in time");
-							false
-						}
-					};
+					let fresh = refresh_counts_at_close(&state.core);
 					// **What is working decides whether we ask; what is live decides
 					// what dies** (ADR-0020). Both go to the renderer so the dialog
 					// can say the second thing rather than imply it.
@@ -523,6 +500,30 @@ pub fn run() {
 
 /// How long the quit guard waits for fresh counts before it uses the last ones.
 const COUNTS_AT_CLOSE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Asked now, not the last counts heard: a terminal that has not changed status
+/// since it started has sent no event. A link that dropped is coming back
+/// (`keep_linked`), and is waited for within the same bound; past it, the last
+/// counts heard decide, never an assumed zero. True when the counts are fresh.
+/// Runs on the main thread, which has no runtime.
+pub fn refresh_counts_at_close(core: &CoreCell) -> bool {
+	// The timeout is made inside `block_on`: it needs the runtime's timer, which
+	// a plain thread does not have.
+	let asked = tauri::async_runtime::block_on(async {
+		tokio::time::timeout(COUNTS_AT_CLOSE, async { core.link().await?.refresh().await }).await
+	});
+	match asked {
+		Ok(Ok(())) => true,
+		Ok(Err(error)) => {
+			warn!("quit guard: no fresh counts: {error:#}");
+			false
+		}
+		Err(_) => {
+			warn!("quit guard: qursor-core did not answer in time");
+			false
+		}
+	}
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum QuitDecision {

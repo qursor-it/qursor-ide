@@ -81,8 +81,9 @@ pub fn spawn(
 }
 
 /// The OpenCode Go reading, from the core that holds its key (design §5a).
-/// Nothing to read until the core is up.
-fn go_step(store: &UsageStore, core: &crate::core_link::CoreCell) {
+/// Nothing to read until the core is up. `pub` so a test can run it on a plain
+/// thread, as the poller does, without `guarded` swallowing a panic.
+pub fn go_step(store: &UsageStore, core: &crate::core_link::CoreCell) {
 	let Some(link) = core.ready() else { return };
 	// The timeout is made inside `block_on`: it needs the runtime's timer, which
 	// this plain thread does not have — built outside, it panics, and a release
