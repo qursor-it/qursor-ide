@@ -129,3 +129,38 @@ Two `tokio::time::timeout` calls were built as the argument of `block_on`, on th
 - [x] A test that runs `go_step` on a plain thread against a real core (like `tests/core_link.rs`) and fails on a panic instead of logging it.
 - [ ] A test (or the smoke harness on Windows) that closes the window with a live core and checks the process exits cleanly.
 - [x] Look for other `block_on(<future built outside>)` sites; consider a clippy lint or a grep in the gate. None found (2026-11-30); a grep guard is not added yet.
+
+---
+
+## #10 Idle agent sessions keep a `claude` process alive forever
+
+**State:** open · **Labels:** `enhancement` · **Opened:** 2026-11-30 · **From:** a colleague's report (21 live `claude.exe`, 18 idle for 2–19 days, ~4.5 GB)
+
+Every open session tab is a live agent process with its own MCP server and helpers (`uvx`, shells). There is no inactivity timeout (only `GRACE`, `PARENT_POLL`, `SSH_REAP` in `crates/qursor-core/src/server/mod.rs:42-48`), so an app left open for weeks with many tabs holds them all. They are not orphans: tab close and quit kill the whole tree (Job Object, `terminal.rs:428-457`, `673-688`, `2619-2643`).
+
+Proposal, to design before building (touches UX and plan 2, survival):
+- [ ] An idle session (no input, no output, not `working`) is suspended after a configurable time (default 15 min): kill the tree, keep the tab.
+- [ ] The tab shows it is suspended; the next message or focus respawns it with `--resume <id>`.
+- [ ] Decide how it interacts with sessions kept running after the app closes (plan 2).
+
+---
+
+## #11 The core spawns a session id that is already live
+
+**State:** open · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** a colleague's report (the same session open twice via `--resume`)
+
+`TerminalManager::spawn` (`crates/qursor-core/src/services/terminal.rs:1754` → `spawn_inner` 1931) never checks whether a live terminal already holds the session id; `session_flag` (3019-3027) picks `--resume` from the transcript only. The renderer dedupes within one window (`Terminal.tsx:389`, adoption at `:1121`), which covers today's single window, not a race or a second client.
+
+- [ ] In the core: a spawn for a session id that is live returns the existing terminal (or a `Conflict` error) instead of a second process. Test it.
+- [ ] Note, not fixable in one core: two app instances with separate data folders (dev build `it.qursor.ide-dev` and the installed one) run two cores that read the same `~/.claude` transcripts, so both can resume one session. At least warn about it (e.g. a lock per session id under `~/.claude` or the data folder).
+
+---
+
+## #12 On macOS/Linux, killing a session leaves its grandchildren running
+
+**State:** open · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** lifecycle review of a colleague's report
+
+On Windows a session's whole tree dies with its Job Object. On POSIX, `TerminalHandle::kill_process_tree` (`crates/qursor-core/src/services/terminal.rs:673-688`) calls only `killer.kill()` on the root. portable-pty makes the child a session leader (`setsid`), but nothing signals the group, so MCP servers (`uvx`), tool shells and other grandchildren can outlive the session.
+
+- [ ] Kill the process group (`killpg(pgid, SIGTERM)`, then `SIGKILL` after a grace) on tab close, `kill_all` and `Drop`.
+- [ ] A Unix test: a session that starts a grandchild (`sh -c 'sleep 1000 & wait'`) leaves no process after kill.
