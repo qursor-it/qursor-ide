@@ -112,3 +112,18 @@ Spec text describes a release pipeline this fork does not have (only `windows-re
 
 Rewrite to what the fork actually ships, or mark as upstream-only.
 
+
+---
+
+## #9 test: nothing runs the usage poller or the window close the way a release build does
+
+**State:** open · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** crash fixed in 26a5719
+
+Two `tokio::time::timeout` calls were built as the argument of `block_on`, on threads with no runtime (`services/usage/poller.rs` `go_step`, the `CloseRequested` handler in `lib.rs`). Creating the timer there panics, and `panic = "abort"` turned it into an app crash ~60 s after launch (the poller's second tick, the first with the core ready) and on every window close. The full gate was green:
+
+- `guarded()` in the poller catches the panic with `catch_unwind` in debug and test builds and only logs it, so a test would have passed anyway.
+- No test drives `go_step` with a linked core, nor the close handler at all.
+
+- [ ] A test that runs `go_step` on a plain thread against a real core (like `tests/core_link.rs`) and fails on a panic instead of logging it.
+- [ ] A test (or the smoke harness on Windows) that closes the window with a live core and checks the process exits cleanly.
+- [ ] Look for other `block_on(<future built outside>)` sites; consider a clippy lint or a grep in the gate.
