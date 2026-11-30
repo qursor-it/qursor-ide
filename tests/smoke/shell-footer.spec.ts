@@ -28,7 +28,9 @@ test.describe('shell footer', () => {
 		// Discoverability is the reason it is permanent: a control that only
 		// appears once you have used the feature cannot introduce it.
 		await expect(page.getByTestId('shell-footer')).toBeVisible();
-		await expect(page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' })).toBeEnabled();
+		await expect(
+			page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' }),
+		).toBeEnabled();
 		await expect(page.getByTestId('shell-pane')).toHaveCount(0);
 	});
 

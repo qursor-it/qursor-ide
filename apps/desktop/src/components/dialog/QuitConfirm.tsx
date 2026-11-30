@@ -56,7 +56,8 @@ export function QuitConfirm() {
 						Quit Qursor IDE?
 					</DialogTitle>
 					<DialogDescription>
-						{stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This cannot be undone.
+						{stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This
+						cannot be undone.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>
