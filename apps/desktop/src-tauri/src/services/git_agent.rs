@@ -75,8 +75,15 @@ pub async fn ask(db: &Db, project_id: &str, dir: &str, task: GitAgentTask) -> Ap
 	}
 	let result = off_main(move || {
 		let prompt = build_prompt(&dir_owned, &task)?;
+		// Haiku, not the profile's default: the answer is a few lines about a
+		// diff that is all in the prompt. `--safe-mode`, because the process runs
+		// in the project and would otherwise load its CLAUDE.md, hooks and plugins
+		// — half the context of a commit message, measured.
 		let args: Vec<OsString> = [
 			"-p",
+			"--model",
+			"haiku",
+			"--safe-mode",
 			"--output-format",
 			"text",
 			"--tools",
