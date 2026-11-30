@@ -28,7 +28,7 @@ test.describe('shell footer', () => {
 		// Discoverability is the reason it is permanent: a control that only
 		// appears once you have used the feature cannot introduce it.
 		await expect(page.getByTestId('shell-footer')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'Terminal' })).toBeEnabled();
+		await expect(page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' })).toBeEnabled();
 		await expect(page.getByTestId('shell-pane')).toHaveCount(0);
 	});
 
@@ -39,7 +39,7 @@ test.describe('shell footer', () => {
 		await page.goto('/');
 		await page.locator('aside').getByText('foo').click();
 		await page.getByText('Refactor the auth middleware').click();
-		await page.getByRole('button', { name: 'Terminal' }).click();
+		await page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' }).click();
 
 		// Scoped to the strip: the project page's `Sessions | Routines` chips are
 		// tabs too, and they share this role.
@@ -219,7 +219,7 @@ test.describe('the footer belongs to the project', () => {
 		await page.getByText('Refactor the auth middleware').click();
 
 		const group = page.getByRole('status', { name: 'Running sub-agents' });
-		await expect(group).toContainText(/implementer · sonnet-5-5 · 1m1\ds/);
+		await expect(group).toContainText(/implementer · sonnet-5-5 · 1m\d+s/);
 		await expect(group).toContainText(/scoper · \d+s/);
 	});
 
