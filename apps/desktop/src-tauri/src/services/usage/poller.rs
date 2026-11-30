@@ -84,10 +84,12 @@ pub fn spawn(
 /// Nothing to read until the core is up.
 fn go_step(store: &UsageStore, core: &crate::core_link::CoreCell) {
 	let Some(link) = core.ready() else { return };
-	let reply = tauri::async_runtime::block_on(tokio::time::timeout(
-		GO_TIMEOUT,
-		link.request("usage.go", serde_json::Value::Null),
-	));
+	// The timeout is made inside `block_on`: it needs the runtime's timer, which
+	// this plain thread does not have — built outside, it panics, and a release
+	// build aborts.
+	let reply = tauri::async_runtime::block_on(async {
+		tokio::time::timeout(GO_TIMEOUT, link.request("usage.go", serde_json::Value::Null)).await
+	});
 	match reply {
 		Ok(Ok(value)) => match serde_json::from_value::<GoReport>(value) {
 			Ok(report) => store.put_go(report.usage),

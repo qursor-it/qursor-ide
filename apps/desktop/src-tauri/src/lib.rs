@@ -330,10 +330,14 @@ pub fn run() {
 					// dropped is coming back (`keep_linked`), and is waited for within
 					// the same bound; past it, the last counts heard decide, never an
 					// assumed zero.
-					let asked = tauri::async_runtime::block_on(tokio::time::timeout(
-						COUNTS_AT_CLOSE,
-						async { state.core.link().await?.refresh().await },
-					));
+					// The timeout is made inside `block_on`: it needs the runtime's
+					// timer, which this (main) thread does not have.
+					let asked = tauri::async_runtime::block_on(async {
+						tokio::time::timeout(COUNTS_AT_CLOSE, async {
+							state.core.link().await?.refresh().await
+						})
+						.await
+					});
 					match asked {
 						Ok(Ok(())) => {}
 						Ok(Err(error)) => warn!("quit guard: no fresh counts: {error:#}"),
