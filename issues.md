@@ -126,6 +126,6 @@ Two `tokio::time::timeout` calls were built as the argument of `block_on`, on th
 - `guarded()` in the poller catches the panic with `catch_unwind` in debug and test builds and only logs it, so a test would have passed anyway.
 - No test drives `go_step` with a linked core, nor the close handler at all.
 
-- [ ] A test that runs `go_step` on a plain thread against a real core (like `tests/core_link.rs`) and fails on a panic instead of logging it.
+- [x] A test that runs `go_step` on a plain thread against a real core (like `tests/core_link.rs`) and fails on a panic instead of logging it.
 - [ ] A test (or the smoke harness on Windows) that closes the window with a live core and checks the process exits cleanly.
-- [ ] Look for other `block_on(<future built outside>)` sites; consider a clippy lint or a grep in the gate.
+- [x] Look for other `block_on(<future built outside>)` sites; consider a clippy lint or a grep in the gate. None found (2026-11-30); a grep guard is not added yet.
