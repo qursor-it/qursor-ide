@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 
 use crate::core_link::CoreCell;
@@ -17,6 +18,10 @@ pub struct AppState {
 	/// The link to qursor-core, which owns every terminal
 	/// (docs/superpowers/specs/2026-11-26-local-core-design.md §1).
 	pub core: Arc<CoreCell>,
+	/// Whether the window is in front, kept by `WindowEvent::Focused`. Read by
+	/// the re-link callback instead of asking the window, which waits for the
+	/// main thread, and the quit guard can be holding that for a second.
+	pub window_focused: Arc<AtomicBool>,
 	pub claude_dir: PathBuf,
 	pub data_dir: PathBuf,
 	/// The routine scheduler (F22). Held so `run_routine_now` fires through the

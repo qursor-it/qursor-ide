@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { needsQuitConfirm, quitConfirmSentence } from './quitConfirm';
+import { needsQuitConfirm, quitConfirmSentence, staleQuitSentence } from './quitConfirm';
 
 describe('needsQuitConfirm', () => {
 	it('does not ask when nothing is working', () => {
@@ -36,6 +36,20 @@ describe('quitConfirmSentence', () => {
 	it('says "it" for a single session', () => {
 		expect(quitConfirmSentence({ live: 1, working: 1 }, 'Quitting')).toBe(
 			'An agent is working in 1 session. Quitting terminates it — work in progress is lost.',
+		);
+	});
+});
+
+describe('staleQuitSentence', () => {
+	it('names what is live, not what is working', () => {
+		expect(staleQuitSentence(3)).toBe(
+			'qursor-core is not answering — 3 sessions may still be running. Quitting terminates them — work in progress may be lost.',
+		);
+	});
+
+	it('says "it" for a single session', () => {
+		expect(staleQuitSentence(1)).toBe(
+			'qursor-core is not answering — 1 session may still be running. Quitting terminates it — work in progress may be lost.',
 		);
 	});
 });

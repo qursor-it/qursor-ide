@@ -50,6 +50,15 @@ export function needsQuitConfirm({ working }: LiveCounts): boolean {
 type QuitAct = 'Quitting' | 'Restarting';
 
 /**
+ * The sentence when qursor-core did not answer: what is working is unknown, so
+ * only what is live — and so what dies — is said.
+ */
+export function staleQuitSentence(live: number): string {
+	const sessions = live === 1 ? '1 session' : `${live} sessions`;
+	return `qursor-core is not answering — ${sessions} may still be running. Quitting terminates ${live === 1 ? 'it' : 'them'} — work in progress may be lost.`;
+}
+
+/**
  * What is at risk, in one sentence: what is working, and what dies.
  *
  * Two shapes rather than one, because when every live session is working the
