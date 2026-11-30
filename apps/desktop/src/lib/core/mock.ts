@@ -1,7 +1,7 @@
 import type { CoreEvent, Spawned, TerminalDataEvent } from '@factorai/types';
 import { base64ToBytes } from '@lib/base64';
 import { mockInvoke, mockListen } from '@lib/tauri';
-import type { CoreClient } from './client';
+import type { CoreClient, CoreStatus } from './client';
 
 // The core under the browser-only bridge: every method becomes the Tauri
 // command it replaced, so fixtures and the calls smoke tests assert on
@@ -104,7 +104,11 @@ export function mockCore(): CoreClient {
 		return mockInvoke(command, args);
 	};
 
+	const status: CoreStatus = { state: 'connected', since: Date.now() };
+
 	return {
+		status: () => status,
+		onStatus: () => () => undefined,
 		request: <T>(method: string, params?: unknown) => request(method, params) as Promise<T>,
 		on(event, cb) {
 			const unlisten = mockListen(EVENTS[event], cb);

@@ -63,6 +63,8 @@ test.describe('about section', () => {
 		await page.goto('/?settings=about');
 
 		await expect(page.getByTestId('settings-about-build')).toContainText('Built locally');
+		// The browser build runs the mock core, which is always up.
+		await expect(page.getByTestId('settings-about-core')).toHaveText('Connected');
 		// The version still says something, because the define always does — and
 		// it says the build is untagged rather than claiming a release.
 		await expect(page.getByTestId('settings-about-version')).not.toHaveText('…');

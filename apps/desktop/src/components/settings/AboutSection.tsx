@@ -4,7 +4,9 @@ import { ChevronRight, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { BrandIcon, BrandWordmark } from '@components/brand/Brand';
 import { requestRestart } from '@components/layout/RestartConfirm';
+import { useCoreStatus } from '@hooks/useCoreStatus';
 import { updateLabel, useUpdater } from '@hooks/useUpdater';
+import type { CoreStatus } from '@lib/core/client';
 import { buildLine, displayVersion, fetchBuildInfo, formatBuildDate } from '@lib/buildInfo';
 import { needsQuitConfirm } from '@lib/quitConfirm';
 import { queryKeys } from '@lib/queryKeys';
@@ -15,6 +17,21 @@ import { useTerminalStore } from '@store/terminalStore';
 /** The repository, which is where every link in this section goes. One
  *  constant, because three of them are the same URL with a suffix. */
 const REPO = 'https://github.com/qursor-it/qursor-ide';
+
+/** The dot for each connection state: the app's own green, Usage Amber and the
+ *  destructive red, as elsewhere. */
+const CORE_DOT: Record<CoreStatus['state'], string> = {
+	connected: 'bg-emerald-500',
+	connecting: 'bg-usage-warn',
+	failed: 'bg-destructive',
+};
+
+/** The mock has no URL, so it is just "Connected". */
+function coreLabel({ state, url }: CoreStatus): string {
+	if (state === 'connecting') return 'Reconnecting…';
+	if (state === 'failed') return 'Not connected';
+	return url ? `Connected · port ${new URL(url).port}` : 'Connected';
+}
 
 /**
  * About: the mark, the name, the build, the licence and the people in it
@@ -27,13 +44,16 @@ const REPO = 'https://github.com/qursor-it/qursor-ide';
  *
  * Everything on screen comes from the bundle: `build-info.json` for the release
  * facts (ADR-0049), the brand component for the mark, and `updaterStore` for the
- * one row that is a control. Nothing here talks to the network, and a machine
- * with no network shows the same pane as one with.
+ * one row that is a control. The Core row is the one live fact: whether the
+ * socket to qursor-core is up, which is loopback, not the network. Nothing here
+ * talks to the network, and a machine with no network shows the same pane as one
+ * with.
  */
 export function AboutSection() {
 	const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
 	const [showContributors, setShowContributors] = useState(false);
 	const { state, checkNow } = useUpdater();
+	const core = useCoreStatus();
 	const live = useTerminalStore((s) => Object.keys(s.bySession).length);
 	const working = useTerminalStore(
 		(s) => Object.values(s.bySession).filter((t) => t.status === 'working').length,
@@ -150,6 +170,20 @@ export function AboutSection() {
 						) : (
 							<span className="text-muted-foreground">Built locally</span>
 						)}
+					</span>
+				</SettingRow>
+
+				<SettingRow
+					label="Core"
+					description={
+						core.state === 'connected'
+							? 'qursor-core, the process that runs terminals and agents.'
+							: core.error
+					}
+				>
+					<span data-testid="settings-about-core" className="flex items-center gap-2 text-sm">
+						<span className={`size-2 rounded-full ${CORE_DOT[core.state]}`} />
+						{coreLabel(core)}
 					</span>
 				</SettingRow>
 

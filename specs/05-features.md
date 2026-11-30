@@ -6805,6 +6805,7 @@ Then, as ordinary `SettingRow`-shaped rows:
 | Version | `0.3.0`, and the whole line is the copy control |
 | Channel | `Stable` or `Alpha`, as stored (F14, ADR-0064) |
 | Build | the short SHA and the build date |
+| Core | a status dot and `Connected · port N`, `Reconnecting…` or `Not connected`, from the client's own connection state; the description is the last error while it is not connected |
 | Licence | `MIT licence` linking to `LICENSE`, `© 2026 Titouan BENOIT` |
 | Contributors | `N contributors`, expanding in place to the logins |
 | Repository | `Open on GitHub` |

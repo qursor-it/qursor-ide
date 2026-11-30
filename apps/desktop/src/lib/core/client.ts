@@ -11,7 +11,19 @@ import { mockCore } from './mock';
 
 export type Payload<E extends CoreEvent['event']> = Extract<CoreEvent, { event: E }>['payload'];
 
+/** `url` is the endpoint of the current or last connection (loopback, never the
+ *  secret); `since` is when `state` was entered; `error` the last drop or refusal. */
+export type CoreStatus = {
+	state: 'connecting' | 'connected' | 'failed';
+	url?: string;
+	since: number;
+	error?: string;
+};
+
 export interface CoreClient {
+	/** The same object until something changes, so it can be a store snapshot. */
+	status(): CoreStatus;
+	onStatus(cb: (s: CoreStatus) => void): () => void;
 	request<T>(method: string, params?: unknown): Promise<T>;
 	on<E extends CoreEvent['event']>(event: E, cb: (payload: Payload<E>) => void): () => void;
 	/** `slot` follows the terminal across a reconnect, which re-attaches it on a
@@ -78,6 +90,15 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	const bySlot = new Map<number, Attachment>();
 	const shown = new Set<string>();
 
+	let status: CoreStatus = { state: 'connecting', since: Date.now() };
+	const watchers = new Set<(s: CoreStatus) => void>();
+	const setStatus = (state: CoreStatus['state'], next: { url?: string; error?: string } = {}) => {
+		const { url = status.url, error = status.error } = next;
+		if (state === status.state && url === status.url && error === status.error) return;
+		status = { state, url, error, since: state === status.state ? status.since : Date.now() };
+		for (const cb of watchers) cb(status);
+	};
+
 	// Requests wait here for a handshaken socket. A failed attempt rejects the
 	// waiters rather than holding them across retries that may never succeed.
 	let ready!: { promise: Promise<void>; resolve: () => void; reject: (e: AppError) => void };
@@ -140,6 +161,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 			);
 		}
 		handshaken = true;
+		setStatus('connected');
 		refusals = 0;
 		backoff = BACKOFF_MIN_MS;
 		pinger = setInterval(() => {
@@ -207,6 +229,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	const fail = (sock: WebSocket | undefined, error: AppError) => {
 		if (!teardown(sock, error)) return;
 		failed = error;
+		setStatus('failed', { error: error.message });
 		console.error(`qursor-core: ${error.message}`);
 		ready.reject(error);
 	};
@@ -219,6 +242,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	};
 
 	const retry = (why: string) => {
+		setStatus('connecting', { error: why });
 		ready.reject(lostError(why));
 		newReady();
 		setTimeout(open, backoff);
@@ -232,6 +256,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		} catch (e) {
 			return retry(`the core is not reachable: ${formatError(e)}`);
 		}
+		setStatus(status.state, { url: ep.url });
 		let sock: WebSocket;
 		try {
 			sock = new WebSocket(ep.url);
@@ -269,6 +294,11 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	void open();
 
 	return {
+		status: () => status,
+		onStatus(cb) {
+			watchers.add(cb);
+			return () => watchers.delete(cb);
+		},
 		request,
 		on(event, cb) {
 			const fn = (payload: unknown) => cb(payload as Payload<typeof event>);

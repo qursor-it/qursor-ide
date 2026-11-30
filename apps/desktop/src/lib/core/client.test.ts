@@ -307,6 +307,45 @@ describe('core client', () => {
 		expect(FakeWebSocket.all).toHaveLength(3);
 	});
 
+	it('status_follows_the_connection', async () => {
+		const client = connectCore(async () => ({
+			url: 'ws://127.0.0.1:7/',
+			secret: 's',
+			hostId: 'h',
+		}));
+		const seen: string[] = [];
+		client.onStatus((s) => seen.push(s.state));
+		expect(client.status().state).toBe('connecting');
+		await flush();
+		expect(client.status().url).toBe('ws://127.0.0.1:7/');
+		const before = client.status();
+		const ws = latest();
+		ws.onopen?.();
+		ws.receive(SERVER_INFO);
+		expect(client.status()).toMatchObject({ state: 'connected', url: 'ws://127.0.0.1:7/' });
+		ws.onclose?.();
+		expect(client.status()).toMatchObject({
+			state: 'connecting',
+			error: 'the connection to the core closed',
+		});
+		expect(client.status()).not.toBe(before);
+		expect(seen).toEqual(['connecting', 'connected', 'connecting']);
+	});
+
+	it('status_is_failed_after_a_refusal', async () => {
+		const client = connectCore(async () => ({ url: 'ws://x', secret: 'wrong', hostId: 'h' }));
+		for (let i = 0; i < 3; i++) {
+			await vi.advanceTimersByTimeAsync(2_000);
+			const ws = latest();
+			ws.onopen?.();
+			ws.onclose?.();
+		}
+		expect(client.status()).toMatchObject({
+			state: 'failed',
+			error: expect.stringContaining('refused this window'),
+		});
+	});
+
 	it('another_protocol_version_is_an_explicit_error', async () => {
 		const client = connectCore(async () => ({ url: 'ws://x', secret: 's', hostId: 'h' }));
 		const rejected = expect(client.request('core.counts')).rejects.toMatchObject({
