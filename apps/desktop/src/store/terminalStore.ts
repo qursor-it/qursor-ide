@@ -135,7 +135,7 @@ interface TerminalState {
 	delegates: Record<string, true>;
 	markDelegate: (sessionId: string) => void;
 	/** Sessions the core suspended for being idle (issue #10). Their tab stays,
-	 *  and reads "Sospesa" rather than stopped. Not persisted: the core keeps the
+	 *  and reads "Suspended" rather than stopped. Not persisted: the core keeps the
 	 *  set, and a reload asks for it again (`terminal.suspended`). */
 	suspended: Record<string, true>;
 	/** Ignored for a live session: the boot's answer can land after a spawn
@@ -144,7 +144,7 @@ interface TerminalState {
 	clearSuspended: (sessionId: string) => void;
 	/** Suspended sessions on their way back, until their agent first waits for
 	 *  input and is handed the keys typed meanwhile (`resumeSuspended`). The tab
-	 *  reads "Riprende…" while set. Not persisted, like `suspended`. */
+	 *  reads "Resuming…" while set. Not persisted, like `suspended`. */
 	resuming: Record<string, true>;
 	markResuming: (sessionId: string) => void;
 	clearResuming: (sessionId: string) => void;

@@ -849,9 +849,9 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 								/>
 							</SettingRow>
 							<SettingRow
-								label="Sospendi le sessioni ferme dopo (minuti)"
+								label="Suspend idle sessions after (minutes)"
 								htmlFor="settings-session-suspend"
-								description="Una sessione che ha finito viene chiusa e riparte quando torni sulla sua tab. Quelle che aspettano una tua risposta restano accese. 0 = mai."
+								description="A session that has finished is closed and restarts when you return to its tab. Sessions waiting for your answer stay running. 0 = never."
 							>
 								<Input
 									id="settings-session-suspend"

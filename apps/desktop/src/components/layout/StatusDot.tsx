@@ -25,8 +25,8 @@ const LABEL: Record<DotStatus, string> = {
 	waiting_input: 'Waiting for input',
 	stopped: 'Stopped',
 	unknown: 'Live, status unknown',
-	suspended: 'Sospesa',
-	resuming: 'Riprende…',
+	suspended: 'Suspended',
+	resuming: 'Resuming…',
 };
 
 /**

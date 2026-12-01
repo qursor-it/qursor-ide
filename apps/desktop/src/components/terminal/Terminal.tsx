@@ -1198,7 +1198,7 @@ function ensureTerminal(
  *
  * **Keys typed into the old screen are held** (`PooledTerm.held`) and sent
  * once, in order, at the first `waiting_input` after the spawn — the `✳` title,
- * the one readiness signal the renderer sees. The tab reads "Riprende…" until
+ * the one readiness signal the renderer sees. The tab reads "Resuming…" until
  * then. Keys typed once the new screen is up go straight to its PTY, as on any
  * terminal: whoever sees the agent's screen can see what it is ready for. A
  * new terminal that leaves the store before it is ready (it exited) takes the

@@ -40,12 +40,12 @@ test('@smoke a suspended tab resumes once when the window comes back to it', asy
 		suspended: true,
 	});
 	const tab = page.getByTestId('session-tabs').getByRole('tab');
-	await expect(tab.locator('[title="Sospesa"]')).toHaveCount(1);
+	await expect(tab.locator('[title="Suspended"]')).toHaveCount(1);
 	await expect(screen).toContainText('before the suspension');
 	expect(await calls(page, 'terminal_spawn')).toHaveLength(1);
 
 	await emit(page, 'tauri://focus', null);
-	await expect(tab.locator('[title="Riprende…"]')).toHaveCount(1);
+	await expect(tab.locator('[title="Resuming…"]')).toHaveCount(1);
 	await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(2);
 	// The old screen until the resumed agent draws; typing into it is held.
 	await expect(screen).toContainText('before the suspension');
