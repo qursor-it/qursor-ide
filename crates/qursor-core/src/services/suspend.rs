@@ -1,0 +1,255 @@
+//! When an idle Claude Code session may be suspended: the hook payloads reduced
+//! to a [`HookState`], and the rule over it (docs/superpowers/specs/2026-12-01-session-suspend-design.md).
+
+use serde_json::Value;
+
+use crate::services::terminal::TerminalStatus;
+
+/// One hook payload, reduced to what the suspend rule reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookEvent {
+	Stop { busy: bool },
+	UserPromptSubmit,
+	RequestOpened,
+	RequestClosed,
+	Other,
+}
+
+/// `None` when the body is not JSON or names no `hook_event_name`.
+pub fn parse_hook(body: &str) -> Option<HookEvent> {
+	let v: Value = serde_json::from_str(body).ok()?;
+	let name = v.get("hook_event_name")?.as_str()?;
+	let tool = v.get("tool_name").and_then(Value::as_str);
+	let non_empty = |key: &str| v.get(key).and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+	Some(match name {
+		"Stop" => {
+			HookEvent::Stop { busy: non_empty("background_tasks") || non_empty("session_crons") }
+		}
+		"UserPromptSubmit" => HookEvent::UserPromptSubmit,
+		"PermissionRequest" | "Elicitation" => HookEvent::RequestOpened,
+		"PreToolUse" if tool == Some("AskUserQuestion") => HookEvent::RequestOpened,
+		"Notification"
+			if matches!(
+				v.get("notification_type").and_then(Value::as_str),
+				Some("permission_prompt" | "elicitation_dialog")
+			) =>
+		{
+			HookEvent::RequestOpened
+		}
+		"PostToolUse" if tool == Some("AskUserQuestion") => HookEvent::RequestClosed,
+		"ElicitationResult" => HookEvent::RequestClosed,
+		_ => HookEvent::Other,
+	})
+}
+
+/// What a session's hooks have said so far.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct HookState {
+	pub seen: bool,
+	pub turn_finished: bool,
+	pub open_request: bool,
+	pub busy: bool,
+}
+
+impl HookState {
+	pub fn apply(&mut self, e: HookEvent) {
+		self.seen = true;
+		match e {
+			HookEvent::Stop { busy } => {
+				self.turn_finished = true;
+				self.open_request = false;
+				self.busy = busy;
+			}
+			HookEvent::UserPromptSubmit => {
+				self.turn_finished = false;
+				self.open_request = false;
+			}
+			HookEvent::RequestOpened => self.open_request = true,
+			HookEvent::RequestClosed => self.open_request = false,
+			HookEvent::Other => {}
+		}
+	}
+
+	/// The title says the agent is working again: whatever a hook said is stale.
+	pub fn on_working(&mut self) {
+		self.turn_finished = false;
+		self.open_request = false;
+	}
+}
+
+/// A session the sweep is considering.
+pub struct Candidate {
+	pub claude_agent: bool,
+	pub status: TerminalStatus,
+	pub hooks: HookState,
+	pub idle_ms: i64,
+	pub on_screen: bool,
+	pub in_delegation: bool,
+	pub killed: bool,
+}
+
+pub fn should_suspend(c: &Candidate, minutes: i64) -> bool {
+	minutes > 0
+		&& c.claude_agent
+		&& c.status == TerminalStatus::WaitingInput
+		&& c.hooks.seen
+		&& c.hooks.turn_finished
+		&& !c.hooks.open_request
+		&& !c.hooks.busy
+		&& c.idle_ms >= minutes * 60_000
+		&& !c.on_screen
+		&& !c.in_delegation
+		&& !c.killed
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn stop(extra: &str) -> String {
+		format!(r#"{{"hook_event_name":"Stop"{extra}}}"#)
+	}
+
+	#[test]
+	fn stop_without_background_work_is_not_busy() {
+		let body = stop(r#","background_tasks":[],"session_crons":[]"#);
+		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: false }));
+		assert_eq!(parse_hook(&stop("")), Some(HookEvent::Stop { busy: false }));
+	}
+
+	#[test]
+	fn stop_with_a_background_task_is_busy() {
+		let body = stop(r#","background_tasks":[{"id":"b1"}]"#);
+		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: true }));
+	}
+
+	#[test]
+	fn stop_with_a_session_cron_is_busy() {
+		let body = stop(r#","background_tasks":[],"session_crons":[{"id":"c1"}]"#);
+		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: true }));
+	}
+
+	#[test]
+	fn pre_tool_use_opens_a_request_only_for_ask_user_question() {
+		let pre =
+			|tool: &str| format!(r#"{{"hook_event_name":"PreToolUse","tool_name":"{tool}"}}"#);
+		assert_eq!(parse_hook(&pre("Bash")), Some(HookEvent::Other));
+		assert_eq!(parse_hook(&pre("AskUserQuestion")), Some(HookEvent::RequestOpened));
+	}
+
+	#[test]
+	fn permission_request_opens_whatever_the_tool() {
+		let body = r#"{"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion"}"#;
+		assert_eq!(parse_hook(body), Some(HookEvent::RequestOpened));
+	}
+
+	#[test]
+	fn notification_opens_a_request_only_for_prompts() {
+		let n =
+			|t: &str| format!(r#"{{"hook_event_name":"Notification","notification_type":"{t}"}}"#);
+		assert_eq!(parse_hook(&n("permission_prompt")), Some(HookEvent::RequestOpened));
+		assert_eq!(parse_hook(&n("elicitation_dialog")), Some(HookEvent::RequestOpened));
+		assert_eq!(parse_hook(&n("idle_prompt")), Some(HookEvent::Other));
+	}
+
+	#[test]
+	fn requests_close_on_their_answer() {
+		let post = r#"{"hook_event_name":"PostToolUse","tool_name":"AskUserQuestion"}"#;
+		let bash = r#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#;
+		let result = r#"{"hook_event_name":"ElicitationResult"}"#;
+		assert_eq!(parse_hook(post), Some(HookEvent::RequestClosed));
+		assert_eq!(parse_hook(bash), Some(HookEvent::Other));
+		assert_eq!(parse_hook(result), Some(HookEvent::RequestClosed));
+	}
+
+	#[test]
+	fn invalid_json_or_a_missing_event_name_is_none() {
+		assert_eq!(parse_hook("{"), None);
+		assert_eq!(parse_hook(r#"{"tool_name":"Bash"}"#), None);
+	}
+
+	#[test]
+	fn stop_closes_an_open_request() {
+		let mut s = HookState::default();
+		s.apply(HookEvent::RequestOpened);
+		assert!(s.open_request);
+		s.apply(HookEvent::Stop { busy: true });
+		assert!(s.seen && s.turn_finished && !s.open_request && s.busy);
+	}
+
+	#[test]
+	fn working_title_resets_turn_and_requests() {
+		let mut s = HookState::default();
+		s.apply(HookEvent::Stop { busy: false });
+		s.apply(HookEvent::RequestOpened);
+		s.on_working();
+		assert!(s.seen && !s.turn_finished && !s.open_request);
+	}
+
+	#[test]
+	fn prompt_reopens_the_turn() {
+		let mut s = HookState::default();
+		s.apply(HookEvent::Stop { busy: false });
+		s.apply(HookEvent::UserPromptSubmit);
+		assert!(!s.turn_finished && !s.open_request);
+	}
+
+	#[test]
+	fn other_only_marks_the_session_seen() {
+		let mut s = HookState::default();
+		s.apply(HookEvent::Other);
+		assert!(s.seen && !s.turn_finished && !s.open_request && !s.busy);
+	}
+
+	const MIN: i64 = 15;
+
+	fn candidate() -> Candidate {
+		Candidate {
+			claude_agent: true,
+			status: TerminalStatus::WaitingInput,
+			hooks: HookState { seen: true, turn_finished: true, open_request: false, busy: false },
+			idle_ms: MIN * 60_000,
+			on_screen: false,
+			in_delegation: false,
+			killed: false,
+		}
+	}
+
+	#[test]
+	fn an_idle_finished_session_is_suspended() {
+		assert!(should_suspend(&candidate(), MIN));
+	}
+
+	fn blocked_by(name: &str, f: impl FnOnce(&mut Candidate)) {
+		let mut c = candidate();
+		f(&mut c);
+		assert!(!should_suspend(&c, MIN), "{name}");
+	}
+
+	#[test]
+	fn each_blocker_keeps_the_session_alive() {
+		blocked_by("not claude", |c| c.claude_agent = false);
+		blocked_by("not waiting", |c| c.status = TerminalStatus::Working);
+		blocked_by("no hook seen", |c| c.hooks.seen = false);
+		blocked_by("turn not finished", |c| c.hooks.turn_finished = false);
+		blocked_by("open request", |c| c.hooks.open_request = true);
+		blocked_by("busy", |c| c.hooks.busy = true);
+		blocked_by("one ms short", |c| c.idle_ms = MIN * 60_000 - 1);
+		blocked_by("on screen", |c| c.on_screen = true);
+		blocked_by("in delegation", |c| c.in_delegation = true);
+		blocked_by("killed", |c| c.killed = true);
+	}
+
+	#[test]
+	fn zero_minutes_disables_suspension() {
+		assert!(!should_suspend(&candidate(), 0));
+	}
+
+	#[test]
+	fn an_open_permission_blocks_forever() {
+		let mut c = candidate();
+		c.hooks.open_request = true;
+		c.idle_ms = i64::MAX;
+		assert!(!should_suspend(&c, MIN));
+	}
+}
