@@ -1903,29 +1903,20 @@ impl TerminalManager {
 				// The profile's directory rides along, so the reading is filed
 				// under this profile even when the session itself was given no
 				// `CLAUDE_CONFIG_DIR` (the default profile) and resolves another.
-				settings.extend(
-					statusline::settings_arg(
-						&exe,
-						sink,
-						claude_dir,
-						user.as_ref().map(|u| &u.settings),
-						shell,
-					)
-					.as_object()
-					.cloned()
-					.expect("settings_arg builds an object"),
+				let line = statusline::settings_arg(
+					&exe,
+					sink,
+					claude_dir,
+					user.as_ref().map(|u| &u.settings),
+					shell,
 				);
+				settings.insert("statusLine".into(), line.into());
 			}
 		}
 		// **Claude's hooks ride in the same `--settings`**: the CLI takes one
 		// value, so the status line and the hooks are merged into it.
 		if let Some(tools) = tools {
-			settings.extend(
-				suspend::hooks_settings(tools.port(), tools.token())
-					.as_object()
-					.cloned()
-					.expect("hooks_settings builds an object"),
-			);
+			settings.extend(suspend::hooks_settings(tools.port(), tools.token()));
 		}
 		if !settings.is_empty() {
 			v.push("--settings".into());
@@ -2410,6 +2401,7 @@ impl TerminalManager {
 		});
 
 		self.terminals.insert(id.clone(), handle.clone());
+		// Fresh per attach and set exactly once, so `set` cannot fail.
 		let _ = hook_target.set(Arc::downgrade(&handle));
 
 		// **A prompted Claude session announces `Working` at spawn** (F32). The
@@ -5029,6 +5021,30 @@ mod tests {
 		let at: Vec<_> = (0..argv.len()).filter(|&i| argv[i] == "--settings").collect();
 		assert_eq!(at.len(), 1, "exactly one --settings: {argv:?}");
 		serde_json::from_str(&argv[at[0] + 1]).expect("valid json")
+	}
+
+	#[test]
+	#[cfg(unix)]
+	fn working_status_resets_the_hook_flags_of_the_last_turn() {
+		let (mgr, _data, _exit) = make_manager();
+		let id = mgr
+			.spawn_with_argv(
+				opts(80, 24),
+				Some(vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()]),
+			)
+			.unwrap();
+		let handle = mgr.terminals.get(&id).map(|h| h.value().clone()).unwrap();
+		let on_status: StatusCb = Arc::new(|_| {});
+		set_status(&id, &handle, TerminalStatus::WaitingInput, &on_status);
+		{
+			let mut hooks = handle.hooks.lock();
+			hooks.turn_finished = true;
+			hooks.open_request = true;
+		}
+		set_status(&id, &handle, TerminalStatus::Working, &on_status);
+		let hooks = *handle.hooks.lock();
+		mgr.kill_all();
+		assert!(!hooks.turn_finished && !hooks.open_request, "{hooks:?}");
 	}
 
 	#[test]

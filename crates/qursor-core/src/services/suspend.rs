@@ -1,7 +1,7 @@
 //! When an idle Claude Code session may be suspended: the hook payloads reduced
 //! to a [`HookState`], and the rule over it (docs/superpowers/specs/2026-12-01-session-suspend-design.md).
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use crate::services::terminal::TerminalStatus;
 
@@ -110,7 +110,7 @@ pub fn should_suspend(c: &Candidate, minutes: i64) -> bool {
 /// reads, posted to the session's own tools server. `AskUserQuestion` is matched
 /// on the tool events because that is the only tool whose call is a request
 /// waiting for the human.
-pub fn hooks_settings(port: u16, token: &str) -> Value {
+pub fn hooks_settings(port: u16, token: &str) -> Map<String, Value> {
 	let entry = json!([{
 		"type": "http",
 		"url": format!("http://127.0.0.1:{port}/hooks"),
@@ -119,16 +119,21 @@ pub fn hooks_settings(port: u16, token: &str) -> Value {
 	}]);
 	let plain = json!([{ "hooks": entry }]);
 	let ask = json!([{ "matcher": "AskUserQuestion", "hooks": entry }]);
-	json!({ "hooks": {
-		"Stop": plain,
-		"UserPromptSubmit": plain,
-		"PermissionRequest": plain,
-		"Elicitation": plain,
-		"ElicitationResult": plain,
-		"Notification": plain,
-		"PreToolUse": ask,
-		"PostToolUse": ask,
-	} })
+	let mut settings = Map::new();
+	settings.insert(
+		"hooks".into(),
+		json!({
+			"Stop": plain,
+			"UserPromptSubmit": plain,
+			"PermissionRequest": plain,
+			"Elicitation": plain,
+			"ElicitationResult": plain,
+			"Notification": plain,
+			"PreToolUse": ask,
+			"PostToolUse": ask,
+		}),
+	);
+	settings
 }
 
 #[cfg(test)]
