@@ -270,6 +270,50 @@ describe('resumeSuspended (issue #10)', () => {
 		expect(useTerminalStore.getState().resuming.s6).toBeUndefined();
 	});
 
+	it('a_key_on_the_new_screen_drops_keys_held_for_a_missed_prompt', async () => {
+		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: 'pty-9', agent: 'claude', slot: 1 });
+		const { old } = suspendedScreen('s9');
+
+		await resumeSuspended('s9', 'p1', '/p');
+		await tick();
+		const next = terms[terms.length - 1];
+		old.term.input('ab');
+		outputs.get('pty-9')?.(encoder.encode('a dialog, no prompt'));
+		expect(useTerminalStore.getState().resuming.s9).toBe(true);
+
+		next.input('c');
+		expect(core.write).toHaveBeenCalledTimes(1);
+		expect(core.write).toHaveBeenCalledWith(7, encoder.encode('c'));
+		expect(useTerminalStore.getState().resuming.s9).toBeUndefined();
+
+		useTerminalStore.getState().setStatus('pty-9', 'waiting_input');
+		expect(core.write).toHaveBeenCalledTimes(1);
+	});
+
+	it('held_keys_wait_for_the_stream_when_the_prompt_comes_first', async () => {
+		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: 'pty-10', agent: 'claude', slot: 1 });
+		let streamUp: () => void = () => undefined;
+		core.attach.mockImplementationOnce(
+			(id, onOutput) =>
+				new Promise((resolve) => {
+					outputs.set(id, onOutput);
+					streamUp = () => resolve({ slot: 7, detach: () => undefined });
+				}),
+		);
+		const { old } = suspendedScreen('s10');
+
+		await resumeSuspended('s10', 'p1', '/p');
+		old.term.input('ab');
+		useTerminalStore.getState().setStatus('pty-10', 'waiting_input');
+		expect(core.write).not.toHaveBeenCalled();
+
+		streamUp();
+		await tick();
+		expect(core.write).toHaveBeenCalledTimes(1);
+		expect(core.write).toHaveBeenCalledWith(7, encoder.encode('ab'));
+		expect(useTerminalStore.getState().resuming.s10).toBeUndefined();
+	});
+
 	it('a click on a suspended tab keeps its screen for the resume', () => {
 		const { old } = suspendedScreen('s5');
 

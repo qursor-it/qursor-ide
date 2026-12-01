@@ -880,13 +880,15 @@ function attachPty(
  * exit, keyed by terminal id on both sides of the bridge.
  *
  * Call this only AFTER the host is in the DOM and `fit()` has run, for the
- * reason in `attachPty`'s note.
+ * reason in `attachPty`'s note. `onStream` runs once keystrokes can reach the
+ * PTY, which is after the spawn resolves.
  */
 export function attachStream(
 	entry: PooledTerm,
 	spawn: (cols: number, rows: number) => Promise<string>,
 	failLabel: string,
 	onExit?: (code: number | null) => void,
+	onStream?: () => void,
 ): void {
 	if (entry.ptyAttached) return;
 	entry.ptyAttached = true;
@@ -907,6 +909,7 @@ export function attachStream(
 				return;
 			}
 			entry.stream = stream;
+			onStream?.();
 			// Reconcile once the stream is up. The PTY can be out of sync already: it
 			// may predate this terminal (reused across a hot reload or a remount), or
 			// a `fit()` may have landed while the spawn was in flight, before there
@@ -1199,7 +1202,8 @@ function ensureTerminal(
  * then. Keys typed once the new screen is up go straight to its PTY, as on any
  * terminal: whoever sees the agent's screen can see what it is ready for. A
  * new terminal that leaves the store before it is ready (it exited) takes the
- * held keys and the mark with it; so does one that draws with nothing held.
+ * held keys and the mark with it; so does one that draws with nothing held,
+ * and so does the first key typed into the new screen while keys are held.
  *
  * A failed spawn writes its error into the old screen, which takes its key back,
  * and `ensureTerminal` drops the suspended mark: the tab is stopped, and a click
@@ -1246,19 +1250,36 @@ export function resumeSuspended(
 		if (done) return;
 		done = true;
 		unsubscribe();
+		typedOnNew.dispose();
 		old.held = undefined;
 		useTerminalStore.getState().clearResuming(sessionId);
+	};
+	// Held keys go at the first `waiting_input`, and not before the stream is
+	// up: until then `onData` has nowhere to send them.
+	let ready = false;
+	let streaming = false;
+	const deliver = () => {
+		if (done || !ready || !streaming) return;
+		const keys = old.held;
+		finish();
+		// Through `onData`, like every keystroke.
+		if (keys) next.term.input(keys);
 	};
 	const unsubscribe = useTerminalStore.subscribe((s, prev) => {
 		const now = s.bySession[sessionId];
 		if (now?.status === 'waiting_input') {
-			const keys = old.held;
-			finish();
-			// Through `onData`, like every keystroke.
-			if (keys) next.term.input(keys);
+			ready = true;
+			deliver();
 		} else if (!now && prev.bySession[sessionId]) {
 			finish();
 		}
+	});
+	// A key typed into the new screen while keys are still held means the `✳`
+	// was missed — it landed before the store knew the terminal, or the agent
+	// opened with a dialog of its own. The held keys are dropped, not sent: they
+	// could answer a question their owner has not read. The new key goes through.
+	const typedOnNew = next.term.onData(() => {
+		if (old.held) finish();
 	});
 	const firstOutput = next.term.onWriteParsed(() => {
 		firstOutput.dispose();
@@ -1290,7 +1311,16 @@ export function resumeSuspended(
 		old.term.write(`\r\n\x1b[31mCould not start the session: ${formatError(e)}\x1b[0m\r\n`);
 		throw e;
 	});
-	attachStream(next, () => resumed, 'Could not start the session');
+	attachStream(
+		next,
+		() => resumed,
+		'Could not start the session',
+		undefined,
+		() => {
+			streaming = true;
+			deliver();
+		},
+	);
 	return resumed;
 }
 
