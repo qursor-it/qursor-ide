@@ -20,7 +20,11 @@ pub fn parse_hook(body: &str) -> Option<HookEvent> {
 	let v: Value = serde_json::from_str(body).ok()?;
 	let name = v.get("hook_event_name")?.as_str()?;
 	let tool = v.get("tool_name").and_then(Value::as_str);
-	let non_empty = |key: &str| v.get(key).and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+	// A list we cannot read counts as work in flight: never kill on a schema we don't know.
+	let non_empty = |key: &str| match v.get(key) {
+		None => false,
+		Some(list) => list.as_array().is_none_or(|a| !a.is_empty()),
+	};
 	Some(match name {
 		"Stop" => {
 			HookEvent::Stop { busy: non_empty("background_tasks") || non_empty("session_crons") }
@@ -96,7 +100,7 @@ pub fn should_suspend(c: &Candidate, minutes: i64) -> bool {
 		&& c.hooks.turn_finished
 		&& !c.hooks.open_request
 		&& !c.hooks.busy
-		&& c.idle_ms >= minutes * 60_000
+		&& c.idle_ms >= minutes.saturating_mul(60_000)
 		&& !c.on_screen
 		&& !c.in_delegation
 		&& !c.killed
@@ -238,6 +242,19 @@ mod tests {
 		blocked_by("on screen", |c| c.on_screen = true);
 		blocked_by("in delegation", |c| c.in_delegation = true);
 		blocked_by("killed", |c| c.killed = true);
+	}
+
+	#[test]
+	fn a_task_list_that_is_not_an_array_counts_as_busy() {
+		let body = stop(r#","background_tasks":"running""#);
+		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: true }));
+		let body = stop(r#","session_crons":null"#);
+		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: true }));
+	}
+
+	#[test]
+	fn a_huge_setting_does_not_overflow() {
+		assert!(!should_suspend(&candidate(), i64::MAX));
 	}
 
 	#[test]
