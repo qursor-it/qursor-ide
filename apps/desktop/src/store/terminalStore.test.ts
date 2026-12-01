@@ -258,6 +258,13 @@ describe('a suspended session (issue #10)', () => {
 
 		expect(useTerminalStore.getState().suspended).toEqual({});
 	});
+
+	it('does not mark a live session, as a late boot answer would', () => {
+		useTerminalStore.getState().attach('a', 'pty-a', 'p1');
+		useTerminalStore.getState().markSuspended('a');
+
+		expect(useTerminalStore.getState().suspended).toEqual({});
+	});
 });
 
 describe('restartEpoch', () => {

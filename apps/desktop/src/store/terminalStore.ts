@@ -138,6 +138,8 @@ interface TerminalState {
 	 *  and reads "Sospesa" rather than stopped. Not persisted: the core keeps the
 	 *  set, and a reload asks for it again (`terminal.suspended`). */
 	suspended: Record<string, true>;
+	/** Ignored for a live session: the boot's answer can land after a spawn
+	 *  attached, and describes the core before it. */
 	markSuspended: (sessionId: string) => void;
 	clearSuspended: (sessionId: string) => void;
 	/** Suspended sessions on their way back, until their agent first waits for
@@ -352,7 +354,9 @@ export const useTerminalStore = create<TerminalState>()(
 			markDelegate: (sessionId) =>
 				set((s) => ({ delegates: { ...s.delegates, [sessionId]: true } })),
 			markSuspended: (sessionId) =>
-				set((s) => ({ suspended: { ...s.suspended, [sessionId]: true } })),
+				set((s) =>
+					s.bySession[sessionId] ? s : { suspended: { ...s.suspended, [sessionId]: true } },
+				),
 			clearSuspended: (sessionId) =>
 				set((s) => {
 					const next = { ...s.suspended };

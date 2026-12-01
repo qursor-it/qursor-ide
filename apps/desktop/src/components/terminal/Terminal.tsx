@@ -258,6 +258,10 @@ export interface PooledTerm {
 	/** Whether this terminal should be on the GPU right now. Read when the
 	 *  addon's chunk lands, which can be after the terminal was hidden again. */
 	wantsGpu?: boolean;
+	/** Keys typed into this screen while its session resumes behind it (issue
+	 *  #10), sent once the resumed agent is ready (`resumeSuspended`). Absent
+	 *  on every terminal that is not an old screen waiting for its successor. */
+	held?: string;
 }
 
 // ── GPU rendering on Windows (PERF-19) ─────────────────────────────────────
@@ -390,11 +394,6 @@ if (typeof document !== 'undefined' && 'fonts' in document) {
 // Memoises the spawn so StrictMode's double-invoke (and any concurrent caller)
 // shares ONE `terminal_spawn` rather than racing two.
 const spawnInFlight = new Map<string, Promise<string>>();
-
-/** Keys typed into a session while it resumes (issue #10), by session id: there
- *  from the resume's start until its agent first waits for input, which is when
- *  they are sent, once, in order. */
-const resumeQueue = new Map<string, string>();
 
 /** Where a resuming session's old screen is pooled while the new one starts. */
 const resumingKey = (sessionId: string) => `resuming:${sessionId}`;
@@ -790,12 +789,11 @@ export function getOrCreateTerm(
 	pool.set(key, entry);
 
 	// Forward keystrokes to the live PTY, encoded once and sent as an `Input`
-	// frame. Asks the store at call time whether there is still a PTY. A session
-	// that is resuming holds them until its agent is ready (`resumeSuspended`).
+	// frame. Asks the store at call time whether there is still a PTY. The old
+	// screen of a resuming session holds them instead (`resumeSuspended`).
 	const dataSub = term.onData((d) => {
-		const queued = resumeQueue.get(key);
-		if (queued !== undefined) {
-			resumeQueue.set(key, queued + d);
+		if (entry.held !== undefined) {
+			entry.held += d;
 		} else if (entry.stream && entry.terminalId()) {
 			coreClient().write(entry.stream.slot, encoder.encode(d));
 		}
@@ -1017,11 +1015,13 @@ export function pressKey(sessionId: string, key: string): boolean {
 export function disposeTerminal(sessionId: string): void {
 	const entry = pool.get(sessionId);
 	if (!entry) return;
+	// Out of the pool before its cleanups run, so one that disposes again — a
+	// resume's, for the screen it replaced — cannot reach this entry twice.
+	pool.delete(sessionId);
 	entry.disposed = true;
 	for (const fn of entry.cleanup) fn();
 	entry.term.dispose();
 	entry.host.remove();
-	pool.delete(sessionId);
 }
 
 /**
@@ -1193,13 +1193,19 @@ function ensureTerminal(
  * disposed. Claude reprints the conversation itself on `--resume`, so drawing
  * into a fresh xterm is what keeps the history from appearing twice.
  *
- * **Keys typed meanwhile are held** in `resumeQueue` and sent once, in order, at
- * the first `waiting_input` after the spawn — the `✳` title, the one readiness
- * signal the renderer sees. The tab reads "Riprende…" until then.
+ * **Keys typed into the old screen are held** (`PooledTerm.held`) and sent
+ * once, in order, at the first `waiting_input` after the spawn — the `✳` title,
+ * the one readiness signal the renderer sees. The tab reads "Riprende…" until
+ * then. Keys typed once the new screen is up go straight to its PTY, as on any
+ * terminal: whoever sees the agent's screen can see what it is ready for. A
+ * new terminal that leaves the store before it is ready (it exited) takes the
+ * held keys and the mark with it; so does one that draws with nothing held.
  *
  * A failed spawn writes its error into the old screen, which takes its key back,
  * and `ensureTerminal` drops the suspended mark: the tab is stopped, and a click
  * restarts it as any stopped tab (F16). Nothing retries by itself.
+ *
+ * The caller has checked that the session has a pooled screen (`pool.has`).
  */
 export function resumeSuspended(
 	sessionId: string,
@@ -1212,18 +1218,16 @@ export function resumeSuspended(
 	if (live) return Promise.resolve(live.terminalId);
 	const pending = spawnInFlight.get(sessionId);
 	if (pending) return pending;
-	const old = pool.get(sessionId);
-	const container = old?.host.parentElement;
-	if (!old || !container) {
-		return Promise.reject(new Error(`no screen to resume session ${sessionId} on`));
-	}
+	const old = pool.get(sessionId) as PooledTerm;
+	// A pooled host is in a pane from its construction until its dispose.
+	const container = old.host.parentElement as HTMLElement;
 
 	pool.delete(sessionId);
 	pool.set(resumingKey(sessionId), old);
 	// The old screen belongs to no PTY any more: nothing it does may reach the
 	// new one, whose id the store now answers for this session.
 	old.terminalId = () => undefined;
-	resumeQueue.set(sessionId, '');
+	old.held = '';
 	useTerminalStore.getState().markResuming(sessionId);
 
 	const next = getOrCreateTerm(sessionId, container, () => agentTerminalId(sessionId));
@@ -1231,6 +1235,31 @@ export function resumeSuspended(
 	next.host.style.transform = OFFSCREEN;
 	fitToHost(next);
 
+	// Every step below runs at most once, and only on this resume's own old
+	// screen: `next` keeps these cleanups for life, and becomes the old screen
+	// of the session's next resume.
+	const disposeOld = () => {
+		if (pool.get(resumingKey(sessionId)) === old) disposeTerminal(resumingKey(sessionId));
+	};
+	let done = false;
+	const finish = () => {
+		if (done) return;
+		done = true;
+		unsubscribe();
+		old.held = undefined;
+		useTerminalStore.getState().clearResuming(sessionId);
+	};
+	const unsubscribe = useTerminalStore.subscribe((s, prev) => {
+		const now = s.bySession[sessionId];
+		if (now?.status === 'waiting_input') {
+			const keys = old.held;
+			finish();
+			// Through `onData`, like every keystroke.
+			if (keys) next.term.input(keys);
+		} else if (!now && prev.bySession[sessionId]) {
+			finish();
+		}
+	});
 	const firstOutput = next.term.onWriteParsed(() => {
 		firstOutput.dispose();
 		// Only onto the screen if the old one is still on it: the tab may have been
@@ -1240,27 +1269,12 @@ export function resumeSuspended(
 			showOnly(container, next);
 			if (hadFocus) next.term.focus();
 		}
-		disposeTerminal(resumingKey(sessionId));
-	});
-	const finish = () => {
-		unsubscribe();
-		resumeQueue.delete(sessionId);
-		useTerminalStore.getState().clearResuming(sessionId);
-	};
-	const unsubscribe = useTerminalStore.subscribe((s) => {
-		if (s.bySession[sessionId]?.status !== 'waiting_input') return;
-		const keys = resumeQueue.get(sessionId);
-		finish();
-		// Through `onData`, now that the queue is gone, like every keystroke.
-		if (keys) next.term.input(keys);
+		disposeOld();
+		if (!old.held) finish();
 	});
 	// Disposing the new terminal before it is ready takes the old screen with it,
 	// so neither outlives a restart or a close.
-	next.cleanup.push(
-		finish,
-		() => firstOutput.dispose(),
-		() => disposeTerminal(resumingKey(sessionId)),
-	);
+	next.cleanup.push(finish, () => firstOutput.dispose(), disposeOld);
 
 	const resumed = ensureTerminal(
 		sessionId,

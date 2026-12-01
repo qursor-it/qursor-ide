@@ -5,13 +5,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The resume path under node: an xterm and a DOM element are faked down to what
 // the pool touches, and the core client and the spawn command are mocks.
-const { FakeTerm, core, outputs } = vi.hoisted(() => {
+const { FakeTerm, core, outputs, terms } = vi.hoisted(() => {
 	class FakeTerm {
 		cols = 80;
 		rows = 24;
 		options = {};
 		written: string[] = [];
-		disposed = false;
+		disposals = 0;
+		get disposed() {
+			return this.disposals > 0;
+		}
+		constructor() {
+			terms.push(this);
+		}
 		private dataListeners = new Set<(d: string) => void>();
 		private parsedListeners = new Set<() => void>();
 		loadAddon() {}
@@ -38,9 +44,11 @@ const { FakeTerm, core, outputs } = vi.hoisted(() => {
 			for (const cb of this.dataListeners) cb(data);
 		}
 		dispose() {
-			this.disposed = true;
+			this.disposals++;
 		}
 	}
+	/** Every xterm built, in order — the last is the one a resume just made. */
+	const terms: FakeTerm[] = [];
 	const outputs = new Map<string, (bytes: Uint8Array) => void>();
 	const core = {
 		attach: vi.fn(async (id: string, onOutput: (bytes: Uint8Array) => void) => {
@@ -51,7 +59,7 @@ const { FakeTerm, core, outputs } = vi.hoisted(() => {
 		resize: vi.fn(),
 		setVisible: vi.fn(),
 	};
-	return { FakeTerm, core, outputs };
+	return { FakeTerm, core, outputs, terms };
 });
 
 vi.mock('@xterm/xterm', () => ({ Terminal: FakeTerm }));
@@ -202,6 +210,64 @@ describe('resumeSuspended (issue #10)', () => {
 		expect(old.term.written.join('')).toContain('claude CLI not found');
 		expect(resumedHost(container).parentElement).toBeNull();
 		expect(cmd.terminalSpawn).toHaveBeenCalledTimes(1);
+	});
+
+	it('keys_typed_after_the_new_screen_is_up_go_straight_through', async () => {
+		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: 'pty-7', agent: 'claude', slot: 1 });
+		suspendedScreen('s7');
+
+		await resumeSuspended('s7', 'p1', '/p');
+		await tick();
+		const next = terms[terms.length - 1];
+		outputs.get('pty-7')?.(encoder.encode('resumed'));
+		// Nothing was held, so nothing is pending: the mark goes with the swap.
+		expect(useTerminalStore.getState().resuming.s7).toBeUndefined();
+
+		next.input('z');
+		expect(core.write).toHaveBeenCalledWith(7, encoder.encode('z'));
+	});
+
+	it('an_exit_before_ready_drops_the_held_keys_and_the_mark', async () => {
+		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: 'pty-8', agent: 'claude', slot: 1 });
+		const { old } = suspendedScreen('s8');
+
+		await resumeSuspended('s8', 'p1', '/p');
+		await tick();
+		old.term.input('q');
+		useTerminalStore.getState().removeByTerminal('pty-8');
+
+		expect(useTerminalStore.getState().resuming.s8).toBeUndefined();
+		old.term.input('r');
+		expect(core.write).not.toHaveBeenCalled();
+	});
+
+	it('a_second_suspend_and_resume_of_the_same_session_runs_once', async () => {
+		vi.mocked(cmd.terminalSpawn)
+			.mockResolvedValueOnce({ id: 'pty-6a', agent: 'claude', slot: 1 })
+			.mockResolvedValueOnce({ id: 'pty-6b', agent: 'claude', slot: 1 });
+		suspendedScreen('s6');
+		await resumeSuspended('s6', 'p1', '/p');
+		await tick();
+		const first = terms[terms.length - 1];
+		outputs.get('pty-6a')?.(encoder.encode('resumed'));
+		useTerminalStore.getState().setStatus('pty-6a', 'waiting_input');
+
+		// Idle again: the core suspends it, and it comes back a second time.
+		useTerminalStore.getState().removeByTerminal('pty-6a');
+		useTerminalStore.getState().markSuspended('s6');
+		const again = resumeSuspended('s6', 'p1', '/p');
+		first.input('x');
+		first.input('y');
+		await again;
+		await tick();
+		outputs.get('pty-6b')?.(encoder.encode('resumed again'));
+
+		expect(first.disposals).toBe(1);
+		expect(useTerminalStore.getState().resuming.s6).toBe(true);
+		useTerminalStore.getState().setStatus('pty-6b', 'waiting_input');
+		expect(core.write).toHaveBeenCalledTimes(1);
+		expect(core.write).toHaveBeenCalledWith(7, encoder.encode('xy'));
+		expect(useTerminalStore.getState().resuming.s6).toBeUndefined();
 	});
 
 	it('a click on a suspended tab keeps its screen for the resume', () => {
