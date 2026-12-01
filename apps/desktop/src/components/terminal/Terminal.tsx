@@ -904,9 +904,12 @@ export function attachStream(
 			syncVisible(entry);
 			const unExit = await events.onTerminalExit((ev) => {
 				if (!entry.disposed && ev.id === id) {
-					term.write(
-						`\r\n\x1b[90m[process exited${ev.code !== null ? `: ${ev.code}` : ''}]\x1b[0m\r\n`,
-					);
+					// A suspended session keeps its last screen untouched until it resumes.
+					if (!ev.suspended) {
+						term.write(
+							`\r\n\x1b[90m[process exited${ev.code !== null ? `: ${ev.code}` : ''}]\x1b[0m\r\n`,
+						);
+					}
 					onExit?.(ev.code);
 				}
 			});

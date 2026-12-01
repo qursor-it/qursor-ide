@@ -800,6 +800,12 @@ unknown*. It is never a default a filled dot falls back to: a dot that says
 `working` because nothing said otherwise is worse than no dot, and this mark is
 how a truthful "we don't know" is drawn without inventing a state.
 
+**A sixth mark, `suspended`: `status-stopped` grey with a 1px ring and a 35% fill.**
+For a tab whose session the core put to sleep for being idle (issue #10): no
+process, but unlike `stopped` it comes back by itself. A faded `stopped` — the
+same hue, so it adds no colour token, ringed so it reads as a lighter disc
+rather than the hollow `unknown`. Its title is *Sospesa*.
+
 **A fourth colour, and not a fourth state: `background` blue** — `working` for a
 session running with **no tab**, which today means a routine's until somebody
 opens it (F22). Blue because the ramp is a scale of how involved you are, and

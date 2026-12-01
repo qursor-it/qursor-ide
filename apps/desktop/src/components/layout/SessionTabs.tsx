@@ -4,7 +4,7 @@ import {
 	CloseSessionConfirm,
 	needsCloseConfirm,
 } from '@components/dialog/CloseSessionConfirm';
-import { StatusDot } from '@components/layout/StatusDot';
+import { type DotStatus, StatusDot } from '@components/layout/StatusDot';
 import { TabGroup } from '@components/layout/TabGroup';
 import { RoutineOrigin } from '@components/routines/RoutineOrigin';
 import { disposeTerminal, restartSession } from '@components/terminal/Terminal';
@@ -16,7 +16,7 @@ import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dn
 // below, and dnd-kit's `CSS` helper would shadow it at module scope — a
 // `CSS.escape is not a function` the moment you switch session.
 import { CSS as DndCss } from '@dnd-kit/utilities';
-import type { Project, TerminalStatus } from '@factorai/types';
+import type { Project } from '@factorai/types';
 import { useSessionTitles } from '@hooks/useSessionTitles';
 import { useShortcuts } from '@hooks/useShortcuts';
 import { stepTab } from '@lib/keymap';
@@ -99,6 +99,7 @@ const DRAG_START_PX = 4;
  */
 export function SessionTabs() {
 	const bySession = useTerminalStore((s) => s.bySession);
+	const suspended = useTerminalStore((s) => s.suspended);
 	const unseen = useAttentionStore((s) => s.unseen);
 	// Two scalar selectors and one memo, rather than a selector returning an
 	// object: a fresh reference on every store read re-renders forever, which is
@@ -148,10 +149,12 @@ export function SessionTabs() {
 			tabsInKnownProjects(openTabs, projectsQ.data).map((t) => ({
 				sessionId: t.sessionId,
 				projectId: t.projectId,
-				status: bySession[t.sessionId]?.status ?? ('stopped' as const),
+				status:
+					bySession[t.sessionId]?.status ??
+					(suspended[t.sessionId] ? ('suspended' as const) : ('stopped' as const)),
 				unseen: unseen[t.sessionId] === true,
 			})),
-		[openTabs, projectsQ.data, bySession, unseen],
+		[openTabs, projectsQ.data, bySession, suspended, unseen],
 	);
 
 	// Pull request tabs share the strip, and their project's group (F31). Same
@@ -517,7 +520,7 @@ interface SessionTabProps {
 	projectId: string;
 	/** `stopped` when nothing is running — which is every restored tab, and every
 	 *  session whose process has exited since. */
-	status: TerminalStatus;
+	status: DotStatus;
 	/** Wanted you while you were not looking (F32). */
 	unseen: boolean;
 	project: Project | undefined;

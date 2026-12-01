@@ -133,6 +133,12 @@ interface TerminalState {
 	 *  delegates are disposable and do not survive a restart (ADR-0126). */
 	delegates: Record<string, true>;
 	markDelegate: (sessionId: string) => void;
+	/** Sessions the core suspended for being idle (issue #10). Their tab stays,
+	 *  and reads "Sospesa" rather than stopped. Not persisted: the core keeps the
+	 *  set, and a reload asks for it again (`terminal.suspended`). */
+	suspended: Record<string, true>;
+	markSuspended: (sessionId: string) => void;
+	clearSuspended: (sessionId: string) => void;
 	/** Which routine started a session, for the origin icon (F22).
 	 *
 	 *  Not persisted, like `bySession`: the durable copy is `session_routines`
@@ -305,6 +311,7 @@ export const useTerminalStore = create<TerminalState>()(
 
 			launchAgent: {},
 			delegates: {},
+			suspended: {},
 			launchPrompt: {},
 			launchCwd: {},
 			rebindSession: (from, to) =>
@@ -329,6 +336,14 @@ export const useTerminalStore = create<TerminalState>()(
 				}),
 			markDelegate: (sessionId) =>
 				set((s) => ({ delegates: { ...s.delegates, [sessionId]: true } })),
+			markSuspended: (sessionId) =>
+				set((s) => ({ suspended: { ...s.suspended, [sessionId]: true } })),
+			clearSuspended: (sessionId) =>
+				set((s) => {
+					const next = { ...s.suspended };
+					delete next[sessionId];
+					return { suspended: next };
+				}),
 			setLaunchAgent: (sessionId, agent) =>
 				set((s) => ({ launchAgent: { ...s.launchAgent, [sessionId]: agent } })),
 			takeLaunchAgent: (sessionId) => {

@@ -1,7 +1,11 @@
 import type { TerminalStatus } from '@factorai/types';
 import { cn } from '@factorai/ui';
 
-const COLOR: Record<TerminalStatus, string> = {
+/** A tab's mark: the PTY's status, or `suspended` — no PTY, the core put the
+ *  session to sleep (issue #10). */
+export type DotStatus = TerminalStatus | 'suspended';
+
+const COLOR: Record<DotStatus, string> = {
 	working: 'bg-status-working',
 	waiting_input: 'bg-status-waiting',
 	stopped: 'bg-status-stopped',
@@ -10,13 +14,16 @@ const COLOR: Record<TerminalStatus, string> = {
 	// the same "nothing to act on" weight; a ring because the one fact it
 	// carries is the opposite of stopped — something is running.
 	unknown: 'border border-status-unknown bg-transparent',
+	// A faded `stopped` (DESIGN.md § Status Dot): same grey, ringed, 35% fill.
+	suspended: 'border border-status-stopped bg-status-stopped/35',
 };
 
-const LABEL: Record<TerminalStatus, string> = {
+const LABEL: Record<DotStatus, string> = {
 	working: 'Working',
 	waiting_input: 'Waiting for input',
 	stopped: 'Stopped',
 	unknown: 'Live, status unknown',
+	suspended: 'Sospesa',
 };
 
 /**
@@ -35,7 +42,7 @@ export function StatusDot({
 	background = false,
 	unseen = false,
 }: {
-	status: TerminalStatus;
+	status: DotStatus;
 	className?: string;
 	pulse?: boolean;
 	/** The session is running with **no tab** — a routine's, until somebody
