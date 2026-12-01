@@ -978,6 +978,9 @@ pub enum SettingKey {
 	UsageWarnPercent,
 	/// The same for red. Unset or invalid → 90.
 	UsageCriticalPercent,
+	/// Minutes an idle Claude session waits before the core suspends it.
+	/// Unset or invalid → 15; `0` → never.
+	SessionSuspendMinutes,
 }
 
 impl SettingKey {
@@ -1004,6 +1007,7 @@ impl SettingKey {
 			SettingKey::UsageStatusLine => "usage.statusline",
 			SettingKey::UsageWarnPercent => "usage.warn_percent",
 			SettingKey::UsageCriticalPercent => "usage.critical_percent",
+			SettingKey::SessionSuspendMinutes => "sessions.suspend_minutes",
 		}
 	}
 }

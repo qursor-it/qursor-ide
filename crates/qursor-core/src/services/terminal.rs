@@ -356,6 +356,18 @@ pub struct TerminalExitEvent {
 	/// long enough to see the event at all, which is precisely the race this
 	/// flag removes.
 	pub killed: bool,
+	/// True when the suspend tick killed it: an idle session, resumable
+	/// (docs/superpowers/specs/2026-12-01-session-suspend-design.md §3).
+	pub suspended: bool,
+}
+
+/// A session the suspend tick killed, until it is spawned again.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuspendedSession {
+	pub session_id: String,
+	pub agent: String,
+	pub at_ms: i64,
 }
 
 type DataCb = Arc<dyn Fn(TerminalDataEvent) + Send + Sync>;
@@ -761,6 +773,8 @@ struct TerminalHandle {
 	/// Set by [`TerminalManager::kill`] before it signals, and read by the
 	/// waiter when it reports the exit. See `TerminalExitEvent::killed`.
 	killed: AtomicBool,
+	/// Set by [`TerminalManager::suspend_idle`] before it signals.
+	suspended: AtomicBool,
 	last_activity: AtomicI64,
 	/// The directory this session runs in, and the root every IDE-bridge path is
 	/// checked against. Kept on the handle because the bridge's scope has to
@@ -808,6 +822,9 @@ pub struct TerminalManager {
 	// ponytail: one gate for every agent spawn (a spawn takes milliseconds);
 	// per-session-id locks if that ever shows up.
 	spawn_gate: Arc<Mutex<()>>,
+	/// Sessions the suspend tick killed, by session id. In memory only, and
+	/// left alone when a tab closes: an entry for a closed tab is harmless.
+	suspended_sessions: Arc<DashMap<String, SuspendedSession>>,
 	on_data: DataCb,
 	on_status: StatusCb,
 	on_exit: ExitCb,
@@ -961,6 +978,7 @@ impl TerminalManager {
 		Self {
 			terminals: Arc::new(DashMap::new()),
 			spawn_gate: Arc::default(),
+			suspended_sessions: Arc::default(),
 			on_data,
 			on_status,
 			delegations: Arc::default(),
@@ -1187,6 +1205,47 @@ impl TerminalManager {
 
 	pub fn live_count(&self) -> usize {
 		self.terminals.len()
+	}
+
+	/// Kill every idle Claude session the suspend rule picks, marked as
+	/// suspended; answers how many. Ids first, signals after: no map guard is
+	/// held while a process tree dies and its waiter removes it.
+	pub fn suspend_idle(&self, now_ms: i64, minutes: i64, window_focused: bool) -> usize {
+		let picked: Vec<(TerminalId, Arc<TerminalHandle>)> = self
+			.terminals
+			.iter()
+			.filter(|entry| {
+				let (id, h) = (entry.key(), entry.value());
+				let in_delegation = h.session_id.as_deref().is_some_and(|s| {
+					self.delegations.is_child(s) || !self.delegations.children_of(s).is_empty()
+				});
+				suspend::should_suspend(
+					&suspend::Candidate {
+						claude_agent: h.kind == TerminalKind::Agent
+							&& h.agent.is_some_and(|a| a.id == agents::CLAUDE),
+						status: *h.status.lock(),
+						hooks: *h.hooks.lock(),
+						idle_ms: now_ms - h.last_activity.load(Ordering::Relaxed),
+						on_screen: window_focused && self.ui.is_visible(id),
+						in_delegation,
+						killed: h.killed.load(Ordering::Relaxed),
+					},
+					minutes,
+				)
+			})
+			.map(|entry| (entry.key().clone(), entry.value().clone()))
+			.collect();
+		for (id, h) in &picked {
+			info!(terminal = %id, session = ?h.session_id, "suspending an idle session");
+			h.suspended.store(true, Ordering::Relaxed);
+			signal(h);
+		}
+		picked.len()
+	}
+
+	/// The sessions the suspend tick killed and nobody has spawned since.
+	pub fn suspended(&self) -> Vec<SuspendedSession> {
+		self.suspended_sessions.iter().map(|e| e.value().clone()).collect()
 	}
 
 	/// The project and title topic of a live terminal, for F32's notification.
@@ -1951,6 +2010,7 @@ impl TerminalManager {
 					&& h.is_session(&opts.session_id)
 			})
 			.map(|t| t.key().clone());
+		self.suspended_sessions.remove(&opts.session_id);
 		if let Some(id) = live {
 			if opts.initial_prompt.is_some() {
 				return Err(AppError::Conflict(format!(
@@ -2387,6 +2447,7 @@ impl TerminalManager {
 			hooks: Mutex::new(suspend::HookState::default()),
 			topic: Mutex::new(None),
 			killed: AtomicBool::new(false),
+			suspended: AtomicBool::new(false),
 			last_activity: AtomicI64::new(now_ms()),
 			cwd: cwd_path.clone(),
 			ide,
@@ -2454,6 +2515,7 @@ impl TerminalManager {
 			self.on_status.clone(),
 			self.on_exit.clone(),
 			(self.terminals.clone(), self.delegations.clone()),
+			self.suspended_sessions.clone(),
 		);
 
 		Ok(id)
@@ -3037,6 +3099,7 @@ fn spawn_waiter(
 	on_status: StatusCb,
 	on_exit: ExitCb,
 	(terminals, delegations): (Arc<DashMap<TerminalId, Arc<TerminalHandle>>>, Arc<Delegations>),
+	suspended_sessions: Arc<DashMap<String, SuspendedSession>>,
 ) {
 	std::thread::Builder::new()
 		.name(format!("term-wait-{id}"))
@@ -3061,10 +3124,20 @@ fn spawn_waiter(
 				}
 				delegations.exited(session_id);
 			}
+			let suspended = handle.suspended.load(Ordering::Relaxed);
+			if let (true, Some(session_id), Some(agent)) =
+				(suspended, handle.effective_id(), handle.agent)
+			{
+				suspended_sessions.insert(
+					session_id.clone(),
+					SuspendedSession { session_id, agent: agent.id.to_string(), at_ms: now_ms() },
+				);
+			}
 			(on_exit)(TerminalExitEvent {
 				id: id.clone(),
 				code: exit_code,
 				killed: handle.killed.load(Ordering::Relaxed),
+				suspended,
 			});
 			terminals.remove(&id);
 		})
@@ -4870,6 +4943,124 @@ mod tests {
 		assert!(matches!(err, AppError::Conflict(_)), "{err}");
 		assert_eq!(mgr.list().len(), 1);
 		mgr.kill(&id).unwrap();
+	}
+
+	/// A Claude session parked at its prompt with a finished turn: what the
+	/// suspend tick looks for. The title parser is not under test, so the state
+	/// is set on the handle directly.
+	fn idle_claude(mgr: &TerminalManager) -> TerminalId {
+		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		let handle = mgr.terminals.get(&id).unwrap().value().clone();
+		*handle.status.lock() = TerminalStatus::WaitingInput;
+		*handle.hooks.lock() =
+			suspend::HookState { seen: true, turn_finished: true, ..Default::default() };
+		id
+	}
+
+	/// Sixteen minutes after now: past the default fifteen.
+	fn later() -> i64 {
+		now_ms() + 16 * 60_000
+	}
+
+	fn wait_exit(mgr: &TerminalManager, exit: &ExitLog, id: &str) -> TerminalExitEvent {
+		let started = std::time::Instant::now();
+		loop {
+			let event = exit.lock().unwrap().iter().find(|e| e.id == id).cloned();
+			if let Some(e) = event.filter(|_| mgr.terminals.get(id).is_none()) {
+				return e;
+			}
+			assert!(started.elapsed() < Duration::from_secs(10), "{id} never exited");
+			std::thread::sleep(Duration::from_millis(20));
+		}
+	}
+
+	#[test]
+	fn an_idle_finished_session_is_suspended_with_reason_suspended() {
+		let (mgr, _data, exit) = make_manager();
+		let id = idle_claude(&mgr);
+		assert_eq!(mgr.suspend_idle(later(), 15, false), 1);
+		let e = wait_exit(&mgr, &exit, &id);
+		assert!(e.suspended);
+		let suspended = mgr.suspended();
+		assert_eq!(suspended.len(), 1);
+		assert_eq!(suspended[0].session_id, opts(80, 24).session_id);
+		assert_eq!(suspended[0].agent, agents::CLAUDE);
+	}
+
+	#[test]
+	fn a_session_with_an_open_request_is_not_suspended() {
+		let (mgr, _data, _exit) = make_manager();
+		let id = idle_claude(&mgr);
+		mgr.terminals.get(&id).unwrap().hooks.lock().open_request = true;
+		assert_eq!(mgr.suspend_idle(later(), 15, false), 0);
+		assert_eq!(mgr.list().len(), 1);
+		mgr.kill(&id).unwrap();
+	}
+
+	#[test]
+	fn a_visible_session_in_a_focused_window_is_not_suspended() {
+		let (mgr, _data, exit) = make_manager();
+		let id = idle_claude(&mgr);
+		mgr.ui.show(&id);
+		assert_eq!(mgr.suspend_idle(later(), 15, true), 0);
+		// On screen in a window in the background is nobody's screen.
+		assert_eq!(mgr.suspend_idle(later(), 15, false), 1);
+		assert!(wait_exit(&mgr, &exit, &id).suspended);
+	}
+
+	#[test]
+	fn suspended_session_is_listed_until_respawned() {
+		let (mgr, _data, exit) = make_manager();
+		let id = idle_claude(&mgr);
+		mgr.suspend_idle(later(), 15, false);
+		wait_exit(&mgr, &exit, &id);
+		assert_eq!(mgr.suspended().len(), 1);
+		let again = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
+		assert!(mgr.suspended().is_empty());
+		mgr.kill(&again).unwrap();
+	}
+
+	#[test]
+	fn suspending_from_waiting_input_does_not_want_you() {
+		use crate::attention::{AttentionNotifier, NotifySink};
+
+		#[derive(Default)]
+		struct Sent(StdMutex<Vec<TerminalStatus>>);
+		impl NotifySink for Sent {
+			fn enabled(&self) -> bool {
+				true
+			}
+			fn context(&self, _id: &TerminalId) -> Option<AlertContext> {
+				None
+			}
+			fn send(&self, _id: &TerminalId, status: TerminalStatus, _: Option<&AlertContext>) {
+				self.0.lock().unwrap().push(status);
+			}
+		}
+
+		let sent = Arc::new(Sent::default());
+		let attention = Arc::new(AttentionNotifier::new(sent.clone(), Duration::ZERO));
+		attention.set_focused(false);
+		let exit: ExitLog = Arc::default();
+		let (a, ec) = (attention.clone(), exit.clone());
+		let mgr = TerminalManager::with_callbacks(
+			PathBuf::from(NO_STORE),
+			Arc::new(|_| {}),
+			Arc::new(move |e| a.on_status(&e)),
+			Arc::new(move |e| ec.lock().unwrap().push(e)),
+			crate::test_support::handle(),
+		);
+		let id = idle_claude(&mgr);
+		// The status the title would have reported before the session went idle.
+		(mgr.on_status)(TerminalStatusEvent {
+			id: id.clone(),
+			status: TerminalStatus::WaitingInput,
+			last_activity: 0,
+		});
+		assert_eq!(mgr.suspend_idle(later(), 15, false), 1);
+		wait_exit(&mgr, &exit, &id);
+		std::thread::sleep(Duration::from_millis(200));
+		assert!(sent.0.lock().unwrap().is_empty());
 	}
 
 	#[test]

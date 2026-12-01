@@ -416,7 +416,8 @@ export type SettingKey =
 	| 'usageTaskbarWidget'
 	| 'usageStatusLine'
 	| 'usageWarnPercent'
-	| 'usageCriticalPercent';
+	| 'usageCriticalPercent'
+	| 'sessionSuspendMinutes';
 
 /**
  * The update channel an install follows (F14, ADR-0064). Stored under
@@ -745,6 +746,15 @@ export interface TerminalExitEvent {
 	 *  exit code cannot tell them apart, and on the quit path this renderer may
 	 *  not live long enough to reason about it. */
 	killed: boolean;
+	/** True when the core suspended this idle session: resumable, not dead. */
+	suspended: boolean;
+}
+
+/** A session the core suspended and nobody has spawned since (`terminal.suspended`). */
+export interface SuspendedSession {
+	sessionId: string;
+	agent: string;
+	atMs: number;
 }
 
 // ── Git (F13) ──────────────────────────────────────────────────────────────

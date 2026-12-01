@@ -153,6 +153,8 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		tokio::spawn(watch_parent(pid, shared.clone()));
 	}
 	tokio::spawn(reap_ssh(shared.clone()));
+	#[cfg(windows)]
+	tokio::spawn(suspend_idle(shared.clone()));
 	info!(port, "qursor-core listening");
 	Ok(Server { port, secret, exited, shared })
 }
@@ -190,6 +192,33 @@ async fn reap_ssh(shared: Arc<Shared>) {
 			_ = tokio::time::sleep(SSH_REAP) => {
 				let core = &shared.core;
 				core.ssh.reap(|id| core.terminals.has_ssh_for(id) || core.tunnels.uses(id));
+			}
+		}
+	}
+}
+
+/// Idle Claude sessions are suspended (docs/superpowers/specs/2026-12-01-session-suspend-design.md §3).
+/// Windows only: the suspension and its resume are proven there first.
+#[cfg(windows)]
+async fn suspend_idle(shared: Arc<Shared>) {
+	use crate::models::SettingKey;
+	use crate::services::routines::numeric_setting;
+	const TICK: Duration = Duration::from_secs(30);
+	const DEFAULT_MINUTES: i64 = 15;
+	let mut stop = shared.stop.subscribe();
+	let mut tick = tokio::time::interval(TICK);
+	loop {
+		tokio::select! {
+			_ = stop.wait_for(|stopped| *stopped) => return,
+			_ = tick.tick() => {
+				let core = &shared.core;
+				// Read per tick, so a changed setting needs no restart.
+				let minutes = core
+					.db
+					.with(|c| Ok(numeric_setting(c, SettingKey::SessionSuspendMinutes, DEFAULT_MINUTES)))
+					.unwrap_or(DEFAULT_MINUTES);
+				let now = crate::services::usage::now_ms();
+				core.terminals.suspend_idle(now, minutes, core.attention.is_focused());
 			}
 		}
 	}
@@ -415,6 +444,7 @@ impl Shared {
 				Ok(Value::Null)
 			}
 			"terminal.list" => to_value(terminals.list()),
+			"terminal.suspended" => to_value(terminals.suspended()),
 			"terminal.visibility" => {
 				#[derive(Deserialize)]
 				#[serde(rename_all = "camelCase")]
