@@ -2040,7 +2040,21 @@ impl TerminalManager {
 			argv_override,
 		)?;
 		// Only once it is running: a failed resume leaves the session suspended.
-		self.suspended_sessions.remove(&session_id);
+		if self.suspended_sessions.remove(&session_id).is_some() {
+			// Its hooks were live before the suspend, and a resumed session that
+			// stays idle fires none: without this it could never sleep again. A
+			// hook that already landed on the new handle wins.
+			if let Some(h) = self.terminals.get(&id) {
+				let mut hooks = h.hooks.lock();
+				if !hooks.seen {
+					*hooks = suspend::HookState {
+						seen: true,
+						turn_finished: true,
+						..Default::default()
+					};
+				}
+			}
+		}
 		Ok(id)
 	}
 
@@ -5021,6 +5035,26 @@ mod tests {
 		let again = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
 		assert!(mgr.suspended().is_empty());
 		mgr.kill(&again).unwrap();
+	}
+
+	#[test]
+	fn a_resumed_session_starts_with_its_turn_finished() {
+		let (mgr, _data, exit) = make_manager();
+		let fresh = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		let hooks = *mgr.terminals.get(&fresh).unwrap().hooks.lock();
+		assert!(!hooks.seen && !hooks.turn_finished, "{hooks:?}");
+		mgr.kill(&fresh).unwrap();
+		wait_exit(&mgr, &exit, &fresh);
+		let id = idle_claude(&mgr);
+		mgr.suspend_idle(later(), 15, false);
+		wait_exit(&mgr, &exit, &id);
+		let again = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
+		let hooks = *mgr.terminals.get(&again).unwrap().hooks.lock();
+		mgr.kill(&again).unwrap();
+		assert!(
+			hooks.seen && hooks.turn_finished && !hooks.open_request && !hooks.busy,
+			"{hooks:?}"
+		);
 	}
 
 	#[test]
