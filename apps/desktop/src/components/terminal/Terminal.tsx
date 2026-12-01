@@ -1278,7 +1278,10 @@ export function resumeSuspended(
 	// was missed — it landed before the store knew the terminal, or the agent
 	// opened with a dialog of its own. The held keys are dropped, not sent: they
 	// could answer a question their owner has not read. The new key goes through.
-	const typedOnNew = next.term.onData(() => {
+	// `onKey`, not `onData`: xterm answers the agent's own queries through
+	// `onData` too (`CSI c`, focus reports once 1004 is on), and Claude Code
+	// asks at startup, so those would drop the keys with nothing typed.
+	const typedOnNew = next.term.onKey(() => {
 		if (old.held) finish();
 	});
 	const firstOutput = next.term.onWriteParsed(() => {

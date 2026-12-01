@@ -20,6 +20,7 @@ const { FakeTerm, core, outputs, terms } = vi.hoisted(() => {
 		}
 		private dataListeners = new Set<(d: string) => void>();
 		private parsedListeners = new Set<() => void>();
+		private keyListeners = new Set<() => void>();
 		loadAddon() {}
 		open() {}
 		attachCustomKeyEventHandler() {}
@@ -31,6 +32,10 @@ const { FakeTerm, core, outputs, terms } = vi.hoisted(() => {
 			this.dataListeners.add(cb);
 			return { dispose: () => this.dataListeners.delete(cb) };
 		}
+		onKey(cb: () => void) {
+			this.keyListeners.add(cb);
+			return { dispose: () => this.keyListeners.delete(cb) };
+		}
 		onWriteParsed(cb: () => void) {
 			this.parsedListeners.add(cb);
 			return { dispose: () => this.parsedListeners.delete(cb) };
@@ -39,9 +44,15 @@ const { FakeTerm, core, outputs, terms } = vi.hoisted(() => {
 			this.written.push(typeof data === 'string' ? data : new TextDecoder().decode(data));
 			for (const cb of this.parsedListeners) cb();
 		}
-		/** What typing does: xterm hands the keys to `onData`. */
+		/** Data with no keystroke behind it — a paste, or xterm's own reply to a
+		 *  query the agent sent: only `onData` hears it. */
 		input(data: string) {
 			for (const cb of this.dataListeners) cb(data);
+		}
+		/** What a keystroke does: `onKey`, then the same data to `onData`. */
+		type(data: string) {
+			for (const cb of this.keyListeners) cb();
+			this.input(data);
 		}
 		dispose() {
 			this.disposals++;
@@ -223,7 +234,7 @@ describe('resumeSuspended (issue #10)', () => {
 		// Nothing was held, so nothing is pending: the mark goes with the swap.
 		expect(useTerminalStore.getState().resuming.s7).toBeUndefined();
 
-		next.input('z');
+		next.type('z');
 		expect(core.write).toHaveBeenCalledWith(7, encoder.encode('z'));
 	});
 
@@ -281,13 +292,33 @@ describe('resumeSuspended (issue #10)', () => {
 		outputs.get('pty-9')?.(encoder.encode('a dialog, no prompt'));
 		expect(useTerminalStore.getState().resuming.s9).toBe(true);
 
-		next.input('c');
+		next.type('c');
 		expect(core.write).toHaveBeenCalledTimes(1);
 		expect(core.write).toHaveBeenCalledWith(7, encoder.encode('c'));
 		expect(useTerminalStore.getState().resuming.s9).toBeUndefined();
 
 		useTerminalStore.getState().setStatus('pty-9', 'waiting_input');
 		expect(core.write).toHaveBeenCalledTimes(1);
+	});
+
+	it('the_agents_own_terminal_replies_do_not_drop_held_keys', async () => {
+		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: 'pty-11', agent: 'claude', slot: 1 });
+		const { old } = suspendedScreen('s11');
+
+		await resumeSuspended('s11', 'p1', '/p');
+		await tick();
+		const next = terms[terms.length - 1];
+		old.term.type('ab');
+		outputs.get('pty-11')?.(encoder.encode('resumed'));
+		// Device attributes and a focus-in report, as Claude Code's startup draws.
+		next.input('\x1b[?1;2c');
+		next.input('\x1b[I');
+		expect(useTerminalStore.getState().resuming.s11).toBe(true);
+		core.write.mockClear();
+
+		useTerminalStore.getState().setStatus('pty-11', 'waiting_input');
+		expect(core.write).toHaveBeenCalledTimes(1);
+		expect(core.write).toHaveBeenCalledWith(7, encoder.encode('ab'));
 	});
 
 	it('held_keys_wait_for_the_stream_when_the_prompt_comes_first', async () => {
