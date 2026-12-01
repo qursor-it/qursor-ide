@@ -259,6 +259,40 @@ progetto usa-e-getta, registrando i payload:
 Se 1 o 2 falliscono, ci si ferma e si torna dal proprietario (il fallback "file" è
 più costoso e va riscelto).
 
+### Esiti (2026-12-01, Claude Code 2.1.333, Windows 11)
+
+Prova fatta con `claude -p` e con una sessione interattiva in un PTY, hook `http`
+verso un server di registrazione locale.
+
+1. **Header letterale: funziona.** `"headers": {"Authorization": "Bearer …"}` in
+   `--settings` inline arriva così com'è; niente `allowedEnvVars`. È la stessa strada
+   del token di `/mcp` in `--mcp-config` (`agent_tools/server.rs:114`).
+2. **Somma: funziona.** Un hook `Stop` nel `.claude/settings.json` del progetto e il
+   nostro scattano entrambi; senza il nostro `--settings` scatta solo il suo.
+3. Campi e comportamento:
+   - ogni corpo ha `hook_event_name`, `session_id`, `transcript_path`, `cwd`;
+   - `Stop`: `background_tasks` è un array di oggetti
+     (`{id, type: "shell", status: "running", description, command}`), vuoto quando
+     nulla gira; `session_crons` è un array. I task finiti spariscono dall'array;
+   - `PermissionRequest`: porta `tool_name` (`"Bash"`). Con risposta vuota il
+     dialogo normale compare (verificato sullo schermo);
+   - `Notification`: il tipo è nel campo `notification_type`
+     (`"permission_prompt"`), arriva dopo il `PermissionRequest`;
+   - `AskUserQuestion` produce in ordine `PreToolUse` (`tool_name:
+     "AskUserQuestion"`), **anche** `PermissionRequest` con lo stesso `tool_name`, poi,
+     dopo la risposta, `PostToolUse` e `Stop`;
+   - `Stop` può arrivare due volte di fila per lo stesso turno: la macchina degli
+     stati deve essere idempotente (lo è: `Stop` imposta, non conta);
+   - un messaggio di ritorno di un task in background (task-notification) produce
+     un `UserPromptSubmit` senza che il proprietario scriva: riapre il turno, corretto;
+   - **un permesso rifiutato con Esc non produce nessun evento** (né `Stop` né altro):
+     la richiesta resta "aperta" finché il proprietario non scrive o il titolo torna
+     "lavora". Errore nella direzione ammessa (la sessione resta accesa), accettato;
+   - `Elicitation`/`ElicitationResult` non provati (serve un server MCP che li
+     chieda): nomi dalla documentazione;
+   - una cartella nuova mostra prima il dialogo "Do you trust this folder?"; non
+     produce hook.
+
 ## Test
 
 - Unitari, nel core: la regola del §3 come funzione pura su uno stato (tutti i casi
