@@ -1208,14 +1208,15 @@ impl TerminalManager {
 	}
 
 	/// Kill every idle Claude session the suspend rule picks, marked as
-	/// suspended; answers how many. Ids first, signals after: no map guard is
-	/// held while a process tree dies and its waiter removes it.
+	/// suspended; answers how many. The map is copied out first: no shard guard
+	/// is held while the delegations are asked (they lock in the other order) or
+	/// while a process tree dies and its waiter removes it.
 	pub fn suspend_idle(&self, now_ms: i64, minutes: i64, window_focused: bool) -> usize {
-		let picked: Vec<(TerminalId, Arc<TerminalHandle>)> = self
-			.terminals
-			.iter()
-			.filter(|entry| {
-				let (id, h) = (entry.key(), entry.value());
+		let all: Vec<(TerminalId, Arc<TerminalHandle>)> =
+			self.terminals.iter().map(|e| (e.key().clone(), e.value().clone())).collect();
+		let picked: Vec<_> = all
+			.into_iter()
+			.filter(|(id, h)| {
 				let in_delegation = h.session_id.as_deref().is_some_and(|s| {
 					self.delegations.is_child(s) || !self.delegations.children_of(s).is_empty()
 				});
@@ -1233,7 +1234,6 @@ impl TerminalManager {
 					minutes,
 				)
 			})
-			.map(|entry| (entry.key().clone(), entry.value().clone()))
 			.collect();
 		for (id, h) in &picked {
 			info!(terminal = %id, session = ?h.session_id, "suspending an idle session");
@@ -2010,7 +2010,6 @@ impl TerminalManager {
 					&& h.is_session(&opts.session_id)
 			})
 			.map(|t| t.key().clone());
-		self.suspended_sessions.remove(&opts.session_id);
 		if let Some(id) = live {
 			if opts.initial_prompt.is_some() {
 				return Err(AppError::Conflict(format!(
@@ -2025,7 +2024,8 @@ impl TerminalManager {
 			.as_deref()
 			.or_else(|| opencode::is_session_id(&opts.session_id).then_some(agents::OPENCODE));
 		let agent = self.resolve_agent(requested, &opts.project_id, Some(&opts.session_id))?;
-		self.spawn_inner(
+		let session_id = opts.session_id.clone();
+		let id = self.spawn_inner(
 			PtyRequest {
 				session_id: Some(opts.session_id),
 				client_key: None,
@@ -2038,7 +2038,10 @@ impl TerminalManager {
 				agent: Some(agent),
 			},
 			argv_override,
-		)
+		)?;
+		// Only once it is running: a failed resume leaves the session suspended.
+		self.suspended_sessions.remove(&session_id);
+		Ok(id)
 	}
 
 	/// The one place a PTY comes into existence, for both kinds.
@@ -5018,6 +5021,17 @@ mod tests {
 		let again = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
 		assert!(mgr.suspended().is_empty());
 		mgr.kill(&again).unwrap();
+	}
+
+	#[test]
+	fn a_failed_respawn_leaves_the_session_suspended() {
+		let (mgr, _data, exit) = make_manager();
+		let id = idle_claude(&mgr);
+		mgr.suspend_idle(later(), 15, false);
+		wait_exit(&mgr, &exit, &id);
+		let missing = Some(vec!["/nonexistent/qursor-no-such-binary".into()]);
+		mgr.spawn_with_argv(opts(80, 24), missing).expect_err("no such binary");
+		assert_eq!(mgr.suspended().len(), 1);
 	}
 
 	#[test]
