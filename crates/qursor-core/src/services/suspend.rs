@@ -1,7 +1,7 @@
 //! When an idle Claude Code session may be suspended: the hook payloads reduced
 //! to a [`HookState`], and the rule over it (docs/superpowers/specs/2026-12-01-session-suspend-design.md).
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::services::terminal::TerminalStatus;
 
@@ -106,9 +106,66 @@ pub fn should_suspend(c: &Candidate, minutes: i64) -> bool {
 		&& !c.killed
 }
 
+/// The `hooks` object of a session's `--settings`: every event the suspend rule
+/// reads, posted to the session's own tools server. `AskUserQuestion` is matched
+/// on the tool events because that is the only tool whose call is a request
+/// waiting for the human.
+pub fn hooks_settings(port: u16, token: &str) -> Value {
+	let entry = json!([{
+		"type": "http",
+		"url": format!("http://127.0.0.1:{port}/hooks"),
+		"headers": { "Authorization": format!("Bearer {token}") },
+		"timeout": 5,
+	}]);
+	let plain = json!([{ "hooks": entry }]);
+	let ask = json!([{ "matcher": "AskUserQuestion", "hooks": entry }]);
+	json!({ "hooks": {
+		"Stop": plain,
+		"UserPromptSubmit": plain,
+		"PermissionRequest": plain,
+		"Elicitation": plain,
+		"ElicitationResult": plain,
+		"Notification": plain,
+		"PreToolUse": ask,
+		"PostToolUse": ask,
+	} })
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn hooks_settings_lists_every_observed_event() {
+		let v = hooks_settings(4321, "tok");
+		let hooks = v["hooks"].as_object().unwrap();
+		let mut names: Vec<_> = hooks.keys().map(String::as_str).collect();
+		names.sort_unstable();
+		assert_eq!(
+			names,
+			[
+				"Elicitation",
+				"ElicitationResult",
+				"Notification",
+				"PermissionRequest",
+				"PostToolUse",
+				"PreToolUse",
+				"Stop",
+				"UserPromptSubmit"
+			]
+		);
+		let stop = &hooks["Stop"][0];
+		assert!(stop.get("matcher").is_none());
+		let h = &stop["hooks"][0];
+		assert_eq!(h["type"], "http");
+		assert_eq!(h["url"], "http://127.0.0.1:4321/hooks");
+		assert_eq!(h["headers"]["Authorization"], "Bearer tok");
+		assert_eq!(h["timeout"], 5);
+		for tool in ["PreToolUse", "PostToolUse"] {
+			assert_eq!(hooks[tool][0]["matcher"], "AskUserQuestion");
+			assert_eq!(hooks[tool][0]["hooks"][0], *h);
+		}
+	}
 
 	fn stop(extra: &str) -> String {
 		format!(r#"{{"hook_event_name":"Stop"{extra}}}"#)

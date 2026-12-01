@@ -8,7 +8,7 @@
 //!
 //! **Why hand-rolled and not axum.** ADR-0017 § 4 rejected axum for the bridge
 //! because it drags hyper and tower in for one endpoint serving no HTTP; this
-//! endpoint serves HTTP, but it serves exactly one route, one method and one
+//! endpoint serves HTTP, but it serves two routes (`/mcp` and `/hooks`), one method and one
 //! content type, to one client, on loopback. The parser below is smaller than
 //! the dependency, and — like the bridge — its correctness is a security
 //! property, so being readable in one file is worth more than being general.

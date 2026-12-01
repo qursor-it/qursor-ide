@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
@@ -57,6 +57,7 @@ use crate::services::ide::scope;
 use crate::services::ide::server::IdeServer;
 use crate::services::ide::ui_state::UiState;
 use crate::services::osc_title::TitleScanner;
+use crate::services::suspend;
 use crate::services::usage::statusline;
 
 mod agent_use;
@@ -667,6 +668,9 @@ struct Attach {
 	cwd: PathBuf,
 	ide: IdeSlot,
 	agent_tools: Option<AgentToolsServer>,
+	/// Set to the handle once it is registered; what the tools server's hook
+	/// handler resolves its terminal through.
+	hook_target: Arc<OnceLock<Weak<TerminalHandle>>>,
 }
 
 impl TerminalHandle {
@@ -749,6 +753,8 @@ struct TerminalHandle {
 	#[cfg(windows)]
 	process_job: Option<WinProcessJob>,
 	status: Mutex<TerminalStatus>,
+	/// What this session's hooks have said so far (session suspend).
+	hooks: Mutex<suspend::HookState>,
 	/// The topic of the agent's last title (F32), for the desktop notification.
 	/// `None` until a Claude title arrives; Codex never sets it.
 	topic: Mutex<Option<String>>,
@@ -1478,6 +1484,7 @@ impl TerminalManager {
 		project_id: &str,
 		agent: &str,
 		cwd: &Path,
+		hook_target: Arc<OnceLock<Weak<TerminalHandle>>>,
 	) -> AppResult<AgentToolsServer> {
 		let store = self.routine_store.clone();
 		let author = session_id.to_string();
@@ -1597,7 +1604,17 @@ impl TerminalManager {
 			.with_delegations(delegation_tools)
 			.with_usage_limits(self.usage_limits.clone());
 		let _rt = self.runtime.enter();
-		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)), None)
+		// **Resolved late**: the server starts before the handle exists, so a hook
+		// that arrives first has nothing to land on and is dropped — the session
+		// has not started. The body is never logged.
+		let hooks: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |text| {
+			if let (Some(handle), Some(event)) =
+				(hook_target.get().and_then(Weak::upgrade), suspend::parse_hook(text))
+			{
+				handle.hooks.lock().apply(event);
+			}
+		});
+		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)), Some(hooks))
 	}
 
 	/// Stand up this session's IDE bridge (F20).
@@ -1871,10 +1888,10 @@ impl TerminalManager {
 		// the factorai binary as a helper that forwards `rate_limits` and then
 		// runs the user's own `statusLine`, whose other fields are kept here.
 		let statusline_on = self.usage_statusline_enabled.as_ref().is_none_or(|cb| cb());
+		let mut settings = serde_json::Map::new();
 		if let Some(sink) = self.usage_sink_dir.as_ref().filter(|_| statusline_on) {
 			if let Ok(exe) = std::env::current_exe() {
 				let user = statusline::user_statusline(claude_dir, cwd_path);
-				v.push("--settings".into());
 				// Written for the shell Claude Code will run it in: Git Bash, or
 				// PowerShell on a Windows machine without it — judged with the
 				// session's settings and the `PATH` the session is given.
@@ -1886,14 +1903,33 @@ impl TerminalManager {
 				// The profile's directory rides along, so the reading is filed
 				// under this profile even when the session itself was given no
 				// `CLAUDE_CONFIG_DIR` (the default profile) and resolves another.
-				v.push(statusline::settings_arg(
-					&exe,
-					sink,
-					claude_dir,
-					user.as_ref().map(|u| &u.settings),
-					shell,
-				));
+				settings.extend(
+					statusline::settings_arg(
+						&exe,
+						sink,
+						claude_dir,
+						user.as_ref().map(|u| &u.settings),
+						shell,
+					)
+					.as_object()
+					.cloned()
+					.expect("settings_arg builds an object"),
+				);
 			}
+		}
+		// **Claude's hooks ride in the same `--settings`**: the CLI takes one
+		// value, so the status line and the hooks are merged into it.
+		if let Some(tools) = tools {
+			settings.extend(
+				suspend::hooks_settings(tools.port(), tools.token())
+					.as_object()
+					.cloned()
+					.expect("hooks_settings builds an object"),
+			);
+		}
+		if !settings.is_empty() {
+			v.push("--settings".into());
+			v.push(serde_json::Value::Object(settings).to_string());
 		}
 		v.push(session_flag(claude_dir, cwd_path, session_id).into());
 		v.push(session_id.to_string());
@@ -2020,10 +2056,17 @@ impl TerminalManager {
 		// *agent* reach back into factorai, and a shell has no model in it to
 		// hand a tool to. Standing them up anyway would put two more listeners
 		// and two more lockfiles behind every `ls`.
+		let hook_target = Arc::new(OnceLock::new());
 		let agent_tools = match req.session_id.as_deref() {
 			None => None,
 			Some(session_id) => {
-				match self.start_agent_tools(session_id, &req.project_id, env_agent.id, &cwd_path) {
+				match self.start_agent_tools(
+					session_id,
+					&req.project_id,
+					env_agent.id,
+					&cwd_path,
+					hook_target.clone(),
+				) {
 					Ok(server) => Some(server),
 					Err(e) => {
 						warn!(error = %e, "agent tool server did not start; the session runs without it");
@@ -2268,6 +2311,7 @@ impl TerminalManager {
 			cwd: cwd_path,
 			ide,
 			agent_tools,
+			hook_target,
 		})
 	}
 
@@ -2288,6 +2332,7 @@ impl TerminalManager {
 			cwd: cwd_path,
 			ide,
 			agent_tools,
+			hook_target,
 		} = a;
 		let kind = req.kind;
 		let killer = child.clone_killer();
@@ -2348,6 +2393,7 @@ impl TerminalManager {
 				Some(a) if a.id != agents::CLAUDE => TerminalStatus::Unknown,
 				_ => TerminalStatus::Working,
 			}),
+			hooks: Mutex::new(suspend::HookState::default()),
 			topic: Mutex::new(None),
 			killed: AtomicBool::new(false),
 			last_activity: AtomicI64::new(now_ms()),
@@ -2364,6 +2410,7 @@ impl TerminalManager {
 		});
 
 		self.terminals.insert(id.clone(), handle.clone());
+		let _ = hook_target.set(Arc::downgrade(&handle));
 
 		// **A prompted Claude session announces `Working` at spawn** (F32). The
 		// handle is seeded `Working` silently, and `set_status` only emits on
@@ -2455,6 +2502,7 @@ impl TerminalManager {
 			cwd: PathBuf::from(label),
 			ide: IdeSlot::None,
 			agent_tools: None,
+			hook_target: Arc::default(),
 		})
 	}
 
@@ -2973,6 +3021,9 @@ fn set_status(
 			return;
 		}
 		*st = next;
+	}
+	if next == TerminalStatus::Working {
+		handle.hooks.lock().on_working();
 	}
 	let last_activity = handle.last_activity.load(Ordering::Relaxed);
 	(on_status)(TerminalStatusEvent { id: id.clone(), status: next, last_activity });
@@ -4972,6 +5023,82 @@ mod tests {
 			.argv_for(codex_desc(), &o.session_id, None, tmp.path(), Path::new(NO_STORE), None)
 			.expect("argv");
 		assert!(!argv.iter().any(|a| a == "--settings"), "{argv:?}");
+	}
+
+	fn settings_of(argv: &[String]) -> serde_json::Value {
+		let at: Vec<_> = (0..argv.len()).filter(|&i| argv[i] == "--settings").collect();
+		assert_eq!(at.len(), 1, "exactly one --settings: {argv:?}");
+		serde_json::from_str(&argv[at[0] + 1]).expect("valid json")
+	}
+
+	#[test]
+	fn claude_argv_carries_hooks_even_without_a_sink() {
+		let tmp = tempfile::TempDir::new().unwrap();
+		let (mut mgr, _data, _exit) = make_manager();
+		mgr.set_binary(PathBuf::from("/bin/echo"));
+		let o = opts(80, 24);
+		let _rt = crate::test_support::runtime().enter();
+		let tools = AgentToolsServer::start(Arc::new(|_| None), None).expect("bind");
+		let argv = mgr
+			.argv_for(
+				claude_desc(),
+				&o.session_id,
+				None,
+				tmp.path(),
+				Path::new(NO_STORE),
+				Some(&tools),
+			)
+			.expect("argv");
+		let settings = settings_of(&argv);
+		let hook = &settings["hooks"]["Stop"][0]["hooks"][0];
+		assert_eq!(hook["type"], "http");
+		assert!(hook["url"].as_str().unwrap().ends_with("/hooks"), "{hook}");
+		assert!(settings.get("statusLine").is_none());
+	}
+
+	#[test]
+	fn claude_argv_merges_hooks_and_statusline_in_one_settings() {
+		let tmp = tempfile::TempDir::new().unwrap();
+		let (mgr, _data, _exit) = make_manager();
+		let mut mgr = mgr.with_usage_sink_dir(tmp.path().join("sink"));
+		mgr.set_binary(PathBuf::from("/bin/echo"));
+		let o = opts(80, 24);
+		let _rt = crate::test_support::runtime().enter();
+		let tools = AgentToolsServer::start(Arc::new(|_| None), None).expect("bind");
+		let argv = mgr
+			.argv_for(
+				claude_desc(),
+				&o.session_id,
+				None,
+				tmp.path(),
+				Path::new(NO_STORE),
+				Some(&tools),
+			)
+			.expect("argv");
+		let settings = settings_of(&argv);
+		assert_eq!(settings["statusLine"]["type"], "command");
+		assert_eq!(settings["hooks"]["Stop"][0]["hooks"][0]["type"], "http");
+	}
+
+	#[test]
+	fn codex_argv_has_no_hooks() {
+		let tmp = tempfile::TempDir::new().unwrap();
+		let (mut mgr, _data, _exit) = make_manager();
+		mgr.set_binary(PathBuf::from("/bin/echo"));
+		let o = opts(80, 24);
+		let _rt = crate::test_support::runtime().enter();
+		let tools = AgentToolsServer::start(Arc::new(|_| None), None).expect("bind");
+		let argv = mgr
+			.argv_for(
+				codex_desc(),
+				&o.session_id,
+				None,
+				tmp.path(),
+				Path::new(NO_STORE),
+				Some(&tools),
+			)
+			.expect("argv");
+		assert!(!argv.iter().any(|a| a == "--settings" || a.contains("/hooks")), "{argv:?}");
 	}
 
 	#[test]
