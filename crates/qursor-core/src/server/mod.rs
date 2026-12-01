@@ -212,11 +212,18 @@ async fn suspend_idle(shared: Arc<Shared>) {
 			_ = stop.wait_for(|stopped| *stopped) => return,
 			_ = tick.tick() => {
 				let core = &shared.core;
-				// Read per tick, so a changed setting needs no restart.
-				let minutes = core
+				// Read per tick, so a changed setting needs no restart. A setting
+				// we cannot read suspends nothing this tick.
+				let minutes = match core
 					.db
-					.with(|c| Ok(numeric_setting(c, SettingKey::SessionSuspendMinutes, DEFAULT_MINUTES)))
-					.unwrap_or(DEFAULT_MINUTES);
+					.read(|c| Ok(numeric_setting(c, SettingKey::SessionSuspendMinutes, DEFAULT_MINUTES)))
+				{
+					Ok(minutes) => minutes,
+					Err(error) => {
+						warn!(%error, "could not read the suspend setting");
+						continue;
+					}
+				};
 				let now = crate::services::usage::now_ms();
 				core.terminals.suspend_idle(now, minutes, core.attention.is_focused());
 			}
