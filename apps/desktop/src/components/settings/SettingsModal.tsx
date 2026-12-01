@@ -40,6 +40,7 @@ import {
 	SETTINGS_SECTIONS,
 	CATCHUP,
 	CONCURRENT,
+	SUSPEND_MINUTES,
 	type SettingsSection,
 	type SettingsValues,
 } from '@lib/settingsDraft';
@@ -128,6 +129,7 @@ export function SettingsModal({ section, onSection, onClose }: SettingsModalProp
 			opencodeBinary: (await cmd.getSetting('openCodeBinaryPath')) ?? '',
 			routinesCatchupHours: (await cmd.getSetting('routinesCatchupHours')) ?? '',
 			routinesMaxConcurrent: (await cmd.getSetting('routinesMaxConcurrent')) ?? '',
+			sessionSuspendMinutes: (await cmd.getSetting('sessionSuspendMinutes')) ?? '',
 			updateChannel: channelOf(await cmd.getSetting('updateChannel')),
 			desktopNotifications: desktopNotificationsOf(await cmd.getSetting('desktopNotifications')),
 			confirmAgentDelegations: (await cmd.getSetting('confirmAgentDelegations')) !== 'off',
@@ -192,6 +194,7 @@ export function SettingsModal({ section, onSection, onClose }: SettingsModalProp
 								opencodeBinary: '',
 								routinesCatchupHours: '',
 								routinesMaxConcurrent: '',
+								sessionSuspendMinutes: '',
 								updateChannel: 'stable',
 								desktopNotifications: true,
 								confirmAgentDelegations: true,
@@ -222,6 +225,7 @@ interface SettingsFormProps {
 		| 'opencodeBinary'
 		| 'routinesCatchupHours'
 		| 'routinesMaxConcurrent'
+		| 'sessionSuspendMinutes'
 		| 'updateChannel'
 		| 'desktopNotifications'
 		| 'confirmAgentDelegations'
@@ -316,6 +320,11 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 			if (concurrent !== CONCURRENT(saved.routinesMaxConcurrent)) {
 				await cmd.setSetting('routinesMaxConcurrent', concurrent);
 			}
+			// Read by the core's suspend sweep every tick, so it needs no restart.
+			const suspend = SUSPEND_MINUTES(draft.sessionSuspendMinutes);
+			if (suspend !== SUSPEND_MINUTES(saved.sessionSuspendMinutes)) {
+				await cmd.setSetting('sessionSuspendMinutes', suspend);
+			}
 			// The channel the updater polls (ADR-0064). Checked straight away once
 			// saved, so switching to alpha finds the newest alpha now rather than
 			// in up to six hours — and the dev build's updater, which never runs,
@@ -383,6 +392,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 				opencodeBinary: paths.opencode ?? '',
 				routinesCatchupHours: catchup ?? '',
 				routinesMaxConcurrent: concurrent ?? '',
+				sessionSuspendMinutes: suspend ?? '',
 				updateChannel: draft.updateChannel,
 				desktopNotifications: draft.desktopNotifications,
 				confirmAgentDelegations: draft.confirmAgentDelegations,
@@ -838,6 +848,23 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									onCheckedChange={(v) => set('desktopNotifications', v)}
 								/>
 							</SettingRow>
+							<SettingRow
+								label="Sospendi le sessioni ferme dopo (minuti)"
+								htmlFor="settings-session-suspend"
+								description="Una sessione che ha finito viene chiusa e riparte quando torni sulla sua tab. Quelle che aspettano una tua risposta restano accese. 0 = mai."
+							>
+								<Input
+									id="settings-session-suspend"
+									data-testid="settings-session-suspend"
+									className="w-16"
+									type="number"
+									min={0}
+									max={1440}
+									placeholder="15"
+									value={draft.sessionSuspendMinutes}
+									onChange={(e) => set('sessionSuspendMinutes', e.target.value)}
+								/>
+							</SettingRow>
 						</div>
 					)}
 
@@ -1046,6 +1073,7 @@ function prefsOf(values: SettingsValues): Prefs {
 		opencodeBinary: _opencode,
 		routinesCatchupHours: _catchup,
 		routinesMaxConcurrent: _concurrent,
+		sessionSuspendMinutes: _suspend,
 		updateChannel: _channel,
 		desktopNotifications: _notifications,
 		confirmAgentDelegations: _confirmDelegations,

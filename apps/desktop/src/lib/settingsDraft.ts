@@ -90,6 +90,9 @@ export interface SettingsValues extends Prefs {
 	 *  parse failure, and normalised on the way out. */
 	routinesCatchupHours: string;
 	routinesMaxConcurrent: string;
+	/** Minutes before an idle finished session is suspended (the core reads it
+	 *  every tick); blank is the default, 15, and 0 is never. */
+	sessionSuspendMinutes: string;
 	/** The update channel (F14, ADR-0064). SQLite for the same reason: the
 	 *  update check runs in Rust and reads it there. */
 	updateChannel: UpdateChannel;
@@ -163,6 +166,7 @@ export const SECTION_FOR: Record<keyof SettingsValues, SettingsSection> = {
 	confirmCloseMiddleClick: 'confirmations',
 	confirmAgentDelegations: 'confirmations',
 	restoreTabs: 'sessions',
+	sessionSuspendMinutes: 'sessions',
 	desktopNotifications: 'sessions',
 	routinesCatchupHours: 'routines',
 	routinesMaxConcurrent: 'routines',
@@ -244,6 +248,7 @@ export function isDirty(saved: SettingsValues, draft: SettingsValues): boolean {
  *  the smallest cap that is still a cap. */
 export const CATCHUP = (text: string) => numericSetting(text, 0, 168);
 export const CONCURRENT = (text: string) => numericSetting(text, 1, 16);
+export const SUSPEND_MINUTES = (text: string) => numericSetting(text, 0, 1440);
 
 function sameValue(
 	saved: SettingsValues,
@@ -260,6 +265,11 @@ function sameValue(
 	}
 	if (key === 'routinesMaxConcurrent') {
 		return CONCURRENT(saved.routinesMaxConcurrent) === CONCURRENT(draft.routinesMaxConcurrent);
+	}
+	if (key === 'sessionSuspendMinutes') {
+		return (
+			SUSPEND_MINUTES(saved.sessionSuspendMinutes) === SUSPEND_MINUTES(draft.sessionSuspendMinutes)
+		);
 	}
 	// Normalised like the routines' fields: `85 ` and `85` are one setting.
 	if (key === 'usageWarnPercent' || key === 'usageCriticalPercent') {

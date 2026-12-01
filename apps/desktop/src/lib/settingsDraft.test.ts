@@ -12,6 +12,7 @@ import {
 	settingsSectionOf,
 	SECTION_FOR,
 	SETTINGS_SECTIONS,
+	SUSPEND_MINUTES,
 	type SettingsValues,
 	usageEndpointOf,
 	usageEndpointSetting,
@@ -33,6 +34,7 @@ const SAVED: SettingsValues = {
 	confirmCloseMiddleClick: true,
 	frontmatterOpen: true,
 	restoreTabs: true,
+	sessionSuspendMinutes: '',
 	desktopNotifications: true,
 	confirmAgentDelegations: true,
 	keymapOverrides: {},
@@ -154,6 +156,7 @@ describe('dirtySections', () => {
 			else if (key === 'opencodeBinary') draft.opencodeBinary = '/usr/local/bin/opencode';
 			else if (key === 'routinesCatchupHours') draft.routinesCatchupHours = '12';
 			else if (key === 'routinesMaxConcurrent') draft.routinesMaxConcurrent = '4';
+			else if (key === 'sessionSuspendMinutes') draft.sessionSuspendMinutes = '30';
 			else if (key === 'keymapOverrides') draft.keymapOverrides = { openSettings: null };
 			else if (key === 'prReviewInstructions') draft.prReviewInstructions = 'Focus on tests.';
 			else if (key === 'updateChannel') draft.updateChannel = 'alpha';
@@ -238,6 +241,23 @@ describe('the routine settings', () => {
 		const saved: SettingsValues = { ...SAVED, routinesMaxConcurrent: '3' };
 		expect(isDirty(saved, { ...saved, routinesMaxConcurrent: ' 3 ' })).toBe(false);
 		expect(isDirty(saved, { ...saved, routinesMaxConcurrent: '4' })).toBe(true);
+	});
+});
+
+describe('the session suspend setting', () => {
+	it('keeps zero, which is never, and refuses what is not a whole number in range', () => {
+		expect(SUSPEND_MINUTES('')).toBeNull();
+		expect(SUSPEND_MINUTES('0')).toBe('0');
+		expect(SUSPEND_MINUTES(' 15 ')).toBe('15');
+		expect(SUSPEND_MINUTES('-1')).toBeNull();
+		expect(SUSPEND_MINUTES('abc')).toBeNull();
+		expect(SUSPEND_MINUTES('1441')).toBeNull();
+	});
+
+	it('is a change in the sessions section, but not for whitespace', () => {
+		const saved: SettingsValues = { ...SAVED, sessionSuspendMinutes: '15' };
+		expect(dirtySections(saved, { ...saved, sessionSuspendMinutes: '0' })).toEqual(['sessions']);
+		expect(isDirty(saved, { ...saved, sessionSuspendMinutes: ' 15 ' })).toBe(false);
 	});
 });
 
