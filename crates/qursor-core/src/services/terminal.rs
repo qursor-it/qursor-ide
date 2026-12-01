@@ -5024,15 +5024,9 @@ mod tests {
 	}
 
 	#[test]
-	#[cfg(unix)]
 	fn working_status_resets_the_hook_flags_of_the_last_turn() {
 		let (mgr, _data, _exit) = make_manager();
-		let id = mgr
-			.spawn_with_argv(
-				opts(80, 24),
-				Some(vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()]),
-			)
-			.unwrap();
+		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).unwrap();
 		let handle = mgr.terminals.get(&id).map(|h| h.value().clone()).unwrap();
 		let on_status: StatusCb = Arc::new(|_| {});
 		set_status(&id, &handle, TerminalStatus::WaitingInput, &on_status);
