@@ -153,7 +153,7 @@ Every open session tab is a live agent process with its own MCP server and helpe
 - Side effect: the CLI appends metadata lines (`tools-used`, `derived-from`, `session-owner`, ~300 B) to the transcript on every resume/exit, even with no message. This is also what touches every transcript in the same minute when all tabs restore or close together (the colleague's point f): not qursor, which never writes `.jsonl`.
 
 **Design**, to spec before building (touches UX and plan 2, survival):
-- [x] A session is idle when it has had no input and no output for N minutes (default 15, configurable, can be off), is not `working`, is not waiting for a permission, and its process tree holds nothing beyond the known MCP servers (no background command the agent started; on Windows the Job Object lists the tree).
+- [x] A session is idle when it has had no input and no output for N minutes (default 15, configurable, can be off), is not `working`, is not waiting for a permission, and has no background work: the last `Stop` hook listed no `background_tasks` and no `session_crons` (the process tree is not inspected).
 - [x] Suspend: kill the tree, keep the tab and its last screen, badge it "suspended".
 - [x] Resume on focus, not on the next message: selecting the tab respawns `--resume <id>` at once; the badge reads "resuming…" for the ~1.5–2.2 s, and keystrokes typed meanwhile are held and delivered when the CLI is ready. No hover pre-warm: the measured time does not need it.
 - [x] Decide how it interacts with sessions kept running after the app closes (plan 2).
@@ -192,3 +192,27 @@ On Windows a session's whole tree dies with its Job Object. On POSIX, `TerminalH
 
 - [ ] Return the error (or log it and skip the pass) instead of the default; keep the default only for a missing row.
 - [ ] A test with a failing settings read.
+
+---
+
+## #14 `/clear` gives a Claude tab a new session id the tab never adopts
+
+**State:** open · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** final review of the session suspend work (ADR-0128), confirmed on Claude Code 2.1.333
+
+After `/clear` the CLI continues under a new session id: later hook payloads carry it (seen 31936665 -> 3bb861d8). The tab and the core keep the id it was spawned with, so a restart (F16) or a resume brings back the pre-clear conversation. Since ADR-0128 such a tab is never suspended (`HookState::session_moved`), which avoids the wrong resume but leaves the process alive.
+
+- [ ] Adopt the hook's `session_id` as the terminal's id, through the path Codex already uses (`adopt_session` in `crates/qursor-core/src/services/terminal.rs`, `SessionAdoptedEvent` to the renderer).
+- [ ] Then let a `/clear`-ed session be suspended again (drop the `session_moved` blocker or reset it on adoption). Test both.
+
+---
+
+## #15 Session resume: polish leftovers
+
+**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-01 · **From:** reviews of the session suspend renderer work (ADR-0128, `resumeSuspended` in `apps/desktop/src/components/terminal/Terminal.tsx`)
+
+- [ ] The swap at the first output may show a blank frame before the CLI redraws.
+- [ ] The old screen is not refit when the window resizes during a resume.
+- [ ] A remount mid-resume focuses the hidden xterm, so the visible one has no caret.
+- [ ] A suspended tab with no xterm after a renderer reload spawns on mount even if the window is unfocused.
+- [ ] A new terminal that exits before any output leaves the old screen under "Resuming…" until restart or close.
+- [ ] Paste, IME and `pressKey` into the new screen do not end the key hold (only matters when the first `✳` was missed).
