@@ -1667,10 +1667,13 @@ impl TerminalManager {
 		// that arrives first has nothing to land on and is dropped — the session
 		// has not started. The body is never logged.
 		let hooks: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |text| {
-			if let (Some(handle), Some(event)) =
+			if let (Some(handle), Some((event, session))) =
 				(hook_target.get().and_then(Weak::upgrade), suspend::parse_hook(text))
 			{
-				handle.hooks.lock().apply(event);
+				let moved = session.is_some_and(|s| !handle.is_session(&s));
+				let mut hooks = handle.hooks.lock();
+				hooks.session_moved |= moved;
+				hooks.apply(event);
 			}
 		});
 		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)), Some(hooks))

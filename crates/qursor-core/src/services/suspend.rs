@@ -15,8 +15,9 @@ pub enum HookEvent {
 	Other,
 }
 
-/// `None` when the body is not JSON or names no `hook_event_name`.
-pub fn parse_hook(body: &str) -> Option<HookEvent> {
+/// The event and the payload's `session_id`; `None` when the body is not JSON
+/// or names no `hook_event_name`.
+pub fn parse_hook(body: &str) -> Option<(HookEvent, Option<String>)> {
 	let v: Value = serde_json::from_str(body).ok()?;
 	let name = v.get("hook_event_name")?.as_str()?;
 	let tool = v.get("tool_name").and_then(Value::as_str);
@@ -25,7 +26,8 @@ pub fn parse_hook(body: &str) -> Option<HookEvent> {
 		None => false,
 		Some(list) => list.as_array().is_none_or(|a| !a.is_empty()),
 	};
-	Some(match name {
+	let session_id = v.get("session_id").and_then(Value::as_str).map(String::from);
+	let event = match name {
 		"Stop" => {
 			HookEvent::Stop { busy: non_empty("background_tasks") || non_empty("session_crons") }
 		}
@@ -43,7 +45,8 @@ pub fn parse_hook(body: &str) -> Option<HookEvent> {
 		"PostToolUse" if tool == Some("AskUserQuestion") => HookEvent::RequestClosed,
 		"ElicitationResult" => HookEvent::RequestClosed,
 		_ => HookEvent::Other,
-	})
+	};
+	Some((event, session_id))
 }
 
 /// What a session's hooks have said so far.
@@ -53,6 +56,9 @@ pub struct HookState {
 	pub turn_finished: bool,
 	pub open_request: bool,
 	pub busy: bool,
+	/// A hook named another session id: `/clear` moved the CLI to a new
+	/// session, and a resume would bring back the one before it.
+	pub session_moved: bool,
 }
 
 impl HookState {
@@ -100,6 +106,7 @@ pub fn should_suspend(c: &Candidate, minutes: i64) -> bool {
 		&& c.hooks.turn_finished
 		&& !c.hooks.open_request
 		&& !c.hooks.busy
+		&& !c.hooks.session_moved
 		&& c.idle_ms >= minutes.saturating_mul(60_000)
 		&& !c.on_screen
 		&& !c.in_delegation
@@ -140,6 +147,17 @@ pub fn hooks_settings(port: u16, token: &str) -> Map<String, Value> {
 mod tests {
 	use super::*;
 
+	fn event(body: &str) -> Option<HookEvent> {
+		parse_hook(body).map(|(e, _)| e)
+	}
+
+	#[test]
+	fn the_payload_session_id_comes_back_with_the_event() {
+		let body = r#"{"hook_event_name":"Stop","session_id":"s-1"}"#;
+		assert_eq!(parse_hook(body), Some((HookEvent::Stop { busy: false }, Some("s-1".into()))));
+		assert_eq!(parse_hook(&stop("")), Some((HookEvent::Stop { busy: false }, None)));
+	}
+
 	#[test]
 	fn hooks_settings_lists_every_observed_event() {
 		let v = hooks_settings(4321, "tok");
@@ -179,43 +197,43 @@ mod tests {
 	#[test]
 	fn stop_without_background_work_is_not_busy() {
 		let body = stop(r#","background_tasks":[],"session_crons":[]"#);
-		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: false }));
-		assert_eq!(parse_hook(&stop("")), Some(HookEvent::Stop { busy: false }));
+		assert_eq!(event(&body), Some(HookEvent::Stop { busy: false }));
+		assert_eq!(event(&stop("")), Some(HookEvent::Stop { busy: false }));
 	}
 
 	#[test]
 	fn stop_with_a_background_task_is_busy() {
 		let body = stop(r#","background_tasks":[{"id":"b1"}]"#);
-		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: true }));
+		assert_eq!(event(&body), Some(HookEvent::Stop { busy: true }));
 	}
 
 	#[test]
 	fn stop_with_a_session_cron_is_busy() {
 		let body = stop(r#","background_tasks":[],"session_crons":[{"id":"c1"}]"#);
-		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: true }));
+		assert_eq!(event(&body), Some(HookEvent::Stop { busy: true }));
 	}
 
 	#[test]
 	fn pre_tool_use_opens_a_request_only_for_ask_user_question() {
 		let pre =
 			|tool: &str| format!(r#"{{"hook_event_name":"PreToolUse","tool_name":"{tool}"}}"#);
-		assert_eq!(parse_hook(&pre("Bash")), Some(HookEvent::Other));
-		assert_eq!(parse_hook(&pre("AskUserQuestion")), Some(HookEvent::RequestOpened));
+		assert_eq!(event(&pre("Bash")), Some(HookEvent::Other));
+		assert_eq!(event(&pre("AskUserQuestion")), Some(HookEvent::RequestOpened));
 	}
 
 	#[test]
 	fn permission_request_opens_whatever_the_tool() {
 		let body = r#"{"hook_event_name":"PermissionRequest","tool_name":"AskUserQuestion"}"#;
-		assert_eq!(parse_hook(body), Some(HookEvent::RequestOpened));
+		assert_eq!(event(body), Some(HookEvent::RequestOpened));
 	}
 
 	#[test]
 	fn notification_opens_a_request_only_for_prompts() {
 		let n =
 			|t: &str| format!(r#"{{"hook_event_name":"Notification","notification_type":"{t}"}}"#);
-		assert_eq!(parse_hook(&n("permission_prompt")), Some(HookEvent::RequestOpened));
-		assert_eq!(parse_hook(&n("elicitation_dialog")), Some(HookEvent::RequestOpened));
-		assert_eq!(parse_hook(&n("idle_prompt")), Some(HookEvent::Other));
+		assert_eq!(event(&n("permission_prompt")), Some(HookEvent::RequestOpened));
+		assert_eq!(event(&n("elicitation_dialog")), Some(HookEvent::RequestOpened));
+		assert_eq!(event(&n("idle_prompt")), Some(HookEvent::Other));
 	}
 
 	#[test]
@@ -223,15 +241,15 @@ mod tests {
 		let post = r#"{"hook_event_name":"PostToolUse","tool_name":"AskUserQuestion"}"#;
 		let bash = r#"{"hook_event_name":"PostToolUse","tool_name":"Bash"}"#;
 		let result = r#"{"hook_event_name":"ElicitationResult"}"#;
-		assert_eq!(parse_hook(post), Some(HookEvent::RequestClosed));
-		assert_eq!(parse_hook(bash), Some(HookEvent::Other));
-		assert_eq!(parse_hook(result), Some(HookEvent::RequestClosed));
+		assert_eq!(event(post), Some(HookEvent::RequestClosed));
+		assert_eq!(event(bash), Some(HookEvent::Other));
+		assert_eq!(event(result), Some(HookEvent::RequestClosed));
 	}
 
 	#[test]
 	fn invalid_json_or_a_missing_event_name_is_none() {
-		assert_eq!(parse_hook("{"), None);
-		assert_eq!(parse_hook(r#"{"tool_name":"Bash"}"#), None);
+		assert_eq!(event("{"), None);
+		assert_eq!(event(r#"{"tool_name":"Bash"}"#), None);
 	}
 
 	#[test]
@@ -273,7 +291,7 @@ mod tests {
 		Candidate {
 			claude_agent: true,
 			status: TerminalStatus::WaitingInput,
-			hooks: HookState { seen: true, turn_finished: true, open_request: false, busy: false },
+			hooks: HookState { seen: true, turn_finished: true, ..Default::default() },
 			idle_ms: MIN * 60_000,
 			on_screen: false,
 			in_delegation: false,
@@ -300,6 +318,7 @@ mod tests {
 		blocked_by("turn not finished", |c| c.hooks.turn_finished = false);
 		blocked_by("open request", |c| c.hooks.open_request = true);
 		blocked_by("busy", |c| c.hooks.busy = true);
+		blocked_by("session moved", |c| c.hooks.session_moved = true);
 		blocked_by("one ms short", |c| c.idle_ms = MIN * 60_000 - 1);
 		blocked_by("on screen", |c| c.on_screen = true);
 		blocked_by("in delegation", |c| c.in_delegation = true);
@@ -309,9 +328,9 @@ mod tests {
 	#[test]
 	fn a_task_list_that_is_not_an_array_counts_as_busy() {
 		let body = stop(r#","background_tasks":"running""#);
-		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: true }));
+		assert_eq!(event(&body), Some(HookEvent::Stop { busy: true }));
 		let body = stop(r#","session_crons":null"#);
-		assert_eq!(parse_hook(&body), Some(HookEvent::Stop { busy: true }));
+		assert_eq!(event(&body), Some(HookEvent::Stop { busy: true }));
 	}
 
 	#[test]
