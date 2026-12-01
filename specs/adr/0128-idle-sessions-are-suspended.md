@@ -37,8 +37,9 @@ event carries `suspended: true`. The core remembers the suspended sessions in
 memory (`terminal.suspended`) until the session spawns again. The tab stays,
 marked "Suspended", and keeps its last screen. When it comes to the front in a
 focused window the renderer spawns it again with `--resume` and shows
-"Resuming…" until the new screen draws its first output. Keys typed before that
-are held and delivered at the first `waiting_input`; the first key typed into
+"Resuming…" until the new screen draws its first output, or, when keys were
+held, until the CLI is ready. Keys typed before the new screen draws are held
+and delivered at the first `waiting_input`; the first key typed into
 the new screen, or a resume that dies, drops them, because delivering them
 could answer a dialog the owner has not read.
 
@@ -49,8 +50,16 @@ and SSH tabs are never suspended.
 ## Consequences
 
 When in doubt the session stays on: the error this accepts is "uses RAM", never
-"lost your request". An Esc-denied permission raises no hook, so its session
-stays on until the owner types. A process the agent started detached outside
+"lost your request". An Esc-interrupted turn or an Esc-denied permission fires
+no hook, so that session stays awake until the next completed turn. A status
+line with `refreshInterval` produces periodic output and keeps its session
+awake. A tab where `/clear` ran is never suspended: later hooks name a new
+session id, and resuming the tab's own would bring back the pre-clear
+conversation (a gap that predates this: the tab never adopts the new id). A
+resumed session is suspendable again although an idle resume fires no hook,
+because the core remembers that hooks were live for it. A failed resume can be
+retried once per renderer reload, since the core keeps the session in
+`terminal.suspended`. A process the agent started detached outside
 Claude's own background-task mechanism is killed with the session; the owner
 accepted that. A routine always starts a new session id, so it never meets a
 suspended one. Tabs restored after an app restart are unchanged (F16). Plan 2

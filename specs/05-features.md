@@ -3276,7 +3276,8 @@ or output for `sessionSuspendMinutes` (Settings, default 15, `0` = never) is
 closed by the core. The tab stays, its status dot reads "Suspended" instead of
 "Stopped", and its last screen stays visible. When the tab is shown in a focused
 window it spawns `--resume` on its own and reads "Resuming…" until the resumed
-CLI draws its first output, about 2 s; clicking it does not restart it the old
+CLI draws its first output, about 2 s, or, when keys were typed meanwhile, until
+it is ready (`waiting_input`); clicking it does not restart it the old
 way, because that would throw the old screen away. Keys typed meanwhile are held
 and delivered at the CLI's first `waiting_input`, and dropped if the owner types
 into the new screen first or the resume dies. A suspended tab is not a live
