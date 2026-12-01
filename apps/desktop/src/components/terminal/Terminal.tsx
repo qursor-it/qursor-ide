@@ -790,10 +790,11 @@ export function getOrCreateTerm(
 
 	// Forward keystrokes to the live PTY, encoded once and sent as an `Input`
 	// frame. Asks the store at call time whether there is still a PTY. The old
-	// screen of a resuming session holds them instead (`resumeSuspended`).
+	// screen of a resuming session holds them instead (`resumeSuspended`), all
+	// but its focus reports, which describe a screen the new agent never had.
 	const dataSub = term.onData((d) => {
 		if (entry.held !== undefined) {
-			entry.held += d;
+			if (d !== '[I' && d !== '[O') entry.held += d;
 		} else if (entry.stream && entry.terminalId()) {
 			coreClient().write(entry.stream.slot, encoder.encode(d));
 		}

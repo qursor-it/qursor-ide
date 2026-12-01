@@ -185,6 +185,22 @@ describe('resumeSuspended (issue #10)', () => {
 		expect(core.write).toHaveBeenCalledTimes(1);
 	});
 
+	it('focus_reports_from_the_old_screen_are_not_held', async () => {
+		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: 'pty-f', agent: 'claude', slot: 1 });
+		const { old } = suspendedScreen('sf');
+
+		const resumed = resumeSuspended('sf', 'p1', '/p');
+		old.term.input('[O');
+		old.term.input('a');
+		old.term.input('[I');
+		await resumed;
+		await tick();
+
+		useTerminalStore.getState().setStatus('pty-f', 'waiting_input');
+		expect(core.write).toHaveBeenCalledTimes(1);
+		expect(core.write).toHaveBeenCalledWith(7, encoder.encode('a'));
+	});
+
 	it('the_old_screen_stays_until_first_output', async () => {
 		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: 'pty-3', agent: 'claude', slot: 1 });
 		const { container, old } = suspendedScreen('s3');
