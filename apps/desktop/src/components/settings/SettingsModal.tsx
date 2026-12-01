@@ -848,23 +848,26 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									onCheckedChange={(v) => set('desktopNotifications', v)}
 								/>
 							</SettingRow>
-							<SettingRow
-								label="Suspend idle sessions after (minutes)"
-								htmlFor="settings-session-suspend"
-								description="A session that has finished is closed and restarts when you return to its tab. Sessions waiting for your answer stay running. 0 = never."
-							>
-								<Input
-									id="settings-session-suspend"
-									data-testid="settings-session-suspend"
-									className="w-16"
-									type="number"
-									min={0}
-									max={1440}
-									placeholder="15"
-									value={draft.sessionSuspendMinutes}
-									onChange={(e) => set('sessionSuspendMinutes', e.target.value)}
-								/>
-							</SettingRow>
+							{/* The suspend tick runs only on Windows. */}
+							{isWindows() && (
+								<SettingRow
+									label="Suspend idle sessions after (minutes)"
+									htmlFor="settings-session-suspend"
+									description="A session that has finished is closed and restarts when you return to its tab. Sessions waiting for your answer stay running. 0 = never."
+								>
+									<Input
+										id="settings-session-suspend"
+										data-testid="settings-session-suspend"
+										className="w-16"
+										type="number"
+										min={0}
+										max={1440}
+										placeholder="15"
+										value={draft.sessionSuspendMinutes}
+										onChange={(e) => set('sessionSuspendMinutes', e.target.value)}
+									/>
+								</SettingRow>
+							)}
 						</div>
 					)}
 
