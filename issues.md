@@ -138,9 +138,24 @@ Two `tokio::time::timeout` calls were built as the argument of `block_on`, on th
 
 Every open session tab is a live agent process with its own MCP server and helpers (`uvx`, shells). There is no inactivity timeout (only `GRACE`, `PARENT_POLL`, `SSH_REAP` in `crates/qursor-core/src/server/mod.rs:42-48`), so an app left open for weeks with many tabs holds them all. They are not orphans: tab close and quit kill the whole tree (Job Object, `terminal.rs:428-457`, `673-688`, `2619-2643`).
 
-Proposal, to design before building (touches UX and plan 2, survival):
-- [ ] An idle session (no input, no output, not `working`) is suspended after a configurable time (default 15 min): kill the tree, keep the tab.
-- [ ] The tab shows it is suspended; the next message or focus respawns it with `--resume <id>`.
+**Cost of suspending, measured 2026-11-30** (release qursor-core, ConPTY + factorai MCP + the user's MCP servers, Claude Code 2.1.332, Windows 11, 3 runs each):
+
+| Case | First byte | Input box ready | Screen settled |
+|---|---|---|---|
+| New session (no transcript) | ~210 ms | ~1.5 s | ~1.5 s |
+| Resume, 486 KB transcript | ~235 ms | ~1.7 s | ~1.7 s |
+| Resume, 6 MB transcript | ~255 ms | ~2.2 s | ~2.8 s |
+
+- Resume is almost the CLI's fixed start-up (~1.5 s); the transcript adds 0.2–0.7 s even at 6 MB.
+- Tokens: nothing extra. The prompt cache lives minutes, so after 15 idle minutes the next message re-reads the context whether the process stayed alive or not; `--resume` makes no API call until a message is sent.
+- Lost on suspend: only what lives inside the process (background commands the agent started, MCP server state). Conversation, files and permissions stay.
+- Saved: ~200–250 MB per idle session (`claude` + its MCP servers).
+- Side effect: the CLI appends metadata lines (`tools-used`, `derived-from`, `session-owner`, ~300 B) to the transcript on every resume/exit, even with no message. This is also what touches every transcript in the same minute when all tabs restore or close together (the colleague's point f): not qursor, which never writes `.jsonl`.
+
+**Design**, to spec before building (touches UX and plan 2, survival):
+- [ ] A session is idle when it has had no input and no output for N minutes (default 15, configurable, can be off), is not `working`, is not waiting for a permission, and its process tree holds nothing beyond the known MCP servers (no background command the agent started; on Windows the Job Object lists the tree).
+- [ ] Suspend: kill the tree, keep the tab and its last screen, badge it "suspended".
+- [ ] Resume on focus, not on the next message: selecting the tab respawns `--resume <id>` at once; the badge reads "resuming…" for the ~1.5–2.2 s, and keystrokes typed meanwhile are held and delivered when the CLI is ready. No hover pre-warm: the measured time does not need it.
 - [ ] Decide how it interacts with sessions kept running after the app closes (plan 2).
 
 ---
