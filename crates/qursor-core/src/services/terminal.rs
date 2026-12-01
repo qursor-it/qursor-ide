@@ -4762,13 +4762,17 @@ mod tests {
 		mgr.kill(&id).unwrap();
 	}
 
-	#[cfg(unix)]
+	/// A child that stays alive `secs` seconds (0: exits at once).
 	fn sleeper(secs: u32) -> Option<Vec<String>> {
-		Some(vec!["/bin/sh".into(), "-c".into(), format!("sleep {secs}")])
+		#[cfg(unix)]
+		let argv = vec!["/bin/sh".into(), "-c".into(), format!("sleep {secs}")];
+		// `timeout` refuses a console it cannot read from; `ping` just waits.
+		#[cfg(windows)]
+		let argv = vec!["cmd".into(), "/c".into(), format!("ping -n {} 127.0.0.1 >nul", secs + 1)];
+		Some(argv)
 	}
 
 	#[test]
-	#[cfg(unix)]
 	fn a_second_spawn_of_a_live_session_returns_the_same_terminal() {
 		let (mgr, _data, _exit) = make_manager();
 		let first = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
@@ -4781,7 +4785,6 @@ mod tests {
 	}
 
 	#[test]
-	#[cfg(unix)]
 	fn concurrent_spawns_of_one_session_yield_one_terminal() {
 		let (mgr, _data, _exit) = make_manager();
 		let mgr = Arc::new(mgr);
@@ -4800,7 +4803,6 @@ mod tests {
 	}
 
 	#[test]
-	#[cfg(unix)]
 	fn a_session_spawns_afresh_after_its_terminal_exits() {
 		let (mgr, _data, exit) = make_manager();
 		let first = mgr.spawn_with_argv(opts(80, 24), sleeper(0)).expect("spawn");
@@ -4816,7 +4818,6 @@ mod tests {
 	}
 
 	#[test]
-	#[cfg(unix)]
 	fn a_prompt_for_a_live_session_is_refused_not_dropped() {
 		let (mgr, _data, _exit) = make_manager();
 		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
