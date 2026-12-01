@@ -100,6 +100,7 @@ const DRAG_START_PX = 4;
 export function SessionTabs() {
 	const bySession = useTerminalStore((s) => s.bySession);
 	const suspended = useTerminalStore((s) => s.suspended);
+	const resuming = useTerminalStore((s) => s.resuming);
 	const unseen = useAttentionStore((s) => s.unseen);
 	// Two scalar selectors and one memo, rather than a selector returning an
 	// object: a fresh reference on every store read re-renders forever, which is
@@ -149,12 +150,13 @@ export function SessionTabs() {
 			tabsInKnownProjects(openTabs, projectsQ.data).map((t) => ({
 				sessionId: t.sessionId,
 				projectId: t.projectId,
-				status:
-					bySession[t.sessionId]?.status ??
-					(suspended[t.sessionId] ? ('suspended' as const) : ('stopped' as const)),
+				status: resuming[t.sessionId]
+					? ('resuming' as const)
+					: (bySession[t.sessionId]?.status ??
+						(suspended[t.sessionId] ? ('suspended' as const) : ('stopped' as const))),
 				unseen: unseen[t.sessionId] === true,
 			})),
-		[openTabs, projectsQ.data, bySession, suspended, unseen],
+		[openTabs, projectsQ.data, bySession, suspended, resuming, unseen],
 	);
 
 	// Pull request tabs share the strip, and their project's group (F31). Same

@@ -24,6 +24,7 @@ import { cmd, copyText, type DragDropEvent, events, openExternally } from '@lib/
 import { isMacOS, isWindows } from '@lib/platform';
 import { currentTheme, onThemeChange } from '@lib/theme';
 import { terminalOptions } from '@lib/monoFont';
+import { useAttentionStore } from '@store/attentionStore';
 import { useGitModeStore } from '@store/gitModeStore';
 import { currentPrefs, usePrefsStore } from '@store/prefsStore';
 import { liveAdopted, useTerminalStore } from '@store/terminalStore';
@@ -389,6 +390,14 @@ if (typeof document !== 'undefined' && 'fonts' in document) {
 // Memoises the spawn so StrictMode's double-invoke (and any concurrent caller)
 // shares ONE `terminal_spawn` rather than racing two.
 const spawnInFlight = new Map<string, Promise<string>>();
+
+/** Keys typed into a session while it resumes (issue #10), by session id: there
+ *  from the resume's start until its agent first waits for input, which is when
+ *  they are sent, once, in order. */
+const resumeQueue = new Map<string, string>();
+
+/** Where a resuming session's old screen is pooled while the new one starts. */
+const resumingKey = (sessionId: string) => `resuming:${sessionId}`;
 
 /** Push a window size to the PTY, ignoring the `NotFound` a terminal that has
  *  already exited returns — a resize losing that race is not worth surfacing.
@@ -781,9 +790,13 @@ export function getOrCreateTerm(
 	pool.set(key, entry);
 
 	// Forward keystrokes to the live PTY, encoded once and sent as an `Input`
-	// frame. Asks the store at call time whether there is still a PTY.
+	// frame. Asks the store at call time whether there is still a PTY. A session
+	// that is resuming holds them until its agent is ready (`resumeSuspended`).
 	const dataSub = term.onData((d) => {
-		if (entry.stream && entry.terminalId()) {
+		const queued = resumeQueue.get(key);
+		if (queued !== undefined) {
+			resumeQueue.set(key, queued + d);
+		} else if (entry.stream && entry.terminalId()) {
 			coreClient().write(entry.stream.slot, encoder.encode(d));
 		}
 	});
@@ -1026,8 +1039,13 @@ export function disposeTerminal(sessionId: string): void {
  * stopped tab you are *already on* navigates nowhere, so nothing would remount.
  *
  * Kills nothing: it is only reachable for a session with no live PTY.
+ *
+ * **Not for a suspended session**, which comes back by itself once it is in
+ * front, on the screen it left (`resumeSuspended`). Disposing here would throw
+ * that screen away on the click that brought the tab forward.
  */
 export function restartSession(sessionId: string): void {
+	if (useTerminalStore.getState().suspended[sessionId]) return;
 	disposeTerminal(sessionId);
 	useTerminalStore.getState().requestRestart(sessionId);
 }
@@ -1154,11 +1172,112 @@ function ensureTerminal(
 			})
 			.catch((e) => {
 				spawnInFlight.delete(sessionId);
+				// A suspended session that failed to come back is not coming back by
+				// itself: its tab is stopped, and a click restarts it (issue #10, F16).
+				useTerminalStore.getState().clearSuspended(sessionId);
 				throw e;
 			});
 		spawnInFlight.set(sessionId, pending);
 	}
 	return pending;
+}
+
+/**
+ * Bring a suspended session back (issue #10): called when its tab is the one on
+ * screen and the window has focus, with no click. The spawn is `ensureTerminal`'s,
+ * and the core picks `--resume` for a suspended session.
+ *
+ * **The old screen stays until the new one draws.** It moves to
+ * `resumingKey`; the new xterm is built hidden under the session's own key and
+ * takes its place at its first byte of output, which is when the old one is
+ * disposed. Claude reprints the conversation itself on `--resume`, so drawing
+ * into a fresh xterm is what keeps the history from appearing twice.
+ *
+ * **Keys typed meanwhile are held** in `resumeQueue` and sent once, in order, at
+ * the first `waiting_input` after the spawn — the `✳` title, the one readiness
+ * signal the renderer sees. The tab reads "Riprende…" until then.
+ *
+ * A failed spawn writes its error into the old screen, which takes its key back,
+ * and `ensureTerminal` drops the suspended mark: the tab is stopped, and a click
+ * restarts it as any stopped tab (F16). Nothing retries by itself.
+ */
+export function resumeSuspended(
+	sessionId: string,
+	projectId: string,
+	projectCwd: string | null,
+): Promise<string> {
+	// Already back, or on its way: a second call, or a first build whose mount
+	// spawned it with nothing on screen to keep.
+	const live = useTerminalStore.getState().bySession[sessionId];
+	if (live) return Promise.resolve(live.terminalId);
+	const pending = spawnInFlight.get(sessionId);
+	if (pending) return pending;
+	const old = pool.get(sessionId);
+	const container = old?.host.parentElement;
+	if (!old || !container) {
+		return Promise.reject(new Error(`no screen to resume session ${sessionId} on`));
+	}
+
+	pool.delete(sessionId);
+	pool.set(resumingKey(sessionId), old);
+	// The old screen belongs to no PTY any more: nothing it does may reach the
+	// new one, whose id the store now answers for this session.
+	old.terminalId = () => undefined;
+	resumeQueue.set(sessionId, '');
+	useTerminalStore.getState().markResuming(sessionId);
+
+	const next = getOrCreateTerm(sessionId, container, () => agentTerminalId(sessionId));
+	next.host.style.visibility = 'hidden';
+	next.host.style.transform = OFFSCREEN;
+	fitToHost(next);
+
+	const firstOutput = next.term.onWriteParsed(() => {
+		firstOutput.dispose();
+		// Only onto the screen if the old one is still on it: the tab may have been
+		// left meanwhile, and the new one then waits hidden for its next mount.
+		if (old.host.style.visibility !== 'hidden') {
+			const hadFocus = old.host.contains(document.activeElement);
+			showOnly(container, next);
+			if (hadFocus) next.term.focus();
+		}
+		disposeTerminal(resumingKey(sessionId));
+	});
+	const finish = () => {
+		unsubscribe();
+		resumeQueue.delete(sessionId);
+		useTerminalStore.getState().clearResuming(sessionId);
+	};
+	const unsubscribe = useTerminalStore.subscribe((s) => {
+		if (s.bySession[sessionId]?.status !== 'waiting_input') return;
+		const keys = resumeQueue.get(sessionId);
+		finish();
+		// Through `onData`, now that the queue is gone, like every keystroke.
+		if (keys) next.term.input(keys);
+	});
+	// Disposing the new terminal before it is ready takes the old screen with it,
+	// so neither outlives a restart or a close.
+	next.cleanup.push(
+		finish,
+		() => firstOutput.dispose(),
+		() => disposeTerminal(resumingKey(sessionId)),
+	);
+
+	const resumed = ensureTerminal(
+		sessionId,
+		projectId,
+		projectCwd,
+		next.term.cols,
+		next.term.rows,
+	).catch((e) => {
+		pool.delete(resumingKey(sessionId));
+		disposeTerminal(sessionId);
+		old.terminalId = () => agentTerminalId(sessionId);
+		pool.set(sessionId, old);
+		old.term.write(`\r\n\x1b[31mCould not start the session: ${formatError(e)}\x1b[0m\r\n`);
+		throw e;
+	});
+	attachStream(next, () => resumed, 'Could not start the session');
+	return resumed;
 }
 
 interface TerminalProps {
@@ -1246,7 +1365,9 @@ export function Terminal({
 			// and this is the first time anybody has looked at it (F22).
 			const adopted = entry.host.parentElement !== container;
 			if (adopted) container.appendChild(entry.host);
-			showOnly(container, entry);
+			// A session still resuming shows the screen it left, not the new
+			// terminal that has drawn nothing yet (`resumeSuspended`).
+			showOnly(container, pool.get(resumingKey(sessionId)) ?? entry);
 			// Size the terminal to its container before the PTY exists, so the spawn
 			// carries the real cols/rows. `fit()` reads layout synchronously, and the
 			// host has a layout by now, so this measures the final width. If the
@@ -1278,7 +1399,11 @@ export function Terminal({
 			// `fit()` is all this needs to do — the terminal's `onResize` handler
 			// pushes the new geometry to the PTY, which `pushSize` holds until a
 			// panel drag ends (PERF-30).
-			const ro = new ResizeObserver(() => fitToHost(entry));
+			//
+			// This and the teardown read the pool when they run, not `entry`: a resume
+			// replaces this session's xterm while it is on screen, and keeps the old
+			// one beside it until then (`resumeSuspended`).
+			const ro = new ResizeObserver(() => fitToHost(pool.get(sessionId) ?? entry));
 			ro.observe(container);
 
 			teardown = () => {
@@ -1289,10 +1414,13 @@ export function Terminal({
 				// what keeps the wheel working when you come back (see `showOnly`).
 				// Off screen for the same reason `showOnly` moves it: a terminal nobody
 				// is looking at should not be rendering.
-				entry.host.style.visibility = 'hidden';
-				entry.host.style.transform = OFFSCREEN;
-				releaseGpuRenderer(entry);
-				syncVisible(entry);
+				for (const shown of [pool.get(sessionId) ?? entry, pool.get(resumingKey(sessionId))]) {
+					if (!shown) continue;
+					shown.host.style.visibility = 'hidden';
+					shown.host.style.transform = OFFSCREEN;
+					releaseGpuRenderer(shown);
+					syncVisible(shown);
+				}
 			};
 		};
 		if (pool.has(sessionId)) {
@@ -1309,6 +1437,19 @@ export function Terminal({
 			teardown?.();
 		};
 	}, [sessionId, projectId, projectCwd, active]);
+
+	// **A suspended session resumes once it is in front** (issue #10): its tab on
+	// screen and the window focused, so this runs again when focus comes back.
+	// After the mount effect, which has put the old screen in this pane. A
+	// terminal not built yet is left alone: its mount is a frame away, and the
+	// spawn that mount makes is the resume.
+	const suspended = useTerminalStore((s) => s.suspended[sessionId] === true);
+	const windowFocused = useAttentionStore((s) => s.windowFocused);
+	useEffect(() => {
+		if (!suspended || !windowFocused || !active || projectCwd === undefined) return;
+		if (!pool.has(sessionId)) return;
+		void resumeSuspended(sessionId, projectId, projectCwd);
+	}, [sessionId, projectId, projectCwd, active, suspended, windowFocused]);
 
 	// The padding is breathing room for the output (ADR-0082), and its 16px at
 	// the sides is also the slack the rows paint into at a fractional zoom — see

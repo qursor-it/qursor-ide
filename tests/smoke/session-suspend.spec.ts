@@ -1,0 +1,70 @@
+/**
+ * Issue #10 — a session the core suspended comes back by itself when its tab is
+ * in front and the window has focus: one spawn, the old screen until the new
+ * one draws, and the keys typed meanwhile delivered when the agent is ready.
+ *
+ * The suspension is injected as the `terminal:exit` the core emits for it.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+
+const TERMINAL_ID = 'mock-terminal-id';
+
+const emit = (page: Page, event: string, payload: unknown) =>
+	page.evaluate(({ event, payload }) => window.__FACTORAI_EMIT__?.(event, payload), {
+		event,
+		payload,
+	});
+const output = (page: Page, text: string) =>
+	emit(page, 'terminal:data', { id: TERMINAL_ID, bytesB64: btoa(`${text}\r\n`) });
+const calls = (page: Page, name: string) =>
+	page.evaluate(
+		(name) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === name),
+		name,
+	);
+
+test('@smoke a suspended tab resumes once when the window comes back to it', async ({ page }) => {
+	await installMockBridge(page, fixtureOneProjectOneSession());
+	await page.goto('/');
+	await page.locator('aside').getByText('foo').click();
+	await page.getByText('Refactor the auth middleware').click();
+	const screen = page.locator('.xterm:visible .xterm-rows');
+	await output(page, 'before the suspension');
+	await expect(screen).toContainText('before the suspension');
+
+	await emit(page, 'tauri://blur', null);
+	await emit(page, 'terminal:exit', {
+		id: TERMINAL_ID,
+		code: null,
+		killed: true,
+		suspended: true,
+	});
+	const tab = page.getByTestId('session-tabs').getByRole('tab');
+	await expect(tab.locator('[title="Sospesa"]')).toHaveCount(1);
+	await expect(screen).toContainText('before the suspension');
+	expect(await calls(page, 'terminal_spawn')).toHaveLength(1);
+
+	await emit(page, 'tauri://focus', null);
+	await expect(tab.locator('[title="Riprende…"]')).toHaveCount(1);
+	await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(2);
+	// The old screen until the resumed agent draws; typing into it is held.
+	await expect(screen).toContainText('before the suspension');
+	await page.locator('.xterm:visible').click();
+	await page.keyboard.type('hi');
+
+	await output(page, 'resumed');
+	await expect(screen).toContainText('resumed');
+	await expect(screen).not.toContainText('before the suspension');
+	expect(await calls(page, 'terminal_write')).toHaveLength(0);
+
+	await emit(page, 'terminal:status', {
+		id: TERMINAL_ID,
+		status: 'waiting_input',
+		lastActivity: Date.now(),
+	});
+	await expect(tab.locator('[title="Waiting for input"]')).toHaveCount(1);
+	await expect
+		.poll(async () => (await calls(page, 'terminal_write')).map((c) => c.args?.data))
+		.toEqual(['hi']);
+	expect(await calls(page, 'terminal_spawn')).toHaveLength(2);
+});

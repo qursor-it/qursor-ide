@@ -804,7 +804,9 @@ how a truthful "we don't know" is drawn without inventing a state.
 For a tab whose session the core put to sleep for being idle (issue #10): no
 process, but unlike `stopped` it comes back by itself. A faded `stopped` — the
 same hue, so it adds no colour token, ringed so it reads as a lighter disc
-rather than the hollow `unknown`. Its title is *Sospesa*.
+rather than the hollow `unknown`. Its title is *Sospesa*. **On its way back it is
+the same disc in `working` green, titled *Riprende…*,** until the resumed agent
+first waits for input.
 
 **A fourth colour, and not a fourth state: `background` blue** — `working` for a
 session running with **no tab**, which today means a routine's until somebody

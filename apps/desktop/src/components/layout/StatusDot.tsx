@@ -2,8 +2,8 @@ import type { TerminalStatus } from '@factorai/types';
 import { cn } from '@factorai/ui';
 
 /** A tab's mark: the PTY's status, or `suspended` — no PTY, the core put the
- *  session to sleep (issue #10). */
-export type DotStatus = TerminalStatus | 'suspended';
+ *  session to sleep (issue #10) — or `resuming`, on its way back from that. */
+export type DotStatus = TerminalStatus | 'suspended' | 'resuming';
 
 const COLOR: Record<DotStatus, string> = {
 	working: 'bg-status-working',
@@ -16,6 +16,8 @@ const COLOR: Record<DotStatus, string> = {
 	unknown: 'border border-status-unknown bg-transparent',
 	// A faded `stopped` (DESIGN.md § Status Dot): same grey, ringed, 35% fill.
 	suspended: 'border border-status-stopped bg-status-stopped/35',
+	// The same faded disc in `working` green (DESIGN.md § Status Dot): coming back.
+	resuming: 'border border-status-working bg-status-working/35',
 };
 
 const LABEL: Record<DotStatus, string> = {
@@ -24,6 +26,7 @@ const LABEL: Record<DotStatus, string> = {
 	stopped: 'Stopped',
 	unknown: 'Live, status unknown',
 	suspended: 'Sospesa',
+	resuming: 'Riprende…',
 };
 
 /**

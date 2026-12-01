@@ -249,6 +249,15 @@ describe('a suspended session (issue #10)', () => {
 		expect(ids()).toEqual(['a']);
 		expect(useTerminalStore.getState().suspended.a).toBe(true);
 	});
+
+	it('loses the mark when a live terminal attaches, by spawn or by adoption', () => {
+		useTerminalStore.getState().markSuspended('a');
+		useTerminalStore.getState().markSuspended('b');
+		useTerminalStore.getState().attach('a', 'pty-a', 'p1');
+		useTerminalStore.getState().adoptLive([dto('b')]);
+
+		expect(useTerminalStore.getState().suspended).toEqual({});
+	});
 });
 
 describe('restartEpoch', () => {
