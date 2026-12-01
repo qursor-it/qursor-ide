@@ -8,7 +8,7 @@
 //!
 //! **Why hand-rolled and not axum.** ADR-0017 § 4 rejected axum for the bridge
 //! because it drags hyper and tower in for one endpoint serving no HTTP; this
-//! endpoint serves HTTP, but it serves exactly one route, one method and one
+//! endpoint serves HTTP, but it serves two routes (`/mcp` and `/hooks`), one method and one
 //! content type, to one client, on loopback. The parser below is smaller than
 //! the dependency, and — like the bridge — its correctness is a security
 //! property, so being readable in one file is worth more than being general.
@@ -27,6 +27,10 @@ use crate::error::{AppError, AppResult};
 
 /// Turns one request message into an optional reply. `None` for a notification.
 pub type Handler = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// Receives one Claude Code hook payload. Nothing is replied: a hook that wants
+/// to block would answer in its body, and ours only observe.
+pub type HookHandler = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// A body larger than this is refused unread.
 ///
@@ -53,7 +57,7 @@ impl AgentToolsServer {
 	/// known to write the `--mcp-config` argument, and a bind failure has to
 	/// reach the caller rather than disappearing into a task nobody awaits. Port
 	/// 0 lets the OS choose, so nothing here collides with a second factorai.
-	pub fn start(handler: Handler) -> AppResult<Self> {
+	pub fn start(handler: Handler, hooks: Option<HookHandler>) -> AppResult<Self> {
 		let std_listener = StdTcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
 			.map_err(|e| AppError::Io(format!("binding the agent tool server: {e}")))?;
 		std_listener
@@ -81,8 +85,9 @@ impl AgentToolsServer {
 				let Ok((stream, peer)) = listener.accept().await else { return };
 				let token = accept_token.clone();
 				let handler = handler.clone();
+				let hooks = hooks.clone();
 				tokio::spawn(async move {
-					if let Err(e) = serve(stream, token, handler).await {
+					if let Err(e) = serve(stream, token, handler, hooks).await {
 						debug!(%peer, error = %e, "agent tool connection ended");
 					}
 				});
@@ -134,7 +139,12 @@ impl Drop for AgentToolsServer {
 
 /// One connection. The CLI reuses it across `initialize`, `tools/list` and every
 /// `tools/call`, so this loops rather than answering once.
-async fn serve(mut stream: TcpStream, token: String, handler: Handler) -> std::io::Result<()> {
+async fn serve(
+	mut stream: TcpStream,
+	token: String,
+	handler: Handler,
+	hooks: Option<HookHandler>,
+) -> std::io::Result<()> {
 	let mut buf = Vec::new();
 	loop {
 		let Some(request) = read_request(&mut stream, &mut buf).await? else { return Ok(()) };
@@ -148,6 +158,24 @@ async fn serve(mut stream: TcpStream, token: String, handler: Handler) -> std::i
 		// This endpoint has no SSE stream (ADR-0118).
 		if !request.is_post {
 			write_response(&mut stream, 405, "").await?;
+			continue;
+		}
+
+		// Claude Code's `http` hooks, on the same door as the tools.
+		if request.path == "/hooks" {
+			let Some(hooks) = hooks.clone() else {
+				write_response(&mut stream, 404, "").await?;
+				continue;
+			};
+			let body = request.body;
+			tokio::task::spawn_blocking(move || hooks(&body))
+				.await
+				.map_err(|e| std::io::Error::other(e.to_string()))?;
+			write_response(&mut stream, 200, "").await?;
+			continue;
+		}
+		if request.path != "/mcp" {
+			write_response(&mut stream, 404, "").await?;
 			continue;
 		}
 
@@ -170,6 +198,7 @@ async fn serve(mut stream: TcpStream, token: String, handler: Handler) -> std::i
 
 struct Request {
 	is_post: bool,
+	path: String,
 	authorization: String,
 	body: String,
 }
@@ -196,6 +225,7 @@ async fn read_request(
 	};
 
 	let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
+	let path = head.split_whitespace().nth(1).unwrap_or_default().to_string();
 	let mut authorization = String::new();
 	let mut length = 0usize;
 	for line in head.split("\r\n").skip(1) {
@@ -222,7 +252,7 @@ async fn read_request(
 	let body = String::from_utf8_lossy(&buf[body_start..body_start + length]).to_string();
 	// Keep whatever the client pipelined behind this request.
 	buf.drain(..body_start + length);
-	Ok(Some(Request { is_post: head.starts_with("POST "), authorization, body }))
+	Ok(Some(Request { is_post: head.starts_with("POST "), path, authorization, body }))
 }
 
 fn find_headers_end(buf: &[u8]) -> Option<usize> {
@@ -234,6 +264,7 @@ async fn write_response(stream: &mut TcpStream, status: u16, body: &str) -> std:
 		200 => "OK",
 		202 => "Accepted",
 		401 => "Unauthorized",
+		404 => "Not Found",
 		405 => "Method Not Allowed",
 		_ => "Error",
 	};
@@ -286,10 +317,14 @@ mod tests {
 	/// client: the thing under test is our parser, and a library would paper over
 	/// exactly the framing mistakes it exists to catch.
 	fn request(port: u16, auth: Option<&str>, body: &str) -> (u16, String) {
+		request_to(port, "/mcp", auth, body)
+	}
+
+	fn request_to(port: u16, path: &str, auth: Option<&str>, body: &str) -> (u16, String) {
 		let mut s = StdStream::connect(("127.0.0.1", port)).expect("connect");
 		let auth = auth.map(|t| format!("Authorization: {t}\r\n")).unwrap_or_default();
 		let req = format!(
-			"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Content-Type: application/json\r\n\
+			"POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Content-Type: application/json\r\n\
 			 Content-Length: {}\r\n\r\n{body}",
 			body.len()
 		);
@@ -370,15 +405,18 @@ mod tests {
 	}
 
 	fn echo_server() -> AgentToolsServer {
-		AgentToolsServer::start(Arc::new(|text: &str| {
-			// A frame with no `id` is a notification and gets no reply, which is
-			// what the 202 path is for.
-			if text.contains("\"id\"") {
-				Some(format!("{{\"echoed\":{}}}", text.len()))
-			} else {
-				None
-			}
-		}))
+		AgentToolsServer::start(
+			Arc::new(|text: &str| {
+				// A frame with no `id` is a notification and gets no reply, which is
+				// what the 202 path is for.
+				if text.contains("\"id\"") {
+					Some(format!("{{\"echoed\":{}}}", text.len()))
+				} else {
+					None
+				}
+			}),
+			None,
+		)
 		.expect("bind")
 	}
 
@@ -411,10 +449,13 @@ mod tests {
 		// handler that ran before the check would make it cost nothing.
 		let reached = Arc::new(std::sync::atomic::AtomicBool::new(false));
 		let flag = reached.clone();
-		let server = AgentToolsServer::start(Arc::new(move |_: &str| {
-			flag.store(true, std::sync::atomic::Ordering::SeqCst);
-			Some("{}".to_string())
-		}))
+		let server = AgentToolsServer::start(
+			Arc::new(move |_: &str| {
+				flag.store(true, std::sync::atomic::Ordering::SeqCst);
+				Some("{}".to_string())
+			}),
+			None,
+		)
 		.expect("bind");
 
 		for auth in [None, Some("Bearer wrong"), Some("Basic hunter2"), Some("")] {
@@ -513,5 +554,64 @@ mod tests {
 			assert_eq!(status, 200, "pipelined request {n}");
 			assert!(reply.contains("echoed"), "pipelined request {n}: {reply}");
 		}
+	}
+
+	/// A server whose hook handler records every body it is given.
+	fn hook_server() -> (AgentToolsServer, Arc<std::sync::Mutex<Vec<String>>>) {
+		let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+		let sink = seen.clone();
+		let server = AgentToolsServer::start(
+			Arc::new(|_: &str| Some("{}".to_string())),
+			Some(Arc::new(move |body: &str| sink.lock().unwrap().push(body.to_string()))),
+		)
+		.expect("bind");
+		(server, seen)
+	}
+
+	#[tokio::test(flavor = "multi_thread")]
+	async fn a_hook_with_the_right_token_reaches_the_hook_handler_and_gets_an_empty_200() {
+		let (server, seen) = hook_server();
+		let bearer = format!("Bearer {}", server.token());
+		let body = r#"{"hook_event_name":"Stop"}"#;
+		let (status, reply) = request_to(server.port(), "/hooks", Some(&bearer), body);
+		assert_eq!(status, 200);
+		assert!(reply.is_empty(), "{reply}");
+		assert_eq!(*seen.lock().unwrap(), [body]);
+	}
+
+	#[tokio::test(flavor = "multi_thread")]
+	async fn a_hook_with_a_bad_token_never_reaches_the_handler() {
+		let (server, seen) = hook_server();
+		let (status, _) = request_to(server.port(), "/hooks", Some("Bearer wrong"), "{}");
+		assert_eq!(status, 401);
+		assert!(seen.lock().unwrap().is_empty(), "the hook handler ran anyway");
+	}
+
+	#[tokio::test(flavor = "multi_thread")]
+	async fn a_hook_body_over_the_limit_is_refused() {
+		let (server, seen) = hook_server();
+		let bearer = format!("Bearer {}", server.token());
+		let body = "x".repeat(MAX_BODY + 1);
+		let mut s = StdStream::connect(("127.0.0.1", server.port())).expect("connect");
+		let mut replies = Replies::on(&mut s);
+		// Only the head: the limit is enforced on `Content-Length`, before the body.
+		replies.send(&format!(
+			"POST /hooks HTTP/1.1\r\nAuthorization: {bearer}\r\nContent-Length: {}\r\n\r\n",
+			body.len()
+		));
+		assert_eq!(replies.next().0, 0, "the connection should be closed with no reply");
+		assert!(seen.lock().unwrap().is_empty(), "the hook handler ran anyway");
+	}
+
+	#[tokio::test(flavor = "multi_thread")]
+	async fn an_unknown_path_is_404() {
+		let (server, _) = hook_server();
+		let bearer = format!("Bearer {}", server.token());
+		let (status, _) = request_to(server.port(), "/elsewhere", Some(&bearer), r#"{"id":1}"#);
+		assert_eq!(status, 404);
+		let no_hooks = AgentToolsServer::start(Arc::new(|_: &str| None), None).expect("bind");
+		let bearer = format!("Bearer {}", no_hooks.token());
+		let (status, _) = request_to(no_hooks.port(), "/hooks", Some(&bearer), "{}");
+		assert_eq!(status, 404, "no hook handler, no /hooks");
 	}
 }

@@ -101,6 +101,8 @@ export function mockCore(): CoreClient {
 			case 'terminal.detach':
 			case 'terminal.visibility':
 				return null;
+			case 'terminal.suspended':
+				return [];
 		}
 		const command = COMMANDS[method];
 		if (!command) throw new Error(`mockCore: unknown method "${method}"`);

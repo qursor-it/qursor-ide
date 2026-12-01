@@ -89,6 +89,7 @@ import type {
 	SopsStatus,
 	SpawnOpts,
 	StartedRun,
+	SuspendedSession,
 	TerminalExitEvent,
 	UpdateCheck,
 	TerminalId,
@@ -544,6 +545,7 @@ export const cmd = {
 		coreClient().write(await terminalSlot(id), new TextEncoder().encode(data)),
 	terminalKill: (id: TerminalId) => core<void>('terminal.kill', { id }),
 	terminalList: () => core<TerminalStatusDto[]>('terminal.list'),
+	terminalSuspended: () => core<SuspendedSession[]>('terminal.suspended'),
 	/** Open a shell in a project's footer (F23). A separate command from
 	 *  `terminalSpawn` because a shell runs no transcript probe, stands up no
 	 *  IDE bridge and no tool server, and starts no routine. */

@@ -242,7 +242,7 @@ fn settings_git_bash_path(config_dir: &Path, project: &Path) -> Option<String> {
 	})
 }
 
-/// The inline `--settings` JSON for a factorai Claude session: the user's own
+/// The `statusLine` value of the `--settings` JSON for a factorai Claude session: the user's own
 /// `statusLine` object with every field kept but `command`, which runs the
 /// helper (and the helper runs theirs), written for `shell`. `config_dir` is
 /// the profile's config directory, which the helper writes into each sink file
@@ -253,11 +253,11 @@ pub fn settings_arg(
 	config_dir: &Path,
 	user: Option<&Value>,
 	shell: StatusShell,
-) -> String {
+) -> Map<String, Value> {
 	let mut line: Map<String, Value> = user.and_then(Value::as_object).cloned().unwrap_or_default();
 	line.insert("type".into(), "command".into());
 	line.insert("command".into(), helper_command(exe, sink_dir, config_dir, shell).into());
-	json!({ "statusLine": line }).to_string()
+	line
 }
 
 /// Single-quoted in both shells, so nothing in a path (`$`, a backtick, a
@@ -935,9 +935,7 @@ mod tests {
 		let sink = Path::new(r"C:\Users\Fyruz DEV\AppData\Roaming\factorai\usage\statusline");
 		let config = Path::new(r"C:\Users\Fyruz DEV\.claude-work");
 		let command = |shell| {
-			let v: Value =
-				serde_json::from_str(&settings_arg(exe, sink, config, None, shell)).unwrap();
-			let line = v["statusLine"].as_object().unwrap().clone();
+			let line = settings_arg(exe, sink, config, None, shell);
 			assert_eq!(line.len(), 2, "{line:?}");
 			assert_eq!(line["type"], "command");
 			line["command"].as_str().unwrap().to_string()
@@ -965,15 +963,13 @@ mod tests {
 	fn settings_arg_keeps_every_user_field_but_the_command() {
 		let user =
 			json!({"type": "command", "command": "mine", "padding": 1, "refreshInterval": 5});
-		let v: Value = serde_json::from_str(&settings_arg(
+		let line = settings_arg(
 			Path::new("/opt/factorai"),
 			Path::new("/data/sink"),
 			Path::new("/home/me/.claude"),
 			Some(&user),
 			StatusShell::Posix,
-		))
-		.unwrap();
-		let line = &v["statusLine"];
+		);
 		assert_eq!(line["padding"], 1);
 		assert_eq!(line["refreshInterval"], 5);
 		assert_eq!(line["type"], "command");

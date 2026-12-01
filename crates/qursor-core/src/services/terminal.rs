@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
@@ -57,6 +57,7 @@ use crate::services::ide::scope;
 use crate::services::ide::server::IdeServer;
 use crate::services::ide::ui_state::UiState;
 use crate::services::osc_title::TitleScanner;
+use crate::services::suspend;
 use crate::services::usage::statusline;
 
 mod agent_use;
@@ -355,6 +356,18 @@ pub struct TerminalExitEvent {
 	/// long enough to see the event at all, which is precisely the race this
 	/// flag removes.
 	pub killed: bool,
+	/// True when the suspend tick killed it: an idle session, resumable
+	/// (docs/superpowers/specs/2026-12-01-session-suspend-design.md §3).
+	pub suspended: bool,
+}
+
+/// A session the suspend tick killed, until it is spawned again.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuspendedSession {
+	pub session_id: String,
+	pub agent: String,
+	pub at_ms: i64,
 }
 
 type DataCb = Arc<dyn Fn(TerminalDataEvent) + Send + Sync>;
@@ -667,6 +680,9 @@ struct Attach {
 	cwd: PathBuf,
 	ide: IdeSlot,
 	agent_tools: Option<AgentToolsServer>,
+	/// Set to the handle once it is registered; what the tools server's hook
+	/// handler resolves its terminal through.
+	hook_target: Arc<OnceLock<Weak<TerminalHandle>>>,
 }
 
 impl TerminalHandle {
@@ -749,12 +765,16 @@ struct TerminalHandle {
 	#[cfg(windows)]
 	process_job: Option<WinProcessJob>,
 	status: Mutex<TerminalStatus>,
+	/// What this session's hooks have said so far (session suspend).
+	hooks: Mutex<suspend::HookState>,
 	/// The topic of the agent's last title (F32), for the desktop notification.
 	/// `None` until a Claude title arrives; Codex never sets it.
 	topic: Mutex<Option<String>>,
 	/// Set by [`TerminalManager::kill`] before it signals, and read by the
 	/// waiter when it reports the exit. See `TerminalExitEvent::killed`.
 	killed: AtomicBool,
+	/// Set by [`TerminalManager::suspend_idle`] before it signals.
+	suspended: AtomicBool,
 	last_activity: AtomicI64,
 	/// The directory this session runs in, and the root every IDE-bridge path is
 	/// checked against. Kept on the handle because the bridge's scope has to
@@ -802,6 +822,9 @@ pub struct TerminalManager {
 	// ponytail: one gate for every agent spawn (a spawn takes milliseconds);
 	// per-session-id locks if that ever shows up.
 	spawn_gate: Arc<Mutex<()>>,
+	/// Sessions the suspend tick killed, by session id. In memory only, and
+	/// left alone when a tab closes: an entry for a closed tab is harmless.
+	suspended_sessions: Arc<DashMap<String, SuspendedSession>>,
 	on_data: DataCb,
 	on_status: StatusCb,
 	on_exit: ExitCb,
@@ -955,6 +978,7 @@ impl TerminalManager {
 		Self {
 			terminals: Arc::new(DashMap::new()),
 			spawn_gate: Arc::default(),
+			suspended_sessions: Arc::default(),
 			on_data,
 			on_status,
 			delegations: Arc::default(),
@@ -1181,6 +1205,47 @@ impl TerminalManager {
 
 	pub fn live_count(&self) -> usize {
 		self.terminals.len()
+	}
+
+	/// Kill every idle Claude session the suspend rule picks, marked as
+	/// suspended; answers how many. The map is copied out first: no shard guard
+	/// is held while the delegations are asked (they lock in the other order) or
+	/// while a process tree dies and its waiter removes it.
+	pub fn suspend_idle(&self, now_ms: i64, minutes: i64, window_focused: bool) -> usize {
+		let all: Vec<(TerminalId, Arc<TerminalHandle>)> =
+			self.terminals.iter().map(|e| (e.key().clone(), e.value().clone())).collect();
+		let picked: Vec<_> = all
+			.into_iter()
+			.filter(|(id, h)| {
+				let in_delegation = h.session_id.as_deref().is_some_and(|s| {
+					self.delegations.is_child(s) || !self.delegations.children_of(s).is_empty()
+				});
+				suspend::should_suspend(
+					&suspend::Candidate {
+						claude_agent: h.kind == TerminalKind::Agent
+							&& h.agent.is_some_and(|a| a.id == agents::CLAUDE),
+						status: *h.status.lock(),
+						hooks: *h.hooks.lock(),
+						idle_ms: now_ms - h.last_activity.load(Ordering::Relaxed),
+						on_screen: window_focused && self.ui.is_visible(id),
+						in_delegation,
+						killed: h.killed.load(Ordering::Relaxed),
+					},
+					minutes,
+				)
+			})
+			.collect();
+		for (id, h) in &picked {
+			info!(terminal = %id, session = ?h.session_id, "suspending an idle session");
+			h.suspended.store(true, Ordering::Relaxed);
+			signal(h);
+		}
+		picked.len()
+	}
+
+	/// The sessions the suspend tick killed and nobody has spawned since.
+	pub fn suspended(&self) -> Vec<SuspendedSession> {
+		self.suspended_sessions.iter().map(|e| e.value().clone()).collect()
 	}
 
 	/// The project and title topic of a live terminal, for F32's notification.
@@ -1478,6 +1543,7 @@ impl TerminalManager {
 		project_id: &str,
 		agent: &str,
 		cwd: &Path,
+		hook_target: Arc<OnceLock<Weak<TerminalHandle>>>,
 	) -> AppResult<AgentToolsServer> {
 		let store = self.routine_store.clone();
 		let author = session_id.to_string();
@@ -1597,7 +1663,20 @@ impl TerminalManager {
 			.with_delegations(delegation_tools)
 			.with_usage_limits(self.usage_limits.clone());
 		let _rt = self.runtime.enter();
-		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)))
+		// **Resolved late**: the server starts before the handle exists, so a hook
+		// that arrives first has nothing to land on and is dropped — the session
+		// has not started. The body is never logged.
+		let hooks: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |text| {
+			if let (Some(handle), Some((event, session))) =
+				(hook_target.get().and_then(Weak::upgrade), suspend::parse_hook(text))
+			{
+				let moved = session.is_some_and(|s| !handle.is_session(&s));
+				let mut hooks = handle.hooks.lock();
+				hooks.session_moved |= moved;
+				hooks.apply(event);
+			}
+		});
+		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)), Some(hooks))
 	}
 
 	/// Stand up this session's IDE bridge (F20).
@@ -1871,10 +1950,10 @@ impl TerminalManager {
 		// the factorai binary as a helper that forwards `rate_limits` and then
 		// runs the user's own `statusLine`, whose other fields are kept here.
 		let statusline_on = self.usage_statusline_enabled.as_ref().is_none_or(|cb| cb());
+		let mut settings = serde_json::Map::new();
 		if let Some(sink) = self.usage_sink_dir.as_ref().filter(|_| statusline_on) {
 			if let Ok(exe) = std::env::current_exe() {
 				let user = statusline::user_statusline(claude_dir, cwd_path);
-				v.push("--settings".into());
 				// Written for the shell Claude Code will run it in: Git Bash, or
 				// PowerShell on a Windows machine without it — judged with the
 				// session's settings and the `PATH` the session is given.
@@ -1886,14 +1965,24 @@ impl TerminalManager {
 				// The profile's directory rides along, so the reading is filed
 				// under this profile even when the session itself was given no
 				// `CLAUDE_CONFIG_DIR` (the default profile) and resolves another.
-				v.push(statusline::settings_arg(
+				let line = statusline::settings_arg(
 					&exe,
 					sink,
 					claude_dir,
 					user.as_ref().map(|u| &u.settings),
 					shell,
-				));
+				);
+				settings.insert("statusLine".into(), line.into());
 			}
+		}
+		// **Claude's hooks ride in the same `--settings`**: the CLI takes one
+		// value, so the status line and the hooks are merged into it.
+		if let Some(tools) = tools {
+			settings.extend(suspend::hooks_settings(tools.port(), tools.token()));
+		}
+		if !settings.is_empty() {
+			v.push("--settings".into());
+			v.push(serde_json::Value::Object(settings).to_string());
 		}
 		v.push(session_flag(claude_dir, cwd_path, session_id).into());
 		v.push(session_id.to_string());
@@ -1938,7 +2027,8 @@ impl TerminalManager {
 			.as_deref()
 			.or_else(|| opencode::is_session_id(&opts.session_id).then_some(agents::OPENCODE));
 		let agent = self.resolve_agent(requested, &opts.project_id, Some(&opts.session_id))?;
-		self.spawn_inner(
+		let session_id = opts.session_id.clone();
+		let id = self.spawn_inner(
 			PtyRequest {
 				session_id: Some(opts.session_id),
 				client_key: None,
@@ -1951,7 +2041,24 @@ impl TerminalManager {
 				agent: Some(agent),
 			},
 			argv_override,
-		)
+		)?;
+		// Only once it is running: a failed resume leaves the session suspended.
+		if self.suspended_sessions.remove(&session_id).is_some() {
+			// Its hooks were live before the suspend, and a resumed session that
+			// stays idle fires none: without this it could never sleep again. A
+			// hook that already landed on the new handle wins.
+			if let Some(h) = self.terminals.get(&id) {
+				let mut hooks = h.hooks.lock();
+				if !hooks.seen {
+					*hooks = suspend::HookState {
+						seen: true,
+						turn_finished: true,
+						..Default::default()
+					};
+				}
+			}
+		}
+		Ok(id)
 	}
 
 	/// The one place a PTY comes into existence, for both kinds.
@@ -2020,10 +2127,17 @@ impl TerminalManager {
 		// *agent* reach back into factorai, and a shell has no model in it to
 		// hand a tool to. Standing them up anyway would put two more listeners
 		// and two more lockfiles behind every `ls`.
+		let hook_target = Arc::new(OnceLock::new());
 		let agent_tools = match req.session_id.as_deref() {
 			None => None,
 			Some(session_id) => {
-				match self.start_agent_tools(session_id, &req.project_id, env_agent.id, &cwd_path) {
+				match self.start_agent_tools(
+					session_id,
+					&req.project_id,
+					env_agent.id,
+					&cwd_path,
+					hook_target.clone(),
+				) {
 					Ok(server) => Some(server),
 					Err(e) => {
 						warn!(error = %e, "agent tool server did not start; the session runs without it");
@@ -2268,6 +2382,7 @@ impl TerminalManager {
 			cwd: cwd_path,
 			ide,
 			agent_tools,
+			hook_target,
 		})
 	}
 
@@ -2288,6 +2403,7 @@ impl TerminalManager {
 			cwd: cwd_path,
 			ide,
 			agent_tools,
+			hook_target,
 		} = a;
 		let kind = req.kind;
 		let killer = child.clone_killer();
@@ -2348,8 +2464,10 @@ impl TerminalManager {
 				Some(a) if a.id != agents::CLAUDE => TerminalStatus::Unknown,
 				_ => TerminalStatus::Working,
 			}),
+			hooks: Mutex::new(suspend::HookState::default()),
 			topic: Mutex::new(None),
 			killed: AtomicBool::new(false),
+			suspended: AtomicBool::new(false),
 			last_activity: AtomicI64::new(now_ms()),
 			cwd: cwd_path.clone(),
 			ide,
@@ -2364,6 +2482,8 @@ impl TerminalManager {
 		});
 
 		self.terminals.insert(id.clone(), handle.clone());
+		// Fresh per attach and set exactly once, so `set` cannot fail.
+		let _ = hook_target.set(Arc::downgrade(&handle));
 
 		// **A prompted Claude session announces `Working` at spawn** (F32). The
 		// handle is seeded `Working` silently, and `set_status` only emits on
@@ -2415,6 +2535,7 @@ impl TerminalManager {
 			self.on_status.clone(),
 			self.on_exit.clone(),
 			(self.terminals.clone(), self.delegations.clone()),
+			self.suspended_sessions.clone(),
 		);
 
 		Ok(id)
@@ -2455,6 +2576,7 @@ impl TerminalManager {
 			cwd: PathBuf::from(label),
 			ide: IdeSlot::None,
 			agent_tools: None,
+			hook_target: Arc::default(),
 		})
 	}
 
@@ -2974,6 +3096,9 @@ fn set_status(
 		}
 		*st = next;
 	}
+	if next == TerminalStatus::Working {
+		handle.hooks.lock().on_working();
+	}
 	let last_activity = handle.last_activity.load(Ordering::Relaxed);
 	(on_status)(TerminalStatusEvent { id: id.clone(), status: next, last_activity });
 }
@@ -2994,6 +3119,7 @@ fn spawn_waiter(
 	on_status: StatusCb,
 	on_exit: ExitCb,
 	(terminals, delegations): (Arc<DashMap<TerminalId, Arc<TerminalHandle>>>, Arc<Delegations>),
+	suspended_sessions: Arc<DashMap<String, SuspendedSession>>,
 ) {
 	std::thread::Builder::new()
 		.name(format!("term-wait-{id}"))
@@ -3018,10 +3144,20 @@ fn spawn_waiter(
 				}
 				delegations.exited(session_id);
 			}
+			let suspended = handle.suspended.load(Ordering::Relaxed);
+			if let (true, Some(session_id), Some(agent)) =
+				(suspended, handle.effective_id(), handle.agent)
+			{
+				suspended_sessions.insert(
+					session_id.clone(),
+					SuspendedSession { session_id, agent: agent.id.to_string(), at_ms: now_ms() },
+				);
+			}
 			(on_exit)(TerminalExitEvent {
 				id: id.clone(),
 				code: exit_code,
 				killed: handle.killed.load(Ordering::Relaxed),
+				suspended,
 			});
 			terminals.remove(&id);
 		})
@@ -4829,6 +4965,155 @@ mod tests {
 		mgr.kill(&id).unwrap();
 	}
 
+	/// A Claude session parked at its prompt with a finished turn: what the
+	/// suspend tick looks for. The title parser is not under test, so the state
+	/// is set on the handle directly.
+	fn idle_claude(mgr: &TerminalManager) -> TerminalId {
+		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		let handle = mgr.terminals.get(&id).unwrap().value().clone();
+		*handle.status.lock() = TerminalStatus::WaitingInput;
+		*handle.hooks.lock() =
+			suspend::HookState { seen: true, turn_finished: true, ..Default::default() };
+		id
+	}
+
+	/// Sixteen minutes after now: past the default fifteen.
+	fn later() -> i64 {
+		now_ms() + 16 * 60_000
+	}
+
+	fn wait_exit(mgr: &TerminalManager, exit: &ExitLog, id: &str) -> TerminalExitEvent {
+		let started = std::time::Instant::now();
+		loop {
+			let event = exit.lock().unwrap().iter().find(|e| e.id == id).cloned();
+			if let Some(e) = event.filter(|_| mgr.terminals.get(id).is_none()) {
+				return e;
+			}
+			assert!(started.elapsed() < Duration::from_secs(10), "{id} never exited");
+			std::thread::sleep(Duration::from_millis(20));
+		}
+	}
+
+	#[test]
+	fn an_idle_finished_session_is_suspended_with_reason_suspended() {
+		let (mgr, _data, exit) = make_manager();
+		let id = idle_claude(&mgr);
+		assert_eq!(mgr.suspend_idle(later(), 15, false), 1);
+		let e = wait_exit(&mgr, &exit, &id);
+		assert!(e.suspended);
+		let suspended = mgr.suspended();
+		assert_eq!(suspended.len(), 1);
+		assert_eq!(suspended[0].session_id, opts(80, 24).session_id);
+		assert_eq!(suspended[0].agent, agents::CLAUDE);
+	}
+
+	#[test]
+	fn a_session_with_an_open_request_is_not_suspended() {
+		let (mgr, _data, _exit) = make_manager();
+		let id = idle_claude(&mgr);
+		mgr.terminals.get(&id).unwrap().hooks.lock().open_request = true;
+		assert_eq!(mgr.suspend_idle(later(), 15, false), 0);
+		assert_eq!(mgr.list().len(), 1);
+		mgr.kill(&id).unwrap();
+	}
+
+	#[test]
+	fn a_visible_session_in_a_focused_window_is_not_suspended() {
+		let (mgr, _data, exit) = make_manager();
+		let id = idle_claude(&mgr);
+		mgr.ui.show(&id);
+		assert_eq!(mgr.suspend_idle(later(), 15, true), 0);
+		// On screen in a window in the background is nobody's screen.
+		assert_eq!(mgr.suspend_idle(later(), 15, false), 1);
+		assert!(wait_exit(&mgr, &exit, &id).suspended);
+	}
+
+	#[test]
+	fn suspended_session_is_listed_until_respawned() {
+		let (mgr, _data, exit) = make_manager();
+		let id = idle_claude(&mgr);
+		mgr.suspend_idle(later(), 15, false);
+		wait_exit(&mgr, &exit, &id);
+		assert_eq!(mgr.suspended().len(), 1);
+		let again = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
+		assert!(mgr.suspended().is_empty());
+		mgr.kill(&again).unwrap();
+	}
+
+	#[test]
+	fn a_resumed_session_starts_with_its_turn_finished() {
+		let (mgr, _data, exit) = make_manager();
+		let fresh = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		let hooks = *mgr.terminals.get(&fresh).unwrap().hooks.lock();
+		assert!(!hooks.seen && !hooks.turn_finished, "{hooks:?}");
+		mgr.kill(&fresh).unwrap();
+		wait_exit(&mgr, &exit, &fresh);
+		let id = idle_claude(&mgr);
+		mgr.suspend_idle(later(), 15, false);
+		wait_exit(&mgr, &exit, &id);
+		let again = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
+		let hooks = *mgr.terminals.get(&again).unwrap().hooks.lock();
+		mgr.kill(&again).unwrap();
+		assert!(
+			hooks.seen && hooks.turn_finished && !hooks.open_request && !hooks.busy,
+			"{hooks:?}"
+		);
+	}
+
+	#[test]
+	fn a_failed_respawn_leaves_the_session_suspended() {
+		let (mgr, _data, exit) = make_manager();
+		let id = idle_claude(&mgr);
+		mgr.suspend_idle(later(), 15, false);
+		wait_exit(&mgr, &exit, &id);
+		let missing = Some(vec!["/nonexistent/qursor-no-such-binary".into()]);
+		mgr.spawn_with_argv(opts(80, 24), missing).expect_err("no such binary");
+		assert_eq!(mgr.suspended().len(), 1);
+	}
+
+	#[test]
+	fn suspending_from_waiting_input_does_not_want_you() {
+		use crate::attention::{AttentionNotifier, NotifySink};
+
+		#[derive(Default)]
+		struct Sent(StdMutex<Vec<TerminalStatus>>);
+		impl NotifySink for Sent {
+			fn enabled(&self) -> bool {
+				true
+			}
+			fn context(&self, _id: &TerminalId) -> Option<AlertContext> {
+				None
+			}
+			fn send(&self, _id: &TerminalId, status: TerminalStatus, _: Option<&AlertContext>) {
+				self.0.lock().unwrap().push(status);
+			}
+		}
+
+		let sent = Arc::new(Sent::default());
+		let attention = Arc::new(AttentionNotifier::new(sent.clone(), Duration::ZERO));
+		attention.set_focused(false);
+		let exit: ExitLog = Arc::default();
+		let (a, ec) = (attention.clone(), exit.clone());
+		let mgr = TerminalManager::with_callbacks(
+			PathBuf::from(NO_STORE),
+			Arc::new(|_| {}),
+			Arc::new(move |e| a.on_status(&e)),
+			Arc::new(move |e| ec.lock().unwrap().push(e)),
+			crate::test_support::handle(),
+		);
+		let id = idle_claude(&mgr);
+		// The status the title would have reported before the session went idle.
+		(mgr.on_status)(TerminalStatusEvent {
+			id: id.clone(),
+			status: TerminalStatus::WaitingInput,
+			last_activity: 0,
+		});
+		assert_eq!(mgr.suspend_idle(later(), 15, false), 1);
+		wait_exit(&mgr, &exit, &id);
+		std::thread::sleep(Duration::from_millis(200));
+		assert!(sent.0.lock().unwrap().is_empty());
+	}
+
 	#[test]
 	fn an_unknown_agent_is_refused_not_defaulted() {
 		let (mgr, _data, _exit) = make_manager();
@@ -4879,7 +5164,7 @@ mod tests {
 		mgr.set_binary(PathBuf::from("/bin/echo"));
 		let o = opts(80, 24);
 		let _rt = crate::test_support::runtime().enter();
-		let tools = AgentToolsServer::start(Arc::new(|_| None)).expect("bind");
+		let tools = AgentToolsServer::start(Arc::new(|_| None), None).expect("bind");
 
 		let argv = mgr
 			.argv_for(
@@ -4972,6 +5257,100 @@ mod tests {
 			.argv_for(codex_desc(), &o.session_id, None, tmp.path(), Path::new(NO_STORE), None)
 			.expect("argv");
 		assert!(!argv.iter().any(|a| a == "--settings"), "{argv:?}");
+	}
+
+	fn settings_of(argv: &[String]) -> serde_json::Value {
+		let at: Vec<_> = (0..argv.len()).filter(|&i| argv[i] == "--settings").collect();
+		assert_eq!(at.len(), 1, "exactly one --settings: {argv:?}");
+		serde_json::from_str(&argv[at[0] + 1]).expect("valid json")
+	}
+
+	#[test]
+	fn working_status_resets_the_hook_flags_of_the_last_turn() {
+		let (mgr, _data, _exit) = make_manager();
+		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).unwrap();
+		let handle = mgr.terminals.get(&id).map(|h| h.value().clone()).unwrap();
+		let on_status: StatusCb = Arc::new(|_| {});
+		set_status(&id, &handle, TerminalStatus::WaitingInput, &on_status);
+		{
+			let mut hooks = handle.hooks.lock();
+			hooks.turn_finished = true;
+			hooks.open_request = true;
+		}
+		set_status(&id, &handle, TerminalStatus::Working, &on_status);
+		let hooks = *handle.hooks.lock();
+		mgr.kill_all();
+		assert!(!hooks.turn_finished && !hooks.open_request, "{hooks:?}");
+	}
+
+	#[test]
+	fn claude_argv_carries_hooks_even_without_a_sink() {
+		let tmp = tempfile::TempDir::new().unwrap();
+		let (mut mgr, _data, _exit) = make_manager();
+		mgr.set_binary(PathBuf::from("/bin/echo"));
+		let o = opts(80, 24);
+		let _rt = crate::test_support::runtime().enter();
+		let tools = AgentToolsServer::start(Arc::new(|_| None), None).expect("bind");
+		let argv = mgr
+			.argv_for(
+				claude_desc(),
+				&o.session_id,
+				None,
+				tmp.path(),
+				Path::new(NO_STORE),
+				Some(&tools),
+			)
+			.expect("argv");
+		let settings = settings_of(&argv);
+		let hook = &settings["hooks"]["Stop"][0]["hooks"][0];
+		assert_eq!(hook["type"], "http");
+		assert!(hook["url"].as_str().unwrap().ends_with("/hooks"), "{hook}");
+		assert!(settings.get("statusLine").is_none());
+	}
+
+	#[test]
+	fn claude_argv_merges_hooks_and_statusline_in_one_settings() {
+		let tmp = tempfile::TempDir::new().unwrap();
+		let (mgr, _data, _exit) = make_manager();
+		let mut mgr = mgr.with_usage_sink_dir(tmp.path().join("sink"));
+		mgr.set_binary(PathBuf::from("/bin/echo"));
+		let o = opts(80, 24);
+		let _rt = crate::test_support::runtime().enter();
+		let tools = AgentToolsServer::start(Arc::new(|_| None), None).expect("bind");
+		let argv = mgr
+			.argv_for(
+				claude_desc(),
+				&o.session_id,
+				None,
+				tmp.path(),
+				Path::new(NO_STORE),
+				Some(&tools),
+			)
+			.expect("argv");
+		let settings = settings_of(&argv);
+		assert_eq!(settings["statusLine"]["type"], "command");
+		assert_eq!(settings["hooks"]["Stop"][0]["hooks"][0]["type"], "http");
+	}
+
+	#[test]
+	fn codex_argv_has_no_hooks() {
+		let tmp = tempfile::TempDir::new().unwrap();
+		let (mut mgr, _data, _exit) = make_manager();
+		mgr.set_binary(PathBuf::from("/bin/echo"));
+		let o = opts(80, 24);
+		let _rt = crate::test_support::runtime().enter();
+		let tools = AgentToolsServer::start(Arc::new(|_| None), None).expect("bind");
+		let argv = mgr
+			.argv_for(
+				codex_desc(),
+				&o.session_id,
+				None,
+				tmp.path(),
+				Path::new(NO_STORE),
+				Some(&tools),
+			)
+			.expect("argv");
+		assert!(!argv.iter().any(|a| a == "--settings" || a.contains("/hooks")), "{argv:?}");
 	}
 
 	#[test]

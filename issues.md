@@ -134,7 +134,7 @@ Two `tokio::time::timeout` calls were built as the argument of `block_on`, on th
 
 ## #10 Idle agent sessions keep a `claude` process alive forever
 
-**State:** open · **Labels:** `enhancement` · **Opened:** 2026-11-30 · **From:** a colleague's report (21 live `claude.exe`, 18 idle for 2–19 days, ~4.5 GB)
+**State:** closed (branch `feat/session-suspend`, ADR-0128, 2026-12-01; Windows only until #12) · **Labels:** `enhancement` · **Opened:** 2026-11-30 · **From:** a colleague's report (21 live `claude.exe`, 18 idle for 2–19 days, ~4.5 GB)
 
 Every open session tab is a live agent process with its own MCP server and helpers (`uvx`, shells). There is no inactivity timeout (only `GRACE`, `PARENT_POLL`, `SSH_REAP` in `crates/qursor-core/src/server/mod.rs:42-48`), so an app left open for weeks with many tabs holds them all. They are not orphans: tab close and quit kill the whole tree (Job Object, `terminal.rs:428-457`, `673-688`, `2619-2643`).
 
@@ -153,10 +153,12 @@ Every open session tab is a live agent process with its own MCP server and helpe
 - Side effect: the CLI appends metadata lines (`tools-used`, `derived-from`, `session-owner`, ~300 B) to the transcript on every resume/exit, even with no message. This is also what touches every transcript in the same minute when all tabs restore or close together (the colleague's point f): not qursor, which never writes `.jsonl`.
 
 **Design**, to spec before building (touches UX and plan 2, survival):
-- [ ] A session is idle when it has had no input and no output for N minutes (default 15, configurable, can be off), is not `working`, is not waiting for a permission, and its process tree holds nothing beyond the known MCP servers (no background command the agent started; on Windows the Job Object lists the tree).
-- [ ] Suspend: kill the tree, keep the tab and its last screen, badge it "suspended".
-- [ ] Resume on focus, not on the next message: selecting the tab respawns `--resume <id>` at once; the badge reads "resuming…" for the ~1.5–2.2 s, and keystrokes typed meanwhile are held and delivered when the CLI is ready. No hover pre-warm: the measured time does not need it.
-- [ ] Decide how it interacts with sessions kept running after the app closes (plan 2).
+- [x] A session is idle when it has had no input and no output for N minutes (default 15, configurable, can be off), is not `working`, is not waiting for a permission, and has no background work: the last `Stop` hook listed no `background_tasks` and no `session_crons` (the process tree is not inspected).
+- [x] Suspend: kill the tree, keep the tab and its last screen, badge it "suspended".
+- [x] Resume on focus, not on the next message: selecting the tab respawns `--resume <id>` at once; the badge reads "resuming…" for the ~1.5–2.2 s, and keystrokes typed meanwhile are held and delivered when the CLI is ready. No hover pre-warm: the measured time does not need it.
+- [x] Decide how it interacts with sessions kept running after the app closes (plan 2).
+
+Done: the core suspends a finished Claude session idle for `sessionSuspendMinutes` (hook-based, never with an open request) and its tab resumes with `--resume` when shown.
 
 ---
 
@@ -179,3 +181,38 @@ On Windows a session's whole tree dies with its Job Object. On POSIX, `TerminalH
 
 - [ ] Kill the process group (`killpg(pgid, SIGTERM)`, then `SIGKILL` after a grace) on tab close, `kill_all` and `Drop`.
 - [ ] A Unix test: a session that starts a grandchild (`sh -c 'sleep 1000 & wait'`) leaves no process after kill.
+
+---
+
+## #13 `numeric_setting` turns a SQL error into the default
+
+**State:** open · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** review of the session suspend work (ADR-0128)
+
+`numeric_setting` (`crates/qursor-core/src/services/routines.rs` ~:755) reads with `settings::get(...).ok()`, so a failing query reads as "unset" and returns the default. Owner rule: no default hides an error. Routines use it, and now the suspend tick too (`sessionSuspendMinutes`).
+
+- [ ] Return the error (or log it and skip the pass) instead of the default; keep the default only for a missing row.
+- [ ] A test with a failing settings read.
+
+---
+
+## #14 `/clear` gives a Claude tab a new session id the tab never adopts
+
+**State:** open · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** final review of the session suspend work (ADR-0128), confirmed on Claude Code 2.1.333
+
+After `/clear` the CLI continues under a new session id: later hook payloads carry it (seen 31936665 -> 3bb861d8). The tab and the core keep the id it was spawned with, so a restart (F16) or a resume brings back the pre-clear conversation. Since ADR-0128 such a tab is never suspended (`HookState::session_moved`), which avoids the wrong resume but leaves the process alive.
+
+- [ ] Adopt the hook's `session_id` as the terminal's id, through the path Codex already uses (`adopt_session` in `crates/qursor-core/src/services/terminal.rs`, `SessionAdoptedEvent` to the renderer).
+- [ ] Then let a `/clear`-ed session be suspended again (drop the `session_moved` blocker or reset it on adoption). Test both.
+
+---
+
+## #15 Session resume: polish leftovers
+
+**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-01 · **From:** reviews of the session suspend renderer work (ADR-0128, `resumeSuspended` in `apps/desktop/src/components/terminal/Terminal.tsx`)
+
+- [ ] The swap at the first output may show a blank frame before the CLI redraws.
+- [ ] The old screen is not refit when the window resizes during a resume.
+- [ ] A remount mid-resume focuses the hidden xterm, so the visible one has no caret.
+- [ ] A suspended tab with no xterm after a renderer reload spawns on mount even if the window is unfocused.
+- [ ] A new terminal that exits before any output leaves the old screen under "Resuming…" until restart or close.
+- [ ] Paste, IME and `pressKey` into the new screen do not end the key hold (only matters when the first `✳` was missed).

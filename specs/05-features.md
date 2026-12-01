@@ -3269,6 +3269,22 @@ change the argument they are handed rather than their signatures.
   either, because there is nothing in flight to lose. What it kills is still
   every live PTY; `bySession` is read twice now, once for each count.
 
+**Idle sessions are suspended, and resume when their tab is in front (ADR-0128).**
+A Claude session that finished its turn, has no open request, no background task
+and no scheduled cron, is not visible in a focused window and has had no input
+or output for `sessionSuspendMinutes` (Settings, default 15, `0` = never) is
+closed by the core. The tab stays, its status dot reads "Suspended" instead of
+"Stopped", and its last screen stays visible. When the tab is shown in a focused
+window it spawns `--resume` on its own and reads "Resuming…" until the resumed
+CLI draws its first output, about 2 s, or, when keys were typed meanwhile, until
+it is ready (`waiting_input`); clicking it does not restart it the old
+way, because that would throw the old screen away. Keys typed meanwhile are held
+and delivered at the CLI's first `waiting_input`, and dropped if the owner types
+into the new screen first or the resume dies. A suspended tab is not a live
+session for the quit guard or the counts, and does not raise an attention
+notification. Windows only until issue #12; Codex, OpenCode, shells and SSH are
+never suspended.
+
 This reverses one line of `projectStatus`'s reasoning — "a grey dot on every
 project you have ever opened is noise" — and the reversal is narrower than that
 line makes it sound. The dot is not shown for every project you have ever opened;

@@ -99,7 +99,8 @@ interface TerminalState {
 	 *  SQLite, arriving on `SessionSummary.worktree`. This is only the in-flight
 	 *  value, so a reload falls back to the row rather than to nothing. */
 	worktreeBySession: Record<string, LiveWorktree>;
-	/** Record a live PTY for a session, and open a tab for it.
+	/** Record a live PTY for a session, and open a tab for it. A live PTY is
+	 *  never a suspended one, so its mark goes.
 	 *
 	 *  `openTab: false` is a **routine's** session (F22): it runs with a hidden
 	 *  pooled xterm and no tab until a human opens it, which is the one case
@@ -133,6 +134,20 @@ interface TerminalState {
 	 *  delegates are disposable and do not survive a restart (ADR-0126). */
 	delegates: Record<string, true>;
 	markDelegate: (sessionId: string) => void;
+	/** Sessions the core suspended for being idle (issue #10). Their tab stays,
+	 *  and reads "Suspended" rather than stopped. Not persisted: the core keeps the
+	 *  set, and a reload asks for it again (`terminal.suspended`). */
+	suspended: Record<string, true>;
+	/** Ignored for a live session: the boot's answer can land after a spawn
+	 *  attached, and describes the core before it. */
+	markSuspended: (sessionId: string) => void;
+	clearSuspended: (sessionId: string) => void;
+	/** Suspended sessions on their way back, until their agent first waits for
+	 *  input and is handed the keys typed meanwhile (`resumeSuspended`). The tab
+	 *  reads "Resuming…" while set. Not persisted, like `suspended`. */
+	resuming: Record<string, true>;
+	markResuming: (sessionId: string) => void;
+	clearResuming: (sessionId: string) => void;
 	/** Which routine started a session, for the origin icon (F22).
 	 *
 	 *  Not persisted, like `bySession`: the durable copy is `session_routines`
@@ -222,6 +237,13 @@ export function findSessionByTerminal(
 	return undefined;
 }
 
+/** The same map without this session, or the same map when it was not there. */
+function without(marks: Record<string, true>, sessionId: string): Record<string, true> {
+	if (!marks[sessionId]) return marks;
+	const { [sessionId]: _gone, ...rest } = marks;
+	return rest;
+}
+
 /** Append unless it is already there — re-attaching an existing session (a
  *  reload re-syncing from `terminal_list`, a restored tab being restarted) must
  *  not move its tab to the end. */
@@ -286,6 +308,7 @@ export const useTerminalStore = create<TerminalState>()(
 
 			attach: (sessionId, terminalId, projectId, options) =>
 				set((s) => ({
+					suspended: without(s.suspended, sessionId),
 					bySession: {
 						...s.bySession,
 						// **`unknown` for an agent with no status source** (F30): Rust
@@ -305,6 +328,7 @@ export const useTerminalStore = create<TerminalState>()(
 
 			launchAgent: {},
 			delegates: {},
+			suspended: {},
 			launchPrompt: {},
 			launchCwd: {},
 			rebindSession: (from, to) =>
@@ -329,6 +353,19 @@ export const useTerminalStore = create<TerminalState>()(
 				}),
 			markDelegate: (sessionId) =>
 				set((s) => ({ delegates: { ...s.delegates, [sessionId]: true } })),
+			markSuspended: (sessionId) =>
+				set((s) =>
+					s.bySession[sessionId] ? s : { suspended: { ...s.suspended, [sessionId]: true } },
+				),
+			clearSuspended: (sessionId) =>
+				set((s) => {
+					const next = { ...s.suspended };
+					delete next[sessionId];
+					return { suspended: next };
+				}),
+			resuming: {},
+			markResuming: (sessionId) => set((s) => ({ resuming: { ...s.resuming, [sessionId]: true } })),
+			clearResuming: (sessionId) => set((s) => ({ resuming: without(s.resuming, sessionId) })),
 			setLaunchAgent: (sessionId, agent) =>
 				set((s) => ({ launchAgent: { ...s.launchAgent, [sessionId]: agent } })),
 			takeLaunchAgent: (sessionId) => {
@@ -381,6 +418,7 @@ export const useTerminalStore = create<TerminalState>()(
 			adoptLive: (live) =>
 				set((s) => {
 					const bySession = { ...s.bySession };
+					let suspended = s.suspended;
 					for (const t of live) {
 						// **A shell contributes no session id, so there is nothing
 						// to skip** (F23, ADR-0032). This map is keyed by session id
@@ -391,6 +429,7 @@ export const useTerminalStore = create<TerminalState>()(
 						// wrong process. A shell is now adopted by `shellStore`
 						// instead, keyed by the pane key Rust round-tripped.
 						if (t.sessionId === null) continue;
+						suspended = without(suspended, t.sessionId);
 						bySession[t.sessionId] = {
 							terminalId: t.id,
 							projectId: t.projectId,
@@ -406,7 +445,7 @@ export const useTerminalStore = create<TerminalState>()(
 					// never asked for. Nothing is lost: `tabs` is the persisted half
 					// and comes back on its own, which is what makes a restored strip
 					// mean anything.
-					return { bySession };
+					return { bySession, suspended };
 				}),
 			setStatus: (terminalId, status) =>
 				set((s) => {

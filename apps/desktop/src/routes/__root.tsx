@@ -112,6 +112,14 @@ function RootLayout() {
 			// footer's shells on `liveAdopted` too.
 			.catch((e) => console.error('terminal_list failed', e))
 			.finally(markLiveAdopted);
+		// Which of the tabs without a PTY are suspended rather than stopped.
+		void cmd
+			.terminalSuspended()
+			.then((list) => {
+				const terminals = useTerminalStore.getState();
+				for (const s of list) terminals.markSuspended(s.sessionId);
+			})
+			.catch((e) => console.error('terminal_suspended failed', e));
 		// What every shell chip is labelled (F23 as amended by F24). Asked once
 		// and persisted, so on every launch but the first the chips already have
 		// their name when they paint; this call is the refresh for a `$SHELL`
@@ -246,7 +254,15 @@ function RootLayout() {
 			});
 		events
 			.onTerminalExit((e) => {
-				useTerminalStore.getState().removeByTerminal(e.id);
+				const terminals = useTerminalStore.getState();
+				const owner = findSessionByTerminal(terminals.bySession, e.id);
+				terminals.removeByTerminal(e.id);
+				// A suspension also arrives as `killed`, but it is an agent session
+				// going to sleep, not a dead shell: tested first, and nothing below.
+				if (e.suspended) {
+					if (owner) terminals.markSuspended(owner);
+					return;
+				}
 				// **The two ways a shell dies, answered differently** (F23). One it
 				// ended itself loses its chip; one factorai killed — the quit, in
 				// practice — keeps it, dead, holding its cwd. Rust decides which,

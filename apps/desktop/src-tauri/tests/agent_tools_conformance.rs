@@ -69,7 +69,7 @@ fn harness(db: Db, session_id: &str, project_path: &str) -> AgentToolsServer {
 		linked: Arc::new(|| Ok(None)),
 	};
 	let tools = AgentTools::new(routines, canvases, Arc::new(|_| Ok(())));
-	AgentToolsServer::start(Arc::new(move |text| tools.handle(text))).expect("bind")
+	AgentToolsServer::start(Arc::new(move |text| tools.handle(text)), None).expect("bind")
 }
 
 fn db_with_a_project(dir: &TempDir) -> Db {

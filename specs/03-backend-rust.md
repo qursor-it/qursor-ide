@@ -624,7 +624,7 @@ session_usage(session_id: String) -> Option<SessionUsage>
 | `sessions:changed`     | `{ projectId, sessionIds: [...] }`   | watcher             |
 | `terminal:data`        | `{ id, bytes: base64 }`              | TerminalManager     |
 | `terminal:status`      | `{ id, status, lastActivity }`       | TerminalManager     |
-| `terminal:exit`        | `{ id, code, killed }`               | TerminalManager     |
+| `terminal:exit`        | `{ id, code, killed, suspended }`    | TerminalManager     |
 | `session:adopted`      | `{ id, provisional, adopted, projectId }` | TerminalManager — a Codex session took its agent's id (F30, ADR-0062) |
 | `session:worktree`     | `{ sessionId, path, branch }`        | IDE bridge (F21)    |
 | `routine:fire`         | `{ routineId, routineName, projectId, sessionId, prompt, cwd }` | RoutineRunner (F22) |
@@ -1251,6 +1251,21 @@ flag, because the config flag is server-wide and only `createRoutine` has to be
 present unprompted. Standard MCP `annotations.readOnlyHint` is set on
 `listRoutines` alone, which the CLI reads for `isReadOnly()` and
 `isConcurrencySafe()`.
+
+**`agent_tools` also serves `/hooks`** (ADR-0128): Claude Code `http` hooks
+(`Stop`, `UserPromptSubmit`, `PermissionRequest`, `PreToolUse` and
+`PostToolUse` for `AskUserQuestion`, `Elicitation`, `ElicitationResult`,
+`Notification`), POSTed with the same bearer token as `/mcp` and the same 256 KiB
+body cap. The answer is always 200 with an empty body, so Claude keeps its normal
+behaviour, and the payload is never logged. Any other path answers 404, and so
+does `/hooks` on a server started without a hook handler. The hooks go to Claude
+through the `--settings` block `services/suspend.rs` builds (timeout 5 s),
+which carries the statusline too when it is on. `TerminalExitEvent` has a
+`suspended: bool` next to `killed`: a suspended exit carries both, so test
+`suspended` first. The wire method `terminal.suspended` lists the sessions the
+suspend tick killed (`sessionId`, `agent`, `atMs`), in memory, until the session
+spawns again. The tick (`server/mod.rs`, every 30 s, Windows only) reads
+`sessionSuspendMinutes` on each pass.
 
 ### `Search`
 

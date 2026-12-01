@@ -282,6 +282,13 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
 3. Autenticazione sempre, anche in loopback.
 4. Il client supporta più host contemporanei.
 
+5. La sospensione delle sessioni inattive (`2026-12-01-session-suspend-design.md`,
+   ADR-0128) è già nel core: ad app chiusa la sua condizione di visibilità è
+   sempre falsa (nessuna finestra).
+6. La tray mostra "N attive · M sospese".
+7. Il core si spegne quando non ha né client né processi vivi (tutto sospeso); al
+   rientro le tab sospese ripartono al focus.
+
 (Nota: avevo proposto che già in fase 1 l'app leggesse file e git tramite il core.
 Lo spostiamo in fase 2: in fase 1 restano locali per non allargare il lavoro; la
 regola 1 basta perché il protocollo non vada rifatto.)

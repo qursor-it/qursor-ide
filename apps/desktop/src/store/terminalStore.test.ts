@@ -229,6 +229,44 @@ describe('a tab goes when you close it, and only then (F16)', () => {
 	});
 });
 
+describe('a suspended session (issue #10)', () => {
+	beforeEach(() => useTerminalStore.setState({ bySession: {}, tabs: [], suspended: {} }));
+
+	it('marks and clears a session', () => {
+		useTerminalStore.getState().markSuspended('a');
+		expect(useTerminalStore.getState().suspended).toEqual({ a: true });
+
+		useTerminalStore.getState().clearSuspended('a');
+		expect(useTerminalStore.getState().suspended).toEqual({});
+	});
+
+	it('keeps the tab and the mark when its terminal exits suspended', () => {
+		useTerminalStore.getState().attach('a', 'pty-a', 'p1');
+		useTerminalStore.getState().removeByTerminal('pty-a');
+		useTerminalStore.getState().markSuspended('a');
+
+		expect(useTerminalStore.getState().bySession.a).toBeUndefined();
+		expect(ids()).toEqual(['a']);
+		expect(useTerminalStore.getState().suspended.a).toBe(true);
+	});
+
+	it('loses the mark when a live terminal attaches, by spawn or by adoption', () => {
+		useTerminalStore.getState().markSuspended('a');
+		useTerminalStore.getState().markSuspended('b');
+		useTerminalStore.getState().attach('a', 'pty-a', 'p1');
+		useTerminalStore.getState().adoptLive([dto('b')]);
+
+		expect(useTerminalStore.getState().suspended).toEqual({});
+	});
+
+	it('does not mark a live session, as a late boot answer would', () => {
+		useTerminalStore.getState().attach('a', 'pty-a', 'p1');
+		useTerminalStore.getState().markSuspended('a');
+
+		expect(useTerminalStore.getState().suspended).toEqual({});
+	});
+});
+
 describe('restartEpoch', () => {
 	beforeEach(reset);
 
