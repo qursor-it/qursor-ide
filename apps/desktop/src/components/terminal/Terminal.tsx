@@ -1496,7 +1496,8 @@ export function Terminal({
 	useEffect(() => {
 		if (!suspended || !windowFocused || !active || projectCwd === undefined) return;
 		if (!pool.has(sessionId)) return;
-		void resumeSuspended(sessionId, projectId, projectCwd);
+		// The error is already written into the old screen: handled, not swallowed.
+		void resumeSuspended(sessionId, projectId, projectCwd).catch(() => undefined);
 	}, [sessionId, projectId, projectCwd, active, suspended, windowFocused]);
 
 	// The padding is breathing room for the output (ADR-0082), and its 16px at
