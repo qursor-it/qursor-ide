@@ -162,11 +162,11 @@ Every open session tab is a live agent process with its own MCP server and helpe
 
 ## #11 The core spawns a session id that is already live
 
-**State:** open · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** a colleague's report (the same session open twice via `--resume`)
+**State:** open (core part done in b383514, 2026-12-01; the two-instances note remains) · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** a colleague's report (the same session open twice via `--resume`)
 
 `TerminalManager::spawn` (`crates/qursor-core/src/services/terminal.rs:1754` → `spawn_inner` 1931) never checks whether a live terminal already holds the session id; `session_flag` (3019-3027) picks `--resume` from the transcript only. The renderer dedupes within one window (`Terminal.tsx:389`, adoption at `:1121`), which covers today's single window, not a race or a second client.
 
-- [ ] In the core: a spawn for a session id that is live returns the existing terminal (or a `Conflict` error) instead of a second process. Test it.
+- [x] In the core: a spawn for a session id that is live returns the existing terminal (or a `Conflict` error) instead of a second process. Test it.
 - [ ] Note, not fixable in one core: two app instances with separate data folders (dev build `it.qursor.ide-dev` and the installed one) run two cores that read the same `~/.claude` transcripts, so both can resume one session. At least warn about it (e.g. a lock per session id under `~/.claude` or the data folder).
 
 ---
