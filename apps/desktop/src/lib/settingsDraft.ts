@@ -243,9 +243,9 @@ export function isDirty(saved: SettingsValues, draft: SettingsValues): boolean {
 	return dirtySections(saved, draft).length > 0;
 }
 
-/** The two routine settings' bounds, in one place because the modal writes
- *  them and this file compares them. Zero hours means "never run late"; one is
- *  the smallest cap that is still a cap. */
+/** The numeric settings' bounds, in one place because the modal writes them
+ *  and this file compares them. Zero hours means "never run late"; one is the
+ *  smallest cap that is still a cap; zero suspend minutes means "never suspend". */
 export const CATCHUP = (text: string) => numericSetting(text, 0, 168);
 export const CONCURRENT = (text: string) => numericSetting(text, 1, 16);
 export const SUSPEND_MINUTES = (text: string) => numericSetting(text, 0, 1440);
