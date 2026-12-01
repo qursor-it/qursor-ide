@@ -1597,7 +1597,7 @@ impl TerminalManager {
 			.with_delegations(delegation_tools)
 			.with_usage_limits(self.usage_limits.clone());
 		let _rt = self.runtime.enter();
-		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)))
+		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)), None)
 	}
 
 	/// Stand up this session's IDE bridge (F20).
@@ -4879,7 +4879,7 @@ mod tests {
 		mgr.set_binary(PathBuf::from("/bin/echo"));
 		let o = opts(80, 24);
 		let _rt = crate::test_support::runtime().enter();
-		let tools = AgentToolsServer::start(Arc::new(|_| None)).expect("bind");
+		let tools = AgentToolsServer::start(Arc::new(|_| None), None).expect("bind");
 
 		let argv = mgr
 			.argv_for(
