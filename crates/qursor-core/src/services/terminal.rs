@@ -797,6 +797,11 @@ pub struct TerminalManager {
 	confirm_delegations: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 	usage_limits: Option<agent_tools::ReadUsageLimits>,
 	terminals: Arc<DashMap<TerminalId, Arc<TerminalHandle>>>,
+	/// Held from the live-session check to the insert in `attach`, so two
+	/// spawns of one session id cannot both pass the check (issue #11).
+	// ponytail: one gate for every agent spawn (a spawn takes milliseconds);
+	// per-session-id locks if that ever shows up.
+	spawn_gate: Arc<Mutex<()>>,
 	on_data: DataCb,
 	on_status: StatusCb,
 	on_exit: ExitCb,
@@ -949,6 +954,7 @@ impl TerminalManager {
 	) -> Self {
 		Self {
 			terminals: Arc::new(DashMap::new()),
+			spawn_gate: Arc::default(),
 			on_data,
 			on_status,
 			delegations: Arc::default(),
@@ -1751,6 +1757,14 @@ impl TerminalManager {
 	}
 
 	/// Spawn `claude` for a session in a PTY. Returns the new terminal id.
+	///
+	/// **A session id that already has a live terminal gets that terminal back**,
+	/// not a second process (issue #11): two `--resume`s on one transcript
+	/// corrupt each other. `cwd`, `cols`/`rows` and the `agent` override are
+	/// ignored then; the caller reads the agent off the terminal it is handed.
+	/// An `initial_prompt` is refused with `Conflict` instead, since reusing
+	/// would drop it silently. Every caller that sends one (a routine's fire,
+	/// a PR review, a delegation) mints a fresh id, so none can hit this.
 	pub fn spawn(&self, opts: SpawnOpts) -> AppResult<TerminalId> {
 		self.spawn_with_argv(opts, None)
 	}
@@ -1899,6 +1913,26 @@ impl TerminalManager {
 		opts: SpawnOpts,
 		argv_override: Option<Vec<String>>,
 	) -> AppResult<TerminalId> {
+		let _gate = self.spawn_gate.lock();
+		let live = self
+			.terminals
+			.iter()
+			.find(|t| {
+				let h = t.value();
+				h.kind == TerminalKind::Agent
+					&& !h.killed.load(Ordering::Relaxed)
+					&& h.is_session(&opts.session_id)
+			})
+			.map(|t| t.key().clone());
+		if let Some(id) = live {
+			if opts.initial_prompt.is_some() {
+				return Err(AppError::Conflict(format!(
+					"session {} is already running; an initial prompt cannot be delivered to it",
+					opts.session_id
+				)));
+			}
+			return Ok(id);
+		}
 		let requested = opts
 			.agent
 			.as_deref()
@@ -4725,6 +4759,72 @@ mod tests {
 			)
 			.expect_err("refused");
 		assert!(err.to_string().contains("not named this session yet"), "{err}");
+		mgr.kill(&id).unwrap();
+	}
+
+	#[cfg(unix)]
+	fn sleeper(secs: u32) -> Option<Vec<String>> {
+		Some(vec!["/bin/sh".into(), "-c".into(), format!("sleep {secs}")])
+	}
+
+	#[test]
+	#[cfg(unix)]
+	fn a_second_spawn_of_a_live_session_returns_the_same_terminal() {
+		let (mgr, _data, _exit) = make_manager();
+		let first = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		// `spawn` has no argv seam, so a reuse that wrongly started a process
+		// would run the real `claude` lookup and fail instead of passing.
+		let again = mgr.spawn(opts(100, 30)).expect("reuse");
+		assert_eq!(again, first);
+		assert_eq!(mgr.list().len(), 1);
+		mgr.kill(&first).unwrap();
+	}
+
+	#[test]
+	#[cfg(unix)]
+	fn concurrent_spawns_of_one_session_yield_one_terminal() {
+		let (mgr, _data, _exit) = make_manager();
+		let mgr = Arc::new(mgr);
+		let ids: Vec<_> = (0..2)
+			.map(|_| {
+				let mgr = mgr.clone();
+				std::thread::spawn(move || mgr.spawn_with_argv(opts(80, 24), sleeper(30)).unwrap())
+			})
+			.collect::<Vec<_>>()
+			.into_iter()
+			.map(|t| t.join().unwrap())
+			.collect();
+		assert_eq!(ids[0], ids[1]);
+		assert_eq!(mgr.list().len(), 1);
+		mgr.kill(&ids[0]).unwrap();
+	}
+
+	#[test]
+	#[cfg(unix)]
+	fn a_session_spawns_afresh_after_its_terminal_exits() {
+		let (mgr, _data, exit) = make_manager();
+		let first = mgr.spawn_with_argv(opts(80, 24), sleeper(0)).expect("spawn");
+		let started = std::time::Instant::now();
+		while (exit.lock().unwrap().is_empty() || !mgr.list().is_empty())
+			&& started.elapsed() < Duration::from_secs(5)
+		{
+			std::thread::sleep(Duration::from_millis(20));
+		}
+		let second = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
+		assert_ne!(second, first);
+		mgr.kill(&second).unwrap();
+	}
+
+	#[test]
+	#[cfg(unix)]
+	fn a_prompt_for_a_live_session_is_refused_not_dropped() {
+		let (mgr, _data, _exit) = make_manager();
+		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		let mut o = opts(80, 24);
+		o.initial_prompt = Some("Triage the inbox".into());
+		let err = mgr.spawn(o).expect_err("refused");
+		assert!(matches!(err, AppError::Conflict(_)), "{err}");
+		assert_eq!(mgr.list().len(), 1);
 		mgr.kill(&id).unwrap();
 	}
 
