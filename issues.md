@@ -216,3 +216,15 @@ After `/clear` the CLI continues under a new session id: later hook payloads car
 - [ ] A suspended tab with no xterm after a renderer reload spawns on mount even if the window is unfocused.
 - [ ] A new terminal that exits before any output leaves the old screen under "Resuming…" until restart or close.
 - [ ] Paste, IME and `pressKey` into the new screen do not end the key hold (only matters when the first `✳` was missed).
+
+## #16 Plan 2b: sessions outlive the app on macOS and Linux too
+
+**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-02 · **From:** plan 2 (`docs/superpowers/plans/2026-12-02-local-core-2-survival.md`), which ships survival on Windows only (choice 1)
+
+Plan 2 keeps sessions running after the app closes only on Windows, where the tray already exists. On macOS and Linux the app still stops every session when it quits. Roughly 3–4 tasks, and each needs a real Mac and a real Linux machine to verify.
+
+- [ ] Fix #12 first: kill the whole process group on Unix, so "Stop all" from the tray leaves no orphaned MCP servers. This also unblocks session suspend on these platforms.
+- [ ] macOS tray: `tray-icon` must run on the main thread with the macOS event loop, so the core's startup has to move its server off the main thread.
+- [ ] Linux tray: needs GTK and an app-indicator library as package dependencies. GNOME shows no tray without an extension, so offer "Leave them running" only where a tray can be shown, or warn some other way: the "forgotten agents" rule forbids sessions left running with nothing saying so.
+- [ ] Drop the Windows-only gates from plan 2: the quit dialog's "Leave them running", the core lifecycle (`keep_alive`) and the app no longer passing `--parent-pid`.
+- [ ] Manual QA on macOS and Linux: quit with "Leave them running", reopen from the tray, the tab comes back with its screen.
