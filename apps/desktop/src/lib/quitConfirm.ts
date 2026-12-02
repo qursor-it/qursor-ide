@@ -78,8 +78,8 @@ export function quitConfirmSentence({ live, working }: LiveCounts, act: QuitAct)
 
 /**
  * The quit dialog on Windows, where the core can outlive the app: how many agent
- * sessions are open, and the two ways out. Shells are not counted — they close
- * with the app either way.
+ * sessions are open, and the two ways out. Shells and SSH tabs are not counted,
+ * but they follow the choice: left running or stopped with the agents.
  */
 export function keepOrStopSentence(agents: number): string {
 	return agents === 1

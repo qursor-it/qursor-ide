@@ -18,13 +18,16 @@ below that is about the core's lifetime is unchanged (issue #16).
 
 **Core lifecycle on Windows.** No parent watch: the app no longer passes
 `--parent-pid`. The core exits `IDLE_EXIT` (30 s) after it has no client and no
-live PTY; a suspended session is not live. Only "Stop all" (`core.shutdown`)
+live PTY; a suspended session is not live, an open footer shell or SSH tab is.
+So a shell left open keeps the core up, and the tray "active", until it exits or
+"Stop all". Only "Stop all" (`core.shutdown`)
 kills live terminals. The app starts the core with `CREATE_BREAKAWAY_FROM_JOB`;
 inside a job that refuses it the core dies with the app (issue #17).
 
 **The quit dialog** (amends ADR-0020: the trigger and the buttons). It opens when
 agent sessions are live, working or not: `core.counts` gains `agents`, the
-Agent-kind terminals (shells and SSH are not counted; they close with the app).
+Agent-kind terminals. Shells and SSH tabs are not counted, but they follow the
+answer: "Leave them running" keeps them in the core, "Stop all" ends them.
 Buttons: **Leave them running**, **Stop all**, **Cancel**, and **Remember my
 choice**, which saves `quit.sessions` (`ask` default, `keep`, `stop`; also in
 Settings → Sessions). With `keep` or `stop` the dialog does not open. Counts the

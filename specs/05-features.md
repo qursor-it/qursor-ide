@@ -4035,8 +4035,9 @@ not, and it offers three buttons plus a checkbox:
 > background, or stop them all?
 >   [ ] Remember my choice   [Cancel]   [Leave them running]   [Stop all]
 
-"Leave them running" closes the app and the core keeps the sessions; "Stop all"
-sends `core.shutdown`. Remember saves `quit.sessions` (`ask`, `keep`, `stop`;
+"Leave them running" closes the app and the core keeps the sessions, footer
+shells and SSH tabs included (they are not counted, but an open one keeps the
+core and the tray up); "Stop all" sends `core.shutdown`. Remember saves `quit.sessions` (`ask`, `keep`, `stop`;
 Settings → Sessions, "When quitting with open sessions"), after which the dialog
 does not open. Counts that cannot be refreshed still ask (the core may hold sessions this
 side never heard of). Elsewhere than Windows the dialog has only "Stop

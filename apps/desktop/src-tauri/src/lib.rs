@@ -335,7 +335,8 @@ pub fn run() {
 					state.intelligence.cancel_all();
 					let fresh = refresh_counts_at_close(&state.core);
 					// **Live agent sessions decide whether we ask** (ADR-0020): shells
-					// and SSH tabs close with the app either way.
+					// and SSH tabs alone do not, and they follow the answer (Keep
+					// leaves them running, Stop ends them).
 					// Every count goes to the renderer so the dialog can say what dies.
 					let (live, working, agents) = state.core.last_counts();
 					let decision =

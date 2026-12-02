@@ -1357,7 +1357,8 @@ impl TerminalManager {
 	}
 
 	/// Live agent terminals, one per session however many ids it answers to:
-	/// what quitting may leave running (shells and SSH tabs close with the app).
+	/// what the quit dialog asks about. Shells and SSH tabs are not counted, but
+	/// "Leave them running" keeps them too.
 	pub fn agent_count(&self) -> usize {
 		self.terminals.iter().filter(|e| e.value().kind == TerminalKind::Agent).count()
 	}
