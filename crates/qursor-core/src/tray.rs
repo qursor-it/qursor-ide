@@ -2,6 +2,19 @@
 //! while no app is open and sessions run or wait suspended, it says how many,
 //! so none is forgotten.
 
+use std::time::Duration;
+
+/// How long a starting core keeps the tray hidden while no client has joined:
+/// the app that started it connects well within it, and the icon would only
+/// flash.
+pub const TRAY_WARM_UP: Duration = Duration::from_secs(10);
+
+/// Whether the tray may show at all: once a client has joined, or the warm-up
+/// passed with none.
+pub fn tray_warmed_up(joined: bool, since_start: Duration) -> bool {
+	joined || since_start >= TRAY_WARM_UP
+}
+
 /// "2 active · 3 suspended"; a count of zero is left out.
 pub fn tray_label(active: usize, suspended: usize) -> String {
 	let mut parts = Vec::new();
@@ -198,6 +211,13 @@ mod tests {
 		assert_eq!(tray_label(1, 0), "1 active");
 		assert_eq!(tray_label(2, 3), "2 active · 3 suspended");
 		assert_eq!(tray_label(0, 1), "1 suspended");
+	}
+
+	#[test]
+	fn waits_for_a_first_client_or_the_warm_up() {
+		assert!(!tray_warmed_up(false, Duration::from_secs(9)));
+		assert!(tray_warmed_up(true, Duration::ZERO));
+		assert!(tray_warmed_up(false, TRAY_WARM_UP));
 	}
 
 	#[test]

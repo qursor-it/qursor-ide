@@ -295,9 +295,10 @@ fn start_tray(shared: &Arc<Shared>) {
 #[cfg(all(windows, feature = "tray"))]
 async fn update_tray(shared: Arc<Shared>) {
 	use crate::protocol::messages::ClientType;
-	use crate::tray::{tray_visible, Command};
+	use crate::tray::{tray_visible, tray_warmed_up, Command, TRAY_WARM_UP};
 	const REFRESH: Duration = Duration::from_secs(30);
 	let mut stop = shared.stop.subscribe();
+	let started = tokio::time::Instant::now();
 	loop {
 		let clients = shared
 			.clients
@@ -307,7 +308,8 @@ async fn update_tray(shared: Arc<Shared>) {
 			.count();
 		let terminals = &shared.core.terminals;
 		let (active, suspended) = (terminals.live_count(), terminals.suspended().len());
-		let visible = tray_visible(clients, active, suspended);
+		let warm = tray_warmed_up(shared.joins.load(Ordering::SeqCst) > 0, started.elapsed());
+		let visible = warm && tray_visible(clients, active, suspended);
 		if let Some(tray) = &*shared.tray.lock() {
 			tray.send(if visible { Command::Show { active, suspended } } else { Command::Hide });
 		}
@@ -315,6 +317,7 @@ async fn update_tray(shared: Arc<Shared>) {
 			_ = stop.wait_for(|stopped| *stopped) => return,
 			_ = shared.tray_dirty.notified() => {}
 			_ = tokio::time::sleep(REFRESH), if visible => {}
+			_ = tokio::time::sleep_until(started + TRAY_WARM_UP), if !warm => {}
 		}
 	}
 }
