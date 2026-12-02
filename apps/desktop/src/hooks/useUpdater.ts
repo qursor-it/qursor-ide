@@ -173,7 +173,15 @@ export function restart(): void {
 		// the confirmed quit does (ADR-0005).
 		await cmd.coreShutdown();
 		// Windows only: the installer exits the app and relaunches it itself.
-		await staged?.install();
+		try {
+			await staged?.install();
+		} catch (e) {
+			// The core is already stopped: say why the app did not restart
+			// instead of relaunching into a half-updated state.
+			console.error('update install failed', e);
+			reportFailure(formatError(e), true, staged?.version ?? null);
+			return;
+		}
 		await relaunch();
 	})();
 }
