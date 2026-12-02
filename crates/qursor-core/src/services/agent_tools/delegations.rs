@@ -354,19 +354,21 @@ impl Delegations {
 		Ok(json!({ "status": "completed" }))
 	}
 
-	/// The projects with a request still waiting for the human's approval.
-	pub fn pending_projects(&self) -> Vec<String> {
+	/// The launch of every request still waiting for the human's approval, oldest
+	/// first, to announce again to a renderer that joins (design §5b).
+	pub fn pending_launches(&self) -> Vec<SessionStart> {
 		let mut inner = self.inner.lock();
 		inner.sweep();
-		let mut projects: Vec<String> = inner
-			.entries
-			.values()
-			.filter(|e| matches!(e.state, State::Pending))
-			.map(|e| e.launch.project_id.clone())
-			.collect();
-		projects.sort();
-		projects.dedup();
-		projects
+		let mut pending: Vec<&Delegation> =
+			inner.entries.values().filter(|e| matches!(e.state, State::Pending)).collect();
+		pending.sort_by_key(|e| e.created);
+		pending
+			.into_iter()
+			.map(|e| SessionStart {
+				parent_session_id: Some(e.parent_view.clone()),
+				..e.launch.clone()
+			})
+			.collect()
 	}
 
 	pub fn list(&self, project: &str) -> DelegationList {
@@ -510,9 +512,11 @@ mod tests {
 		assert!(store.complete(&id, "too soon").is_err());
 		assert!(store.get("other", &id).is_err());
 		assert_eq!(store.get("parent", &id).expect("status")["status"], "pendingApproval");
-		assert_eq!(store.pending_projects(), ["project"]);
+		let pending = store.pending_launches();
+		assert_eq!(pending.len(), 1);
+		assert_eq!(pending[0].delegation_id.as_deref(), Some(id.as_str()));
 		assert!(store.decide(&id, true, |parent| parent == "parent").expect("decision").is_some());
-		assert!(store.pending_projects().is_empty(), "approved is no longer pending");
+		assert!(store.pending_launches().is_empty(), "approved is no longer pending");
 		assert!(store.decide(&id, true, |_| true).is_err());
 		assert!(store.begin(&opts(&launch), |_| true).expect("start"));
 		store.started(&id, true);

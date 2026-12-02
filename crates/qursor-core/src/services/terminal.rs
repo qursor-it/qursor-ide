@@ -984,10 +984,16 @@ impl TerminalManager {
 		};
 		let queue = mgr.session_starts.clone();
 		mgr.on_session_start = Arc::new(move |e| {
+			// A delegation awaiting approval is not queued: a joining renderer is
+			// told every pending one by `Delegations::pending_launches`.
+			let queued = e.delegation_id.is_none() || e.auto_approved;
 			let kept = e.clone();
 			sink.emit_to_renderer(
 				CoreEvent::AgentSessionStart(e),
 				Box::new(|| {
+					if !queued {
+						return;
+					}
 					let mut queue = queue.lock();
 					queue.retain(|(at, _)| at.elapsed() < STARTS_KEPT);
 					queue.push((Instant::now(), kept));

@@ -419,8 +419,10 @@ impl Shared {
 			for confirm in self.core.confirmations.pending() {
 				client.reply(&ServerMsg::Event(CoreEvent::AgentTerminalConfirm(confirm)));
 			}
-			for project_id in self.core.terminals.delegations.pending_projects() {
-				client.reply(&ServerMsg::Event(CoreEvent::DelegationsChanged { project_id }));
+			// Never queued: re-announced while they wait, so a renderer that
+			// closed on the dialog gets it back.
+			for launch in self.core.terminals.delegations.pending_launches() {
+				client.reply(&ServerMsg::Event(CoreEvent::AgentSessionStart(launch)));
 			}
 		}
 		self.counts_changed();
@@ -1009,7 +1011,21 @@ mod tests {
 			while confirmations.pending().is_empty() {
 				tokio::time::sleep(Duration::from_millis(10)).await;
 			}
-			// A delegation waiting for approval is announced again too.
+			let mut renderer = join(&server, "renderer").await;
+			let event = next_json(&mut renderer).await;
+			assert_eq!(event["event"], "agentTerminalConfirm", "{event}");
+			assert_eq!(event["payload"]["id"], "c1");
+			assert!(confirmations.answer("c1", Answer::Refuse));
+			assert!(ask.join().unwrap());
+			server.shared.shutdown();
+		});
+	}
+
+	#[test]
+	fn a_pending_delegation_is_reannounced_once_on_join() {
+		runtime().block_on(async {
+			let (server, _dir) = core().await;
+			let terminals = &server.shared.core.terminals;
 			let start = SessionStart {
 				delegation_id: None,
 				parent_session_id: None,
@@ -1019,16 +1035,25 @@ mod tests {
 				prompt: "Review the diff".into(),
 				cwd: "/p1".into(),
 			};
-			server.shared.core.terminals.delegations.request("parent", start).unwrap();
+			// As the delegation tool does: record it, then announce its launch with
+			// no renderer to see it.
+			let launch = terminals.delegations.request("parent", start).unwrap();
+			terminals.request_session_start(launch.clone());
 			let mut renderer = join(&server, "renderer").await;
-			let event = next_json(&mut renderer).await;
-			assert_eq!(event["event"], "agentTerminalConfirm", "{event}");
-			assert_eq!(event["payload"]["id"], "c1");
-			let event = next_json(&mut renderer).await;
-			assert_eq!(event["event"], "delegationsChanged", "{event}");
-			assert_eq!(event["payload"]["projectId"], "p1");
-			assert!(confirmations.answer("c1", Answer::Refuse));
-			assert!(ask.join().unwrap());
+			let msg = json!({"type":"request","requestId":1,"method":"core.counts","params":null});
+			renderer.send(Message::Text(msg.to_string().into())).await.unwrap();
+			// Everything re-announced is queued ahead of this response.
+			let mut starts = Vec::new();
+			loop {
+				let v = next_json(&mut renderer).await;
+				if v["requestId"] == 1 {
+					break;
+				}
+				if v["event"] == "agentSessionStart" {
+					starts.push(v["payload"]["delegationId"].clone());
+				}
+			}
+			assert_eq!(starts, [json!(launch.delegation_id)]);
 			server.shared.shutdown();
 		});
 	}

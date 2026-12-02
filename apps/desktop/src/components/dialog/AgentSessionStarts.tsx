@@ -20,6 +20,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
+/** A delegation awaiting approval, once: the core announces it again on every
+ *  reconnect while it waits. */
+export function addRequest(
+	items: AgentSessionStartEvent[],
+	event: AgentSessionStartEvent,
+): AgentSessionStartEvent[] {
+	return items.some((item) => item.delegationId === event.delegationId) ? items : [...items, event];
+}
+
 /** F50 session starts and delegation approval. */
 export function AgentSessionStarts() {
 	const queryClient = useQueryClient();
@@ -36,7 +45,7 @@ export function AgentSessionStarts() {
 					startAgentSession(event.delegationId, event);
 					void queryClient.invalidateQueries({ queryKey: queryKeys.sessions(event.projectId) });
 				} else {
-					setRequests((items) => [...items, event]);
+					setRequests((items) => addRequest(items, event));
 				}
 				return;
 			}
