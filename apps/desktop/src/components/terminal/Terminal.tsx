@@ -794,7 +794,7 @@ export function getOrCreateTerm(
 	// but its focus reports, which describe a screen the new agent never had.
 	const dataSub = term.onData((d) => {
 		if (entry.held !== undefined) {
-			if (d !== '[I' && d !== '[O') entry.held += d;
+			if (d !== '\x1b[I' && d !== '\x1b[O') entry.held += d;
 		} else if (entry.stream && entry.terminalId()) {
 			coreClient().write(entry.stream.slot, encoder.encode(d));
 		}

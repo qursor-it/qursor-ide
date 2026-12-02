@@ -190,9 +190,9 @@ describe('resumeSuspended (issue #10)', () => {
 		const { old } = suspendedScreen('sf');
 
 		const resumed = resumeSuspended('sf', 'p1', '/p');
-		old.term.input('[O');
+		old.term.input('\x1b[O');
 		old.term.input('a');
-		old.term.input('[I');
+		old.term.input('\x1b[I');
 		await resumed;
 		await tick();
 
