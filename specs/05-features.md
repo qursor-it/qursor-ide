@@ -2840,10 +2840,13 @@ to ask.
 > sessions and shells, and cannot be undone.
 >   [Later]   [Stop all & restart]
 
-**With nothing working it restarts immediately, no dialog** — including when
-live sessions are sitting at their prompt, which is the common case for an app
-left open beside finished work. Unlike the quit path there is no `kill_all()` to
-run first: `relaunch()` ends the process and takes the PTYs with it.
+**The dialog opens on any live agent session**, working or sitting at its
+prompt, which is the common case for an app left open beside finished work.
+Confirming runs `restart()`: it stops the core first (`coreShutdown`), the way
+the confirmed quit does, because a relaunch would leave the core holding its data
+folder. On Windows it installs the downloaded update only then, and the installer
+relaunches the app; elsewhere it calls `relaunch()`. If the install fails the app
+stays open and says why in a toast.
 
 **Cadence.** On launch, then every 6 hours. factorai is meant to sit open for
 days beside running agents, so launch-only would rarely fire. One install per

@@ -67,7 +67,9 @@ in `core/suspended.json` and read at start, so suspended tabs resume at focus
 even if the core exited meanwhile. At boot and on each tab close the renderer
 sends its open tabs (`terminal.retainSuspended`) and the core forgets every
 other suspended session, so a closed tab's session does not linger in the file
-and in the tray's count. Adopting a live session opens no tab (F22).
+and in the tray's count. With "Restore open tabs" off, the boot `terminal.retainSuspended` call forgets
+every suspended session (they come back as ordinary stopped tabs only if their
+tab exists). Adopting a live session opens no tab (F22).
 
 ## Consequences
 
