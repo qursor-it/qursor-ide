@@ -206,10 +206,11 @@ const COUNT: &str = "cmd /c \"for /L %i in (1,1,50000) do @echo %i\"";
 #[cfg(not(windows))]
 const COUNT: &str = "seq 50000";
 
+#[cfg(windows)]
+const PRINT_PID: &str = "echo \"PID=$PID\"";
 #[cfg(not(windows))]
 const PRINT_PID: &str = "echo PID=$$";
 
-#[cfg(not(windows))]
 fn pid_in(out: &str) -> Option<u32> {
 	out.match_indices("PID=").find_map(|(i, _)| {
 		let digits: String = out[i + 4..].chars().take_while(char::is_ascii_digit).collect();
@@ -435,6 +436,23 @@ fn parent_death_keeps_live_terminals_on_windows() {
 		let list = request(&mut ws, 2, "terminal.list", Value::Null).await;
 		assert!(list.as_array().unwrap().iter().any(|t| t["id"] == id.as_str()), "{list}");
 		shutdown(&mut ws, server).await;
+	});
+}
+
+/// On Windows "Stop all" is the only kill: the core outlives its clients.
+#[cfg(windows)]
+#[test]
+fn core_shutdown_kills_live_terminals() {
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let (server, dir) = start(NO_GRACE).await;
+		let mut ws = client(&server).await;
+		let (_id, slot) = spawn_shell(&mut ws, dir.path()).await;
+		type_line(&mut ws, slot, PRINT_PID).await;
+		let out = read_until(&mut ws, slot, Duration::from_secs(10), |s| pid_in(s).is_some()).await;
+		let pid = pid_in(&out).unwrap();
+		shutdown(&mut ws, server).await;
+		assert!(!qursor_core::services::ide::lockfile::pid_is_alive(pid), "shell {pid} survived");
 	});
 }
 
