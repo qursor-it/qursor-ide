@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import { requestRestart } from '@components/layout/RestartConfirm';
 import { updateLabel, useUpdater } from '@hooks/useUpdater';
+import { isWindows } from '@lib/platform';
 import { needsQuitConfirm } from '@lib/quitConfirm';
 import { useTerminalStore } from '@store/terminalStore';
 
@@ -61,7 +62,12 @@ export function UpdateBadge() {
 		<button
 			type="button"
 			data-testid="update-badge"
-			title={`Version ${state.version} is installed and starts on the next launch — click to restart`}
+			title={
+				// On Windows the install itself waits for the restart (ADR-0129).
+				isWindows()
+					? `Version ${state.version} is downloaded and installs when you restart — click to restart`
+					: `Version ${state.version} is installed and starts on the next launch — click to restart`
+			}
 			onClick={() => requestRestart(needsQuitConfirm({ live, working }))}
 			className="inline-flex h-6 max-w-full items-center gap-1.5 rounded border border-primary/40 bg-primary/10 px-2 text-primary text-xs transition-colors hover:bg-primary/20"
 		>
