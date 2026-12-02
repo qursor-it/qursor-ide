@@ -7,6 +7,7 @@
 //! attention notifier, and the live session ids the indexer must not reap.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -401,14 +402,22 @@ enum Started {
 	LockHeld,
 }
 
+/// The core's arguments. On Windows the core outlives the app and decides for
+/// itself when to exit, so it is not told our pid; elsewhere it watches it.
+fn spawn_args(data_dir: &Path, parent_pid: u32, windows: bool) -> Vec<OsString> {
+	let mut args = vec![OsString::from("--data-dir"), data_dir.into()];
+	if !windows {
+		args.push("--parent-pid".into());
+		args.push(parent_pid.to_string().into());
+	}
+	args
+}
+
 /// Start the core detached (not the app's child, so a crash of the app does
 /// not take it along, §1) and read its port off the `ready` line.
 async fn spawn(binary: &Path, data_dir: &Path, env: &[(&str, &str)]) -> anyhow::Result<Started> {
 	let mut cmd = tokio::process::Command::new(binary);
-	cmd.arg("--data-dir")
-		.arg(data_dir)
-		.arg("--parent-pid")
-		.arg(std::process::id().to_string())
+	cmd.args(spawn_args(data_dir, std::process::id(), cfg!(windows)))
 		.envs(env.iter().copied())
 		.stdin(Stdio::null())
 		.stdout(Stdio::piped())
@@ -623,5 +632,22 @@ impl CoreCell {
 	/// not make the indexer reap a session that is still running.
 	pub fn live_session_ids(&self) -> HashSet<String> {
 		self.link.lock().as_ref().map(CoreLink::live_session_ids).unwrap_or_default()
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn windows_core_is_not_given_the_app_pid() {
+		let args = spawn_args(Path::new("data"), 42, true);
+		assert_eq!(args, ["--data-dir", "data"].map(OsString::from));
+	}
+
+	#[test]
+	fn unix_core_watches_the_app_pid() {
+		let args = spawn_args(Path::new("data"), 42, false);
+		assert_eq!(args, ["--data-dir", "data", "--parent-pid", "42"].map(OsString::from));
 	}
 }
