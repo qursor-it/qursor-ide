@@ -132,7 +132,7 @@ export function SettingsModal({ section, onSection, onClose }: SettingsModalProp
 			routinesCatchupHours: (await cmd.getSetting('routinesCatchupHours')) ?? '',
 			routinesMaxConcurrent: (await cmd.getSetting('routinesMaxConcurrent')) ?? '',
 			sessionSuspendMinutes: (await cmd.getSetting('sessionSuspendMinutes')) ?? '',
-			quitSessions: quitSessionsOf(await cmd.getSetting('quitSessions')),
+			quitSessions: quitSessionsOf(await cmd.getSetting('quitSessions'), isWindows()),
 			updateChannel: channelOf(await cmd.getSetting('updateChannel')),
 			desktopNotifications: desktopNotificationsOf(await cmd.getSetting('desktopNotifications')),
 			confirmAgentDelegations: (await cmd.getSetting('confirmAgentDelegations')) !== 'off',
@@ -885,7 +885,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 							>
 								<Select
 									value={draft.quitSessions}
-									onValueChange={(v) => set('quitSessions', quitSessionsOf(v))}
+									onValueChange={(v) => set('quitSessions', quitSessionsOf(v, isWindows()))}
 								>
 									<SelectTrigger
 										id="settings-quit-sessions"

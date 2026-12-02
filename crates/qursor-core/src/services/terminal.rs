@@ -1213,6 +1213,12 @@ impl TerminalManager {
 		self.terminals.len()
 	}
 
+	/// Live agent terminals, one per session however many ids it answers to:
+	/// what quitting may leave running (shells and SSH tabs close with the app).
+	pub fn agent_count(&self) -> usize {
+		self.terminals.iter().filter(|e| e.value().kind == TerminalKind::Agent).count()
+	}
+
 	/// Kill every idle Claude session the suspend rule picks, marked as
 	/// suspended; answers how many. The map is copied out first: no shard guard
 	/// is held while the delegations are asked (they lock in the other order) or
@@ -4315,7 +4321,6 @@ mod tests {
 
 	/// A shell's spawn request: a project, a pane key, and **no session id at
 	/// all** (ADR-0032).
-	#[cfg(unix)]
 	fn shell_req(project_id: &str) -> PtyRequest {
 		PtyRequest {
 			session_id: None,
@@ -4952,6 +4957,23 @@ mod tests {
 		assert_eq!(again, first);
 		assert_eq!(mgr.list().len(), 1);
 		mgr.kill(&first).unwrap();
+	}
+
+	#[test]
+	fn an_adopted_session_is_one_agent_and_a_shell_is_none() {
+		let (mgr, _data, _exit) = make_manager();
+		let agent = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		let shell = mgr
+			.spawn_inner(shell_req("11111111-aaaa-4bbb-8ccc-dddddddddddd"), sleeper(30))
+			.expect("shell");
+		let handle = mgr.terminals.get(&agent).expect("live").value().clone();
+		adopt_session(&agent, &handle, "agent-own-id".into(), &(Arc::new(|_| {}) as AdoptedCb));
+		// Two ids for the reaper, one session for the quit guard.
+		assert_eq!(mgr.live_session_ids().len(), 2);
+		assert_eq!(mgr.agent_count(), 1);
+		assert_eq!(mgr.live_count(), 2);
+		mgr.kill(&agent).unwrap();
+		mgr.kill(&shell).unwrap();
 	}
 
 	#[test]

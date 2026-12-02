@@ -463,8 +463,8 @@ export interface UpdateCheck {
 export interface QuitRequestedEvent {
 	/** Every live PTY, i.e. what quitting terminates. */
 	liveCount: number;
-	/** How many of those Claude is working in — the reason the dialog exists.
-	 *  At least 1 unless `stale`. */
+	/** How many of those an agent is working in; may be 0 — live agents, not
+	 *  working ones, are what opens the dialog. */
 	workingCount: number;
 	/** Live agent sessions — what "Leave them running" keeps. At least 1. */
 	agentCount: number;

@@ -1,4 +1,4 @@
-import { Button, Checkbox } from '@factorai/ui';
+import { Button, Checkbox, toast } from '@factorai/ui';
 import {
 	Dialog,
 	DialogContent,
@@ -9,6 +9,7 @@ import {
 } from '@factorai/ui';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { formatError } from '@lib/errors';
 import { isWindows } from '@lib/platform';
 import {
 	keepOrStopSentence,
@@ -45,6 +46,7 @@ export function QuitConfirm() {
 				setCounts({ live: p.liveCount, working: p.workingCount });
 				setAgents(p.agentCount);
 				setStale(p.stale);
+				setRemember(false);
 				setOpen(true);
 			})
 			.then((fn) => {
@@ -54,8 +56,17 @@ export function QuitConfirm() {
 	}, []);
 
 	const quit = async (choice: 'keep' | 'stop') => {
+		// The choice is written first, like Settings' Save: a failed write leaves
+		// the dialog open with the reason, rather than quitting with it unsaved.
+		if (remember) {
+			try {
+				await cmd.setSetting('quitSessions', choice);
+			} catch (e) {
+				toast.error(`Could not remember the choice: ${formatError(e)}`);
+				return;
+			}
+		}
 		setOpen(false);
-		if (remember) await cmd.setSetting('quitSessions', choice);
 		await (choice === 'keep' ? cmd.appQuitKeep() : cmd.appQuitConfirmed());
 	};
 

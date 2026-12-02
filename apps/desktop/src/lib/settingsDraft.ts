@@ -128,9 +128,14 @@ export function channelSetting(channel: UpdateChannel): string | null {
 	return channel === 'alpha' ? 'alpha' : null;
 }
 
-/** A stored quit choice: anything but `keep` or `stop` asks, as Rust reads it. */
-export function quitSessionsOf(value: string | null | undefined): QuitSessions {
-	return value === 'keep' || value === 'stop' ? value : 'ask';
+/** A stored quit choice: anything but `keep` or `stop` asks, as Rust reads it,
+ *  and so does `keep` where the core cannot outlive the app (off Windows). */
+export function quitSessionsOf(
+	value: string | null | undefined,
+	keepSupported: boolean,
+): QuitSessions {
+	if (value === 'keep') return keepSupported ? 'keep' : 'ask';
+	return value === 'stop' ? 'stop' : 'ask';
 }
 
 /** The row to write for a quit choice: ask is the absence of one. */

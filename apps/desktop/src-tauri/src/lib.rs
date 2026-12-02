@@ -335,10 +335,9 @@ pub fn run() {
 					state.intelligence.cancel_all();
 					let fresh = refresh_counts_at_close(&state.core);
 					// **Live agent sessions decide whether we ask** (ADR-0020): shells
-					// and SSH have no session id, and close with the app either way.
+					// and SSH tabs close with the app either way.
 					// Every count goes to the renderer so the dialog can say what dies.
-					let (live, working) = state.core.last_counts();
-					let agents = state.core.live_session_ids().len();
+					let (live, working, agents) = state.core.last_counts();
 					let decision =
 						quit_decision(fresh, agents, remembered_quit(&state.db), cfg!(windows));
 					match decision {
@@ -617,7 +616,10 @@ pub(crate) use qursor_core::test_support;
 
 #[cfg(test)]
 mod tests {
-	use super::{quit_decision, QuitDecision, QuitSessions};
+	use super::{quit_decision, remembered_quit, QuitDecision, QuitSessions};
+	use crate::db::Db;
+	use crate::models::SettingKey;
+	use crate::services::settings;
 
 	#[test]
 	fn the_quit_decision_table() {
@@ -657,5 +659,19 @@ mod tests {
 		assert_eq!(QuitSessions::parse(Some("keep")), Ok(QuitSessions::Keep));
 		assert_eq!(QuitSessions::parse(Some("stop")), Ok(QuitSessions::Stop));
 		assert!(QuitSessions::parse(Some("kill")).is_err());
+	}
+
+	#[test]
+	fn the_stored_choice_is_remembered_and_an_unknown_one_asks() {
+		let tmp = tempfile::TempDir::new().expect("tempdir");
+		let db = Db::open(&tmp.path().join("data")).expect("open db");
+		assert_eq!(remembered_quit(&db), QuitSessions::Ask);
+		let store = |value| {
+			db.with(|c| settings::set(c, SettingKey::QuitSessions, Some(value))).expect("set")
+		};
+		store("stop");
+		assert_eq!(remembered_quit(&db), QuitSessions::Stop);
+		store("kill");
+		assert_eq!(remembered_quit(&db), QuitSessions::Ask);
 	}
 }

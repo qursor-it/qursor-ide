@@ -7,19 +7,14 @@ import {
 } from './quitConfirm';
 
 describe('needsQuitConfirm', () => {
-	it('does not ask when nothing is working', () => {
-		// The bug this rule exists for: four sessions open, all of them parked at
-		// their prompt, and quitting stopped to warn about work that finished
-		// hours ago.
-		expect(needsQuitConfirm({ live: 4, working: 0 })).toBe(false);
-	});
-
-	it('does not ask when nothing is live either', () => {
-		expect(needsQuitConfirm({ live: 0, working: 0 })).toBe(false);
-	});
-
-	it('asks as soon as one agent is working', () => {
+	it('asks while any agent session is live, working or not', () => {
+		// Updating stops every session: an idle one must not die without a word.
+		expect(needsQuitConfirm({ live: 4, working: 0 })).toBe(true);
 		expect(needsQuitConfirm({ live: 4, working: 1 })).toBe(true);
+	});
+
+	it('does not ask when nothing is live', () => {
+		expect(needsQuitConfirm({ live: 0, working: 0 })).toBe(false);
 	});
 });
 

@@ -70,10 +70,8 @@ export function RestartConfirm() {
 }
 
 /**
- * Start a restart from any surface: ask first when something is working, and go
- * straight there when nothing is. **With nothing working there is no dialog** —
- * including when live sessions are sitting at their prompt, which is the common
- * case for an app left open beside finished work.
+ * Start a restart from any surface: ask first while an agent session is live,
+ * working or not, since updating stops them all; go straight there when none is.
  */
 export function requestRestart(needsConfirm: boolean): void {
 	if (needsConfirm) {

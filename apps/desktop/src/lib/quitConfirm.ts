@@ -29,20 +29,16 @@ export interface LiveCounts {
 }
 
 /**
- * Whether the gesture should stop and ask.
+ * Whether the updater's restart should stop and ask: whenever an agent session
+ * is live, working or not, because updating stops every one of them (the quit
+ * itself is asked by Rust, which can also leave them running).
  *
  * Not configurable, unlike closing a single session: this one is about losing
  * every live session at once, and ADR-0005's "mandatory" survives intact for
  * the case it was written about.
- *
- * **Known gap, inherited from F10.** A session parked on a permission prompt
- * reads as `waiting_input`, because Claude's title says idle while a dialog is
- * open — so that one quits without asking. Same gap, same cause, and the same
- * fix would close both: the `needs_permission` state F10 recorded as considered
- * and not built.
  */
-export function needsQuitConfirm({ working }: LiveCounts): boolean {
-	return working > 0;
+export function needsQuitConfirm({ live }: LiveCounts): boolean {
+	return live > 0;
 }
 
 /** The verb the dialog is about — the two doors this rule guards. Not exported:

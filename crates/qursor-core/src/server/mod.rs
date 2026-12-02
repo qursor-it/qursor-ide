@@ -760,6 +760,7 @@ impl Shared {
 			"core.counts" => Ok(json!({
 				"live": terminals.live_count(),
 				"working": terminals.working_count(),
+				"agents": terminals.agent_count(),
 				"sessionIds": terminals.live_session_ids(),
 			})),
 			// A footer shell whose own directory has gone (ADR-0032); the app's

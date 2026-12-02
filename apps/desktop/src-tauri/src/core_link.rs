@@ -86,6 +86,9 @@ type Reply = Result<Value, anyhow::Error>;
 struct Counts {
 	live: usize,
 	working: usize,
+	/// Agent terminals, one per session: `session_ids` holds both ids of an
+	/// adopted one.
+	agents: usize,
 	session_ids: HashSet<String>,
 }
 
@@ -195,9 +198,9 @@ impl CoreLink {
 	}
 
 	/// `(live, working)`: every terminal, and the agents working now.
-	pub fn counts(&self) -> (usize, usize) {
+	pub fn counts(&self) -> (usize, usize, usize) {
 		let counts = self.0.counts.lock();
-		(counts.1.live, counts.1.working)
+		(counts.1.live, counts.1.working, counts.1.agents)
 	}
 
 	/// Both ids of every live agent session (ADR-0062).
@@ -609,11 +612,11 @@ impl CoreCell {
 		}
 	}
 
-	/// `(live, working)` as last heard, from a link that may have closed since
+	/// `(live, working, agents)` as last heard, from a link that may have closed since
 	/// and is coming back. No link ever means no core was reached, and so no
 	/// terminal was started.
-	pub fn last_counts(&self) -> (usize, usize) {
-		self.link.lock().as_ref().map(CoreLink::counts).unwrap_or((0, 0))
+	pub fn last_counts(&self) -> (usize, usize, usize) {
+		self.link.lock().as_ref().map(CoreLink::counts).unwrap_or((0, 0, 0))
 	}
 
 	/// As last heard, like [`CoreCell::last_counts`]: a link coming back must

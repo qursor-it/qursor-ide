@@ -6,9 +6,8 @@ import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
  *
  * The updater itself is a Tauri plugin and inert in the browser, so the fixture
  * drives the `ready` state. What's under test is the part that can actually go
- * wrong: whether a restart can kill a *working* agent session without asking —
- * and, since 2026-08-21, whether it stops to ask about one that isn't
- * (ADR-0020).
+ * wrong: whether a restart can kill a live agent session without asking,
+ * working or not (ADR-0020).
  */
 test.describe('update badge', () => {
 	test('@smoke offers a manual check when nothing is staged', async ({ page }) => {
@@ -110,10 +109,9 @@ test.describe('update badge', () => {
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(true);
 	});
 
-	test('@smoke restarts without asking when the session is only waiting', async ({ page }) => {
-		// The complaint this fixes: a session that finished its turn an hour ago is
-		// still a live PTY, and the restart used to stop and warn about losing work
-		// that had already landed.
+	test('@smoke asks even when the session is only waiting', async ({ page }) => {
+		// Updating stops every session, so an idle one is asked about too: gated on
+		// "working", the restart killed it without a word.
 		await installMockBridge(page, { ...fixtureOneProjectOneSession(), updateReady: '0.2.0' });
 		await page.goto('/');
 		await page.locator('aside').getByText('foo').click();
@@ -132,9 +130,11 @@ test.describe('update badge', () => {
 
 		await page.getByTestId('update-badge').click();
 
-		await expect(page.getByText('Restart to update?')).toHaveCount(0);
+		await expect(page.getByText('Restart to update?')).toBeVisible();
+		await expect(page.getByText(/Updating stops all running sessions/)).toBeVisible();
+		await expect(page.getByText(/Restarting terminates the 1 live session/)).toBeVisible();
 		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
-		expect(calls.some((c) => c.name === 'relaunch')).toBe(true);
+		expect(calls.some((c) => c.name === 'relaunch')).toBe(false);
 	});
 
 	test('@smoke the badge degrades instead of pushing the zoom controls out', async ({ page }) => {

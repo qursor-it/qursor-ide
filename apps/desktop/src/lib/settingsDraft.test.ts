@@ -267,10 +267,15 @@ describe('the session suspend setting', () => {
 
 describe('the quit choice', () => {
 	it('reads keep and stop, and anything else as ask, as Rust does', () => {
-		expect(quitSessionsOf('keep')).toBe('keep');
-		expect(quitSessionsOf('stop')).toBe('stop');
-		expect(quitSessionsOf(null)).toBe('ask');
-		expect(quitSessionsOf('kill')).toBe('ask');
+		expect(quitSessionsOf('keep', true)).toBe('keep');
+		expect(quitSessionsOf('stop', true)).toBe('stop');
+		expect(quitSessionsOf(null, true)).toBe('ask');
+		expect(quitSessionsOf('kill', true)).toBe('ask');
+	});
+
+	it('reads keep as ask where the core cannot outlive the app', () => {
+		expect(quitSessionsOf('keep', false)).toBe('ask');
+		expect(quitSessionsOf('stop', false)).toBe('stop');
 	});
 
 	it('writes ask as no row at all', () => {
