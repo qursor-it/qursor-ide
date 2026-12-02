@@ -1336,6 +1336,24 @@ Target: under 100 ms.
 Pass. The lines are 1 to 5 digits, so the snapshot was 35,498 bytes; a screen of
 full 200-column lines costs more, in proportion to the memory figures above.
 
+**The worst realistic snapshot.** `colour_snapshot_with_a_full_history` (same
+file, same command with `colour_snapshot`) opens a 50×200 footer shell, prints
+6,000 lines of 200 cells with a 256-colour foreground and background on every
+cell (`cmd /c type` of a 26.6 MB file), then times the same attach. Uncapped, that
+screen's snapshot is 20,022,789 bytes (19.1 MiB; 11.0 MiB with the foreground
+alone), past `MAX_QUEUED` (8 MiB): the client was dropped mid-attach. So a
+snapshot is capped at `SNAPSHOT_MAX`, 4 MiB (`services/screen.rs`): the oldest
+history rows go, at a row break, and the rest starts with an SGR reset.
+
+| Measure | Runs (3) | Median |
+|---|---|---|
+| snapshot bytes | 4,191,570, 4,191,570, 4,191,604 | **4,191,570 (4.00 MiB)** |
+| attach to frame 6, ms | 128.6, 96.7, 76.4 | **96.7** |
+
+At the edge of the 100 ms target (one run of three over), against 1.01 ms for the
+digits: the cost is building and sending 4 MiB. The attach now succeeds, at half
+of `MAX_QUEUED`.
+
 - The memory figures above: the 10,000-row line was measured with `SCROLLBACK`
   temporarily at 10,000; the constant is 5,000. The 32 MiB limit is per 200
   columns (a row costs about cols × 32 bytes), so a wider terminal costs more.

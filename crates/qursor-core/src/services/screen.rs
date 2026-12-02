@@ -12,6 +12,11 @@ use std::num::NonZeroU16;
 /// (specs/10-performance.md P9): half that.
 pub const SCROLLBACK: usize = 5_000;
 
+/// The most a snapshot may weigh (design §4's 4 MiB). A full history coloured
+/// cell by cell is about 19 MiB, past the 8 MiB a client may have queued before
+/// it is dropped (`MAX_QUEUED`): the oldest history rows go first.
+pub const SNAPSHOT_MAX: usize = 4 * 1024 * 1024;
+
 /// The window title, which vt100 reports to a callback instead of keeping.
 #[derive(Default)]
 struct Title(Vec<u8>);
@@ -62,32 +67,44 @@ impl Screen {
 	/// the active grid. The receiver lands on the alternate screen with the
 	/// main one blank, and gets the history with the next snapshot taken after
 	/// the program leaves it.
+	///
+	/// **Past [`SNAPSHOT_MAX`] the oldest history rows are dropped**, at a row
+	/// break, and what is left starts with an SGR reset. The basic format writes
+	/// only attribute changes, so the first rows kept can miss a colour set in a
+	/// dropped one until the next change.
 	pub fn snapshot(&self) -> Vec<u8> {
 		let screen = self.parser.screen();
-		let mut out = Vec::new();
-		if screen.alternate_screen() {
-			out.extend_from_slice(b"\x1b[?1049h");
-		} else {
-			let mut rows = String::new();
-			screen
-				.write_contents_formatted_basic(
-					&mut rows,
-					vt100::capture::BasicFormattedCaptureRange::Full(&mut Default::default()),
-				)
-				.expect("writing to a String cannot fail");
-			// The basic format ends rows with a bare `\n`, a line feed that keeps
-			// the column on a real terminal.
-			out.extend_from_slice(rows.replace('\n', "\r\n").as_bytes());
-		}
-		out.extend_from_slice(screen.contents_formatted().as_bytes());
-		out.extend_from_slice(screen.input_mode_formatted().as_bytes());
+		let mut tail = Vec::new();
+		tail.extend_from_slice(screen.contents_formatted().as_bytes());
+		tail.extend_from_slice(screen.input_mode_formatted().as_bytes());
 		let title = &self.parser.callbacks().0;
 		if !title.is_empty() {
-			out.extend_from_slice(b"\x1b]0;");
-			out.extend_from_slice(title);
-			out.push(0x07);
+			tail.extend_from_slice(b"\x1b]0;");
+			tail.extend_from_slice(title);
+			tail.push(0x07);
 		}
-		out
+		if screen.alternate_screen() {
+			return [b"\x1b[?1049h".as_slice(), &tail].concat();
+		}
+		let mut rows = String::new();
+		screen
+			.write_contents_formatted_basic(
+				&mut rows,
+				vt100::capture::BasicFormattedCaptureRange::Full(&mut Default::default()),
+			)
+			.expect("writing to a String cannot fail");
+		// The basic format ends rows with a bare `\n`, a line feed that keeps
+		// the column on a real terminal.
+		let rows = rows.replace('\n', "\r\n").into_bytes();
+		const RESET: &[u8] = b"\x1b[0m";
+		let budget = SNAPSHOT_MAX.saturating_sub(tail.len() + RESET.len());
+		if rows.len() <= budget {
+			return [rows, tail].concat();
+		}
+		let from = rows.len() - budget;
+		let cut =
+			rows[from..].windows(2).position(|w| w == b"\r\n").map_or(rows.len(), |i| from + i + 2);
+		[RESET, &rows[cut..], &tail].concat()
 	}
 }
 
@@ -128,6 +145,34 @@ mod tests {
 		assert_eq!(s.cursor_position(), (5, 10));
 		assert_eq!(s.contents(), "hello");
 		assert_eq!(dst.parser.callbacks().0, b"a title");
+	}
+
+	#[test]
+	fn a_coloured_full_history_is_capped_and_keeps_the_newest_rows() {
+		let mut src = Screen::new(50, 200);
+		for line in 0..6_000 {
+			let mut row = String::new();
+			for col in 0..200 {
+				let (fg, bg) = ((line + col) % 256, (col * 7 + line) % 256);
+				row.push_str(&format!("\x1b[38;5;{fg}m\x1b[48;5;{bg}m{}", col % 10));
+			}
+			src.feed(format!("{row}\x1b[0m\r\n").as_bytes());
+		}
+		src.feed(b"\x1b[38;5;9mprompt> \x1b[?25l");
+		let snapshot = src.snapshot();
+		assert!(snapshot.len() <= SNAPSHOT_MAX, "{} bytes", snapshot.len());
+		assert!(snapshot.starts_with(b"\x1b[0m"));
+
+		let mut dst = vt100::Parser::new(nz(50), nz(200), SCROLLBACK);
+		dst.process(&snapshot);
+		let s = src.parser.screen_mut();
+		assert_eq!(dst.screen().contents_formatted(), s.contents_formatted());
+		assert_eq!(dst.screen().cursor_position(), s.cursor_position());
+		assert!(dst.screen().hide_cursor());
+		// The row just above the screen, the newest of the history.
+		s.set_scrollback(1);
+		dst.screen_mut().set_scrollback(1);
+		assert_eq!(dst.screen().rows(0, 200).next(), s.rows(0, 200).next());
 	}
 
 	#[test]

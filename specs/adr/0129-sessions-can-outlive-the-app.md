@@ -51,7 +51,10 @@ under the terminal's screen lock, the lock the output flush also takes, so the
 snapshot holds exactly what was already sent and no revision numbers are needed
 (order: screen, clients, slots). A snapshot attach on a slot the connection
 already holds is rejected. The renderer writes the snapshot into a new xterm
-from the pool (P1: no pooled xterm is destroyed or recreated); a socket
+from the pool (P1: no pooled xterm is destroyed or recreated). A snapshot is
+capped at 4 MiB (`SNAPSHOT_MAX`, half of the 8 MiB a client may have queued): past
+it the oldest history rows are dropped and the rest starts with an SGR reset
+(specs/10 P9: a full history coloured cell by cell is 19 MiB). A socket
 reconnect without a reload does not ask for another. `protocolVersion` stays 1.
 
 **With no app connected,** session starts, policy confirmations and pending

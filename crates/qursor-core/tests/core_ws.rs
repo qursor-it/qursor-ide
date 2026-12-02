@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use futures_util::{SinkExt, StreamExt};
 use qursor_core::protocol::frame::{self, Op};
 use qursor_core::server::{self, Config, Server};
+use qursor_core::services::screen::SNAPSHOT_MAX;
 use qursor_core::test_support::{runtime, spawn_lock};
 use serde_json::{json, Value};
 use tokio::net::TcpStream;
@@ -388,6 +389,70 @@ fn reattach_time_with_a_full_scrollback() {
 		let took = started.elapsed();
 		eprintln!("reattach: {took:?}, snapshot {} bytes", snapshot.len());
 		assert!(took < Duration::from_millis(100), "{took:?}");
+		drop(first);
+		shutdown(&mut second, server).await;
+	});
+}
+
+/// P9: the worst realistic snapshot, a 50×200 screen whose 5,000-row history is
+/// full of 200-column lines with a foreground and a background colour on every
+/// cell. Records its size, capped at `SNAPSHOT_MAX` (4 MiB, under the 8 MiB
+/// `MAX_QUEUED`), and the attach time.
+/// Run by hand: `cargo test -p qursor-core --release --test core_ws -- --ignored --nocapture colour_snapshot`.
+#[test]
+#[ignore]
+fn colour_snapshot_with_a_full_history() {
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let (server, dir) = start(NO_GRACE).await;
+		let mut text = String::new();
+		for line in 0..6_000 {
+			for col in 0..200 {
+				let (fg, bg) = ((line + col) % 256, (col * 7 + line) % 256);
+				let ch = (b'a' + (col % 26) as u8) as char;
+				text.push_str(&format!("\x1b[38;5;{fg}m\x1b[48;5;{bg}m{ch}"));
+			}
+			text.push_str("\x1b[0m\r\n");
+		}
+		let file = dir.path().join("colour.txt");
+		std::fs::write(&file, &text).unwrap();
+		let mut first = client(&server).await;
+		let opts =
+			json!({"clientKey":"shell:t","projectId":"p1","cwd":dir.path(),"cols":200,"rows":50});
+		let r = request(&mut first, 1, "shell.spawn", opts).await;
+		let (id, slot) =
+			(r["id"].as_str().unwrap().to_string(), r["slot"].as_u64().unwrap() as u16);
+		let shown = json!({"terminalId":id,"visible":true});
+		request(&mut first, 2, "terminal.visibility", shown).await;
+		// The marker is split on the command line so its echo does not match.
+		#[cfg(windows)]
+		let print = format!("cmd /c type \"{}\"; echo ('SNAP' + 'DONE')", file.display());
+		#[cfg(not(windows))]
+		let print = format!("cat '{}'; echo SNAP''DONE", file.display());
+		type_line(&mut first, slot, &print).await;
+		// Only the tail is searched: the whole output is tens of MB.
+		let deadline = Instant::now() + Duration::from_secs(300);
+		let mut tail = String::new();
+		while !tail.contains("SNAPDONE") {
+			assert!(Instant::now() < deadline, "no marker");
+			if let Ok(Some(Ok(Message::Binary(b)))) =
+				tokio::time::timeout(Duration::from_secs(5), first.next()).await
+			{
+				let (op, s, payload) = frame::decode(&b).unwrap();
+				if op == Op::Output && s == slot {
+					tail.push_str(&String::from_utf8_lossy(payload));
+					let keep = tail.char_indices().rev().nth(64).map_or(0, |(i, _)| i);
+					tail.drain(..keep);
+				}
+			}
+		}
+		let mut second = client(&server).await;
+		let started = Instant::now();
+		let (_slot, snapshot, _live) = attach_with_snapshot(&mut second, 3, &id).await;
+		let took = started.elapsed();
+		let mib = snapshot.len() as f64 / (1024.0 * 1024.0);
+		eprintln!("colour snapshot: {} bytes ({mib:.2} MiB), attach {took:?}", snapshot.len());
+		assert!(snapshot.len() <= SNAPSHOT_MAX, "{} bytes", snapshot.len());
 		drop(first);
 		shutdown(&mut second, server).await;
 	});
