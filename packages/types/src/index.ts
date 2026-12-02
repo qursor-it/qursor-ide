@@ -417,7 +417,14 @@ export type SettingKey =
 	| 'usageStatusLine'
 	| 'usageWarnPercent'
 	| 'usageCriticalPercent'
-	| 'sessionSuspendMinutes';
+	| 'sessionSuspendMinutes'
+	| 'quitSessions';
+
+/**
+ * What quitting with live agent sessions does, stored under `quitSessions`:
+ * ask is the absence of a row, and `keep` is offered on Windows only.
+ */
+export type QuitSessions = 'ask' | 'keep' | 'stop';
 
 /**
  * The update channel an install follows (F14, ADR-0064). Stored under
@@ -449,9 +456,9 @@ export interface UpdateCheck {
 
 /**
  * Emitted from `CloseRequested` when quitting needs a confirmation — which is
- * **only** when Claude is working somewhere (ADR-0020). A window close with
- * live-but-idle sessions never fires this; Rust kills them and lets the close
- * through.
+ * when an agent session is live and no choice was remembered (ADR-0020). A
+ * window close with only shells never fires this; Rust stops them and lets the
+ * close through.
  */
 export interface QuitRequestedEvent {
 	/** Every live PTY, i.e. what quitting terminates. */
@@ -459,6 +466,8 @@ export interface QuitRequestedEvent {
 	/** How many of those Claude is working in — the reason the dialog exists.
 	 *  At least 1 unless `stale`. */
 	workingCount: number;
+	/** Live agent sessions — what "Leave them running" keeps. At least 1. */
+	agentCount: number;
 	/** The counts are the last ones heard: qursor-core did not answer in time,
 	 *  so `workingCount` may be 0 or out of date. The dialog says so and does
 	 *  not claim how many are working. */

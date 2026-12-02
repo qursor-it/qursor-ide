@@ -334,39 +334,48 @@ pub fn run() {
 					// with the window whether or not a session is asking to be kept.
 					state.intelligence.cancel_all();
 					let fresh = refresh_counts_at_close(&state.core);
-					// **What is working decides whether we ask; what is live decides
-					// what dies** (ADR-0020). Both go to the renderer so the dialog
-					// can say the second thing rather than imply it.
+					// **Live agent sessions decide whether we ask** (ADR-0020): shells
+					// and SSH have no session id, and close with the app either way.
+					// Every count goes to the renderer so the dialog can say what dies.
 					let (live, working) = state.core.last_counts();
-					let decision = quit_decision(fresh, live, working);
-					if let QuitDecision::Ask { stale } = decision {
-						api.prevent_close();
-						// Emit via the AppHandle, NOT `window.emit`: in Tauri v2 the
-						// `Window` from `on_window_event` emits to window-level
-						// listeners, but the frontend's `listen()` is registered on
-						// the webview, so `window.emit` never reaches it. The app
-						// handle broadcasts to the webview. Without this the quit
-						// confirm dialog never appeared and the close button did
-						// nothing while sessions were live.
-						let _ = window.app_handle().emit(
-							"app:quit-requested",
-							json!({ "liveCount": live, "workingCount": working, "stale": stale }),
-						);
-					} else {
-						// Nothing is working, so nothing is asked — but kill-on-quit
-						// is still non-optional (ADR-0005): the core stops with every
-						// terminal it holds, footer shells included.
-						//
-						// Synchronous on purpose, and the close proceeds when it
-						// returns: the core's shutdown waits out the terminals' grace
-						// before it closes the connection, which a process already
-						// gone could not. Without it the core would still follow us out
-						// through `--parent-pid`, at once, with no grace.
-						tauri::async_runtime::block_on(state.core.shutdown());
-					}
-					// The close goes ahead: the widget goes with it.
-					if decision == QuitDecision::Close {
-						state.taskbar_widget.stop();
+					let agents = state.core.live_session_ids().len();
+					let decision =
+						quit_decision(fresh, agents, remembered_quit(&state.db), cfg!(windows));
+					match decision {
+						QuitDecision::Ask { stale } => {
+							api.prevent_close();
+							// Emit via the AppHandle, NOT `window.emit`: in Tauri v2 the
+							// `Window` from `on_window_event` emits to window-level
+							// listeners, but the frontend's `listen()` is registered on
+							// the webview, so `window.emit` never reaches it. The app
+							// handle broadcasts to the webview. Without this the quit
+							// confirm dialog never appeared and the close button did
+							// nothing while sessions were live.
+							let _ = window.app_handle().emit(
+								"app:quit-requested",
+								json!({
+									"liveCount": live,
+									"workingCount": working,
+									"agentCount": agents,
+									"stale": stale,
+								}),
+							);
+						}
+						// The core outlives the app on its own (Windows): the close
+						// goes ahead and only the widget goes with it.
+						QuitDecision::Keep => state.taskbar_widget.stop(),
+						QuitDecision::Stop => {
+							// The core stops with every terminal it holds, footer
+							// shells included (ADR-0005).
+							//
+							// Synchronous on purpose, and the close proceeds when it
+							// returns: the core's shutdown waits out the terminals' grace
+							// before it closes the connection, which a process already
+							// gone could not. Without it the core would still follow us
+							// out through `--parent-pid`, at once, with no grace.
+							tauri::async_runtime::block_on(state.core.shutdown());
+							state.taskbar_widget.stop();
+						}
 					}
 				}
 			}
@@ -485,6 +494,7 @@ pub fn run() {
 			commands::intelligence::record_revert,
 			commands::terminal::shell_name,
 			commands::terminal::app_quit_confirmed,
+			commands::terminal::app_quit_keep,
 			commands::webview::webview_crash_notice,
 			commands::usage::get_usage,
 			commands::usage::open_code_go_key_source,
@@ -525,22 +535,70 @@ pub fn refresh_counts_at_close(core: &CoreCell) -> bool {
 	}
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum QuitDecision {
 	/// Prevent the close and ask. `stale`: the counts are the last ones heard,
 	/// not fresh ones, so the dialog must not claim how many are working.
 	Ask { stale: bool },
-	Close,
+	/// Close and leave the core running with its sessions.
+	Keep,
+	/// Stop the core with every terminal it holds, then close.
+	Stop,
 }
 
-/// Whether the quit guard asks (ADR-0020). Fresh counts: only when an agent is
-/// working. Counts that could not be refreshed: whenever anything was live,
-/// since the core may hold work this side never heard about.
-fn quit_decision(fresh: bool, live: usize, working: usize) -> QuitDecision {
-	match (fresh, live, working) {
-		(true, _, 1..) => QuitDecision::Ask { stale: false },
-		(false, 1.., _) => QuitDecision::Ask { stale: true },
-		_ => QuitDecision::Close,
+/// The remembered answer to the quit dialog, `quit.sessions`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuitSessions {
+	Ask,
+	Keep,
+	Stop,
+}
+
+impl QuitSessions {
+	/// Ask is the absence of a row; an unknown value is an error, not a choice.
+	fn parse(value: Option<&str>) -> Result<Self, String> {
+		match value {
+			None => Ok(QuitSessions::Ask),
+			Some("keep") => Ok(QuitSessions::Keep),
+			Some("stop") => Ok(QuitSessions::Stop),
+			Some(other) => Err(format!("unknown quit.sessions value {other:?}")),
+		}
+	}
+}
+
+/// What the user chose to remember. A row that cannot be read asks: asking is
+/// the direction that loses nothing.
+fn remembered_quit(db: &Db) -> QuitSessions {
+	let value = match db.with(|c| services::settings::get(c, models::SettingKey::QuitSessions)) {
+		Ok(value) => value,
+		Err(error) => {
+			warn!("quit guard: could not read quit.sessions: {error:#}");
+			return QuitSessions::Ask;
+		}
+	};
+	QuitSessions::parse(value.as_deref()).unwrap_or_else(|error| {
+		warn!("quit guard: {error}; asking");
+		QuitSessions::Ask
+	})
+}
+
+/// What a close does (ADR-0020). No agent session: stop, and the footer shells
+/// go with the core. Counts that could not be refreshed: ask, whatever was
+/// remembered, since the core may hold work this side never heard about.
+/// Otherwise the remembered choice; keep only where the core can outlive the
+/// app (`keep_supported`).
+fn quit_decision(
+	fresh: bool,
+	live_agents: usize,
+	remembered: QuitSessions,
+	keep_supported: bool,
+) -> QuitDecision {
+	match (fresh, live_agents, remembered) {
+		(_, 0, _) => QuitDecision::Stop,
+		(false, _, _) => QuitDecision::Ask { stale: true },
+		(true, _, QuitSessions::Stop) => QuitDecision::Stop,
+		(true, _, QuitSessions::Keep) if keep_supported => QuitDecision::Keep,
+		(true, _, _) => QuitDecision::Ask { stale: false },
 	}
 }
 
@@ -559,19 +617,45 @@ pub(crate) use qursor_core::test_support;
 
 #[cfg(test)]
 mod tests {
-	use super::{quit_decision, QuitDecision::*};
+	use super::{quit_decision, QuitDecision, QuitSessions};
 
 	#[test]
-	fn fresh_counts_ask_only_when_working() {
-		assert_eq!(quit_decision(true, 4, 0), Close);
-		assert_eq!(quit_decision(true, 0, 0), Close);
-		assert_eq!(quit_decision(true, 4, 1), Ask { stale: false });
+	fn the_quit_decision_table() {
+		use QuitSessions::{Ask, Keep, Stop};
+		let ask = QuitDecision::Ask { stale: false };
+		let stale = QuitDecision::Ask { stale: true };
+		// (fresh, live agents, remembered, keep supported) -> decision
+		let table = [
+			// No agent session: the footer shells close, nothing is asked.
+			(true, 0, Ask, true, QuitDecision::Stop),
+			(true, 0, Keep, true, QuitDecision::Stop),
+			(false, 0, Ask, true, QuitDecision::Stop),
+			(true, 2, Ask, true, ask),
+			(true, 2, Ask, false, ask),
+			(true, 2, Keep, true, QuitDecision::Keep),
+			// Keep is remembered on Windows only; elsewhere it asks.
+			(true, 2, Keep, false, ask),
+			(true, 2, Stop, true, QuitDecision::Stop),
+			(true, 2, Stop, false, QuitDecision::Stop),
+			// Counts that could not be refreshed always ask, whatever was remembered.
+			(false, 1, Ask, true, stale),
+			(false, 1, Keep, true, stale),
+			(false, 1, Stop, false, stale),
+		];
+		for (fresh, agents, remembered, keep, want) in table {
+			assert_eq!(
+				quit_decision(fresh, agents, remembered, keep),
+				want,
+				"fresh={fresh} agents={agents} remembered={remembered:?} keep={keep}"
+			);
+		}
 	}
 
 	#[test]
-	fn stale_counts_ask_when_anything_is_live() {
-		assert_eq!(quit_decision(false, 3, 0), Ask { stale: true });
-		assert_eq!(quit_decision(false, 3, 2), Ask { stale: true });
-		assert_eq!(quit_decision(false, 0, 0), Close);
+	fn an_unknown_stored_choice_asks() {
+		assert_eq!(QuitSessions::parse(None), Ok(QuitSessions::Ask));
+		assert_eq!(QuitSessions::parse(Some("keep")), Ok(QuitSessions::Keep));
+		assert_eq!(QuitSessions::parse(Some("stop")), Ok(QuitSessions::Stop));
+		assert!(QuitSessions::parse(Some("kill")).is_err());
 	}
 }

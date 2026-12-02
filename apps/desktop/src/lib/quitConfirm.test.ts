@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { needsQuitConfirm, quitConfirmSentence, staleQuitSentence } from './quitConfirm';
+import {
+	keepOrStopSentence,
+	needsQuitConfirm,
+	quitConfirmSentence,
+	staleQuitSentence,
+} from './quitConfirm';
 
 describe('needsQuitConfirm', () => {
 	it('does not ask when nothing is working', () => {
@@ -33,6 +38,12 @@ describe('quitConfirmSentence', () => {
 		);
 	});
 
+	it('says only what dies when nothing is working', () => {
+		expect(quitConfirmSentence({ live: 3, working: 0 }, 'Quitting')).toBe(
+			'Quitting terminates all 3 live sessions.',
+		);
+	});
+
 	it('says "it" for a single session', () => {
 		expect(quitConfirmSentence({ live: 1, working: 1 }, 'Quitting')).toBe(
 			'An agent is working in 1 session. Quitting terminates it — work in progress is lost.',
@@ -50,6 +61,20 @@ describe('staleQuitSentence', () => {
 	it('says "it" for a single session', () => {
 		expect(staleQuitSentence(1)).toBe(
 			'qursor-core is not answering — 1 session may still be running. Quitting terminates it — work in progress may be lost.',
+		);
+	});
+});
+
+describe('keepOrStopSentence', () => {
+	it('counts agent sessions and offers both ways out', () => {
+		expect(keepOrStopSentence(3)).toBe(
+			'3 agent sessions are still open. Leave them running in the background, or stop them all?',
+		);
+	});
+
+	it('is singular for one session', () => {
+		expect(keepOrStopSentence(1)).toBe(
+			'1 agent session is still open. Leave it running in the background, or stop it?',
 		);
 	});
 });

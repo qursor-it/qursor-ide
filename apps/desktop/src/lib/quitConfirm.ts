@@ -66,6 +66,10 @@ export function staleQuitSentence(live: number): string {
  * "1 of 1" reads as a placeholder somebody forgot to finish.
  */
 export function quitConfirmSentence({ live, working }: LiveCounts, act: QuitAct): string {
+	// The quit asks about live agents, not working ones, so nothing may be working.
+	if (working === 0) {
+		return `${act} terminates ${live === 1 ? 'the 1 live session' : `all ${live} live sessions`}.`;
+	}
 	// Any agent: `working_count` counts every agent PTY, Codex's too (F30).
 	const who = working === 1 ? 'An agent is' : 'Agents are';
 	if (working >= live) {
@@ -73,4 +77,15 @@ export function quitConfirmSentence({ live, working }: LiveCounts, act: QuitAct)
 		return `${who} working in ${sessions}. ${act} terminates ${working === 1 ? 'it' : 'them'} — work in progress is lost.`;
 	}
 	return `${who} working in ${working} of ${live} live sessions. ${act} terminates all ${live} — work in progress is lost.`;
+}
+
+/**
+ * The quit dialog on Windows, where the core can outlive the app: how many agent
+ * sessions are open, and the two ways out. Shells are not counted — they close
+ * with the app either way.
+ */
+export function keepOrStopSentence(agents: number): string {
+	return agents === 1
+		? '1 agent session is still open. Leave it running in the background, or stop it?'
+		: `${agents} agent sessions are still open. Leave them running in the background, or stop them all?`;
 }

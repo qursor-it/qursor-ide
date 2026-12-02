@@ -1,4 +1,4 @@
-import { Button } from '@factorai/ui';
+import { Button, Checkbox } from '@factorai/ui';
 import {
 	Dialog,
 	DialogContent,
@@ -9,30 +9,41 @@ import {
 } from '@factorai/ui';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { type LiveCounts, quitConfirmSentence, staleQuitSentence } from '@lib/quitConfirm';
+import { isWindows } from '@lib/platform';
+import {
+	keepOrStopSentence,
+	type LiveCounts,
+	quitConfirmSentence,
+	staleQuitSentence,
+} from '@lib/quitConfirm';
 import { cmd, events } from '@lib/tauri';
 
 /**
  * Listens for `app:quit-requested` (fired from Rust when the user tries to
- * close the window **with Claude working in one of them**, or with qursor-core
- * not answering while sessions were live: `stale`). Shows a mandatory
- * confirm dialog — see ADR-0005, kill-on-quit is non-optional.
+ * close the window **with an agent session live** and no choice remembered, or
+ * with qursor-core not answering: `stale`). On Windows the sessions can be left
+ * running in the core; elsewhere quitting stops them (ADR-0005, ADR-0020).
  *
- * The gate is Rust's, not this component's: a close with live-but-idle sessions
- * never emits the event at all, and Rust kills those PTYs itself on the way out
- * (ADR-0020). So there is no `needsQuitConfirm` call here — by the time this
- * hears anything, the answer was yes.
+ * The gate is Rust's, not this component's: a close with only shells never
+ * emits the event at all, and Rust stops them itself on the way out. So there
+ * is no `needsQuitConfirm` call here — by the time this hears anything, the
+ * answer was yes. "Remember my choice" writes `quitSessions`, which Rust reads
+ * at the next close.
  */
 export function QuitConfirm() {
 	const [open, setOpen] = useState(false);
 	const [counts, setCounts] = useState<LiveCounts>({ live: 0, working: 0 });
+	const [agents, setAgents] = useState(0);
 	const [stale, setStale] = useState(false);
+	const [remember, setRemember] = useState(false);
+	const keepSupported = isWindows();
 
 	useEffect(() => {
 		let unlisten: (() => void) | undefined;
 		events
 			.onQuitRequested((p) => {
 				setCounts({ live: p.liveCount, working: p.workingCount });
+				setAgents(p.agentCount);
 				setStale(p.stale);
 				setOpen(true);
 			})
@@ -42,9 +53,10 @@ export function QuitConfirm() {
 		return () => unlisten?.();
 	}, []);
 
-	const confirm = async () => {
+	const quit = async (choice: 'keep' | 'stop') => {
 		setOpen(false);
-		await cmd.appQuitConfirmed();
+		if (remember) await cmd.setSetting('quitSessions', choice);
+		await (choice === 'keep' ? cmd.appQuitKeep() : cmd.appQuitConfirmed());
 	};
 
 	return (
@@ -56,16 +68,30 @@ export function QuitConfirm() {
 						Quit Qursor IDE?
 					</DialogTitle>
 					<DialogDescription>
-						{stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This
-						cannot be undone.
+						{keepSupported
+							? keepOrStopSentence(agents)
+							: `${stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This cannot be undone.`}
 					</DialogDescription>
 				</DialogHeader>
+				<div className="flex items-center gap-1.5 text-secondary-foreground text-sm">
+					<Checkbox
+						id="quit-remember"
+						checked={remember}
+						onCheckedChange={(v) => setRemember(v === true)}
+					/>
+					<label htmlFor="quit-remember">Remember my choice</label>
+				</div>
 				<DialogFooter>
 					<Button variant="outline" onClick={() => setOpen(false)}>
 						Cancel
 					</Button>
-					<Button variant="destructive" onClick={confirm}>
-						Quit &amp; kill sessions
+					{keepSupported && (
+						<Button variant="outline" onClick={() => quit('keep')}>
+							Leave them running
+						</Button>
+					)}
+					<Button variant="destructive" onClick={() => quit('stop')}>
+						Stop all
 					</Button>
 				</DialogFooter>
 			</DialogContent>

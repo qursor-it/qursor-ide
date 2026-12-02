@@ -14,7 +14,7 @@ pub fn shell_name() -> String {
 	crate::services::shell_path::shell_name()
 }
 
-/// User confirmed the quit dialog after the close-requested intercept.
+/// "Stop all" in the quit dialog after the close-requested intercept.
 /// Stop the core with every terminal it holds and tell Tauri to exit. See
 /// ADR-0005.
 #[tauri::command]
@@ -26,4 +26,16 @@ pub async fn app_quit_confirmed(app: AppHandle) -> AppResult<()> {
 	}
 	app.exit(0);
 	Ok(())
+}
+
+/// "Leave them running" in the quit dialog (Windows): exit without stopping the
+/// core, which outlives the app while it has sessions. The widget is the app's
+/// and goes with it.
+#[tauri::command]
+pub fn app_quit_keep(app: AppHandle) {
+	if let Some(state) = app.try_state::<AppState>() {
+		state.intelligence.cancel_all();
+		state.taskbar_widget.stop();
+	}
+	app.exit(0);
 }

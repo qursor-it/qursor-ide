@@ -981,6 +981,9 @@ pub enum SettingKey {
 	/// Minutes an idle Claude session waits before the core suspends it.
 	/// Unset or invalid → 15; `0` → never.
 	SessionSuspendMinutes,
+	/// What quitting with live agent sessions does: `keep` (Windows only) leaves
+	/// them running in the core, `stop` stops them. Unset → ask.
+	QuitSessions,
 }
 
 impl SettingKey {
@@ -1008,6 +1011,7 @@ impl SettingKey {
 			SettingKey::UsageWarnPercent => "usage.warn_percent",
 			SettingKey::UsageCriticalPercent => "usage.critical_percent",
 			SettingKey::SessionSuspendMinutes => "sessions.suspend_minutes",
+			SettingKey::QuitSessions => "quit.sessions",
 		}
 	}
 }

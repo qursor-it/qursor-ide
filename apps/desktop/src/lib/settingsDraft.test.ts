@@ -9,6 +9,8 @@ import {
 	dirtySections,
 	isDirty,
 	isSettingsSection,
+	quitSessionsOf,
+	quitSessionsSetting,
 	settingsSectionOf,
 	SECTION_FOR,
 	SETTINGS_SECTIONS,
@@ -35,6 +37,7 @@ const SAVED: SettingsValues = {
 	frontmatterOpen: true,
 	restoreTabs: true,
 	sessionSuspendMinutes: '',
+	quitSessions: 'ask',
 	desktopNotifications: true,
 	confirmAgentDelegations: true,
 	keymapOverrides: {},
@@ -160,6 +163,7 @@ describe('dirtySections', () => {
 			else if (key === 'keymapOverrides') draft.keymapOverrides = { openSettings: null };
 			else if (key === 'prReviewInstructions') draft.prReviewInstructions = 'Focus on tests.';
 			else if (key === 'updateChannel') draft.updateChannel = 'alpha';
+			else if (key === 'quitSessions') draft.quitSessions = 'stop';
 			else if (key === 'theme') draft.theme = 'light';
 			else if (key === 'terminalFont') draft.terminalFont = 'consolas';
 			else if (key === 'terminalFontSize') draft.terminalFontSize = 16;
@@ -258,6 +262,25 @@ describe('the session suspend setting', () => {
 		const saved: SettingsValues = { ...SAVED, sessionSuspendMinutes: '15' };
 		expect(dirtySections(saved, { ...saved, sessionSuspendMinutes: '0' })).toEqual(['sessions']);
 		expect(isDirty(saved, { ...saved, sessionSuspendMinutes: ' 15 ' })).toBe(false);
+	});
+});
+
+describe('the quit choice', () => {
+	it('reads keep and stop, and anything else as ask, as Rust does', () => {
+		expect(quitSessionsOf('keep')).toBe('keep');
+		expect(quitSessionsOf('stop')).toBe('stop');
+		expect(quitSessionsOf(null)).toBe('ask');
+		expect(quitSessionsOf('kill')).toBe('ask');
+	});
+
+	it('writes ask as no row at all', () => {
+		expect(quitSessionsSetting('ask')).toBeNull();
+		expect(quitSessionsSetting('keep')).toBe('keep');
+		expect(quitSessionsSetting('stop')).toBe('stop');
+	});
+
+	it('is a change in the sessions section', () => {
+		expect(dirtySections(SAVED, { ...SAVED, quitSessions: 'stop' })).toEqual(['sessions']);
 	});
 });
 

@@ -627,6 +627,8 @@ export const cmd = {
 	 *  chip (F23 as amended by F24). One value per app, asked once at boot. */
 	shellName: () => invoke<string>('shell_name'),
 	appQuitConfirmed: () => invoke<void>('app_quit_confirmed'),
+	/** Quit and leave qursor-core running with its sessions (Windows). */
+	appQuitKeep: () => invoke<void>('app_quit_keep'),
 	/** Stop qursor-core and every terminal in it, for the updater's relaunch,
 	 *  which no quit guard sees. Ask `RestartConfirm`'s question first. */
 	coreShutdown: () => invoke<void>('core_shutdown'),
@@ -2634,6 +2636,7 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 		case 'terminal_kill':
 		case 'shell_kill_for_project':
 		case 'app_quit_confirmed':
+		case 'app_quit_keep':
 			return undefined as unknown as T;
 		case 'terminal_list':
 			return (fx?.liveTerminals ?? []) as unknown as T;

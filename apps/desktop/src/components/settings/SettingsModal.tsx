@@ -33,6 +33,8 @@ import {
 	channelOf,
 	channelSetting,
 	dirtySections,
+	quitSessionsOf,
+	quitSessionsSetting,
 	usageEndpointOf,
 	usageEndpointSetting,
 	usageOffSetting,
@@ -65,7 +67,7 @@ import { useUsageStore } from '@store/usageStore';
 import { THEME_PREFS, themePrefOf } from '@lib/theme';
 import { currentPrefs, type Prefs, usePrefsStore } from '@store/prefsStore';
 import { useUpdater } from '@hooks/useUpdater';
-import type { AgentId, UpdateChannel } from '@factorai/types';
+import type { AgentId, QuitSessions, UpdateChannel } from '@factorai/types';
 import { OpenCodeGoKey } from './OpenCodeGoKey';
 import { AGENTS } from '@lib/agents';
 import { DEFAULT_PR_REVIEW_INSTRUCTIONS } from '@lib/prReviewPrompt';
@@ -130,6 +132,7 @@ export function SettingsModal({ section, onSection, onClose }: SettingsModalProp
 			routinesCatchupHours: (await cmd.getSetting('routinesCatchupHours')) ?? '',
 			routinesMaxConcurrent: (await cmd.getSetting('routinesMaxConcurrent')) ?? '',
 			sessionSuspendMinutes: (await cmd.getSetting('sessionSuspendMinutes')) ?? '',
+			quitSessions: quitSessionsOf(await cmd.getSetting('quitSessions')),
 			updateChannel: channelOf(await cmd.getSetting('updateChannel')),
 			desktopNotifications: desktopNotificationsOf(await cmd.getSetting('desktopNotifications')),
 			confirmAgentDelegations: (await cmd.getSetting('confirmAgentDelegations')) !== 'off',
@@ -195,6 +198,7 @@ export function SettingsModal({ section, onSection, onClose }: SettingsModalProp
 								routinesCatchupHours: '',
 								routinesMaxConcurrent: '',
 								sessionSuspendMinutes: '',
+								quitSessions: 'ask',
 								updateChannel: 'stable',
 								desktopNotifications: true,
 								confirmAgentDelegations: true,
@@ -226,6 +230,7 @@ interface SettingsFormProps {
 		| 'routinesCatchupHours'
 		| 'routinesMaxConcurrent'
 		| 'sessionSuspendMinutes'
+		| 'quitSessions'
 		| 'updateChannel'
 		| 'desktopNotifications'
 		| 'confirmAgentDelegations'
@@ -325,6 +330,10 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 			if (suspend !== SUSPEND_MINUTES(saved.sessionSuspendMinutes)) {
 				await cmd.setSetting('sessionSuspendMinutes', suspend);
 			}
+			// Read at the next close.
+			if (draft.quitSessions !== saved.quitSessions) {
+				await cmd.setSetting('quitSessions', quitSessionsSetting(draft.quitSessions));
+			}
 			// The channel the updater polls (ADR-0064). Checked straight away once
 			// saved, so switching to alpha finds the newest alpha now rather than
 			// in up to six hours — and the dev build's updater, which never runs,
@@ -393,6 +402,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 				routinesCatchupHours: catchup ?? '',
 				routinesMaxConcurrent: concurrent ?? '',
 				sessionSuspendMinutes: suspend ?? '',
+				quitSessions: draft.quitSessions,
 				updateChannel: draft.updateChannel,
 				desktopNotifications: draft.desktopNotifications,
 				confirmAgentDelegations: draft.confirmAgentDelegations,
@@ -868,6 +878,38 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									/>
 								</SettingRow>
 							)}
+							<SettingRow
+								label="When quitting with open sessions"
+								htmlFor="settings-quit-sessions"
+								description="What closing the window does while agent sessions are open."
+							>
+								<Select
+									value={draft.quitSessions}
+									onValueChange={(v) => set('quitSessions', quitSessionsOf(v))}
+								>
+									<SelectTrigger
+										id="settings-quit-sessions"
+										data-testid="settings-quit-sessions"
+										className="w-44"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{/* Only Windows lets the core outlive the app. */}
+										{QUIT_CHOICES.filter(({ id }) => id !== 'keep' || isWindows()).map(
+											({ id, label }) => (
+												<SelectItem
+													key={id}
+													value={id}
+													data-testid={`settings-quit-sessions-${id}`}
+												>
+													{label}
+												</SelectItem>
+											),
+										)}
+									</SelectContent>
+								</Select>
+							</SettingRow>
 						</div>
 					)}
 
@@ -1003,6 +1045,12 @@ const CHANNELS: readonly { id: UpdateChannel; label: string }[] = [
 	{ id: 'alpha', label: 'Alpha' },
 ];
 
+const QUIT_CHOICES: readonly { id: QuitSessions; label: string }[] = [
+	{ id: 'ask', label: 'Ask' },
+	{ id: 'keep', label: 'Leave them running' },
+	{ id: 'stop', label: 'Stop all' },
+];
+
 /** The sizes and line heights the two selects offer, from the ranges
  *  `terminalOptions` clamps to. */
 const FONT_SIZES = Array.from(
@@ -1077,6 +1125,7 @@ function prefsOf(values: SettingsValues): Prefs {
 		routinesCatchupHours: _catchup,
 		routinesMaxConcurrent: _concurrent,
 		sessionSuspendMinutes: _suspend,
+		quitSessions: _quitSessions,
 		updateChannel: _channel,
 		desktopNotifications: _notifications,
 		confirmAgentDelegations: _confirmDelegations,

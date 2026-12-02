@@ -1,0 +1,63 @@
+/**
+ * The quit dialog (ADR-0020): on Windows it offers to leave the agent sessions
+ * running, elsewhere only to stop them. The close itself is Rust's; the dialog
+ * is opened with the `app:quit-requested` it emits.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+
+const requestQuit = (page: Page) =>
+	page.evaluate(() =>
+		window.__FACTORAI_EMIT__?.('app:quit-requested', {
+			liveCount: 3,
+			workingCount: 0,
+			agentCount: 2,
+			stale: false,
+		}),
+	);
+const calls = (page: Page, name: string) =>
+	page.evaluate(
+		(name) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === name),
+		name,
+	);
+
+test.describe('on Windows', () => {
+	test.use({
+		userAgent:
+			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML) Chrome/130.0 Safari/537.36',
+	});
+
+	test('@smoke leaving the sessions running, remembered', async ({ page }) => {
+		await installMockBridge(page, fixtureOneProjectOneSession());
+		await page.goto('/');
+		await requestQuit(page);
+
+		const dialog = page.getByRole('dialog');
+		await expect(dialog).toContainText(
+			'2 agent sessions are still open. Leave them running in the background, or stop them all?',
+		);
+		await expect(dialog.getByRole('button', { name: 'Leave them running' })).toBeVisible();
+		await expect(dialog.getByRole('button', { name: 'Stop all' })).toBeVisible();
+		await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
+
+		await dialog.getByLabel('Remember my choice').click();
+		await dialog.getByRole('button', { name: 'Leave them running' }).click();
+		await expect.poll(async () => (await calls(page, 'app_quit_keep')).length).toBe(1);
+		expect((await calls(page, 'set_setting')).map((c) => c.args)).toEqual([
+			{ key: 'quitSessions', value: 'keep' },
+		]);
+		expect(await calls(page, 'app_quit_confirmed')).toHaveLength(0);
+	});
+});
+
+test('@smoke elsewhere the dialog only stops, and remembers nothing unasked', async ({ page }) => {
+	await installMockBridge(page, fixtureOneProjectOneSession());
+	await page.goto('/');
+	await requestQuit(page);
+
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('button', { name: 'Leave them running' })).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Stop all' }).click();
+	await expect.poll(async () => (await calls(page, 'app_quit_confirmed')).length).toBe(1);
+	expect(await calls(page, 'set_setting')).toHaveLength(0);
+});

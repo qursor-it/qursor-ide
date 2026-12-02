@@ -1,6 +1,6 @@
 import { type ShortcutAction, SHORTCUT_SPECS, mergeKeymap } from '@lib/keymap';
 import type { Prefs } from '@store/prefsStore';
-import type { TaskbarWidgetConfig, UpdateChannel } from '@factorai/types';
+import type { QuitSessions, TaskbarWidgetConfig, UpdateChannel } from '@factorai/types';
 import { sameWidget, thresholdSetting } from '@lib/taskbarWidget';
 
 /**
@@ -93,6 +93,8 @@ export interface SettingsValues extends Prefs {
 	/** Minutes before an idle finished session is suspended (the core reads it
 	 *  every tick); blank is the default, 15, and 0 is never. */
 	sessionSuspendMinutes: string;
+	/** What quitting with live agent sessions does; Rust reads it at the close. */
+	quitSessions: QuitSessions;
 	/** The update channel (F14, ADR-0064). SQLite for the same reason: the
 	 *  update check runs in Rust and reads it there. */
 	updateChannel: UpdateChannel;
@@ -124,6 +126,16 @@ export function channelOf(value: string | null | undefined): UpdateChannel {
  *  that switches back leaves the table as it was before it ever switched. */
 export function channelSetting(channel: UpdateChannel): string | null {
 	return channel === 'alpha' ? 'alpha' : null;
+}
+
+/** A stored quit choice: anything but `keep` or `stop` asks, as Rust reads it. */
+export function quitSessionsOf(value: string | null | undefined): QuitSessions {
+	return value === 'keep' || value === 'stop' ? value : 'ask';
+}
+
+/** The row to write for a quit choice: ask is the absence of one. */
+export function quitSessionsSetting(choice: QuitSessions): string | null {
+	return choice === 'ask' ? null : choice;
 }
 
 /** An opt-out usage row as a switch: anything but `off` is on, like
@@ -167,6 +179,7 @@ export const SECTION_FOR: Record<keyof SettingsValues, SettingsSection> = {
 	confirmAgentDelegations: 'confirmations',
 	restoreTabs: 'sessions',
 	sessionSuspendMinutes: 'sessions',
+	quitSessions: 'sessions',
 	desktopNotifications: 'sessions',
 	routinesCatchupHours: 'routines',
 	routinesMaxConcurrent: 'routines',

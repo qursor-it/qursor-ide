@@ -51,9 +51,9 @@ export function RestartConfirm() {
 						Restart to update?
 					</DialogTitle>
 					<DialogDescription>
-						Qursor IDE {version} is ready. {quitConfirmSentence({ live, working }, 'Restarting')}{' '}
-						This cannot be undone — the update will also apply on its own the next time you quit and
-						reopen.
+						Qursor IDE {version} is ready. Updating stops all running sessions.{' '}
+						{quitConfirmSentence({ live, working }, 'Restarting')} This cannot be undone — the
+						update will also apply on its own the next time you quit and reopen.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>
