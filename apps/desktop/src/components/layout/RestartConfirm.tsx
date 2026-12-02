@@ -9,8 +9,6 @@ import {
 } from '@factorai/ui';
 import { AlertTriangle } from 'lucide-react';
 import { restart } from '@hooks/useUpdater';
-import { quitConfirmSentence } from '@lib/quitConfirm';
-import { useTerminalStore } from '@store/terminalStore';
 import { useUpdaterStore } from '@store/updaterStore';
 
 /**
@@ -20,8 +18,8 @@ import { useUpdaterStore } from '@store/updaterStore';
  * **Restarting is a quit.** `relaunch()` tears the process down and takes every
  * live PTY with it — but it never fires `CloseRequested`, so the quit guard
  * (ADR-0005) never sees it and a working Claude session would die without a
- * word. Hence this, on the same terms as the window's own close: literally the
- * same terms, since `quitConfirmSentence` decides for both (ADR-0020).
+ * word. Hence this. It names no count: updating stops the core with every
+ * session and shell in it, and a number would undercount (ADR-0129).
  *
  * It was `UpdateBadge`'s own dialog until the About section became a second
  * door (F29). One component now, mounted once by `AppShell` and opened through
@@ -33,12 +31,6 @@ export function RestartConfirm() {
 	const confirming = useUpdaterStore((s) => s.confirming);
 	const setConfirming = useUpdaterStore((s) => s.setConfirming);
 	const state = useUpdaterStore((s) => s.state);
-	// Two primitive selectors rather than one derived object: each is a number,
-	// so neither re-renders on an unrelated store write.
-	const live = useTerminalStore((s) => Object.keys(s.bySession).length);
-	const working = useTerminalStore(
-		(s) => Object.values(s.bySession).filter((t) => t.status === 'working').length,
-	);
 
 	const version = state.phase === 'ready' ? state.version : '';
 
@@ -51,9 +43,8 @@ export function RestartConfirm() {
 						Restart to update?
 					</DialogTitle>
 					<DialogDescription>
-						Qursor IDE {version} is ready. Updating stops all running sessions.{' '}
-						{quitConfirmSentence({ live, working }, 'Restarting')} This cannot be undone — the
-						update will also apply on its own the next time you quit and reopen.
+						Qursor IDE {version} is ready. Restarting stops all running sessions and shells, and
+						cannot be undone.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>

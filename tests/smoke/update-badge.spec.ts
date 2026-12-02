@@ -99,7 +99,7 @@ test.describe('update badge', () => {
 		await page.getByTestId('update-badge').click();
 
 		await expect(page.getByText('Restart to update?')).toBeVisible();
-		await expect(page.getByText(/An agent is working in 1 session/)).toBeVisible();
+		await expect(page.getByText(/Restarting stops all running sessions/)).toBeVisible();
 		// Nothing happened yet.
 		let calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(false);
@@ -131,8 +131,9 @@ test.describe('update badge', () => {
 		await page.getByTestId('update-badge').click();
 
 		await expect(page.getByText('Restart to update?')).toBeVisible();
-		await expect(page.getByText(/Updating stops all running sessions/)).toBeVisible();
-		await expect(page.getByText(/Restarting terminates the 1 live session/)).toBeVisible();
+		await expect(
+			page.getByText(/Restarting stops all running sessions and shells, and cannot be undone/),
+		).toBeVisible();
 		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(false);
 	});

@@ -2827,16 +2827,17 @@ is the one where a restart would actually gain you something.
 live PTY with it — but it never fires `CloseRequested`, so the quit guard
 (ADR-0005) never sees it, and a working Claude session would die without a
 word. So the badge runs the same confirmation on the same terms — literally the
-same terms, since 2026-08-21: `needsQuitConfirm` and `quitConfirmSentence` in
-`lib/quitConfirm.ts` decide for both doors (ADR-0020). Since 2026-09-16 it is
+same terms, since 2026-08-21: `needsQuitConfirm` in `lib/quitConfirm.ts`
+decides for both doors (ADR-0020). Since ADR-0129 the sentence names no count:
+updating stops the core with every session and shell in it. On Windows the
+background check only downloads; the install runs from the restart, after this
+dialog and the core's shutdown, because the installer exits the app at once. Since 2026-09-16 it is
 also literally the same dialog: `RestartConfirm` is one component driven by
 `updaterStore`, so the About row's restart cannot become the door that forgets
 to ask.
 
-> Restart to update? factorai 0.2.0 is ready. An agent is working in 1 of 4 live
-> sessions. Restarting terminates all 4 — work in progress is lost. This cannot
-> be undone — the update will also apply on its own the next time you quit and
-> reopen.
+> Restart to update? Qursor IDE 0.2.0 is ready. Restarting stops all running
+> sessions and shells, and cannot be undone.
 >   [Later]   [Stop all & restart]
 
 **With nothing working it restarts immediately, no dialog** — including when
