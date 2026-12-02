@@ -484,9 +484,14 @@ fn detached_spawn(cmd: &mut tokio::process::Command) -> std::io::Result<tokio::p
 	cmd.creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB);
 	match cmd.spawn() {
 		// A job that does not allow breakaway (a terminal or an IDE that runs
-		// us in one) refuses the flag; the core then shares our job, which
-		// plan 1's kill-on-quit is fine with.
+		// us in one) refuses the flag; the core then shares our job, and if
+		// that job kills on close it dies with the app, "Leave them running"
+		// or not.
 		Err(e) if e.raw_os_error() == Some(5) => {
+			warn!(
+				"the core could not break away from the app's job; if that job kills its \
+				 processes on close, every session ends when the app does"
+			);
 			cmd.creation_flags(flags);
 			cmd.spawn()
 		}

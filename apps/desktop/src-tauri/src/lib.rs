@@ -371,7 +371,8 @@ pub fn run() {
 							// returns: the core's shutdown waits out the terminals' grace
 							// before it closes the connection, which a process already
 							// gone could not. Without it the core would still follow us
-							// out through `--parent-pid`, at once, with no grace.
+							// out at once, with no grace (off Windows through
+							// `--parent-pid`, on Windows when it shares our job).
 							tauri::async_runtime::block_on(state.core.shutdown());
 							state.taskbar_widget.stop();
 						}

@@ -228,3 +228,12 @@ Plan 2 keeps sessions running after the app closes only on Windows, where the tr
 - [ ] Linux tray: needs GTK and an app-indicator library as package dependencies. GNOME shows no tray without an extension, so offer "Leave them running" only where a tray can be shown, or warn some other way: the "forgotten agents" rule forbids sessions left running with nothing saying so.
 - [ ] Drop the Windows-only gates from plan 2: the quit dialog's "Leave them running", the core lifecycle (`keep_alive`) and the app no longer passing `--parent-pid`.
 - [ ] Manual QA on macOS and Linux: quit with "Leave them running", reopen from the tray, the tab comes back with its screen.
+
+## #17 On Windows, a core started inside a job that refuses breakaway dies with the app
+
+**State:** open · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** review of plan 2 task 9 (`detached_spawn` in `apps/desktop/src-tauri/src/core_link.rs`)
+
+When the app runs inside a job that refuses `CREATE_BREAKAWAY_FROM_JOB` (a terminal or an IDE that launches it), the core is started without breakaway and shares the app's job. If that job kills on close, quitting with "Leave them running" kills every session with nothing saying so, which the "forgotten agents" rule forbids. Today only a `warn!` is logged.
+
+- [ ] The app records that the core could not break away.
+- [ ] The quit dialog hides "Leave them running", or warns, when it was recorded.
