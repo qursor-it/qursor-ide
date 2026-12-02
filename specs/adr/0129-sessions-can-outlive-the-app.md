@@ -38,7 +38,10 @@ reads "Stop all & restart".
 
 **The tray** (feature `tray`, built with `build-core.mjs --bundle`) shows "N
 active · M suspended" and the menu "Open Qursor IDE" and "Stop all and quit".
-The core shows it while it has live sessions with no app.
+The core shows it while it has live sessions with no app, and not before a
+first client joined or 10 s passed, so it does not flash at start. `pnpm dev` builds the
+core without `tray`, so checking "Leave them running" in a real window needs a
+`--bundle` build (or `cargo build -p qursor-core --features tray`).
 
 **Reattach.** `terminal.attach {snapshot: true}` sends the screen as binary
 frames 4 `SnapshotBegin`, 5 `SnapshotData` (at most 64 KiB) and 6 `SnapshotEnd`
