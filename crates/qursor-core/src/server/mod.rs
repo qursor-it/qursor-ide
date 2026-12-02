@@ -930,7 +930,10 @@ mod tests {
 
 	async fn core() -> (Server, tempfile::TempDir) {
 		let dir = tempfile::TempDir::new().unwrap();
-		crate::db::Db::open(dir.path()).unwrap();
+		// A default profile with a folder: an agent's IDE lockfile goes under it,
+		// not under the working directory.
+		let db = crate::db::Db::open(dir.path()).unwrap();
+		crate::services::profiles::ensure_default(&db, &dir.path().join("claude")).unwrap();
 		let long = Duration::from_secs(600);
 		let config = Config {
 			data_dir: dir.path().to_path_buf(),
@@ -1000,6 +1003,12 @@ mod tests {
 			let started = std::time::Instant::now();
 			while terminals.suspend_idle(later, 15) == 0 {
 				assert!(started.elapsed() < Duration::from_secs(10), "still shown");
+				tokio::time::sleep(Duration::from_millis(20)).await;
+			}
+			// The killed process is gone, so its lockfile and its sleep are too.
+			let started = std::time::Instant::now();
+			while !terminals.list().is_empty() {
+				assert!(started.elapsed() < Duration::from_secs(10), "{id} never exited");
 				tokio::time::sleep(Duration::from_millis(20)).await;
 			}
 			server.shared.shutdown();

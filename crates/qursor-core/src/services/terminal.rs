@@ -389,8 +389,9 @@ impl SuspendedSet {
 	fn load(dir: PathBuf) -> Self {
 		let path = dir.join(SUSPENDED_FILE);
 		let saved = match std::fs::read(&path) {
-			Ok(bytes) => serde_json::from_slice::<Vec<SuspendedSession>>(&bytes)
-				.map_err(|e| e.to_string()),
+			Ok(bytes) => {
+				serde_json::from_slice::<Vec<SuspendedSession>>(&bytes).map_err(|e| e.to_string())
+			}
 			Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
 			Err(e) => Err(e.to_string()),
 		};
@@ -411,6 +412,9 @@ impl SuspendedSet {
 		Self { map: Arc::new(map), dir: Some(dir), save_gate: Arc::default() }
 	}
 
+	// ponytail: saved on the caller's thread (the waiter, or a spawn under
+	// `spawn_gate`), so a slow disk delays the exit event and other spawns;
+	// write off-thread if that shows up.
 	fn insert(&self, session: SuspendedSession) {
 		let _gate = self.save_gate.lock();
 		self.map.insert(session.session_id.clone(), session);
@@ -901,8 +905,9 @@ pub struct TerminalManager {
 	// per-session-id locks if that ever shows up.
 	spawn_gate: Arc<Mutex<()>>,
 	/// Sessions the suspend tick killed, by session id. Saved to disk when the
-	/// manager has a folder, and left alone when a tab closes: an entry for a
-	/// closed tab is harmless.
+	/// manager has a folder, so they outlive the core. Not pruned when a tab
+	/// closes: an entry for a closed tab stays, across restarts too, and is
+	/// harmless.
 	suspended_sessions: SuspendedSet,
 	/// Session starts announced while no renderer was connected, for the next
 	/// one (design §5b). Taken under `Shared.clients`, after it.
@@ -5238,7 +5243,11 @@ mod tests {
 		// A resume empties the file too.
 		let again = restarted.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
 		restarted.kill(&again).unwrap();
-		assert!(make_manager().0.with_suspended_dir(dir.path().to_path_buf()).suspended().is_empty());
+		assert!(make_manager()
+			.0
+			.with_suspended_dir(dir.path().to_path_buf())
+			.suspended()
+			.is_empty());
 	}
 
 	#[test]
