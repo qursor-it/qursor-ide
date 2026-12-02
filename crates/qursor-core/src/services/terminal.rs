@@ -371,10 +371,15 @@ pub struct SuspendedSession {
 	pub at_ms: i64,
 }
 
+/// How long a session start waits for a renderer: as long as a delegation waits
+/// for its approval, past which `begin` refuses it anyway (design §5b).
+const STARTS_KEPT: Duration = agent_tools::delegations::APPROVAL_TIMEOUT;
+
 type DataCb = Arc<dyn Fn(TerminalDataEvent) + Send + Sync>;
 type StatusCb = Arc<dyn Fn(TerminalStatusEvent) + Send + Sync>;
 type ExitCb = Arc<dyn Fn(TerminalExitEvent) + Send + Sync>;
-type IdeOpenCb = Arc<dyn Fn(IdeOpenFileEvent) + Send + Sync>;
+/// `false` when no editor is connected to show the file.
+type IdeOpenCb = Arc<dyn Fn(IdeOpenFileEvent) -> bool + Send + Sync>;
 type AdoptedCb = Arc<dyn Fn(SessionAdoptedEvent) + Send + Sync>;
 type IdeStatusCb = Arc<dyn Fn(IdeStatusEvent) + Send + Sync>;
 /// Asks for the user's configured binary path for one agent, once per spawn
@@ -831,6 +836,9 @@ pub struct TerminalManager {
 	/// Sessions the suspend tick killed, by session id. In memory only, and
 	/// left alone when a tab closes: an entry for a closed tab is harmless.
 	suspended_sessions: Arc<DashMap<String, SuspendedSession>>,
+	/// Session starts announced while no renderer was connected, for the next
+	/// one (design §5b). Taken under `Shared.clients`, after it.
+	session_starts: Arc<Mutex<Vec<(Instant, SessionStart)>>>,
 	on_data: DataCb,
 	on_status: StatusCb,
 	on_exit: ExitCb,
@@ -953,7 +961,11 @@ impl TerminalManager {
 		mgr.delegations = delegations;
 		mgr.on_ide_open = {
 			let s = sink.clone();
-			Arc::new(move |e| s.emit(CoreEvent::IdeOpenFile(e)))
+			Arc::new(move |e| {
+				let mut shown = true;
+				s.emit_to_renderer(CoreEvent::IdeOpenFile(e), Box::new(|| shown = false));
+				shown
+			})
 		};
 		mgr.on_ide_status = {
 			let s = sink.clone();
@@ -970,7 +982,18 @@ impl TerminalManager {
 			let s = sink.clone();
 			Arc::new(move |e| s.emit(CoreEvent::SessionWorktree(e)))
 		};
-		mgr.on_session_start = Arc::new(move |e| sink.emit(CoreEvent::AgentSessionStart(e)));
+		let queue = mgr.session_starts.clone();
+		mgr.on_session_start = Arc::new(move |e| {
+			let kept = e.clone();
+			sink.emit_to_renderer(
+				CoreEvent::AgentSessionStart(e),
+				Box::new(|| {
+					let mut queue = queue.lock();
+					queue.retain(|(at, _)| at.elapsed() < STARTS_KEPT);
+					queue.push((Instant::now(), kept));
+				}),
+			);
+		});
 		mgr
 	}
 
@@ -985,6 +1008,7 @@ impl TerminalManager {
 			terminals: Arc::new(DashMap::new()),
 			spawn_gate: Arc::default(),
 			suspended_sessions: Arc::default(),
+			session_starts: Arc::default(),
 			on_data,
 			on_status,
 			delegations: Arc::default(),
@@ -1009,7 +1033,7 @@ impl TerminalManager {
 			on_worktree: Arc::new(|_| {}),
 			on_session_start: Arc::new(|_| {}),
 			ui: Arc::new(UiState::default()),
-			on_ide_open: Arc::new(|_| {}),
+			on_ide_open: Arc::new(|_| true),
 			on_ide_status: Arc::new(|_| {}),
 			on_adopted: Arc::new(|_| {}),
 			agent_policy: None,
@@ -1027,6 +1051,19 @@ impl TerminalManager {
 
 	fn server_label(&self, server_id: &str) -> String {
 		self.server_label.as_ref().map_or_else(|| server_id.to_string(), |f| f(server_id))
+	}
+
+	/// The session starts no renderer has seen yet, oldest first; taken, so each
+	/// is handed out once. Called under `Shared.clients` by a joining renderer.
+	pub fn pending_session_starts(&self) -> Vec<SessionStart> {
+		let mut queue = self.session_starts.lock();
+		queue.drain(..).filter(|(at, _)| at.elapsed() < STARTS_KEPT).map(|(_, s)| s).collect()
+	}
+
+	/// An agent's `startSession`, as its tool fires it. For tests only.
+	#[cfg(test)]
+	pub(crate) fn request_session_start(&self, start: SessionStart) {
+		(self.on_session_start)(start);
 	}
 
 	/// Watch adoptions. For tests only — production wires this to the sink
@@ -1768,8 +1805,8 @@ impl TerminalManager {
 					path: req.path.to_string_lossy().into_owned(),
 					line: req.line,
 					frontmost,
-				});
-				frontmost
+				})
+				.then_some(frontmost)
 			}),
 			Arc::new(move || ui_for_editors.open_files()),
 		);

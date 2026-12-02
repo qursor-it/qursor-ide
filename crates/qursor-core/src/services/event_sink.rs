@@ -16,6 +16,13 @@ use crate::services::terminal::{
 
 pub trait EventSink: Send + Sync + 'static {
 	fn emit(&self, event: CoreEvent);
+
+	/// For an event only a renderer acts on: emitted while one is connected,
+	/// otherwise `or_else` runs instead. A sink that tells no clients apart emits.
+	fn emit_to_renderer(&self, event: CoreEvent, or_else: Box<dyn FnOnce() + '_>) {
+		let _ = or_else;
+		self.emit(event);
+	}
 }
 
 #[derive(Debug, Clone, Serialize)]

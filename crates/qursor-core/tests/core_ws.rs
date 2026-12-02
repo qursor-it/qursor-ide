@@ -43,8 +43,12 @@ async fn connect(port: u16) -> Ws {
 }
 
 fn hello(secret: &str) -> Message {
+	hello_as(secret, "cli")
+}
+
+fn hello_as(secret: &str, client_type: &str) -> Message {
 	Message::Text(
-		json!({"type":"hello","secret":secret,"clientId":"t","clientType":"cli",
+		json!({"type":"hello","secret":secret,"clientId":"t","clientType":client_type,
 			"protocolVersion":1,"appVersion":"test","capabilities":[]})
 		.to_string()
 		.into(),
@@ -53,8 +57,12 @@ fn hello(secret: &str) -> Message {
 
 /// A client past the handshake.
 async fn client(server: &Server) -> Ws {
+	client_as(server, "cli").await
+}
+
+async fn client_as(server: &Server, client_type: &str) -> Ws {
 	let mut ws = connect(server.port).await;
-	ws.send(hello(&server.secret)).await.unwrap();
+	ws.send(hello_as(&server.secret, client_type)).await.unwrap();
 	let info = next_json(&mut ws).await;
 	assert_eq!(info["type"], "server_info", "{info}");
 	ws
@@ -541,6 +549,57 @@ fn vault_and_servers_answer_over_rpc() {
 		let go = request(&mut ws, 8, "usage.go", Value::Null).await;
 		assert_eq!(go, json!({"source":null,"status":"noKey","usage":null}));
 		shutdown(&mut ws, server).await;
+	});
+}
+
+/// No OS keychain: the test must never touch the human's own vault key.
+struct NoKeychain;
+impl qursor_core::services::vault::KeyStore for NoKeychain {
+	fn load(&self) -> Result<Option<Vec<u8>>, String> {
+		Ok(None)
+	}
+	fn save(&self, _: &[u8]) -> Result<(), String> {
+		Ok(())
+	}
+	fn delete(&self) -> Result<(), String> {
+		Ok(())
+	}
+}
+
+#[test]
+fn vault_relocks_when_the_last_app_leaves() {
+	runtime().block_on(async {
+		let dir = tempfile::TempDir::new().unwrap();
+		qursor_core::db::Db::open(dir.path()).unwrap();
+		let path = dir.path().join("secrets.vault");
+		let vault = qursor_core::services::vault::Vault::open(path, Box::new(NoKeychain)).unwrap();
+		vault.set_master_password(Some("correct horse")).unwrap();
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: NO_GRACE,
+			idle_exit: NO_GRACE,
+			parent_pid: None,
+		};
+		let server = server::start(config).await.expect("server starts");
+
+		let mut app = client_as(&server, "renderer").await;
+		let status =
+			request(&mut app, 1, "vault.unlock", json!({"password":"correct horse"})).await;
+		assert_eq!(status["locked"], false, "{status}");
+		// A CLI is not an app: with only it left the vault locks.
+		let mut cli = client(&server).await;
+		app.close(None).await.unwrap();
+		drop(app);
+		let deadline = Instant::now() + Duration::from_secs(5);
+		loop {
+			let status = request(&mut cli, 2, "vault.status", Value::Null).await;
+			if status["locked"] == true {
+				break;
+			}
+			assert!(Instant::now() < deadline, "the vault stayed unlocked: {status}");
+			tokio::time::sleep(Duration::from_millis(50)).await;
+		}
+		shutdown(&mut cli, server).await;
 	});
 }
 

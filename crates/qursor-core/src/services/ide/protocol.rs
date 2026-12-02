@@ -56,8 +56,9 @@ pub struct OpenFileRequest {
 /// Show a file. Returns false when the UI declined — a session nobody is
 /// looking at, for instance — which is reported to the agent as success with a
 /// different message, because it asked us to surface a file and we did, at the
-/// level the human can act on.
-pub type OpenFile = Arc<dyn Fn(OpenFileRequest) -> bool + Send + Sync>;
+/// level the human can act on. `None` when no editor is connected at all: that
+/// is an error (design §5b).
+pub type OpenFile = Arc<dyn Fn(OpenFileRequest) -> Option<bool> + Send + Sync>;
 
 /// Absolute paths the human currently has open, for `getOpenEditors`.
 pub type OpenEditors = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
@@ -344,7 +345,10 @@ impl Mcp {
 			make_frontmost: args.get("makeFrontmost").and_then(Value::as_bool).unwrap_or(true),
 		};
 
-		if (self.open_file)(request) {
+		let Some(shown) = (self.open_file)(request) else {
+			return tool_error("No editor is connected");
+		};
+		if shown {
 			tool_text(&format!("Opened {}", path.display()))
 		} else {
 			// **Not shown, and said plainly.** The human is looking at a different
@@ -466,7 +470,7 @@ mod tests {
 			},
 			Arc::new(move |req| {
 				sink.lock().push(req);
-				accepts
+				Some(accepts)
 			}),
 			Arc::new(|| vec!["/p/open.rs".to_string()]),
 		);
@@ -716,7 +720,7 @@ mod tests {
 				signal: Arc::new(|_| {}),
 				current: Arc::new(move || Some(viewing.clone())),
 			},
-			Arc::new(|_| true),
+			Arc::new(|_| Some(true)),
 			Arc::new(Vec::new),
 		);
 
@@ -799,6 +803,23 @@ mod tests {
 		assert!(is_error);
 		assert!(text.contains("outside the project"), "{text}");
 		assert!(f.opened.lock().is_empty(), "the boundary holds before the callback");
+	}
+
+	#[test]
+	fn open_file_without_a_client_is_an_error() {
+		let mut f = fixture(true);
+		f.mcp.open_file = Arc::new(|_| None);
+		let file = f.project.path().join("a.rs");
+		std::fs::write(&file, "").unwrap();
+		let reply = call(
+			&f.mcp,
+			"tools/call",
+			json!({ "name": "openFile", "arguments": { "filePath": file.to_str().unwrap() } }),
+		);
+
+		let (text, is_error) = tool_result(&reply);
+		assert!(is_error, "{text}");
+		assert_eq!(text, "No editor is connected");
 	}
 
 	#[test]

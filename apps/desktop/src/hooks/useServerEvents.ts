@@ -25,6 +25,8 @@ export function useServerEvents() {
 		);
 		keep(
 			events.onAgentTerminalConfirm((c) => {
+				// The core announces a waiting one again on every reconnect.
+				if (useServerStore.getState().confirms.some((x) => x.id === c.id)) return;
 				useServerStore.getState().addConfirm(c);
 				const s = useServerStore.getState();
 				const visible =

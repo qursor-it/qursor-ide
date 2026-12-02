@@ -18,7 +18,7 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::services::terminal::{SessionStart, SpawnOpts};
 
-const APPROVAL_TIMEOUT: Duration = Duration::from_secs(600);
+pub const APPROVAL_TIMEOUT: Duration = Duration::from_secs(600);
 const RESULT_TTL: Duration = Duration::from_secs(600);
 /// Live delegations one session may hold at once.
 const MAX_PER_PARENT: usize = 8;
@@ -354,6 +354,21 @@ impl Delegations {
 		Ok(json!({ "status": "completed" }))
 	}
 
+	/// The projects with a request still waiting for the human's approval.
+	pub fn pending_projects(&self) -> Vec<String> {
+		let mut inner = self.inner.lock();
+		inner.sweep();
+		let mut projects: Vec<String> = inner
+			.entries
+			.values()
+			.filter(|e| matches!(e.state, State::Pending))
+			.map(|e| e.launch.project_id.clone())
+			.collect();
+		projects.sort();
+		projects.dedup();
+		projects
+	}
+
 	pub fn list(&self, project: &str) -> DelegationList {
 		let mut inner = self.inner.lock();
 		inner.sweep();
@@ -495,7 +510,9 @@ mod tests {
 		assert!(store.complete(&id, "too soon").is_err());
 		assert!(store.get("other", &id).is_err());
 		assert_eq!(store.get("parent", &id).expect("status")["status"], "pendingApproval");
+		assert_eq!(store.pending_projects(), ["project"]);
 		assert!(store.decide(&id, true, |parent| parent == "parent").expect("decision").is_some());
+		assert!(store.pending_projects().is_empty(), "approved is no longer pending");
 		assert!(store.decide(&id, true, |_| true).is_err());
 		assert!(store.begin(&opts(&launch), |_| true).expect("start"));
 		store.started(&id, true);

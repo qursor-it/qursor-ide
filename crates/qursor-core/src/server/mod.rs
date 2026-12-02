@@ -30,7 +30,7 @@ use zeroize::Zeroizing;
 use self::client::Client;
 use crate::error::{AppError, AppResult};
 use crate::protocol::frame::{self, Op};
-use crate::protocol::messages::ServerMsg;
+use crate::protocol::messages::{ClientType, ServerMsg};
 use crate::services::agent_policy::Answer;
 use crate::services::event_sink::{CoreEvent, EventSink};
 use crate::services::ide::protocol::Mention;
@@ -165,6 +165,17 @@ impl EventSink for WsSink {
 				}
 			}
 		}
+	}
+
+	fn emit_to_renderer(&self, event: CoreEvent, or_else: Box<dyn FnOnce() + '_>) {
+		let clients = self.clients.lock();
+		if !clients.values().any(|c| c.client_type == ClientType::Renderer) {
+			// Under the lock a renderer joins under: what `or_else` queues, the
+			// next one to join takes.
+			return or_else();
+		}
+		drop(clients);
+		self.emit(event);
 	}
 }
 
@@ -386,7 +397,8 @@ async fn blocking<T: Send + 'static>(
 }
 
 impl Shared {
-	/// `None` once the core is stopping.
+	/// `None` once the core is stopping. A renderer is told what waited for one
+	/// (design §5b); its `server_info` still goes first, ahead of the queue.
 	fn joined(&self, client: Arc<Client>) -> Option<u64> {
 		let mut clients = self.clients.lock();
 		if self.stopping.load(Ordering::SeqCst) {
@@ -394,16 +406,39 @@ impl Shared {
 		}
 		let id = self.next_client.fetch_add(1, Ordering::Relaxed);
 		self.joins.fetch_add(1, Ordering::SeqCst);
-		clients.insert(id, client);
+		let renderer = client.client_type == ClientType::Renderer;
+		if renderer {
+			// Under the lock `emit_to_renderer` queues under: no start falls between.
+			for start in self.core.terminals.pending_session_starts() {
+				client.reply(&ServerMsg::Event(CoreEvent::AgentSessionStart(start)));
+			}
+		}
+		clients.insert(id, client.clone());
+		drop(clients);
+		if renderer {
+			for confirm in self.core.confirmations.pending() {
+				client.reply(&ServerMsg::Event(CoreEvent::AgentTerminalConfirm(confirm)));
+			}
+			for project_id in self.core.terminals.delegations.pending_projects() {
+				client.reply(&ServerMsg::Event(CoreEvent::DelegationsChanged { project_id }));
+			}
+		}
 		self.counts_changed();
 		Some(id)
 	}
 
 	fn left(self: &Arc<Self>, id: u64) {
+		let shows = |c: &Client| matches!(c.client_type, ClientType::App | ClientType::Renderer);
 		let mut clients = self.clients.lock();
-		clients.remove(&id);
+		let gone = clients.remove(&id);
 		let empty = clients.is_empty();
+		let last_app = gone.is_some_and(|c| shows(&c)) && !clients.values().any(|c| shows(c));
 		drop(clients);
+		// A master password is asked again once no app is left; open SSH logins
+		// stay (design §5a). A keychain vault has nothing to lock.
+		if last_app {
+			self.core.vault.lock();
+		}
 		self.counts_changed();
 		if empty {
 			self.arm_idle();
@@ -880,7 +915,123 @@ impl Shared {
 
 #[cfg(test)]
 mod tests {
+	use futures_util::{SinkExt, StreamExt};
+	use tokio::net::TcpStream;
+	use tokio_tungstenite::WebSocketStream;
+
 	use super::*;
+	use crate::services::agent_policy::ConfirmEvent;
+	use crate::services::terminal::SessionStart;
+	use crate::test_support::runtime;
+
+	type Ws = WebSocketStream<TcpStream>;
+
+	async fn core() -> (Server, tempfile::TempDir) {
+		let dir = tempfile::TempDir::new().unwrap();
+		crate::db::Db::open(dir.path()).unwrap();
+		let long = Duration::from_secs(600);
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: long,
+			idle_exit: long,
+			parent_pid: None,
+		};
+		(start(config).await.unwrap(), dir)
+	}
+
+	/// A client past its `server_info`.
+	async fn join(server: &Server, client_type: &str) -> Ws {
+		let port = server.port;
+		let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+		let url = format!("ws://127.0.0.1:{port}/");
+		let (mut ws, _) = tokio_tungstenite::client_async(url.as_str(), stream).await.unwrap();
+		let hello = json!({"type":"hello","secret":server.secret,"clientId":"t",
+			"clientType":client_type,"protocolVersion":1,"appVersion":"test","capabilities":[]});
+		ws.send(Message::Text(hello.to_string().into())).await.unwrap();
+		assert_eq!(next_json(&mut ws).await["type"], "server_info");
+		ws
+	}
+
+	async fn next_json(ws: &mut Ws) -> Value {
+		loop {
+			match tokio::time::timeout(Duration::from_secs(10), ws.next()).await {
+				Ok(Some(Ok(Message::Text(t)))) => return serde_json::from_str(&t).unwrap(),
+				Ok(Some(Ok(_))) => continue,
+				other => panic!("no JSON frame: {other:?}"),
+			}
+		}
+	}
+
+	#[test]
+	fn session_start_without_a_client_is_delivered_to_the_next_one() {
+		runtime().block_on(async {
+			let (server, _dir) = core().await;
+			// A CLI shows no session: the start waits for a renderer.
+			let _cli = join(&server, "cli").await;
+			server.shared.core.terminals.request_session_start(SessionStart {
+				delegation_id: None,
+				parent_session_id: None,
+				auto_approved: false,
+				project_id: "p1".into(),
+				agent: "claude".into(),
+				prompt: "Review the diff".into(),
+				cwd: "/p1".into(),
+			});
+			let mut renderer = join(&server, "renderer").await;
+			let event = next_json(&mut renderer).await;
+			assert_eq!(event["event"], "agentSessionStart", "{event}");
+			assert_eq!(event["payload"]["prompt"], "Review the diff");
+			assert!(server.shared.core.terminals.pending_session_starts().is_empty());
+			server.shared.shutdown();
+		});
+	}
+
+	#[test]
+	fn pending_policy_confirmation_is_reannounced_on_join() {
+		runtime().block_on(async {
+			let (server, _dir) = core().await;
+			let confirmations = server.shared.core.confirmations.clone();
+			let asking = confirmations.clone();
+			let ask = std::thread::spawn(move || {
+				let ev = ConfirmEvent {
+					id: "c1".into(),
+					server_id: "s1".into(),
+					server_name: "web".into(),
+					terminal_id: "t1".into(),
+					session_id: "sess".into(),
+					command: "systemctl restart nginx".into(),
+					keys: false,
+					editable: true,
+					production: false,
+				};
+				matches!(asking.ask(ev, |_| {}), Answer::Refuse)
+			});
+			while confirmations.pending().is_empty() {
+				tokio::time::sleep(Duration::from_millis(10)).await;
+			}
+			// A delegation waiting for approval is announced again too.
+			let start = SessionStart {
+				delegation_id: None,
+				parent_session_id: None,
+				auto_approved: false,
+				project_id: "p1".into(),
+				agent: "claude".into(),
+				prompt: "Review the diff".into(),
+				cwd: "/p1".into(),
+			};
+			server.shared.core.terminals.delegations.request("parent", start).unwrap();
+			let mut renderer = join(&server, "renderer").await;
+			let event = next_json(&mut renderer).await;
+			assert_eq!(event["event"], "agentTerminalConfirm", "{event}");
+			assert_eq!(event["payload"]["id"], "c1");
+			let event = next_json(&mut renderer).await;
+			assert_eq!(event["event"], "delegationsChanged", "{event}");
+			assert_eq!(event["payload"]["projectId"], "p1");
+			assert!(confirmations.answer("c1", Answer::Refuse));
+			assert!(ask.join().unwrap());
+			server.shared.shutdown();
+		});
+	}
 
 	#[test]
 	fn lifecycle_on_idle_by_platform() {

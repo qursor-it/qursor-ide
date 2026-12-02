@@ -42,17 +42,17 @@ pub struct ConfirmEvent {
 	pub production: bool,
 }
 
-/// Confirmations waiting for the human, by id.
+/// Confirmations waiting for the human, by id, with what was announced.
 #[derive(Default)]
 pub struct Confirmations {
-	waiting: DashMap<String, Sender<Answer>>,
+	waiting: DashMap<String, (Sender<Answer>, ConfirmEvent)>,
 }
 
 impl Confirmations {
 	/// Ask, and block until the human answers or the wait runs out.
 	pub fn ask(&self, ev: ConfirmEvent, announce: impl Fn(&ConfirmEvent)) -> Answer {
 		let (tx, rx) = mpsc::channel();
-		self.waiting.insert(ev.id.clone(), tx);
+		self.waiting.insert(ev.id.clone(), (tx, ev.clone()));
 		announce(&ev);
 		let answer = rx.recv_timeout(CONFIRM_TIMEOUT).unwrap_or(Answer::Refuse);
 		self.waiting.remove(&ev.id);
@@ -62,9 +62,15 @@ impl Confirmations {
 	/// The human's click. `false` if nothing was waiting under that id.
 	pub fn answer(&self, id: &str, answer: Answer) -> bool {
 		match self.waiting.remove(id) {
-			Some((_, tx)) => tx.send(answer).is_ok(),
+			Some((_, (tx, _))) => tx.send(answer).is_ok(),
 			None => false,
 		}
+	}
+
+	/// Every confirmation still waiting, to announce again to a renderer that
+	/// joins (design §5b).
+	pub fn pending(&self) -> Vec<ConfirmEvent> {
+		self.waiting.iter().map(|entry| entry.value().1.clone()).collect()
 	}
 }
 
@@ -346,7 +352,10 @@ mod tests {
 		let c2 = c.clone();
 		let answerer = std::thread::spawn(move || {
 			for _ in 0..50 {
-				if c2.answer("c1", Answer::RunEdited("ls".into())) {
+				// Listed while it waits, for a renderer that joins meanwhile.
+				if c2.pending().iter().any(|p| p.id == "c1")
+					&& c2.answer("c1", Answer::RunEdited("ls".into()))
+				{
 					return true;
 				}
 				std::thread::sleep(Duration::from_millis(10));
@@ -368,5 +377,6 @@ mod tests {
 		assert!(answerer.join().unwrap_or(false));
 		assert!(matches!(got, Answer::RunEdited(cmd) if cmd == "ls"));
 		assert!(!c.answer("c1", Answer::Run), "answered once only");
+		assert!(c.pending().is_empty(), "an answered confirmation is no longer pending");
 	}
 }
