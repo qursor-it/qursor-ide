@@ -150,10 +150,6 @@ impl AttentionNotifier {
 	pub fn set_focused(&self, focused: bool) {
 		self.focused.store(focused, Ordering::Relaxed);
 	}
-
-	pub fn is_focused(&self) -> bool {
-		self.focused.load(Ordering::Relaxed)
-	}
 }
 
 type ContextOf = Box<dyn Fn(&TerminalId) -> Option<AlertContext> + Send + Sync>;

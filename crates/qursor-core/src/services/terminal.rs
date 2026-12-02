@@ -1211,7 +1211,7 @@ impl TerminalManager {
 	/// suspended; answers how many. The map is copied out first: no shard guard
 	/// is held while the delegations are asked (they lock in the other order) or
 	/// while a process tree dies and its waiter removes it.
-	pub fn suspend_idle(&self, now_ms: i64, minutes: i64, window_focused: bool) -> usize {
+	pub fn suspend_idle(&self, now_ms: i64, minutes: i64) -> usize {
 		let all: Vec<(TerminalId, Arc<TerminalHandle>)> =
 			self.terminals.iter().map(|e| (e.key().clone(), e.value().clone())).collect();
 		let picked: Vec<_> = all
@@ -1227,7 +1227,9 @@ impl TerminalManager {
 						status: *h.status.lock(),
 						hooks: *h.hooks.lock(),
 						idle_ms: now_ms - h.last_activity.load(Ordering::Relaxed),
-						on_screen: window_focused && self.ui.is_visible(id),
+						// A tab shown in a window is somebody's screen, focused or not:
+						// the window may sit beside the one in front.
+						on_screen: self.ui.is_visible(id),
 						in_delegation,
 						killed: h.killed.load(Ordering::Relaxed),
 					},
@@ -4998,7 +5000,7 @@ mod tests {
 	fn an_idle_finished_session_is_suspended_with_reason_suspended() {
 		let (mgr, _data, exit) = make_manager();
 		let id = idle_claude(&mgr);
-		assert_eq!(mgr.suspend_idle(later(), 15, false), 1);
+		assert_eq!(mgr.suspend_idle(later(), 15), 1);
 		let e = wait_exit(&mgr, &exit, &id);
 		assert!(e.suspended);
 		let suspended = mgr.suspended();
@@ -5012,19 +5014,19 @@ mod tests {
 		let (mgr, _data, _exit) = make_manager();
 		let id = idle_claude(&mgr);
 		mgr.terminals.get(&id).unwrap().hooks.lock().open_request = true;
-		assert_eq!(mgr.suspend_idle(later(), 15, false), 0);
+		assert_eq!(mgr.suspend_idle(later(), 15), 0);
 		assert_eq!(mgr.list().len(), 1);
 		mgr.kill(&id).unwrap();
 	}
 
 	#[test]
-	fn a_visible_session_in_a_focused_window_is_not_suspended() {
+	fn a_shown_session_is_not_suspended_until_it_is_hidden() {
 		let (mgr, _data, exit) = make_manager();
 		let id = idle_claude(&mgr);
 		mgr.ui.show(&id);
-		assert_eq!(mgr.suspend_idle(later(), 15, true), 0);
-		// On screen in a window in the background is nobody's screen.
-		assert_eq!(mgr.suspend_idle(later(), 15, false), 1);
+		assert_eq!(mgr.suspend_idle(later(), 15), 0);
+		mgr.ui.hide(&id);
+		assert_eq!(mgr.suspend_idle(later(), 15), 1);
 		assert!(wait_exit(&mgr, &exit, &id).suspended);
 	}
 
@@ -5032,7 +5034,7 @@ mod tests {
 	fn suspended_session_is_listed_until_respawned() {
 		let (mgr, _data, exit) = make_manager();
 		let id = idle_claude(&mgr);
-		mgr.suspend_idle(later(), 15, false);
+		mgr.suspend_idle(later(), 15);
 		wait_exit(&mgr, &exit, &id);
 		assert_eq!(mgr.suspended().len(), 1);
 		let again = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
@@ -5049,7 +5051,7 @@ mod tests {
 		mgr.kill(&fresh).unwrap();
 		wait_exit(&mgr, &exit, &fresh);
 		let id = idle_claude(&mgr);
-		mgr.suspend_idle(later(), 15, false);
+		mgr.suspend_idle(later(), 15);
 		wait_exit(&mgr, &exit, &id);
 		let again = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
 		let hooks = *mgr.terminals.get(&again).unwrap().hooks.lock();
@@ -5064,7 +5066,7 @@ mod tests {
 	fn a_failed_respawn_leaves_the_session_suspended() {
 		let (mgr, _data, exit) = make_manager();
 		let id = idle_claude(&mgr);
-		mgr.suspend_idle(later(), 15, false);
+		mgr.suspend_idle(later(), 15);
 		wait_exit(&mgr, &exit, &id);
 		let missing = Some(vec!["/nonexistent/qursor-no-such-binary".into()]);
 		mgr.spawn_with_argv(opts(80, 24), missing).expect_err("no such binary");
@@ -5108,7 +5110,7 @@ mod tests {
 			status: TerminalStatus::WaitingInput,
 			last_activity: 0,
 		});
-		assert_eq!(mgr.suspend_idle(later(), 15, false), 1);
+		assert_eq!(mgr.suspend_idle(later(), 15), 1);
 		wait_exit(&mgr, &exit, &id);
 		std::thread::sleep(Duration::from_millis(200));
 		assert!(sent.0.lock().unwrap().is_empty());

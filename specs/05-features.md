@@ -3271,7 +3271,7 @@ change the argument they are handed rather than their signatures.
 
 **Idle sessions are suspended, and resume when their tab is in front (ADR-0128).**
 A Claude session that finished its turn, has no open request, no background task
-and no scheduled cron, is not visible in a focused window and has had no input
+and no scheduled cron, is not the tab shown in a window (focused or not) and has had no input
 or output for `sessionSuspendMinutes` (Settings, default 15, `0` = never) is
 closed by the core. The tab stays, its status dot reads "Suspended" instead of
 "Stopped", and its last screen stays visible. When the tab is shown in a focused

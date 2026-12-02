@@ -225,7 +225,7 @@ async fn suspend_idle(shared: Arc<Shared>) {
 					}
 				};
 				let now = crate::services::usage::now_ms();
-				core.terminals.suspend_idle(now, minutes, core.attention.is_focused());
+				core.terminals.suspend_idle(now, minutes);
 			}
 		}
 	}

@@ -174,8 +174,10 @@ Un timer del core (ogni ~30 s) sospende una sessione quando **tutte** valgono:
 4. `background_tasks` e `session_crons` vuoti (**mia scelta** per i cron: un lavoro
    pianificato è lavoro in corso);
 5. `now - last_activity ≥ N minuti` (impostazione, §6; 0 = spento);
-6. non è visibile in una finestra a fuoco (visibilità per terminale già inviata dal
-   client, più il focus della finestra che il core già conosce per l'attenzione);
+6. non è la tab mostrata in una finestra, a fuoco o no (visibilità per terminale
+   inviata dal client). Corretto il 2026-12-02: con la finestra a fuoco come
+   condizione, una tab che il proprietario guardava accanto a un'altra finestra
+   veniva sospesa;
 7. non è un genitore con deleghe vive (ADR-0125/0126) né una delega;
 8. nessuno spawn o kill in corso su quella sessione.
 

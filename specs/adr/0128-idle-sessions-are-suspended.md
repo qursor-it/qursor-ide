@@ -18,7 +18,8 @@ The core suspends a Claude Code session when all of these hold: its title
 status is `waiting_input`; at least one hook event arrived and the last turn
 ended (`Stop`); no request is open (permission, `AskUserQuestion`,
 elicitation); the last `Stop` listed no background task and no scheduled cron;
-no input or output for N minutes; no visible tab in a focused window; it is not
+no input or output for N minutes; its tab is not shown in any window, focused
+or not (a window beside the one in front is still being looked at); it is not
 a parent with live delegates (ADR-0125, ADR-0126) nor a delegate; and no spawn
 or kill is running on it. The setting is `sessionSuspendMinutes` in the
 `settings` table, default 15, `0` is never. A tick every 30 s checks the rule.
