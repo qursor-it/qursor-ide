@@ -1281,8 +1281,9 @@ through the `--settings` block `services/suspend.rs` builds (timeout 5 s),
 which carries the statusline too when it is on. `TerminalExitEvent` has a
 `suspended: bool` next to `killed`: a suspended exit carries both, so test
 `suspended` first. The wire method `terminal.suspended` lists the sessions the
-suspend tick killed (`sessionId`, `agent`, `atMs`), in memory, until the session
-spawns again. The tick (`server/mod.rs`, every 30 s, Windows only) reads
+suspend tick killed (`sessionId`, `agent`, `atMs`), until the session spawns
+again; `terminal.retainSuspended {sessionIds}` forgets every other one (the
+renderer sends its open tabs at boot and on each tab close). The tick (`server/mod.rs`, every 30 s, Windows only) reads
 `sessionSuspendMinutes` on each pass.
 
 ### `Search`

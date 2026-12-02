@@ -106,6 +106,7 @@ export function mockCore(): CoreClient {
 				return { slot: slotOf(String(args?.terminalId)) };
 			case 'terminal.detach':
 			case 'terminal.visibility':
+			case 'terminal.retainSuspended':
 				return null;
 			case 'terminal.suspended':
 				return [];

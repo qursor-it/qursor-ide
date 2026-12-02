@@ -55,7 +55,10 @@ own wait stays at 600 s and then refuses, as before. `openFile` fails with no
 editor. The vault relocks when the last app disconnects (amends ADR-0106: its
 key was never meant to stay open with nobody present). The suspended set is saved
 in `core/suspended.json` and read at start, so suspended tabs resume at focus
-even if the core exited meanwhile. Adopting a live session opens no tab (F22).
+even if the core exited meanwhile. At boot and on each tab close the renderer
+sends its open tabs (`terminal.retainSuspended`) and the core forgets every
+other suspended session, so a closed tab's session does not linger in the file
+and in the tray's count. Adopting a live session opens no tab (F22).
 
 ## Consequences
 

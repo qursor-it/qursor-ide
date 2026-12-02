@@ -673,6 +673,22 @@ impl Shared {
 			}
 			"terminal.list" => to_value(terminals.list()),
 			"terminal.suspended" => to_value(terminals.suspended()),
+			"terminal.retainSuspended" => {
+				#[derive(Deserialize)]
+				#[serde(rename_all = "camelCase")]
+				struct P {
+					session_ids: Vec<String>,
+				}
+				let P { session_ids } = parse(params)?;
+				let terminals = terminals.clone();
+				blocking(move || {
+					terminals.retain_suspended(&session_ids);
+					Ok(())
+				})
+				.await?;
+				self.counts_changed();
+				Ok(Value::Null)
+			}
 			"terminal.visibility" => {
 				#[derive(Deserialize)]
 				#[serde(rename_all = "camelCase")]

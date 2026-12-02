@@ -430,6 +430,15 @@ impl SuspendedSet {
 		removed
 	}
 
+	fn retain(&self, keep: &[String]) {
+		let _gate = self.save_gate.lock();
+		let before = self.map.len();
+		self.map.retain(|id, _| keep.contains(id));
+		if self.map.len() != before {
+			self.save();
+		}
+	}
+
 	fn list(&self) -> Vec<SuspendedSession> {
 		self.map.iter().map(|e| e.value().clone()).collect()
 	}
@@ -1394,6 +1403,13 @@ impl TerminalManager {
 	/// The sessions the suspend tick killed and nobody has spawned since.
 	pub fn suspended(&self) -> Vec<SuspendedSession> {
 		self.suspended_sessions.list()
+	}
+
+	/// Forget every suspended session not in `keep`: the renderer's open tabs.
+	/// A tab closed while its session was suspended would otherwise stay in
+	/// `suspended.json` and in the tray's count for ever.
+	pub fn retain_suspended(&self, keep: &[String]) {
+		self.suspended_sessions.retain(keep);
 	}
 
 	/// The project and title topic of a live terminal, for F32's notification.
@@ -5248,6 +5264,26 @@ mod tests {
 			.with_suspended_dir(dir.path().to_path_buf())
 			.suspended()
 			.is_empty());
+	}
+
+	#[test]
+	fn retain_suspended_forgets_the_others_and_saves() {
+		let dir = tempfile::TempDir::new().unwrap();
+		let mgr = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		for id in ["a", "b", "c"] {
+			mgr.suspended_sessions.insert(SuspendedSession {
+				session_id: id.into(),
+				agent: agents::CLAUDE.into(),
+				at_ms: 0,
+			});
+		}
+		mgr.retain_suspended(&["b".into(), "gone".into()]);
+		let ids = |m: &TerminalManager| {
+			m.suspended().into_iter().map(|s| s.session_id).collect::<Vec<_>>()
+		};
+		assert_eq!(ids(&mgr), ["b"]);
+		let reloaded = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		assert_eq!(ids(&reloaded), ["b"]);
 	}
 
 	#[test]

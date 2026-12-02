@@ -20,6 +20,7 @@ import { useViewerStore } from '@store/viewerStore';
 import { showErrorNotice } from '@lib/errorNotice';
 import { settingsSectionOf, type SettingsSection } from '@lib/settingsDraft';
 import { cmd, events } from '@lib/tauri';
+import { retainSuspended, retainSuspendedOnTabClose } from '@lib/retainSuspended';
 import { useIndexerStore } from '@store/indexerStore';
 import { useShellStore } from '@store/shellStore';
 import { rebindTerminal } from '@components/terminal/Terminal';
@@ -118,6 +119,8 @@ function RootLayout() {
 			.then((list) => {
 				const terminals = useTerminalStore.getState();
 				for (const s of list) terminals.markSuspended(s.sessionId);
+				// And the core forgets the ones whose tab is gone (ADR-0129).
+				retainSuspended();
 			})
 			.catch((e) => console.error('terminal_suspended failed', e));
 		// What every shell chip is labelled (F23 as amended by F24). Asked once
@@ -129,6 +132,7 @@ function RootLayout() {
 			.shellName()
 			.then((name) => useShellStore.getState().setShellName(name))
 			.catch((e) => console.error('shell_name failed', e));
+		return retainSuspendedOnTabClose();
 	}, []);
 
 	// **Why am I a fresh renderer?** (F7, ADR-0059.) A web process that dies
