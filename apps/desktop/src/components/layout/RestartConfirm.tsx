@@ -61,7 +61,7 @@ export function RestartConfirm() {
 						Later
 					</Button>
 					<Button variant="destructive" onClick={restart}>
-						Restart &amp; kill sessions
+						Stop all &amp; restart
 					</Button>
 				</DialogFooter>
 			</DialogContent>

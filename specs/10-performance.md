@@ -1319,3 +1319,26 @@ release, same machine:
   than plan 1's figures (core median 28967) because the machine was slower in this
   session: only the same-session pair is compared, as above.
 - Echo: +0.18 ms on the median p95, within the 1000 us allowed. **Pass.**
+
+### Reattach (plan 2, task 10)
+
+`reattach_time_with_a_full_scrollback` in `crates/qursor-core/tests/core_ws.rs`
+spawns a footer shell, prints 50,000 lines (more than the 5,000-row scrollback),
+waits for the last one, then times `terminal.attach {snapshot: true}` from the
+request to the response, which follows frame 6 (`SnapshotEnd`):
+`cargo test -p qursor-core --release --test core_ws -- --ignored --nocapture reattach_time`.
+Target: under 100 ms. 
+
+| Measure | Runs (3) | Median |
+|---|---|---|
+| attach to frame 6, ms | 1.01, 0.86, 1.35 | **1.01** |
+
+Pass. The lines are 1 to 5 digits, so the snapshot was 35,498 bytes; a screen of
+full 200-column lines costs more, in proportion to the memory figures above.
+
+- The memory figures above: the 10,000-row line was measured with `SCROLLBACK`
+  temporarily at 10,000; the constant is 5,000. The 32 MiB limit is per 200
+  columns (a row costs about cols × 32 bytes), so a wider terminal costs more.
+- The snapshot is built on a tokio worker while holding the terminal's screen
+  lock, and the output flush of that terminal waits for it: a large screen delays
+  that terminal's output for as long as the build takes, and no other terminal's.

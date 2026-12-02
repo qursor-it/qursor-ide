@@ -104,7 +104,7 @@ test.describe('update badge', () => {
 		let calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(false);
 
-		await page.getByRole('button', { name: /restart & kill sessions/i }).click();
+		await page.getByRole('button', { name: /stop all & restart/i }).click();
 		calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(true);
 	});

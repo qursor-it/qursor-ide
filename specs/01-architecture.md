@@ -94,6 +94,11 @@ in `qursor-core`, a sidecar the app starts, and the renderer reaches it over an
 authenticated loopback WebSocket (`core_endpoint` gives the address). The rest
 of this section is about the app's own commands.
 
+On Windows the core outlives the app (ADR-0129): the app no longer ties it to its
+own life, a tray icon shows its sessions, and the next app attaches to each
+terminal with a screen snapshot. The core exits 30 s after it has no client and
+no live PTY.
+
 Strict layering, no exceptions:
 
 1. **Rust** owns the filesystem, SQLite, processes, and PTYs.

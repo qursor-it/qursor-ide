@@ -3,6 +3,10 @@
 **Status.** Accepted (2026-08-21). Partially supersedes
 [ADR-0005](0005-kill-on-quit-non-optional.md) — the trigger only.
 
+**Amended by [ADR-0129](0129-sessions-can-outlive-the-app.md)** (2026-12-02):
+the trigger is live agent sessions, working or not, and the dialog has three
+buttons (Leave them running, Stop all, Cancel) and a Remember choice.
+
 ## Context
 
 ADR-0005 settled two things together: **kill-on-quit is non-optional**,

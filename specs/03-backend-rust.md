@@ -16,16 +16,34 @@ exactly, otherwise exit 4; a ledger it cannot read (busy, corrupt) is exit 1.
 connection is a hello with the 32-byte hex secret (compared in constant time,
 redacted in `Debug`); `Origin` must be allowlisted or absent. Control traffic is
 JSON envelopes; terminal bytes are binary frames `op u8 | slot u16 BE |
-payload` (Output 1, Input 2, Resize 3; 4-6 reserved for snapshots). A client
+payload` (Output 1, Input 2, Resize 3; SnapshotBegin 4, SnapshotData 5 (at most 64 KiB), SnapshotEnd 6, sent by
+slot before any Output after a `terminal.attach {snapshot: true}`). A client
 whose queue passes 8 MiB is closed. Output flushes every 16 ms for a visible
 client and 100 ms otherwise. Clients ping every 10 s and the core drops one
 silent for 20 s. The wire method `core.shutdown` (`keepTerminals: false`; a
 confirmed or idle quit sends it through `CoreLink`) kills every PTY and stops
 the core. `core_shutdown` is the separate Tauri command the updater invokes
-before its relaunch, and it sends the same `core.shutdown`. With the last client
-gone the core waits 10 s, kills its PTYs and exits. With `--parent-pid` it polls the
-parent every 500 ms, and once the parent is gone it shuts down at once, with no
-10 s wait. The app's link re-links whenever it drops, backing off from 100 ms to
+before its relaunch, and it sends the same `core.shutdown`. **Lifecycle,
+elsewhere than Windows:** with the last client gone the core waits 10 s, kills
+its PTYs and exits; with `--parent-pid` it polls the parent every 500 ms and shuts
+down at once when the parent is gone. **On Windows (ADR-0129)** the app passes no
+`--parent-pid` and the core keeps its PTYs: it exits `IDLE_EXIT` (30 s) after it
+has no client and no live PTY (suspended ones do not count), and only
+`core.shutdown` kills terminals. `core.counts` returns `agents`, the Agent-kind
+terminals alongside `live` and `working`; the quit guard opens on `agents`.
+
+`terminal.attach {terminalId, snapshot: true}` is atomic under the terminal's
+screen lock (lock order screen, clients, slots): the core takes the `vt100`
+screen (5,000 rows of scrollback), sends frames 4, 5 and 6 for the slot, then
+registers the slot, so no output is lost or repeated. It is built on a tokio
+worker. Snapshot attach on a slot the connection already holds is `InvalidInput`.
+`protocolVersion` stays 1. With no client, session starts, policy confirmations and
+pending delegations queue and are sent to the first renderer to join (delegations
+again as `AgentSessionStart`), `openFile` fails with no editor, and the vault
+relocks when the last app disconnects. The suspended set is persisted in
+`core/suspended.json`. With the `tray` feature (Windows, `build-core.mjs --bundle`)
+the core shows a tray icon, "N active · M suspended", with "Open Qursor IDE" and
+"Stop all and quit". The app's link re-links whenever it drops, backing off from 100 ms to
 2 s, until the quit stops it; the quit guard waits up to 1 s for it and
 otherwise decides on the last counts heard.
 

@@ -8,11 +8,12 @@
  * gestures F10 did not cover. `needsCloseConfirm` in
  * `components/dialog/CloseSessionConfirm` is that rule; this is its pair.
  *
- * **Kill-on-quit does not change** (ADR-0005). Every live PTY still dies, asked
- * about or not — what narrowed is the question, not the killing. That is why the
- * sentence below is written from `live` and not from `working`: a quit with one
- * working session and three idle ones ends four processes, and saying "1" would
- * be the honest-sounding version of a lie.
+ * **Since ADR-0129 the quit asks about live agent sessions, not working ones**
+ * (Rust decides; on Windows it also offers to leave them running). What still
+ * ends every live PTY is the restart: updating stops the core (ADR-0129), so
+ * the sentence below is written from `live` and not from `working`: a restart
+ * with one working session and three idle ones ends four processes, and saying
+ * "1" would be the honest-sounding version of a lie.
  *
  * Shared between the quit guard and the updater's restart because they are one
  * decision made at two doors. They already drifted once — the restart badge

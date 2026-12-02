@@ -368,6 +368,31 @@ fn attach_with_snapshot_has_no_gap_or_duplicate_under_load() {
 	});
 }
 
+/// P9: reattach with a full scrollback, timed from the request to the last
+/// frame. Run by hand: `cargo test -p qursor-core --release --test core_ws -- --ignored --nocapture reattach_time`.
+#[test]
+#[ignore]
+fn reattach_time_with_a_full_scrollback() {
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let (server, dir) = start(NO_GRACE).await;
+		let mut first = client(&server).await;
+		let (id, slot) = spawn_shell(&mut first, dir.path()).await;
+		let shown = json!({"terminalId":id,"visible":true});
+		request(&mut first, 2, "terminal.visibility", shown).await;
+		type_line(&mut first, slot, COUNT).await;
+		read_until(&mut first, slot, Duration::from_secs(60), |s| s.contains("\n50000\r")).await;
+		let mut second = client(&server).await;
+		let started = Instant::now();
+		let (_slot, snapshot, _live) = attach_with_snapshot(&mut second, 2, &id).await;
+		let took = started.elapsed();
+		eprintln!("reattach: {took:?}, snapshot {} bytes", snapshot.len());
+		assert!(took < Duration::from_millis(100), "{took:?}");
+		drop(first);
+		shutdown(&mut second, server).await;
+	});
+}
+
 // Elsewhere only: on Windows the core outlives its clients (design §1).
 #[cfg(not(windows))]
 #[test]

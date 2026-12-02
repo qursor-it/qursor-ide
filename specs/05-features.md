@@ -2837,7 +2837,7 @@ to ask.
 > sessions. Restarting terminates all 4 — work in progress is lost. This cannot
 > be undone — the update will also apply on its own the next time you quit and
 > reopen.
->   [Later]   [Restart & kill sessions]
+>   [Later]   [Stop all & restart]
 
 **With nothing working it restarts immediately, no dialog** — including when
 live sessions are sitting at their prompt, which is the common case for an app
@@ -3159,7 +3159,8 @@ you restart the app. This is what the invariant above was changed for.
 
 **Restored tabs are stopped, and nothing spawns on launch.** Kill-on-quit is
 non-optional and this does not reopen it (ADR-0005, Q10): every PTY died at quit,
-so there is no process to bring back. The alternative — respawning
+so there is no process to bring back. (On Windows a session left running at quit,
+ADR-0129, is not restored but adopted: the tab attaches with a snapshot.) The alternative — respawning
 `claude --resume` for each tab at launch — was rejected, and not for the reason
 it is usually given. It is not API cost: a resumed `claude` loads its transcript
 and sits at a prompt, spending nothing. It is that N tabs means N processes, N
@@ -4026,7 +4027,30 @@ happens, `CloseRequested` and `app_quit_confirmed` first call
 group (the process tree on Windows) without asking: it has no work to lose, since
 a run writes only when it finishes. `Drop` on the service is the backstop.
 
-**Kill-on-quit stays non-optional and not configurable** (ADR-0005). The
+**Sessions can outlive the app (ADR-0129, Windows).** The close handler opens the
+dialog when `core.counts` reports live **agent** sessions (`agents`), working or
+not, and it offers three buttons plus a checkbox:
+
+> Quit Qursor IDE? 2 agent sessions are still open. Leave them running in the
+> background, or stop them all?
+>   [ ] Remember my choice   [Cancel]   [Leave them running]   [Stop all]
+
+"Leave them running" closes the app and the core keeps the sessions; "Stop all"
+sends `core.shutdown`. Remember saves `quit.sessions` (`ask`, `keep`, `stop`;
+Settings → Sessions, "When quitting with open sessions"), after which the dialog
+does not open. Counts that cannot be refreshed still ask (the core may hold sessions this
+side never heard of). Elsewhere than Windows the dialog has only "Stop
+all" and the paragraph below holds as written. The updater's restart dialog opens
+on live agent sessions too and says updating stops all sessions (button "Stop all
+& restart").
+
+With no window the core shows a **tray icon**, "N active · M suspended", with
+"Open Qursor IDE" and "Stop all and quit": a session left running always says so.
+Reopening the app brings the tabs back with their screens, through a snapshot
+attach; adoption opens no tab (F22). A session suspended with the app closed
+resumes at focus.
+
+**Elsewhere, and for "Stop all", kill stays non-optional** (ADR-0005). The
 cost of a stray zombie process running an LLM agent is real money, and
 narrowing the *question* does not narrow the killing. Unlike the
 per-session close (F10, F11) there is no preference here either: this one

@@ -322,3 +322,27 @@ Il builder misura prima i valori di oggi, poi:
 - Nomi esatti dei messaggi, purché equivalenti agli eventi di oggi.
 - Timeout di uscita a vuoto del core.
 - Come il mock degli smoke test simula il socket.
+
+## Esiti del piano 2
+
+Il piano 2 (`docs/superpowers/plans/2026-12-02-local-core-2-survival.md`) ha
+costruito la sopravvivenza delle sessioni; l'ADR è `specs/adr/0129-sessions-can-outlive-the-app.md`.
+Le sette scelte rispetto a questo design:
+
+1. **Solo Windows.** La tray c'è solo lì e la sospensione aspetta la #12; macOS e Linux restano come prima (issue #16).
+2. **Niente numeri di revisione.** Snapshot e iscrizione stanno nello stesso lock dello schermo che alimenta il fan-out (ordine: schermo, client, slot).
+3. **Niente risincronizzazione a 4 MiB.** Un client oltre 8 MiB viene chiuso e alla riconnessione riceve lo snapshot.
+4. **Aggiornare l'app è "Stop all".** L'installer ferma il core; il dialogo di riavvio lo dice. La copia per versione è il piano 3.
+5. **Le sospese sopravvivono al core**, in `core/suspended.json`.
+6. **Le attese degli agenti restano a 600 s**, ma in coda nel core finché nessun client c'è.
+7. **Storia dello schermo a 5.000 righe, non 10.000.** 10.000 righe a 200 colonne costano 61,8 MiB per terminale, oltre i 32 MiB del limite; 5.000 ne costano 31,1. Riaggancio misurato: circa 1 ms.
+
+Decisioni prese durante il lavoro, che cambiano il design:
+
+- Lo schermo è alimentato dal flusher, nel momento in cui i byte escono verso i client, sotto lo stesso lock dello snapshot.
+- Un `terminal.attach {snapshot:true}` su uno slot già tenuto dalla connessione è rifiutato (`InvalidInput`).
+- Il conteggio che apre il dialogo di uscita è `agents` in `core.counts` (terminali Agent, non gli id di sessione: Codex ne ha due); resta obbligatorio, così un core vecchio dà il dialogo "stale", la direzione sicura.
+- Il dialogo di riavvio dell'updater si apre su qualsiasi sessione agente viva, non solo su quelle in lavoro.
+- Al join di un renderer le deleghe in attesa tornano come `AgentSessionStart` (`Delegations::pending_launches`), senza doppioni.
+- L'adozione non apre tab (F22): le sessioni da routine sono volutamente senza tab, quelle persistite tornano da sole.
+- L'app non passa più `--parent-pid` su Windows; se il core non esce dal job dell'app lo dice (issue #17).

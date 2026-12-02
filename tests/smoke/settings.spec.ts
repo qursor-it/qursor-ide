@@ -99,10 +99,9 @@ test.describe('settings', () => {
 	test('@smoke the confirmations copy says when each one asks', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/?settings=confirmations');
-		// `needsQuitConfirm` asks only while an agent is working (ADR-0020), so the
-		// note must not promise it always does.
+		// The quit dialog asks while an agent session is open (ADR-0129).
 		const note = page.getByTestId('settings-quit-note');
-		await expect(note).toContainText('whenever an agent is working');
+		await expect(note).toContainText('whenever an agent session is open');
 		await expect(note).not.toContainText('always');
 		// And the close switch names no one agent: Codex sessions ask too (F30).
 		await expect(page.getByText('Only while its agent is working')).toBeVisible();

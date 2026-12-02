@@ -237,3 +237,36 @@ When the app runs inside a job that refuses `CREATE_BREAKAWAY_FROM_JOB` (a termi
 
 - [ ] The app records that the core could not break away.
 - [ ] The quit dialog hides "Leave them running", or warns, when it was recorded.
+
+## #18 Screen snapshot: what the vt100 screen does not restore
+
+**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 1 and 2 (ADR-0129, `services/screen.rs`)
+
+- [ ] An app on the alternate screen: the snapshot has only that screen, not the main grid or the history under it (a `vt100` limit).
+- [ ] Scroll region, origin mode, the saved cursor and the character sets are not restored.
+- [ ] An OSC title containing `;` is lost (`vt100`).
+- [ ] No test for a soft wrap across the history boundary, or after a clear.
+- [ ] The snapshot is built on a tokio worker under a `parking_lot` lock (P9): move it off the lock if a large screen delays output.
+
+## #19 Core with no client: attach and queue edge cases
+
+**State:** open · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 3 to 8
+
+- [ ] Plain `Output` for a slot that is not attached after a spawn or a plain attach is dropped (older than plan 2).
+- [ ] A dispose during an in-flight attach plus a queued second attach of the same terminal: the first continuation detaches the shared slot and the new pane gets no output (older than plan 2).
+- [ ] Queued session starts are at-most-once: lost if the joining renderer drops before flushing, and a start can miss the queue if the last renderer leaves between `drop(clients)` and the emit.
+- [ ] `getOpenEditors` with no client is unchanged (design 5b).
+- [ ] Stale confirm cards after a reconnect: confirms that ended while the socket was down stay shown.
+- [ ] A renderer joining as the human approves can show again a delegation dialog that is dead (approve then errors).
+- [ ] Tray: a message posted while the menu is open waits for it to close; a setup failure is reported as Ok and warns on each update; the label can lag up to 30 s; a CLI spawn with no app does not show the tray until another event.
+- [ ] `suspended.json` entries of closed tabs are never pruned; `services/terminal.rs` calls `server::record::write_json` (layering).
+
+## #20 Plan 2 tests not run on Unix
+
+**State:** open · **Labels:** `test` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 2, 4, 7 and 8 (no Unix machine or CI)
+
+- [ ] The `seq` path of `attach_with_snapshot_has_no_gap_or_duplicate_under_load`.
+- [ ] The non-Windows lifecycle paths and the join race test of the idle exit.
+- [ ] No test for the vault staying unlocked while a client remains, or the `STARTS_KEPT` expiry; the server test harness is duplicated in `server/mod.rs`.
+- [ ] No test for `suspended.json` missing or unreadable (non-NotFound error).
+- [ ] `Idle::ExitAfter` carries a payload the plumbing does not use.
