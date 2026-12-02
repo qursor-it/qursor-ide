@@ -80,7 +80,7 @@ export function QuitConfirm() {
 					</DialogTitle>
 					<DialogDescription>
 						{keepSupported
-							? keepOrStopSentence(agents)
+							? keepOrStopSentence(agents, stale)
 							: `${stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This cannot be undone.`}
 					</DialogDescription>
 				</DialogHeader>

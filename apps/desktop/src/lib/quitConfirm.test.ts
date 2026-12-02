@@ -61,15 +61,23 @@ describe('staleQuitSentence', () => {
 });
 
 describe('keepOrStopSentence', () => {
+	const stopAll = ' Stop all also ends footer shells and SSH tabs, and cannot be undone.';
+
 	it('counts agent sessions and offers both ways out', () => {
-		expect(keepOrStopSentence(3)).toBe(
-			'3 agent sessions are still open. Leave them running in the background, or stop them all?',
+		expect(keepOrStopSentence(3, false)).toBe(
+			`3 agent sessions are still open. Leave them running in the background, or stop them all?${stopAll}`,
 		);
 	});
 
 	it('is singular for one session', () => {
-		expect(keepOrStopSentence(1)).toBe(
-			'1 agent session is still open. Leave it running in the background, or stop it?',
+		expect(keepOrStopSentence(1, false)).toBe(
+			`1 agent session is still open. Leave it running in the background, or stop it?${stopAll}`,
+		);
+	});
+
+	it('says when qursor-core is not answering', () => {
+		expect(keepOrStopSentence(2, true)).toBe(
+			`qursor-core is not answering — 2 agent sessions may still be open. Leave them running in the background, or stop them all?${stopAll}`,
 		);
 	});
 });

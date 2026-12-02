@@ -36,6 +36,7 @@ test.describe('on Windows', () => {
 		await expect(dialog).toContainText(
 			'2 agent sessions are still open. Leave them running in the background, or stop them all?',
 		);
+		await expect(dialog).toContainText('Stop all also ends footer shells and SSH tabs');
 		await expect(dialog.getByRole('button', { name: 'Leave them running' })).toBeVisible();
 		await expect(dialog.getByRole('button', { name: 'Stop all' })).toBeVisible();
 		await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();

@@ -79,10 +79,17 @@ export function quitConfirmSentence({ live, working }: LiveCounts, act: QuitAct)
 /**
  * The quit dialog on Windows, where the core can outlive the app: how many agent
  * sessions are open, and the two ways out. Shells and SSH tabs are not counted,
- * but they follow the choice: left running or stopped with the agents.
+ * but they follow the choice: left running or stopped with the agents. `stale`:
+ * qursor-core did not answer, so the count is the last one heard.
  */
-export function keepOrStopSentence(agents: number): string {
-	return agents === 1
-		? '1 agent session is still open. Leave it running in the background, or stop it?'
-		: `${agents} agent sessions are still open. Leave them running in the background, or stop them all?`;
+export function keepOrStopSentence(agents: number, stale: boolean): string {
+	const one = agents === 1;
+	const sessions = one ? '1 agent session' : `${agents} agent sessions`;
+	const open = stale
+		? `qursor-core is not answering — ${sessions} may still be open.`
+		: `${sessions} ${one ? 'is' : 'are'} still open.`;
+	const ask = one
+		? 'Leave it running in the background, or stop it?'
+		: 'Leave them running in the background, or stop them all?';
+	return `${open} ${ask} Stop all also ends footer shells and SSH tabs, and cannot be undone.`;
 }

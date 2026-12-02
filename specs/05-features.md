@@ -4032,7 +4032,8 @@ dialog when `core.counts` reports live **agent** sessions (`agents`), working or
 not, and it offers three buttons plus a checkbox:
 
 > Quit Qursor IDE? 2 agent sessions are still open. Leave them running in the
-> background, or stop them all?
+> background, or stop them all? Stop all also ends footer shells and SSH tabs,
+> and cannot be undone.
 >   [ ] Remember my choice   [Cancel]   [Leave them running]   [Stop all]
 
 "Leave them running" closes the app and the core keeps the sessions, footer
@@ -4040,7 +4041,7 @@ shells and SSH tabs included (they are not counted, but an open one keeps the
 core and the tray up); "Stop all" sends `core.shutdown`. Remember saves `quit.sessions` (`ask`, `keep`, `stop`;
 Settings → Sessions, "When quitting with open sessions"), after which the dialog
 does not open. Counts that cannot be refreshed still ask (the core may hold sessions this
-side never heard of). Elsewhere than Windows the dialog has only "Stop
+side never heard of), opening with "qursor-core is not answering". Elsewhere than Windows the dialog has only "Stop
 all" and the paragraph below holds as written. The updater's restart dialog opens
 on live agent sessions too and says updating stops all sessions (button "Stop all
 & restart").
