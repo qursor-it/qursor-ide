@@ -10,7 +10,8 @@ export function isMacOS(): boolean {
 }
 
 /** The Windows twin of `isMacOS`, from the same user agent for the same reason.
- *  Only used to pick which install command to show for `gh` (F31). */
+ *  Picks the install command shown for `gh` (F31) and when the updater
+ *  installs (ADR-0129). */
 export function isWindows(): boolean {
 	if (typeof navigator === 'undefined') return false;
 	return navigator.userAgent.includes('Windows');

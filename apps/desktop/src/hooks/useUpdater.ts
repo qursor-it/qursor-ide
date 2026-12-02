@@ -1,4 +1,5 @@
 import { toast } from '@factorai/ui';
+import type { Update } from '@tauri-apps/plugin-updater';
 import { useEffect } from 'react';
 import { formatError } from '@lib/errors';
 import {
@@ -9,6 +10,7 @@ import {
 	mockUpdateFailure,
 	recordMockCall,
 } from '@lib/tauri';
+import { isWindows } from '@lib/platform';
 import { type UpdatePhase, useUpdaterStore } from '@store/updaterStore';
 
 /** How often to look for a new release while the app is open.
@@ -24,8 +26,8 @@ const UP_TO_DATE_MS = 4000;
  * Auto-update against the GitHub release manifest (specs/05-features.md F14).
  *
  * The flow is deliberately quiet: check, download and install happen with no UI
- * at all, and a surface only says anything once there is a version sitting on
- * disk waiting for a restart. Nothing is ever restarted for you — an agent may
+ * at all (on Windows the install waits for `restart`), and a surface only says
+ * anything once there is a version waiting for a restart. Nothing is ever restarted for you — an agent may
  * be mid-run in the terminal below, and losing that to a version bump would be
  * a far worse bug than being one release behind.
  *
@@ -40,7 +42,10 @@ const UP_TO_DATE_MS = 4000;
  * never loads the plugin: outside Tauri this reports `idle` and consults the
  * fixture instead.
  */
-async function check(manual = false): Promise<void> {
+/** The Windows update downloaded by `check` and installed by `restart`. */
+let staged: Update | null = null;
+
+export async function check(manual = false): Promise<void> {
 	const { installed, setInstalled, setState, setChannel } = useUpdaterStore.getState();
 	if (installed) return;
 	if (manual) setState({ phase: 'checking' });
@@ -96,9 +101,18 @@ async function check(manual = false): Promise<void> {
 
 		setInstalled(true);
 		setState({ phase: 'downloading', version: update.version });
-		// Downloads and applies in one call; on macOS this swaps the .app and
-		// on Linux the AppImage, neither of which touches the running process.
-		await update.downloadAndInstall();
+		if (isWindows()) {
+			// Download only: on Windows `install()` runs the NSIS installer and
+			// exits the app on the spot, with no quit dialog, and the installer
+			// stops the core with every kept session (ADR-0129). `restart()`
+			// installs, after `RestartConfirm` and the core's shutdown.
+			await update.download();
+			staged = update;
+		} else {
+			// Downloads and applies in one call; on macOS this swaps the .app and
+			// on Linux the AppImage, neither of which touches the running process.
+			await update.downloadAndInstall();
+		}
 		setState({ phase: 'ready', version: update.version });
 	} catch (e) {
 		// An update that can't be fetched is not worth a modal: the app works,
@@ -158,6 +172,8 @@ export function restart(): void {
 		// its data folder (and its binary, for an installer): stop it first, as
 		// the confirmed quit does (ADR-0005).
 		await cmd.coreShutdown();
+		// Windows only: the installer exits the app and relaunches it itself.
+		await staged?.install();
 		await relaunch();
 	})();
 }
