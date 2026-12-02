@@ -14,6 +14,7 @@ pub mod mcp_wire;
 pub mod osc_title;
 pub mod profiles;
 pub mod routines;
+pub mod screen;
 pub mod server_files;
 pub mod servers;
 pub mod sessions;

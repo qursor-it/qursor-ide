@@ -1281,3 +1281,41 @@ the 50 MB file; the figure is not comparable with a POSIX run.
 The POSIX branches of both the baseline and the core measures (`cat`, the exact
 byte count, which on the core is a floor because of the command line's echo)
 have never been run: every figure here is Windows.
+
+### Each terminal keeps its screen (plan 2, task 1)
+
+The core feeds every PTY's output into a headless `vt100` screen
+(`services/screen.rs`), so a client that attaches late can be sent a snapshot.
+The flusher feeds it the chunk it emits, under the screen's lock.
+
+**Memory.** `screen_memory_with_full_history` in
+`crates/qursor-core/tests/screen_memory.rs` counts the bytes the allocator holds
+for one 50×200 screen with its history full of 200-column lines:
+`cargo test -p qursor-core --release --test screen_memory -- --ignored --nocapture`.
+
+| Scrollback | Bytes per terminal |
+|---|---|
+| 10,000 rows | 64,845,888 (61.8 MiB) |
+| **5,000 rows** | **32,583,744 (31.1 MiB)** |
+
+A vt100 cell is 32 bytes and a history row holds every column, so the cost is
+about rows × cols × 32. 10,000 rows is past the 32 MiB budget (design, choice
+7): `SCROLLBACK` is 5,000.
+
+**Throughput and echo.** The core before this change (`base`) and with it
+(`screen`), the `core_throughput` and `core_echo` binaries of
+`tests/pty_throughput.rs` built from each, alternated run by run, 3 runs each,
+release, same machine:
+
+| Measure | Variant | Runs (3, alternated) | Median |
+|---|---|---|---|
+| `throughput_50mb_ms` | base | 51395, 42001, 56307 | **51395** |
+| `throughput_50mb_ms` | screen | 48004, 54745, 48448 | **48448** |
+| `echo_p95_us` | base | 16516, 16320, 15728 | **16320** |
+| `echo_p95_us` | screen | 16503, 16608, 15833 | **16503** |
+
+- Throughput: the screen's median is 5.7% *faster* than the base's, inside the
+  run-to-run spread; no slowdown past the 5% allowed. **Pass.** Both are slower
+  than plan 1's figures (core median 28967) because the machine was slower in this
+  session: only the same-session pair is compared, as above.
+- Echo: +0.18 ms on the median p95, within the 1000 us allowed. **Pass.**

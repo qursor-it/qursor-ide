@@ -57,6 +57,7 @@ use crate::services::ide::scope;
 use crate::services::ide::server::IdeServer;
 use crate::services::ide::ui_state::UiState;
 use crate::services::osc_title::TitleScanner;
+use crate::services::screen::Screen;
 use crate::services::suspend;
 use crate::services::usage::statusline;
 
@@ -809,6 +810,10 @@ struct TerminalHandle {
 	link: Mutex<Option<AgentLink>>,
 	/// An agent command is in flight here.
 	agent_running: AtomicBool,
+	/// What this terminal shows, with its history, for a client that attaches.
+	/// The flusher feeds it and emits under this one lock, so a snapshot taken
+	/// under it holds exactly the bytes already emitted.
+	screen: Mutex<Screen>,
 }
 
 #[derive(Clone)]
@@ -2481,6 +2486,7 @@ impl TerminalManager {
 			human_line_dirty: AtomicBool::new(false),
 			link: Mutex::new(None),
 			agent_running: AtomicBool::new(false),
+			screen: Mutex::new(Screen::new(req.rows.max(5), req.cols.max(20))),
 		});
 
 		self.terminals.insert(id.clone(), handle.clone());
@@ -2674,6 +2680,7 @@ impl TerminalManager {
 		if let Some(cap) = &handle.capture {
 			cap.resize(cols.max(20), rows.max(5));
 		}
+		handle.screen.lock().resize(rows.max(5), cols.max(20));
 		Ok(())
 	}
 
@@ -2978,11 +2985,17 @@ fn spawn_reader(
 					}
 					std::mem::take(&mut *buf)
 				};
+				// Held across the emit, so the screen is never ahead of what
+				// clients were sent (see `TerminalHandle::screen`).
+				let mut screen = handle_f.screen.lock();
+				screen.feed(&chunk);
 				emit_data(&id, &chunk, &on_data);
 			}
 			// One last drain after the reader signaled EOF.
 			let chunk = std::mem::take(&mut *buffer.lock());
 			if !chunk.is_empty() {
+				let mut screen = handle_f.screen.lock();
+				screen.feed(&chunk);
 				emit_data(&id, &chunk, &on_data);
 			}
 		})
