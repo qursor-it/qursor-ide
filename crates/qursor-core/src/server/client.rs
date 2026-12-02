@@ -260,7 +260,9 @@ fn on_binary(shared: &Shared, client: &Client, bytes: &[u8]) {
 			let rows = u16::from_be_bytes([payload[2], payload[3]]);
 			terminals.resize(&id, cols, rows)
 		}
-		Op::Output => return debug!("ignored an output frame from a client"),
+		Op::Output | Op::SnapshotBegin | Op::SnapshotData | Op::SnapshotEnd => {
+			return debug!(?op, "ignored a core-to-client frame from a client")
+		}
 	};
 	if let Err(error) = result {
 		debug!(%error, "terminal frame not applied");

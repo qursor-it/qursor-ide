@@ -1,6 +1,7 @@
 //! The core's WebSocket server, in-process on a random port
 //! (docs/superpowers/specs/2026-11-26-local-core-design.md §1, §3, §4).
 
+use std::num::NonZeroU16;
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
@@ -116,6 +117,65 @@ async fn read_until(
 	panic!("never matched; output was {seen:?}");
 }
 
+/// `terminal.attach` with a snapshot: the slot, the snapshot, and the output
+/// that arrived before the response. Asserts the frames came as `SnapshotBegin`,
+/// `SnapshotData`, `SnapshotEnd`, then only `Output`.
+async fn attach_with_snapshot(ws: &mut Ws, id: u64, terminal_id: &str) -> (u16, Vec<u8>, Vec<u8>) {
+	let params = json!({"terminalId":terminal_id,"snapshot":true});
+	let msg = json!({"type":"request","requestId":id,"method":"terminal.attach","params":params});
+	ws.send(Message::Text(msg.to_string().into())).await.unwrap();
+	let (mut ops, mut slots, mut snapshot, mut live) = (vec![], vec![], vec![], vec![]);
+	loop {
+		match tokio::time::timeout(Duration::from_secs(10), ws.next()).await {
+			Ok(Some(Ok(Message::Binary(b)))) => {
+				let (op, slot, payload) = frame::decode(&b).unwrap();
+				match op {
+					Op::SnapshotData => snapshot.extend_from_slice(payload),
+					Op::Output => live.extend_from_slice(payload),
+					_ => {}
+				}
+				ops.push(op);
+				slots.push(slot);
+			}
+			Ok(Some(Ok(Message::Text(t)))) => {
+				let v: Value = serde_json::from_str(&t).unwrap();
+				if v["requestId"] != id {
+					continue;
+				}
+				assert_eq!(v["type"], "response", "{v}");
+				let slot = v["result"]["slot"].as_u64().unwrap() as u16;
+				assert!(slots.iter().all(|s| *s == slot), "{slots:?}");
+				ops.dedup();
+				assert_eq!(ops[..3], [Op::SnapshotBegin, Op::SnapshotData, Op::SnapshotEnd]);
+				assert!(ops[3..].iter().all(|op| *op == Op::Output), "{ops:?}");
+				return (slot, snapshot, live);
+			}
+			Ok(Some(Ok(_))) => {}
+			other => panic!("no attach response: {other:?}"),
+		}
+	}
+}
+
+/// What a 120x30 terminal shows after `bytes`, history included, as plain text.
+fn plain_text(bytes: &[u8]) -> String {
+	use vt100::capture::{BasicFormattedCaptureRange, BasicFormattedCaptureState, RowContents};
+	/// Every row that scrolls off, so no history is ever dropped.
+	#[derive(Default)]
+	struct Rows(String, BasicFormattedCaptureState);
+	impl vt100::Callbacks for Rows {
+		fn on_scroll(&mut self, row: RowContents<'_>, _alternate: bool) {
+			row.write_formatted_basic(&mut self.0, &mut self.1).unwrap();
+		}
+	}
+	let (rows, cols) = (NonZeroU16::new(30).unwrap(), NonZeroU16::new(120).unwrap());
+	let mut parser = vt100::Parser::new_with_callbacks(rows, cols, 0, Rows::default());
+	parser.process(bytes);
+	let Rows(mut text, mut state) = std::mem::take(parser.callbacks_mut());
+	let full = BasicFormattedCaptureRange::Full(&mut state);
+	parser.screen().write_contents_formatted_basic(&mut text, full).unwrap();
+	vt100::capture::basic_formatted_to_plain(&text).collect()
+}
+
 /// Closed by the server: a close frame, an error or the end of the stream, and
 /// never a `server_info`.
 async fn assert_closed_without_info(ws: &mut Ws) {
@@ -133,6 +193,12 @@ async fn shutdown(ws: &mut Ws, server: Server) {
 	request(ws, 99, "core.shutdown", json!({"keepTerminals":false})).await;
 	tokio::time::timeout(Duration::from_secs(5), server.exited).await.unwrap().unwrap();
 }
+
+/// Numbered lines 1 to 50000 as fast as the shell prints them.
+#[cfg(windows)]
+const COUNT: &str = "cmd /c \"for /L %i in (1,1,50000) do @echo %i\"";
+#[cfg(not(windows))]
+const COUNT: &str = "seq 50000";
 
 #[cfg(windows)]
 const PRINT_PID: &str = "echo \"PID=$PID\"";
@@ -209,6 +275,67 @@ fn output_only_to_attached() {
 			}
 		}
 		shutdown(&mut first, server).await;
+	});
+}
+
+#[test]
+fn attach_with_snapshot_returns_the_screen() {
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let (server, dir) = start(NO_GRACE).await;
+		let mut first = client(&server).await;
+		let (id, slot) = spawn_shell(&mut first, dir.path()).await;
+		type_line(&mut first, slot, "echo hello").await;
+		read_until(&mut first, slot, Duration::from_secs(5), |s| s.contains("hello")).await;
+		let mut second = client(&server).await;
+		let (_slot, snapshot, _live) = attach_with_snapshot(&mut second, 2, &id).await;
+		let text = plain_text(&snapshot);
+		assert!(text.contains("hello"), "{text:?}");
+		shutdown(&mut second, server).await;
+	});
+}
+
+#[test]
+fn attach_with_snapshot_has_no_gap_or_duplicate_under_load() {
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let (server, dir) = start(NO_GRACE).await;
+		let mut first = client(&server).await;
+		let (id, slot) = spawn_shell(&mut first, dir.path()).await;
+		// On screen, so the flusher emits every 16 ms rather than every 100.
+		let shown = json!({"terminalId":id,"visible":true});
+		request(&mut first, 2, "terminal.visibility", shown).await;
+		type_line(&mut first, slot, COUNT).await;
+		// Mid-run: lines out, many more to come. `first` is not read past here.
+		read_until(&mut first, slot, Duration::from_secs(10), |s| s.contains("\n20000\r")).await;
+		let mut second = client(&server).await;
+		let (attached, mut bytes, live) = attach_with_snapshot(&mut second, 2, &id).await;
+		bytes.extend(live);
+		// Only the tail is searched: `read_until` rescans everything per frame.
+		while !bytes[bytes.len().saturating_sub(4096)..].windows(7).any(|w| w == b"\n50000\r") {
+			match tokio::time::timeout(Duration::from_secs(30), second.next()).await {
+				Ok(Some(Ok(Message::Binary(b)))) => {
+					let (op, s, payload) = frame::decode(&b).unwrap();
+					assert_eq!((op, s), (Op::Output, attached));
+					bytes.extend_from_slice(payload);
+				}
+				Ok(Some(Ok(_))) => {}
+				other => panic!("output stopped before the last line: {other:?}"),
+			}
+		}
+
+		let numbers: Vec<u32> = plain_text(&bytes)
+			.lines()
+			.map(str::trim)
+			.filter(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_digit()))
+			.map(|l| l.parse().unwrap())
+			.collect();
+		assert!(numbers.len() > 1000, "{} numbers", numbers.len());
+		assert_eq!(numbers.last(), Some(&50_000));
+		let broken = numbers.windows(2).find(|w| w[1] != w[0] + 1);
+		assert!(broken.is_none(), "not contiguous at {broken:?}");
+		drop(first);
+		shutdown(&mut second, server).await;
 	});
 }
 

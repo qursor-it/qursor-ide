@@ -6,7 +6,14 @@ import type { Op as OpCode } from '@factorai/types';
 
 const HEADER = 3;
 
-export const Op = { Output: 1, Input: 2, Resize: 3 } as const satisfies Record<string, OpCode>;
+export const Op = {
+	Output: 1,
+	Input: 2,
+	Resize: 3,
+	SnapshotBegin: 4,
+	SnapshotData: 5,
+	SnapshotEnd: 6,
+} as const satisfies Record<string, OpCode>;
 
 export function encodeFrame(
 	op: OpCode,

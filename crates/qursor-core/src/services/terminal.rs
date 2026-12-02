@@ -813,6 +813,7 @@ struct TerminalHandle {
 	/// What this terminal shows, with its history, for a client that attaches.
 	/// The flusher feeds it and emits under this one lock, so a snapshot taken
 	/// under it holds exactly the bytes already emitted.
+	/// Lock order: `screen`, then `Shared.clients`, then `Client.slots`; never `screen` under either.
 	screen: Mutex<Screen>,
 }
 
@@ -2662,6 +2663,24 @@ impl TerminalManager {
 			handle.human_line_dirty.store(typed_after, Ordering::Relaxed);
 		}
 		Ok(())
+	}
+
+	/// `attach` gets the snapshot of what `id` shows and runs under the lock
+	/// its flusher emits under: nothing is emitted for `id` in between, so a
+	/// client registered in `attach` gets every byte past the snapshot, once.
+	pub fn attach_with_snapshot<R>(
+		&self,
+		id: &str,
+		attach: impl FnOnce(Vec<u8>) -> AppResult<R>,
+	) -> AppResult<R> {
+		// Cloned out, so no map shard is held under the screen lock.
+		let handle = self
+			.terminals
+			.get(id)
+			.map(|h| h.clone())
+			.ok_or_else(|| AppError::NotFound(format!("terminal {id}")))?;
+		let screen = handle.screen.lock();
+		attach(screen.snapshot())
 	}
 
 	pub fn resize(&self, id: &str, cols: u16, rows: u16) -> AppResult<()> {

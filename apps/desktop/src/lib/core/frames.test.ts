@@ -36,5 +36,7 @@ describe('frames', () => {
 	it('shared_vector', () => {
 		const { op, slot, payload } = decodeFrame(bufferOf(new Uint8Array([1, 2, 1, 104, 105])));
 		expect([op, slot, new TextDecoder().decode(payload)]).toEqual([Op.Output, 513, 'hi']);
+		const hi = new TextEncoder().encode('hi');
+		expect([...encodeFrame(Op.SnapshotData, 513, hi)]).toEqual([5, 2, 1, 104, 105]);
 	});
 });

@@ -426,11 +426,35 @@ impl Shared {
 				Ok(json!({ "id": id, "slot": slot }))
 			}
 			"terminal.attach" => {
-				let TerminalParams { terminal_id } = parse(params)?;
-				if !terminals.list().iter().any(|t| t.id == terminal_id) {
-					return Err(AppError::NotFound(format!("terminal {terminal_id}")));
+				#[derive(Deserialize)]
+				#[serde(rename_all = "camelCase")]
+				struct P {
+					terminal_id: String,
+					#[serde(default)]
+					snapshot: bool,
 				}
-				Ok(json!({ "slot": client.attach(&terminal_id)? }))
+				let P { terminal_id, snapshot } = parse(params)?;
+				if !snapshot {
+					if !terminals.list().iter().any(|t| t.id == terminal_id) {
+						return Err(AppError::NotFound(format!("terminal {terminal_id}")));
+					}
+					return Ok(json!({ "slot": client.attach(&terminal_id)? }));
+				}
+				// Queued ahead of any output for the slot and of this response,
+				// which share the client's one queue.
+				let slot = terminals.attach_with_snapshot(&terminal_id, |bytes| {
+					let slot = client.attach(&terminal_id)?;
+					let send = |op, payload: &[u8]| {
+						client.send(Message::Binary(frame::encode(op, slot, payload).into()));
+					};
+					send(Op::SnapshotBegin, &[]);
+					for chunk in bytes.chunks(frame::SNAPSHOT_CHUNK) {
+						send(Op::SnapshotData, chunk);
+					}
+					send(Op::SnapshotEnd, &[]);
+					Ok(slot)
+				})?;
+				Ok(json!({ "slot": slot }))
 			}
 			"terminal.detach" => {
 				#[derive(Deserialize)]

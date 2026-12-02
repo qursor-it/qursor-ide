@@ -2,9 +2,13 @@
 //! (docs/superpowers/specs/2026-11-26-local-core-design.md §3). The slot is the
 //! connection-local number `terminal.attach` hands out for a terminal.
 //!
-//! Opcodes 4..=6 are reserved for snapshots; until they exist `decode` refuses them.
+//! `terminal.attach` with `snapshot: true` sends, before any output on the slot,
+//! `SnapshotBegin`, the screen in `SnapshotData` frames, `SnapshotEnd`.
 
 const HEADER: usize = 3;
+
+/// The most a `SnapshotData` frame carries.
+pub const SNAPSHOT_CHUNK: usize = 64 * 1024;
 
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +19,12 @@ pub enum Op {
 	Input = 2,
 	/// Client to core: payload is `cols u16 BE, rows u16 BE`.
 	Resize = 3,
+	/// Core to client: a snapshot of the slot's screen follows. Empty payload.
+	SnapshotBegin = 4,
+	/// Core to client: up to [`SNAPSHOT_CHUNK`] bytes of the snapshot.
+	SnapshotData = 5,
+	/// Core to client: the snapshot is complete. Empty payload.
+	SnapshotEnd = 6,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -25,6 +35,8 @@ pub enum FrameError {
 	UnknownOp(u8),
 	#[error("resize payload is not four bytes")]
 	BadResize,
+	#[error("snapshot payload has the wrong length")]
+	BadSnapshot,
 }
 
 pub fn encode(op: Op, slot: u16, payload: &[u8]) -> Vec<u8> {
@@ -43,10 +55,21 @@ pub fn decode(frame: &[u8]) -> Result<(Op, u16, &[u8]), FrameError> {
 		1 => Op::Output,
 		2 => Op::Input,
 		3 => Op::Resize,
+		4 => Op::SnapshotBegin,
+		5 => Op::SnapshotData,
+		6 => Op::SnapshotEnd,
 		other => return Err(FrameError::UnknownOp(*other)),
 	};
 	if op == Op::Resize && payload.len() != 4 {
 		return Err(FrameError::BadResize);
+	}
+	let bad_snapshot = match op {
+		Op::SnapshotBegin | Op::SnapshotEnd => !payload.is_empty(),
+		Op::SnapshotData => payload.len() > SNAPSHOT_CHUNK,
+		_ => false,
+	};
+	if bad_snapshot {
+		return Err(FrameError::BadSnapshot);
 	}
 	Ok((op, u16::from_be_bytes([*s0, *s1]), payload))
 }
@@ -89,13 +112,32 @@ mod tests {
 	#[test]
 	fn rejects_unknown_op() {
 		assert_eq!(decode(&[9, 0, 0]), Err(FrameError::UnknownOp(9)));
-		// Reserved for snapshots.
-		assert_eq!(decode(&[4, 0, 0]), Err(FrameError::UnknownOp(4)));
+		assert_eq!(decode(&[7, 0, 0]), Err(FrameError::UnknownOp(7)));
+	}
+
+	#[test]
+	fn roundtrip_snapshot() {
+		for (op, payload) in [
+			(Op::SnapshotBegin, &[][..]),
+			(Op::SnapshotData, &[0u8; SNAPSHOT_CHUNK][..]),
+			(Op::SnapshotEnd, &[][..]),
+		] {
+			assert_eq!(decode(&encode(op, 3, payload)).unwrap(), (op, 3, payload));
+		}
+	}
+
+	#[test]
+	fn rejects_a_bad_snapshot_payload() {
+		let over = encode(Op::SnapshotData, 3, &[0u8; SNAPSHOT_CHUNK + 1]);
+		assert_eq!(decode(&over), Err(FrameError::BadSnapshot));
+		assert_eq!(decode(&[4, 0, 3, 1]), Err(FrameError::BadSnapshot));
+		assert_eq!(decode(&[6, 0, 3, 1]), Err(FrameError::BadSnapshot));
 	}
 
 	/// The same vector is asserted in `apps/desktop/src/lib/core/frames.test.ts`.
 	#[test]
 	fn shared_vector() {
 		assert_eq!(decode(&[1, 2, 1, 104, 105]).unwrap(), (Op::Output, 513, &b"hi"[..]));
+		assert_eq!(encode(Op::SnapshotData, 513, b"hi"), [5, 2, 1, 104, 105]);
 	}
 }

@@ -15,8 +15,9 @@ import type {
 	TerminalStatusEvent,
 } from './index';
 
-/** Binary frame opcodes: 1 output (core to client), 2 input, 3 resize. */
-export type Op = 1 | 2 | 3;
+/** Binary frame opcodes: 1 output (core to client), 2 input, 3 resize, and
+ *  4 snapshot begin, 5 snapshot data, 6 snapshot end (core to client). */
+export type Op = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type ClientType = 'app' | 'renderer' | 'cli';
 
