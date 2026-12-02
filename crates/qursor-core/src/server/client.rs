@@ -20,7 +20,7 @@ use tracing::{debug, warn};
 use super::Shared;
 use crate::error::{AppError, AppResult};
 use crate::protocol::frame::{self, Op};
-use crate::protocol::messages::{ClientMsg, ServerMsg};
+use crate::protocol::messages::{ClientMsg, ClientType, ServerMsg};
 use crate::protocol::PROTOCOL_VERSION;
 use crate::services::agent_tools::tokens_match;
 use crate::services::ide::ui_state::UiState;
@@ -43,6 +43,8 @@ const ORIGINS: [&str; 4] = [
 ];
 
 pub(crate) struct Client {
+	/// An app or a renderer shows terminals: while one is connected the tray hides.
+	pub(crate) client_type: ClientType,
 	tx: mpsc::UnboundedSender<Message>,
 	queued: AtomicUsize,
 	closed: AtomicBool,
@@ -153,7 +155,8 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	else {
 		return debug!("a client sent no hello");
 	};
-	let Ok(ClientMsg::Hello { secret, .. }) = serde_json::from_str::<ClientMsg>(&text) else {
+	let Ok(ClientMsg::Hello { secret, client_type, .. }) = serde_json::from_str::<ClientMsg>(&text)
+	else {
 		return warn!("a client's first frame was not a hello");
 	};
 	if !tokens_match(&secret, &shared.secret) {
@@ -168,6 +171,7 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	let Ok(info) = serde_json::to_string(&info) else { return };
 	let (tx, mut rx) = mpsc::unbounded_channel();
 	let client = Arc::new(Client {
+		client_type,
 		tx,
 		queued: AtomicUsize::new(0),
 		closed: AtomicBool::new(false),
@@ -179,6 +183,7 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	let Some(id) = shared.joined(client.clone()) else {
 		return debug!("refused a client: the core is shutting down");
 	};
+	debug!(client_type = ?client.client_type, "a client joined");
 	if sink.send(Message::Text(info.into())).await.is_err() {
 		return shared.left(id);
 	}

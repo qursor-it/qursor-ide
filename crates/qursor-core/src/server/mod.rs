@@ -122,6 +122,12 @@ pub(crate) struct Shared {
 	/// Bumped by every client that joins, so a grace timer knows it was overtaken.
 	joins: AtomicU64,
 	next_client: AtomicU64,
+	/// Taken by `shutdown`, which removes the icon before the process ends.
+	#[cfg(all(windows, feature = "tray"))]
+	tray: Mutex<Option<crate::tray::Tray>>,
+	/// Rung by `counts_changed`.
+	#[cfg(all(windows, feature = "tray"))]
+	tray_dirty: Notify,
 }
 
 type Clients = Mutex<HashMap<u64, Arc<Client>>>;
@@ -192,6 +198,10 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		stopping: AtomicBool::new(false),
 		joins: AtomicU64::new(0),
 		next_client: AtomicU64::new(1),
+		#[cfg(all(windows, feature = "tray"))]
+		tray: Mutex::new(None),
+		#[cfg(all(windows, feature = "tray"))]
+		tray_dirty: Notify::new(),
 	});
 	tokio::spawn(accept(listener, shared.clone()));
 	// A core nobody ever connects to leaves too.
@@ -204,6 +214,8 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 	tokio::spawn(reap_ssh(shared.clone()));
 	#[cfg(windows)]
 	tokio::spawn(suspend_idle(shared.clone()));
+	#[cfg(all(windows, feature = "tray"))]
+	start_tray(&shared);
 	info!(port, "qursor-core listening");
 	Ok(Server { port, secret, exited, shared })
 }
@@ -241,7 +253,57 @@ async fn idle_on_exits(pty_exited: Arc<Notify>, shared: Arc<Shared>) {
 				if shared.clients.lock().is_empty() {
 					shared.arm_idle();
 				}
+				shared.counts_changed();
 			}
+		}
+	}
+}
+
+/// The tray's thread, and the task that shows it, hides it and updates its
+/// label (design §2).
+#[cfg(all(windows, feature = "tray"))]
+fn start_tray(shared: &Arc<Shared>) {
+	let (me, runtime) = (shared.clone(), tokio::runtime::Handle::current());
+	// "Stop all and quit" runs on the tray's thread; `shutdown` spawns.
+	let quit = move || {
+		let _runtime = runtime.enter();
+		me.shutdown();
+	};
+	match crate::tray::Tray::start(quit) {
+		Ok(tray) => {
+			*shared.tray.lock() = Some(tray);
+			tokio::spawn(update_tray(shared.clone()));
+		}
+		Err(error) => warn!("could not start the tray: {error:#}"),
+	}
+}
+
+/// On every `counts_changed`, and every 30 s while shown. An exit is announced
+/// just before its terminal leaves the count, so after the last one the icon
+/// can stay until the next refresh.
+#[cfg(all(windows, feature = "tray"))]
+async fn update_tray(shared: Arc<Shared>) {
+	use crate::protocol::messages::ClientType;
+	use crate::tray::{tray_visible, Command};
+	const REFRESH: Duration = Duration::from_secs(30);
+	let mut stop = shared.stop.subscribe();
+	loop {
+		let clients = shared
+			.clients
+			.lock()
+			.values()
+			.filter(|c| matches!(c.client_type, ClientType::App | ClientType::Renderer))
+			.count();
+		let terminals = &shared.core.terminals;
+		let (active, suspended) = (terminals.live_count(), terminals.suspended().len());
+		let visible = tray_visible(clients, active, suspended);
+		if let Some(tray) = &*shared.tray.lock() {
+			tray.send(if visible { Command::Show { active, suspended } } else { Command::Hide });
+		}
+		tokio::select! {
+			_ = stop.wait_for(|stopped| *stopped) => return,
+			_ = shared.tray_dirty.notified() => {}
+			_ = tokio::time::sleep(REFRESH), if visible => {}
 		}
 	}
 }
@@ -333,16 +395,26 @@ impl Shared {
 		let id = self.next_client.fetch_add(1, Ordering::Relaxed);
 		self.joins.fetch_add(1, Ordering::SeqCst);
 		clients.insert(id, client);
+		self.counts_changed();
 		Some(id)
 	}
 
 	fn left(self: &Arc<Self>, id: u64) {
 		let mut clients = self.clients.lock();
 		clients.remove(&id);
-		if clients.is_empty() {
-			drop(clients);
+		let empty = clients.is_empty();
+		drop(clients);
+		self.counts_changed();
+		if empty {
 			self.arm_idle();
 		}
+	}
+
+	/// A client came or went, or a terminal ended: the tray may show, hide or
+	/// relabel.
+	fn counts_changed(&self) {
+		#[cfg(all(windows, feature = "tray"))]
+		self.tray_dirty.notify_one();
 	}
 
 	/// Look again after the wait, then shut down if `lifecycle_on_idle` says so
@@ -383,6 +455,15 @@ impl Shared {
 			let terminals = me.core.terminals.clone();
 			if let Err(error) = tokio::task::spawn_blocking(move || terminals.kill_all()).await {
 				warn!(%error, "kill_all failed");
+			}
+			#[cfg(all(windows, feature = "tray"))]
+			{
+				let tray = me.tray.lock().take();
+				if let Some(tray) = tray {
+					if let Err(error) = tokio::task::spawn_blocking(move || tray.quit()).await {
+						warn!(%error, "removing the tray failed");
+					}
+				}
 			}
 			me.core.ssh.disconnect_all();
 			me.stop.send_replace(true);

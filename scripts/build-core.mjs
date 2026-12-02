@@ -6,6 +6,7 @@
 // `node scripts/build-core.mjs --bundle`: a release build copied to
 // `apps/desktop/src-tauri/binaries/qursor-core-<target triple>[.exe]`, the name
 // Tauri's `bundle.externalBin` wants; the bundler puts it beside the app.
+// On Windows that build carries the tray (`--features tray`, design §2).
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -21,8 +22,21 @@ if (!process.argv.includes('--bundle')) {
 	const triple =
 		process.env.TAURI_ENV_TARGET_TRIPLE ??
 		/^host: (.+)$/m.exec(execFileSync('rustc', ['-vV'], { encoding: 'utf8' }))[1];
-	cargo(['build', '--release', '-p', 'qursor-core', '--bin', 'qursor-core', '--target', triple]);
-	const exe = triple.includes('windows') ? '.exe' : '';
+	const windows = triple.includes('windows');
+	// The core's tray (design §2) is Windows-only for now.
+	const features = windows ? ['--features', 'tray'] : [];
+	cargo([
+		'build',
+		'--release',
+		'-p',
+		'qursor-core',
+		'--bin',
+		'qursor-core',
+		'--target',
+		triple,
+		...features,
+	]);
+	const exe = windows ? '.exe' : '';
 	const out = resolve(ROOT, 'apps/desktop/src-tauri/binaries');
 	mkdirSync(out, { recursive: true });
 	copyFileSync(

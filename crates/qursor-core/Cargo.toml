@@ -11,6 +11,9 @@ name = "qursor_core"
 # `test_support` (the spawn lock and the shared test runtime) for the app's own
 # tests, which share them with the code that moved here.
 test-support = []
+# The core's tray icon on Windows (design §2): the desktop build only, turned on
+# by `scripts/build-core.mjs --bundle`; a server core has no tray.
+tray = ["dep:tray-icon", "dep:png", "windows-sys/Win32_UI_WindowsAndMessaging"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -93,6 +96,11 @@ vt100 = "0.18"
 [target.'cfg(windows)'.dependencies]
 dunce = "1"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_Diagnostics_ToolHelp", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Registry", "Win32_System_Environment", "Win32_System_Console"] }
+# The tray (feature `tray`). Same version as the app's, which builds it through
+# Tauri; no default features, which are Linux-only.
+tray-icon = { version = "0.23.1", default-features = false, optional = true }
+# Decodes the tray's PNG icon. Already in the app's tree on Windows.
+png = { version = "0.18.1", optional = true }
 
 [dev-dependencies]
 # The integration tests in `tests/` share the spawn lock and runtime.
