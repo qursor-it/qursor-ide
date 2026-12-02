@@ -54,7 +54,10 @@ class FakeWebSocket {
 		this.receive({ type: 'rpc_error', requestId: req.requestId, error });
 	}
 	requests(method: string) {
-		return this.json().filter((m) => m.type === 'request' && m.method === method);
+		return this.json().filter(
+			(m): m is Extract<ClientMsg, { type: 'request' }> =>
+				m.type === 'request' && m.method === method,
+		);
 	}
 }
 
@@ -298,6 +301,32 @@ describe('core client', () => {
 		const next = await reconnect(ws);
 		expect(next.requests('terminal.attach')).toMatchObject([{ params: { terminalId: 't1' } }]);
 		expect(next.requests('terminal.attach')[0]).not.toHaveProperty('params.snapshot');
+	});
+
+	it('a_second_attach_on_one_connection_moves_the_stream_without_a_snapshot', async () => {
+		const { client, ws } = await connected();
+		const first: Uint8Array[] = [];
+		const one = client.attach('t1', (b) => first.push(b.slice()), { snapshot: true });
+		await flush();
+		// A new pooled xterm (after HMR, or a dispose racing its attach) asks
+		// while this client still holds `t1`: the core would refuse a snapshot.
+		const second: Uint8Array[] = [];
+		const two = client.attach('t1', (b) => second.push(b.slice()), { snapshot: true });
+		await flush();
+		const [req1, req2] = ws.requests('terminal.attach');
+		expect(req1).toMatchObject({ params: { snapshot: true } });
+		expect(req2).not.toHaveProperty('params.snapshot');
+		ws.receive({ type: 'response', requestId: req1.requestId, result: { slot: 1 } });
+		ws.receive({ type: 'response', requestId: req2.requestId, result: { slot: 1 } });
+		await one;
+		await two;
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([8])));
+		expect(first).toEqual([]);
+		expect(second).toEqual([new Uint8Array([8])]);
+		// Once attached, a third asks for no snapshot either.
+		void client.attach('t1', () => undefined, { snapshot: true });
+		await flush();
+		expect(ws.requests('terminal.attach')[2]).not.toHaveProperty('params.snapshot');
 	});
 
 	it('a_throwing_websocket_rejects_waiters_and_retries', async () => {

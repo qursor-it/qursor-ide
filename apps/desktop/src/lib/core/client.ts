@@ -95,6 +95,8 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	/** Bytes for a slot whose snapshot attach is not answered yet: the core
 	 *  sends the snapshot, and output after it, ahead of the response. */
 	const early = new Map<number, Uint8Array[]>();
+	/** `terminal.attach` requests on their way, by terminal. */
+	const attaching = new Map<string, number>();
 	const shown = new Set<string>();
 
 	let status: CoreStatus = { state: 'connecting', since: Date.now() };
@@ -325,12 +327,24 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		async attach(terminalId, onOutput, opts) {
 			let slot = spawned.get(terminalId);
 			spawned.delete(terminalId);
-			slot ??= (
-				await request<{ slot: number }>('terminal.attach', {
-					terminalId,
-					snapshot: opts?.snapshot,
-				})
-			).slot;
+			if (slot === undefined) {
+				// Held already, or about to be — a pooled xterm rebuilt by HMR, or a
+				// dispose racing its attach: the core refuses a snapshot on a slot it
+				// streams, and plain attach moves the stream over, as it always did.
+				const held =
+					attaching.has(terminalId) || [...attachments].some((a) => a.terminalId === terminalId);
+				attaching.set(terminalId, (attaching.get(terminalId) ?? 0) + 1);
+				try {
+					({ slot } = await request<{ slot: number }>('terminal.attach', {
+						terminalId,
+						snapshot: held ? undefined : opts?.snapshot,
+					}));
+				} finally {
+					const left = (attaching.get(terminalId) as number) - 1;
+					if (left) attaching.set(terminalId, left);
+					else attaching.delete(terminalId);
+				}
+			}
 			const att: Attachment = { terminalId, slot, onOutput };
 			attachments.add(att);
 			bySlot.set(slot, att);
