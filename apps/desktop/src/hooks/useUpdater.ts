@@ -22,14 +22,17 @@ const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /** How long "Up to date" lingers before the control goes quiet again. */
 const UP_TO_DATE_MS = 4000;
 
+/** The Windows update downloaded by `check` and installed by `restart`. */
+let staged: Update | null = null;
+
 /**
  * Auto-update against the GitHub release manifest (specs/05-features.md F14).
  *
  * The flow is deliberately quiet: check, download and install happen with no UI
  * at all (on Windows the install waits for `restart`), and a surface only says
- * anything once there is a version waiting for a restart. Nothing is ever restarted for you — an agent may
- * be mid-run in the terminal below, and losing that to a version bump would be
- * a far worse bug than being one release behind.
+ * anything once there is a version waiting for a restart. Nothing is ever
+ * restarted for you — an agent may be mid-run in the terminal below, and losing
+ * that to a version bump would be a far worse bug than being one release behind.
  *
  * **The state lives in `updaterStore` and the behaviour lives here**
  * (ADR-0050). This module owns the timer, the plugin imports and the
@@ -42,9 +45,6 @@ const UP_TO_DATE_MS = 4000;
  * never loads the plugin: outside Tauri this reports `idle` and consults the
  * fixture instead.
  */
-/** The Windows update downloaded by `check` and installed by `restart`. */
-let staged: Update | null = null;
-
 export async function check(manual = false): Promise<void> {
 	const { installed, setInstalled, setState, setChannel } = useUpdaterStore.getState();
 	if (installed) return;
