@@ -1,8 +1,10 @@
 //! The core's server: every terminal, served over an authenticated loopback
 //! WebSocket (docs/superpowers/specs/2026-11-26-local-core-design.md §1, §3, §4).
 //!
-//! In this plan the core lives as long as its clients: the last one gone, a
-//! grace for a webview reload, then `kill_all` and out — today's kill-on-quit.
+//! On Windows the core outlives the app: it leaves on its own once it has had
+//! neither clients nor live terminals for `IDLE_EXIT` (design §1). Elsewhere it
+//! lives as long as its clients: the last one gone, a grace for a webview
+//! reload, then `kill_all` and out — today's kill-on-quit.
 
 mod client;
 pub mod record;
@@ -20,7 +22,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{oneshot, watch, Notify};
 use tokio_tungstenite::tungstenite::Message;
 use tracing::{info, warn};
 use zeroize::Zeroizing;
@@ -41,6 +43,13 @@ use crate::services::{servers, ssh};
 /// reload (ADR-0059) reconnects well inside it.
 pub const GRACE: Duration = Duration::from_secs(10);
 
+/// How long a Windows core with neither clients nor live terminals stays (design §1).
+pub const IDLE_EXIT: Duration = Duration::from_secs(30);
+
+/// Whether the core keeps its terminals with no client to show them: on
+/// Windows only, for now (issue #16 for macOS and Linux).
+const KEEP_ALIVE: bool = cfg!(windows);
+
 /// How often a `--parent-pid` is checked.
 const PARENT_POLL: Duration = Duration::from_millis(500);
 
@@ -49,9 +58,36 @@ const SSH_REAP: Duration = Duration::from_secs(20);
 
 pub struct Config {
 	pub data_dir: PathBuf,
+	/// Without `KEEP_ALIVE`: the wait between the last client leaving and the kill.
 	pub grace: Duration,
+	/// With `KEEP_ALIVE`: the wait before an idle core leaves; `IDLE_EXIT`
+	/// outside the tests.
+	pub idle_exit: Duration,
 	/// The process whose death ends the core, like the last client leaving.
+	/// Ignored with `KEEP_ALIVE`: the core outlives the app.
 	pub parent_pid: Option<u32>,
+}
+
+/// What a core with no client to show its terminals does.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Idle {
+	Stay,
+	/// Leave once it has been idle this long; nothing is left to kill.
+	ExitAfter(Duration),
+	/// Kill every terminal and leave: today's kill-on-quit.
+	KillAndExit,
+}
+
+/// The core's choice when it may be idle (design §1): `keep_alive` keeps it
+/// up while a PTY lives (shells and SSH tabs included, suspended sessions not).
+pub fn lifecycle_on_idle(live_ptys: usize, clients: usize, keep_alive: bool) -> Idle {
+	if clients > 0 || (keep_alive && live_ptys > 0) {
+		Idle::Stay
+	} else if keep_alive {
+		Idle::ExitAfter(IDLE_EXIT)
+	} else {
+		Idle::KillAndExit
+	}
 }
 
 pub struct Server {
@@ -75,6 +111,7 @@ pub(crate) struct Shared {
 	secret: String,
 	host_id: String,
 	grace: Duration,
+	idle_exit: Duration,
 	/// Records a routine's fire when its session's PTY exists (ADR-0026 § 7).
 	routines: Arc<Runner>,
 	stop: watch::Sender<bool>,
@@ -90,11 +127,18 @@ pub(crate) struct Shared {
 type Clients = Mutex<HashMap<u64, Arc<Client>>>;
 
 /// The manager's events, out to the clients (§4).
-struct WsSink(Arc<Clients>);
+struct WsSink {
+	clients: Arc<Clients>,
+	/// Rung on every terminal exit: the core may have just gone idle.
+	pty_exited: Arc<Notify>,
+}
 
 impl EventSink for WsSink {
 	fn emit(&self, event: CoreEvent) {
-		let clients: Vec<Arc<Client>> = self.0.lock().values().cloned().collect();
+		let clients: Vec<Arc<Client>> = self.clients.lock().values().cloned().collect();
+		if matches!(event, CoreEvent::TerminalExit(_)) {
+			self.pty_exited.notify_one();
+		}
 		match event {
 			// Terminal bytes are binary frames, and only for the clients attached.
 			CoreEvent::TerminalData { terminal_id, bytes } => {
@@ -125,7 +169,9 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 	let host_id = record::host_id(&dir)?;
 	let secret = record::new_secret()?;
 	let clients = Arc::new(Clients::default());
-	let sink: Arc<dyn EventSink> = Arc::new(WsSink(clients.clone()));
+	let pty_exited = Arc::new(Notify::new());
+	let sink: Arc<dyn EventSink> =
+		Arc::new(WsSink { clients: clients.clone(), pty_exited: pty_exited.clone() });
 	let core = wiring::build_manager(&config.data_dir, sink.clone())?;
 	let live = core.terminals.clone();
 	let routines =
@@ -139,6 +185,7 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		secret: secret.clone(),
 		host_id,
 		grace: config.grace,
+		idle_exit: config.idle_exit,
 		routines,
 		stop: watch::channel(false).0,
 		exited: Mutex::new(Some(exited_tx)),
@@ -148,8 +195,10 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 	});
 	tokio::spawn(accept(listener, shared.clone()));
 	// A core nobody ever connects to leaves too.
-	shared.arm_grace();
-	if let Some(pid) = config.parent_pid {
+	shared.arm_idle();
+	if KEEP_ALIVE {
+		tokio::spawn(idle_on_exits(pty_exited, shared.clone()));
+	} else if let Some(pid) = config.parent_pid {
 		tokio::spawn(watch_parent(pid, shared.clone()));
 	}
 	tokio::spawn(reap_ssh(shared.clone()));
@@ -180,6 +229,21 @@ async fn watch_parent(pid: u32, shared: Arc<Shared>) {
 	}
 	info!(pid, "parent process gone; shutting down");
 	shared.shutdown();
+}
+
+/// A terminal ending with no client connected may leave the core idle.
+async fn idle_on_exits(pty_exited: Arc<Notify>, shared: Arc<Shared>) {
+	let mut stop = shared.stop.subscribe();
+	loop {
+		tokio::select! {
+			_ = stop.wait_for(|stopped| *stopped) => return,
+			_ = pty_exited.notified() => {
+				if shared.clients.lock().is_empty() {
+					shared.arm_idle();
+				}
+			}
+		}
+	}
 }
 
 /// The last tab on a server closing ends its login (ADR-0105), unless a tunnel
@@ -277,24 +341,32 @@ impl Shared {
 		clients.remove(&id);
 		if clients.is_empty() {
 			drop(clients);
-			self.arm_grace();
+			self.arm_idle();
 		}
 	}
 
-	/// Shut down after the grace unless a client joins first.
-	fn arm_grace(self: &Arc<Self>) {
+	/// Look again after the wait, then shut down if `lifecycle_on_idle` says so
+	/// and no client joined meanwhile. The look comes after the wait, not before:
+	/// an exiting terminal is still counted when its exit is announced.
+	fn arm_idle(self: &Arc<Self>) {
 		let joins = self.joins.load(Ordering::SeqCst);
+		let wait = if KEEP_ALIVE { self.idle_exit } else { self.grace };
 		let me = self.clone();
 		tokio::spawn(async move {
-			tokio::time::sleep(me.grace).await;
+			tokio::time::sleep(wait).await;
 			{
 				let clients = me.clients.lock();
-				if me.joins.load(Ordering::SeqCst) != joins || !clients.is_empty() {
+				if me.joins.load(Ordering::SeqCst) != joins {
 					return;
+				}
+				let live = me.core.terminals.live_count();
+				match lifecycle_on_idle(live, clients.len(), KEEP_ALIVE) {
+					Idle::Stay => return,
+					Idle::ExitAfter(_) => info!("no client and no terminal; leaving"),
+					Idle::KillAndExit => info!("no client came back; shutting down"),
 				}
 				me.stopping.store(true, Ordering::SeqCst);
 			}
-			info!("no client came back; shutting down");
 			me.shutdown();
 		});
 	}
@@ -720,6 +792,35 @@ impl Shared {
 				Some(result) => result,
 				None => Err(AppError::NotFound(format!("method {other}"))),
 			},
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn lifecycle_on_idle_by_platform() {
+		// (live PTYs, clients, keep_alive) -> what the core does.
+		let cases = [
+			// Windows: the core outlives the app while it has terminals.
+			(0, 0, true, Idle::ExitAfter(IDLE_EXIT)),
+			(2, 0, true, Idle::Stay),
+			(0, 1, true, Idle::Stay),
+			(2, 1, true, Idle::Stay),
+			// Elsewhere: no client means kill and leave, terminals or not.
+			(0, 0, false, Idle::KillAndExit),
+			(2, 0, false, Idle::KillAndExit),
+			(0, 1, false, Idle::Stay),
+			(2, 1, false, Idle::Stay),
+		];
+		for (live, clients, keep_alive, want) in cases {
+			assert_eq!(
+				lifecycle_on_idle(live, clients, keep_alive),
+				want,
+				"{live} {clients} {keep_alive}"
+			);
 		}
 	}
 }

@@ -20,13 +20,19 @@ type Ws = WebSocketStream<TcpStream>;
 const NO_GRACE: Duration = Duration::from_secs(600);
 
 async fn start(grace: Duration) -> (Server, tempfile::TempDir) {
+	start_with(grace, NO_GRACE, None).await
+}
+
+async fn start_with(
+	grace: Duration,
+	idle_exit: Duration,
+	parent_pid: Option<u32>,
+) -> (Server, tempfile::TempDir) {
 	let dir = tempfile::TempDir::new().unwrap();
 	// The app creates and migrates the database; the core only opens it.
 	qursor_core::db::Db::open(dir.path()).unwrap();
-	let server =
-		server::start(Config { data_dir: dir.path().to_path_buf(), grace, parent_pid: None })
-			.await
-			.expect("server starts");
+	let config = Config { data_dir: dir.path().to_path_buf(), grace, idle_exit, parent_pid };
+	let server = server::start(config).await.expect("server starts");
 	(server, dir)
 }
 
@@ -200,11 +206,10 @@ const COUNT: &str = "cmd /c \"for /L %i in (1,1,50000) do @echo %i\"";
 #[cfg(not(windows))]
 const COUNT: &str = "seq 50000";
 
-#[cfg(windows)]
-const PRINT_PID: &str = "echo \"PID=$PID\"";
 #[cfg(not(windows))]
 const PRINT_PID: &str = "echo PID=$$";
 
+#[cfg(not(windows))]
 fn pid_in(out: &str) -> Option<u32> {
 	out.match_indices("PID=").find_map(|(i, _)| {
 		let digits: String = out[i + 4..].chars().take_while(char::is_ascii_digit).collect();
@@ -354,6 +359,8 @@ fn attach_with_snapshot_has_no_gap_or_duplicate_under_load() {
 	});
 }
 
+// Elsewhere only: on Windows the core outlives its clients (design §1).
+#[cfg(not(windows))]
 #[test]
 fn last_client_grace_then_kill() {
 	let _spawn = spawn_lock();
@@ -395,28 +402,73 @@ fn reconnect_within_grace_keeps_terminals() {
 	});
 }
 
+#[cfg(not(windows))]
 #[test]
 fn parent_death_shuts_down() {
 	runtime().block_on(async {
-		#[cfg(windows)]
-		let mut parent = std::process::Command::new("cmd")
-			.args(["/c", "ping -n 30 127.0.0.1 >NUL"])
-			.spawn()
-			.unwrap();
-		#[cfg(not(windows))]
 		let mut parent = std::process::Command::new("sleep").arg("30").spawn().unwrap();
-		let dir = tempfile::TempDir::new().unwrap();
-		qursor_core::db::Db::open(dir.path()).unwrap();
-		let server = server::start(Config {
-			data_dir: dir.path().to_path_buf(),
-			grace: NO_GRACE,
-			parent_pid: Some(parent.id()),
-		})
-		.await
-		.unwrap();
+		let (server, _dir) = start_with(NO_GRACE, NO_GRACE, Some(parent.id())).await;
 		parent.kill().unwrap();
 		parent.wait().unwrap();
 		tokio::time::timeout(Duration::from_secs(5), server.exited).await.unwrap().unwrap();
+	});
+}
+
+#[cfg(windows)]
+#[test]
+fn parent_death_keeps_live_terminals_on_windows() {
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let mut parent = std::process::Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
+		parent.wait().unwrap();
+		// A short idle exit too: the live shell, not a long wait, keeps the core up.
+		let idle = Duration::from_millis(200);
+		let (mut server, dir) = start_with(NO_GRACE, idle, Some(parent.id())).await;
+		let mut ws = client(&server).await;
+		let (id, _slot) = spawn_shell(&mut ws, dir.path()).await;
+		ws.close(None).await.unwrap();
+		drop(ws);
+		// Past the parent poll and the idle exit.
+		tokio::time::sleep(Duration::from_millis(1500)).await;
+		assert!(server.exited.try_recv().is_err(), "the core left with a live terminal");
+		let mut ws = client(&server).await;
+		let list = request(&mut ws, 2, "terminal.list", Value::Null).await;
+		assert!(list.as_array().unwrap().iter().any(|t| t["id"] == id.as_str()), "{list}");
+		shutdown(&mut ws, server).await;
+	});
+}
+
+#[cfg(windows)]
+#[test]
+fn an_empty_core_exits_after_idle() {
+	runtime().block_on(async {
+		let (server, _dir) = start_with(NO_GRACE, Duration::from_millis(200), None).await;
+		let mut ws = client(&server).await;
+		ws.close(None).await.unwrap();
+		drop(ws);
+		tokio::time::timeout(Duration::from_secs(3), server.exited)
+			.await
+			.expect("an empty core left after the idle exit")
+			.unwrap();
+	});
+}
+
+/// No client is left to see the exit: the exit itself arms the idle check.
+#[cfg(windows)]
+#[test]
+fn the_last_terminal_ending_unattended_lets_the_core_exit() {
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let (server, dir) = start_with(NO_GRACE, Duration::from_millis(200), None).await;
+		let mut ws = client(&server).await;
+		let (_id, slot) = spawn_shell(&mut ws, dir.path()).await;
+		type_line(&mut ws, slot, "Start-Sleep 2; exit").await;
+		ws.close(None).await.unwrap();
+		drop(ws);
+		tokio::time::timeout(Duration::from_secs(15), server.exited)
+			.await
+			.expect("the core left once its last terminal ended")
+			.unwrap();
 	});
 }
 
@@ -474,6 +526,7 @@ fn vault_and_servers_answer_over_rpc() {
 	});
 }
 
+#[cfg(not(windows))]
 #[test]
 fn no_join_once_the_grace_has_run_out() {
 	let _spawn = spawn_lock();
@@ -499,8 +552,12 @@ fn no_join_once_the_grace_has_run_out() {
 fn refuses_a_data_folder_the_app_never_migrated() {
 	runtime().block_on(async {
 		let dir = tempfile::TempDir::new().unwrap();
-		let config =
-			Config { data_dir: dir.path().to_path_buf(), grace: NO_GRACE, parent_pid: None };
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: NO_GRACE,
+			idle_exit: NO_GRACE,
+			parent_pid: None,
+		};
 		let Err(error) = server::start(config).await else { panic!("the core started") };
 		assert!(error.downcast_ref::<qursor_core::db::NotReady>().is_some(), "{error:#}");
 	});

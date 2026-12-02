@@ -64,6 +64,7 @@ impl Shell {
 		let config = Config {
 			data_dir: dir.path().to_path_buf(),
 			grace: Duration::from_secs(600),
+			idle_exit: Duration::from_secs(600),
 			parent_pid: None,
 		};
 		let server = server::start(config).await.expect("server starts");

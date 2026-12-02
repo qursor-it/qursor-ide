@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use qursor_core::protocol::PROTOCOL_VERSION;
-use qursor_core::server::{self, record, Config, GRACE};
+use qursor_core::server::{self, record, Config, GRACE, IDLE_EXIT};
 
 struct Args {
 	data_dir: PathBuf,
@@ -103,7 +103,9 @@ fn run(data_dir: PathBuf, parent_pid: Option<u32>) -> anyhow::Result<ExitCode> {
 	};
 	let runtime = tokio::runtime::Runtime::new()?;
 	let result = runtime.block_on(async {
-		let server = server::start(Config { data_dir, grace: GRACE, parent_pid }).await?;
+		let server =
+			server::start(Config { data_dir, grace: GRACE, idle_exit: IDLE_EXIT, parent_pid })
+				.await?;
 		record::write(
 			&dir,
 			&record::Record {
