@@ -443,6 +443,13 @@ impl Shared {
 				// Queued ahead of any output for the slot and of this response,
 				// which share the client's one queue.
 				let slot = terminals.attach_with_snapshot(&terminal_id, |bytes| {
+					// A slot already streaming has had this screen: a snapshot on it
+					// would draw the screen twice.
+					if client.slot_of(&terminal_id).is_some() {
+						return Err(AppError::InvalidInput(format!(
+							"terminal {terminal_id} is already attached"
+						)));
+					}
 					let slot = client.attach(&terminal_id)?;
 					let send = |op, payload: &[u8]| {
 						client.send(Message::Binary(frame::encode(op, slot, payload).into()));

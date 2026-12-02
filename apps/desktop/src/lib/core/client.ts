@@ -27,10 +27,14 @@ export interface CoreClient {
 	request<T>(method: string, params?: unknown): Promise<T>;
 	on<E extends CoreEvent['event']>(event: E, cb: (payload: Payload<E>) => void): () => void;
 	/** `slot` follows the terminal across a reconnect, which re-attaches it on a
-	 *  new one; read it at each `write`/`resize` rather than keeping a copy. */
+	 *  new one; read it at each `write`/`resize` rather than keeping a copy.
+	 *  `snapshot` asks the core for what the terminal shows now, delivered to
+	 *  `onOutput` ahead of its output: for an xterm that has never had a byte.
+	 *  A slot a spawn handed back needs none, and a re-attach never asks again. */
 	attach(
 		terminalId: string,
 		onOutput: (bytes: Uint8Array) => void,
+		opts?: { snapshot?: boolean },
 	): Promise<{ readonly slot: number; detach(): void }>;
 	write(slot: number, bytes: Uint8Array): void;
 	resize(slot: number, cols: number, rows: number): void;
@@ -88,6 +92,9 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	const listeners = new Map<string, Set<(payload: unknown) => void>>();
 	const attachments = new Set<Attachment>();
 	const bySlot = new Map<number, Attachment>();
+	/** Bytes for a slot whose snapshot attach is not answered yet: the core
+	 *  sends the snapshot, and output after it, ahead of the response. */
+	const early = new Map<number, Uint8Array[]>();
 	const shown = new Set<string>();
 
 	let status: CoreStatus = { state: 'connecting', since: Date.now() };
@@ -213,6 +220,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		// number may name another terminal there, so nothing may use it.
 		bySlot.clear();
 		spawned.clear();
+		early.clear();
 		for (const att of attachments) att.slot = 0;
 		for (const call of pending.values()) call.reject(error);
 		pending.clear();
@@ -283,7 +291,14 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 			if (typeof e.data === 'string') return onText(JSON.parse(e.data) as ServerMsg);
 			// The view goes straight to xterm: no copy, no base64 (§4).
 			const frame = decodeFrame(e.data as ArrayBuffer);
-			if (frame.op === Op.Output) bySlot.get(frame.slot)?.onOutput(frame.payload);
+			// The snapshot's bytes are output like any other; its end needs nothing,
+			// since only an xterm that has never had a byte asks for one.
+			if (frame.op === Op.SnapshotBegin) early.set(frame.slot, []);
+			else if (frame.op === Op.Output || frame.op === Op.SnapshotData) {
+				const att = bySlot.get(frame.slot);
+				if (att) att.onOutput(frame.payload);
+				else early.get(frame.slot)?.push(frame.payload);
+			}
 		};
 		// A browser may report a refusal as an error before the close.
 		const dropped = (why: string) => (opened && !handshaken ? refused(sock) : lost(sock, why));
@@ -307,13 +322,20 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 			listeners.set(event, set);
 			return () => set.delete(fn);
 		},
-		async attach(terminalId, onOutput) {
+		async attach(terminalId, onOutput, opts) {
 			let slot = spawned.get(terminalId);
 			spawned.delete(terminalId);
-			slot ??= (await request<{ slot: number }>('terminal.attach', { terminalId })).slot;
+			slot ??= (
+				await request<{ slot: number }>('terminal.attach', {
+					terminalId,
+					snapshot: opts?.snapshot,
+				})
+			).slot;
 			const att: Attachment = { terminalId, slot, onOutput };
 			attachments.add(att);
 			bySlot.set(slot, att);
+			for (const bytes of early.get(slot) ?? []) onOutput(bytes);
+			early.delete(slot);
 			return {
 				get slot() {
 					return att.slot;

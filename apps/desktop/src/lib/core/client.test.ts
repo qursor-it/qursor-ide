@@ -260,11 +260,44 @@ describe('core client', () => {
 		ws.answer('terminal.spawn', { id: 't9', agent: null, slot: 3 });
 		await spawn;
 		const out: Uint8Array[] = [];
-		const handle = await client.attach('t9', (b) => out.push(b.slice()));
+		// A spawned terminal's screen is all in its output: no snapshot to ask for.
+		const handle = await client.attach('t9', (b) => out.push(b.slice()), { snapshot: true });
 		expect(ws.requests('terminal.attach')).toEqual([]);
 		expect(handle.slot).toBe(3);
 		ws.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([7])));
 		expect(out).toEqual([new Uint8Array([7])]);
+	});
+
+	it('adopted_terminal_attaches_with_snapshot_and_writes_it_first', async () => {
+		const { client, ws } = await connected();
+		const out: Uint8Array[] = [];
+		const pending = client.attach('t1', (b) => out.push(b.slice()), { snapshot: true });
+		await flush();
+		expect(ws.requests('terminal.attach')).toMatchObject([
+			{ params: { terminalId: 't1', snapshot: true } },
+		]);
+		// As the core sends it: the snapshot and early output, then the response.
+		ws.receiveBinary(encodeFrame(Op.SnapshotBegin, 5, new Uint8Array()));
+		ws.receiveBinary(encodeFrame(Op.SnapshotData, 5, new Uint8Array([1, 2])));
+		ws.receiveBinary(encodeFrame(Op.SnapshotData, 5, new Uint8Array([3])));
+		ws.receiveBinary(encodeFrame(Op.SnapshotEnd, 5, new Uint8Array()));
+		ws.receiveBinary(encodeFrame(Op.Output, 5, new Uint8Array([4])));
+		ws.answer('terminal.attach', { slot: 5 });
+		const handle = await pending;
+		ws.receiveBinary(encodeFrame(Op.Output, 5, new Uint8Array([5])));
+		expect(handle.slot).toBe(5);
+		expect(out).toEqual([[1, 2], [3], [4], [5]].map((b) => new Uint8Array(b)));
+	});
+
+	it('reconnect_does_not_request_a_snapshot', async () => {
+		const { client, ws } = await connected();
+		const pending = client.attach('t1', () => undefined, { snapshot: true });
+		await flush();
+		ws.answer('terminal.attach', { slot: 1 });
+		await pending;
+		const next = await reconnect(ws);
+		expect(next.requests('terminal.attach')).toMatchObject([{ params: { terminalId: 't1' } }]);
+		expect(next.requests('terminal.attach')[0]).not.toHaveProperty('params.snapshot');
 	});
 
 	it('a_throwing_websocket_rejects_waiters_and_retries', async () => {

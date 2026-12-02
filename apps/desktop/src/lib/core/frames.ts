@@ -5,6 +5,7 @@ import type { Op as OpCode } from '@factorai/types';
 // `qursor_core::protocol::frame`.
 
 const HEADER = 3;
+const SNAPSHOT_CHUNK = 64 * 1024;
 
 export const Op = {
 	Output: 1,
@@ -32,12 +33,15 @@ export function decodeFrame(buf: ArrayBuffer): { op: OpCode; slot: number; paylo
 	if (buf.byteLength < HEADER) throw new Error('frame shorter than its header');
 	const view = new DataView(buf);
 	const op = view.getUint8(0);
-	if (op !== Op.Output && op !== Op.Input && op !== Op.Resize) {
-		throw new Error(`unknown opcode ${op}`);
-	}
+	if (op < Op.Output || op > Op.SnapshotEnd) throw new Error(`unknown opcode ${op}`);
 	const payload = new Uint8Array(buf, HEADER);
 	if (op === Op.Resize && payload.length !== 4) throw new Error('resize payload is not four bytes');
-	return { op, slot: view.getUint16(1), payload };
+	const badSnapshot =
+		op === Op.SnapshotData
+			? payload.length > SNAPSHOT_CHUNK
+			: (op === Op.SnapshotBegin || op === Op.SnapshotEnd) && payload.length > 0;
+	if (badSnapshot) throw new Error(`bad snapshot frame (opcode ${op})`);
+	return { op: op as OpCode, slot: view.getUint16(1), payload };
 }
 
 export function encodeResize(slot: number, cols: number, rows: number): Uint8Array<ArrayBuffer> {

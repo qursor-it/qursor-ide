@@ -24,7 +24,9 @@ describe('frames', () => {
 
 	it('rejects_unknown_op', () => {
 		expect(() => decodeFrame(bufferOf(new Uint8Array([9, 0, 0])))).toThrow('unknown opcode 9');
-		expect(() => decodeFrame(bufferOf(new Uint8Array([4, 0, 0])))).toThrow('unknown opcode 4');
+		expect(() => decodeFrame(bufferOf(new Uint8Array([7, 0, 0])))).toThrow('unknown opcode 7');
+		expect(decodeFrame(bufferOf(new Uint8Array([4, 0, 0]))).op).toBe(Op.SnapshotBegin);
+		expect(() => decodeFrame(bufferOf(new Uint8Array([6, 0, 0, 1])))).toThrow('bad snapshot');
 	});
 
 	it('decode_is_a_view', () => {

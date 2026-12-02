@@ -55,6 +55,7 @@ import type {
 	SettingKey,
 	SopsStatus,
 	TerminalId,
+	TerminalStatusDto,
 	SidebarRow,
 	ServerBook,
 	RemoteListing,
@@ -95,6 +96,9 @@ export interface TestFixture {
 	pendingRoutineFires?: RoutineFireEvent[];
 	sessionPages?: Record<string, SessionPage>;
 	terminalSpawnId?: TerminalId;
+	/** What `terminal_list` answers: terminals the core already runs, adopted at
+	 *  boot as after an app restart or a reload. */
+	liveTerminals?: TerminalStatusDto[];
 	/** What `list_delegations` answers (F50); the spec may swap it, then emit
 	 *  `delegations:changed`. */
 	delegations?: DelegationList;

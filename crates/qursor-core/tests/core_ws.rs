@@ -296,6 +296,21 @@ fn attach_with_snapshot_returns_the_screen() {
 }
 
 #[test]
+fn attach_with_snapshot_on_an_attached_terminal_is_refused() {
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let (server, dir) = start(NO_GRACE).await;
+		let mut ws = client(&server).await;
+		let (id, _slot) = spawn_shell(&mut ws, dir.path()).await;
+		let params = json!({"terminalId":id,"snapshot":true});
+		let err = reply(&mut ws, 2, "terminal.attach", params).await;
+		assert_eq!(err["type"], "rpc_error");
+		assert_eq!(err["error"]["kind"], "InvalidInput", "{err}");
+		shutdown(&mut ws, server).await;
+	});
+}
+
+#[test]
 fn attach_with_snapshot_has_no_gap_or_duplicate_under_load() {
 	let _spawn = spawn_lock();
 	runtime().block_on(async {

@@ -1071,6 +1071,9 @@ interface TestFixture {
 	sessionsByProject?: Record<string, SessionSummary[]>;
 	sessionPages?: Record<string, SessionPage>;
 	terminalSpawnId?: TerminalId;
+	/** What `terminal_list` answers: terminals the core already runs, adopted at
+	 *  boot as after an app restart or a reload. */
+	liveTerminals?: TerminalStatusDto[];
 	delegationRequest?: AgentSessionStartEvent;
 	delegations?: DelegationList;
 	/** Make `terminal_spawn` reject with this `AppError`, as a missing CLI does. */
@@ -2633,7 +2636,7 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 		case 'app_quit_confirmed':
 			return undefined as unknown as T;
 		case 'terminal_list':
-			return [] as unknown as T;
+			return (fx?.liveTerminals ?? []) as unknown as T;
 		// A browser has no web process of ours to lose, so there is never
 		// anything to report (ADR-0059).
 		case 'webview_crash_notice':

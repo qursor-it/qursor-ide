@@ -902,9 +902,16 @@ export function attachStream(
 			// into a disposed xterm throws from inside its own viewport, and the
 			// dispose is exactly what a restart or a dead-chip respawn does.
 			if (entry.disposed) return;
-			const stream = await coreClient().attach(id, (bytes) => {
-				if (!entry.disposed) term.write(bytes);
-			});
+			// This runs once per pooled xterm, before anything is written into it,
+			// so the terminal's screen is asked for: a live one adopted after a
+			// restart or a reload shows what it showed. A spawn's own slot skips it.
+			const stream = await coreClient().attach(
+				id,
+				(bytes) => {
+					if (!entry.disposed) term.write(bytes);
+				},
+				{ snapshot: true },
+			);
 			if (entry.disposed) {
 				stream.detach();
 				return;

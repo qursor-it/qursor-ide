@@ -67,6 +67,9 @@ export function mockCore(): CoreClient {
 	// way the core replays scrollback. A pane attaches only after its spawn
 	// resolves, so a line fired the moment it appears would otherwise be lost.
 	const unattached = new Map<string, Uint8Array[]>();
+	/** Terminals spawned here and not attached yet: their attach takes the
+	 *  spawn's slot, which needs no snapshot, as the real client's does. */
+	const spawned = new Set<string>();
 
 	const slotOf = (terminalId: string) => {
 		let slot = slots.get(terminalId);
@@ -83,15 +86,18 @@ export function mockCore(): CoreClient {
 		switch (method) {
 			// The core takes the options bare; the commands took them as `opts`.
 			case 'terminal.spawn': {
-				const spawned = await mockInvoke<Omit<Spawned, 'slot'>>('terminal_spawn', { opts: params });
-				return { ...spawned, slot: slotOf(spawned.id) };
+				const result = await mockInvoke<Omit<Spawned, 'slot'>>('terminal_spawn', { opts: params });
+				spawned.add(result.id);
+				return { ...result, slot: slotOf(result.id) };
 			}
 			case 'shell.spawn': {
 				const id = await mockInvoke<string>('shell_spawn', { opts: params });
+				spawned.add(id);
 				return { id, slot: slotOf(id) };
 			}
 			case 'server.openShell': {
 				const id = await mockInvoke<string>('server_open_shell', args);
+				spawned.add(id);
 				return { id, slot: slotOf(id) };
 			}
 			case 'ide.reportUi':
@@ -126,8 +132,12 @@ export function mockCore(): CoreClient {
 			const unlisten = mockListen(EVENTS[event], cb);
 			return () => void unlisten.then((fn) => fn());
 		},
-		async attach(terminalId, onOutput) {
+		async attach(terminalId, onOutput, opts) {
 			outputs.set(terminalId, onOutput);
+			// What the core's snapshot frames carry for a terminal adopted at boot.
+			if (!spawned.delete(terminalId) && opts?.snapshot) {
+				onOutput(new TextEncoder().encode('restored screen\r\n'));
+			}
 			for (const bytes of unattached.get(terminalId) ?? []) onOutput(bytes);
 			unattached.delete(terminalId);
 			return {
