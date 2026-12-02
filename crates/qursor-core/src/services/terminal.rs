@@ -363,12 +363,79 @@ pub struct TerminalExitEvent {
 }
 
 /// A session the suspend tick killed, until it is spawned again.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SuspendedSession {
 	pub session_id: String,
 	pub agent: String,
 	pub at_ms: i64,
+}
+
+const SUSPENDED_FILE: &str = "suspended.json";
+
+/// The suspended sessions, saved to `suspended.json` in the core folder on
+/// every change so they outlive the core. Without a folder: in memory only.
+#[derive(Clone, Default)]
+struct SuspendedSet {
+	map: Arc<DashMap<String, SuspendedSession>>,
+	dir: Option<PathBuf>,
+	/// Held across a change and its save, so the file is never an older set.
+	save_gate: Arc<Mutex<()>>,
+}
+
+impl SuspendedSet {
+	/// The set saved in `dir`. A file that cannot be read is set aside as
+	/// `suspended.json.bad` and the set starts empty.
+	fn load(dir: PathBuf) -> Self {
+		let path = dir.join(SUSPENDED_FILE);
+		let saved = match std::fs::read(&path) {
+			Ok(bytes) => serde_json::from_slice::<Vec<SuspendedSession>>(&bytes)
+				.map_err(|e| e.to_string()),
+			Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+			Err(e) => Err(e.to_string()),
+		};
+		let map = DashMap::new();
+		match saved {
+			Ok(sessions) => {
+				for s in sessions {
+					map.insert(s.session_id.clone(), s);
+				}
+			}
+			Err(error) => {
+				warn!(%error, "suspended.json is unreadable; setting it aside");
+				if let Err(error) = std::fs::rename(&path, dir.join("suspended.json.bad")) {
+					warn!(%error, "could not set suspended.json aside");
+				}
+			}
+		}
+		Self { map: Arc::new(map), dir: Some(dir), save_gate: Arc::default() }
+	}
+
+	fn insert(&self, session: SuspendedSession) {
+		let _gate = self.save_gate.lock();
+		self.map.insert(session.session_id.clone(), session);
+		self.save();
+	}
+
+	fn remove(&self, session_id: &str) -> bool {
+		let _gate = self.save_gate.lock();
+		let removed = self.map.remove(session_id).is_some();
+		if removed {
+			self.save();
+		}
+		removed
+	}
+
+	fn list(&self) -> Vec<SuspendedSession> {
+		self.map.iter().map(|e| e.value().clone()).collect()
+	}
+
+	fn save(&self) {
+		let Some(dir) = &self.dir else { return };
+		if let Err(error) = crate::server::record::write_json(dir, SUSPENDED_FILE, &self.list()) {
+			warn!(%error, "could not save suspended.json");
+		}
+	}
 }
 
 /// How long a session start waits for a renderer: as long as a delegation waits
@@ -833,9 +900,10 @@ pub struct TerminalManager {
 	// ponytail: one gate for every agent spawn (a spawn takes milliseconds);
 	// per-session-id locks if that ever shows up.
 	spawn_gate: Arc<Mutex<()>>,
-	/// Sessions the suspend tick killed, by session id. In memory only, and
-	/// left alone when a tab closes: an entry for a closed tab is harmless.
-	suspended_sessions: Arc<DashMap<String, SuspendedSession>>,
+	/// Sessions the suspend tick killed, by session id. Saved to disk when the
+	/// manager has a folder, and left alone when a tab closes: an entry for a
+	/// closed tab is harmless.
+	suspended_sessions: SuspendedSet,
 	/// Session starts announced while no renderer was connected, for the next
 	/// one (design §5b). Taken under `Shared.clients`, after it.
 	session_starts: Arc<Mutex<Vec<(Instant, SessionStart)>>>,
@@ -1013,7 +1081,7 @@ impl TerminalManager {
 		Self {
 			terminals: Arc::new(DashMap::new()),
 			spawn_gate: Arc::default(),
-			suspended_sessions: Arc::default(),
+			suspended_sessions: SuspendedSet::default(),
 			session_starts: Arc::default(),
 			on_data,
 			on_status,
@@ -1145,6 +1213,13 @@ impl TerminalManager {
 		self
 	}
 
+	/// Where the suspended sessions are saved, and loaded from now: the core
+	/// folder. Wired in `server::wiring`.
+	pub fn with_suspended_dir(mut self, dir: PathBuf) -> Self {
+		self.suspended_sessions = SuspendedSet::load(dir);
+		self
+	}
+
 	/// Where a Claude session's status line forwards its rate limits
 	/// (`services::usage::statusline`). Wired to `<data_dir>/usage/statusline`
 	/// in `lib.rs`.
@@ -1239,6 +1314,17 @@ impl TerminalManager {
 		}
 	}
 
+	/// A Claude session parked at its prompt with a finished turn: what the
+	/// suspend tick looks for. The title parser is not under test, so the state
+	/// is set on the handle directly. For tests only.
+	#[cfg(test)]
+	pub(crate) fn mark_idle_finished(&self, id: &str) {
+		let handle = self.terminals.get(id).unwrap().value().clone();
+		*handle.status.lock() = TerminalStatus::WaitingInput;
+		*handle.hooks.lock() =
+			suspend::HookState { seen: true, turn_finished: true, ..Default::default() };
+	}
+
 	/// Override the binary the manager will spawn. For tests only.
 	#[cfg(test)]
 	pub fn set_binary(&mut self, path: PathBuf) {
@@ -1302,7 +1388,7 @@ impl TerminalManager {
 
 	/// The sessions the suspend tick killed and nobody has spawned since.
 	pub fn suspended(&self) -> Vec<SuspendedSession> {
-		self.suspended_sessions.iter().map(|e| e.value().clone()).collect()
+		self.suspended_sessions.list()
 	}
 
 	/// The project and title topic of a live terminal, for F32's notification.
@@ -2054,7 +2140,7 @@ impl TerminalManager {
 
 	/// Internal: same as `spawn` but allows overriding argv for tests
 	/// (e.g. invoking `/bin/sh -c "..."` instead of `claude`).
-	fn spawn_with_argv(
+	pub(crate) fn spawn_with_argv(
 		&self,
 		opts: SpawnOpts,
 		argv_override: Option<Vec<String>>,
@@ -2100,7 +2186,7 @@ impl TerminalManager {
 			argv_override,
 		)?;
 		// Only once it is running: a failed resume leaves the session suspended.
-		if self.suspended_sessions.remove(&session_id).is_some() {
+		if self.suspended_sessions.remove(&session_id) {
 			// Its hooks were live before the suspend, and a resumed session that
 			// stays idle fires none: without this it could never sleep again. A
 			// hook that already landed on the new handle wins.
@@ -3202,7 +3288,7 @@ fn spawn_waiter(
 	on_status: StatusCb,
 	on_exit: ExitCb,
 	(terminals, delegations): (Arc<DashMap<TerminalId, Arc<TerminalHandle>>>, Arc<Delegations>),
-	suspended_sessions: Arc<DashMap<String, SuspendedSession>>,
+	suspended_sessions: SuspendedSet,
 ) {
 	std::thread::Builder::new()
 		.name(format!("term-wait-{id}"))
@@ -3231,10 +3317,11 @@ fn spawn_waiter(
 			if let (true, Some(session_id), Some(agent)) =
 				(suspended, handle.effective_id(), handle.agent)
 			{
-				suspended_sessions.insert(
-					session_id.clone(),
-					SuspendedSession { session_id, agent: agent.id.to_string(), at_ms: now_ms() },
-				);
+				suspended_sessions.insert(SuspendedSession {
+					session_id,
+					agent: agent.id.to_string(),
+					at_ms: now_ms(),
+				});
 			}
 			(on_exit)(TerminalExitEvent {
 				id: id.clone(),
@@ -5069,10 +5156,7 @@ mod tests {
 	/// is set on the handle directly.
 	fn idle_claude(mgr: &TerminalManager) -> TerminalId {
 		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
-		let handle = mgr.terminals.get(&id).unwrap().value().clone();
-		*handle.status.lock() = TerminalStatus::WaitingInput;
-		*handle.hooks.lock() =
-			suspend::HookState { seen: true, turn_finished: true, ..Default::default() };
+		mgr.mark_idle_finished(&id);
 		id
 	}
 
@@ -5137,6 +5221,34 @@ mod tests {
 		let again = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
 		assert!(mgr.suspended().is_empty());
 		mgr.kill(&again).unwrap();
+	}
+
+	#[test]
+	fn suspended_set_survives_a_core_restart() {
+		let dir = tempfile::TempDir::new().unwrap();
+		let (mgr, _data, exit) = make_manager();
+		let mgr = mgr.with_suspended_dir(dir.path().to_path_buf());
+		let id = idle_claude(&mgr);
+		mgr.suspend_idle(later(), 15);
+		wait_exit(&mgr, &exit, &id);
+		let restarted = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		let sessions = restarted.suspended();
+		assert_eq!(sessions.len(), 1);
+		assert_eq!(sessions[0].session_id, opts(80, 24).session_id);
+		// A resume empties the file too.
+		let again = restarted.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
+		restarted.kill(&again).unwrap();
+		assert!(make_manager().0.with_suspended_dir(dir.path().to_path_buf()).suspended().is_empty());
+	}
+
+	#[test]
+	fn an_unreadable_suspended_file_is_set_aside() {
+		let dir = tempfile::TempDir::new().unwrap();
+		std::fs::write(dir.path().join("suspended.json"), "not json").unwrap();
+		let mgr = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		assert!(mgr.suspended().is_empty());
+		assert!(!dir.path().join("suspended.json").exists());
+		assert_eq!(std::fs::read(dir.path().join("suspended.json.bad")).unwrap(), b"not json");
 	}
 
 	#[test]

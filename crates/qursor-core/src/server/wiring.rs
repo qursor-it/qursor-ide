@@ -11,6 +11,7 @@ use crate::agents;
 use crate::attention::{AttentionNotifier, EventNotify, SETTLE};
 use crate::db::Db;
 use crate::models::SettingKey;
+use crate::server::record;
 use crate::services::agent_policy::{self, Confirmations};
 use crate::services::event_sink::{CoreEvent, EventSink};
 use crate::services::ide::ui_state::UiState;
@@ -78,6 +79,7 @@ pub fn build_manager(data_dir: &Path, sink: Arc<dyn EventSink>) -> anyhow::Resul
 		ui.clone(),
 		tokio::runtime::Handle::current(),
 	)
+	.with_suspended_dir(record::core_dir(data_dir)?)
 	.with_opencode_signal_dir(opencode_signals)
 	.with_status_tap(move |e| attention_tap.on_status(e))
 	.with_usage_sink_dir(data_dir.join("usage").join("statusline"))

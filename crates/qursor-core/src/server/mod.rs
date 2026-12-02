@@ -965,6 +965,48 @@ mod tests {
 	}
 
 	#[test]
+	fn a_shown_tab_is_suspendable_once_its_client_disconnects() {
+		use crate::services::terminal::SpawnOpts;
+		runtime().block_on(async {
+			let (server, _dir) = core().await;
+			let terminals = &server.shared.core.terminals;
+			#[cfg(unix)]
+			let argv = vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()];
+			#[cfg(windows)]
+			let argv = vec!["cmd".into(), "/c".into(), "ping -n 31 127.0.0.1 >nul".into()];
+			let id = terminals
+				.spawn_with_argv(
+					SpawnOpts {
+						session_id: "11111111-2222-3333-4444-555555555555".into(),
+						project_id: "11111111-aaaa-4bbb-8ccc-dddddddddddd".into(),
+						cwd: None,
+						cols: 80,
+						rows: 24,
+						initial_prompt: None,
+						agent: None,
+					},
+					Some(argv),
+				)
+				.unwrap();
+			terminals.mark_idle_finished(&id);
+			let mut renderer = join(&server, "renderer").await;
+			let shown = json!({"type":"request","requestId":1,"method":"terminal.visibility",
+				"params":{"terminalId":id,"visible":true}});
+			renderer.send(Message::Text(shown.to_string().into())).await.unwrap();
+			assert_eq!(next_json(&mut renderer).await["type"], "response");
+			let later = crate::services::usage::now_ms() + 16 * 60_000;
+			assert_eq!(terminals.suspend_idle(later, 15), 0);
+			drop(renderer);
+			let started = std::time::Instant::now();
+			while terminals.suspend_idle(later, 15) == 0 {
+				assert!(started.elapsed() < Duration::from_secs(10), "still shown");
+				tokio::time::sleep(Duration::from_millis(20)).await;
+			}
+			server.shared.shutdown();
+		});
+	}
+
+	#[test]
 	fn session_start_without_a_client_is_delivered_to_the_next_one() {
 		runtime().block_on(async {
 			let (server, _dir) = core().await;
