@@ -2,8 +2,10 @@ import {
 	attachStream,
 	disposeTerminal,
 	getOrCreateTerm,
+	pressKey,
 	restartSession,
 	resumeSuspended,
+	sendToSession,
 } from '@components/terminal/Terminal';
 import { cmd } from '@lib/tauri';
 import { markLiveAdopted, useTerminalStore } from '@store/terminalStore';
@@ -54,6 +56,9 @@ const { FakeTerm, core, outputs, terms } = vi.hoisted(() => {
 		 *  query the agent sent: only `onData` hears it. */
 		input(data: string) {
 			for (const cb of this.dataListeners) cb(data);
+		}
+		paste(data: string) {
+			this.input(data);
 		}
 		/** What a keystroke does: `onKey`, then the same data to `onData`. */
 		type(data: string) {
@@ -107,6 +112,8 @@ vi.mock('@lib/tauri', async (importOriginal) => ({
 
 interface FakeEl {
 	style: Record<string, string>;
+	/** Run the listeners for a DOM event, as the browser would. */
+	fire(type: string): void;
 	parentElement: FakeEl | null;
 	children: FakeEl[];
 	appendChild(child: FakeEl): FakeEl;
@@ -114,8 +121,12 @@ interface FakeEl {
 }
 
 function el(): FakeEl {
+	const listeners = new Map<string, Set<(event: object) => void>>();
 	const e: FakeEl = {
 		style: {},
+		fire(type) {
+			for (const cb of listeners.get(type) ?? []) cb({ clipboardData: null });
+		},
 		parentElement: null,
 		children: [],
 		appendChild(child) {
@@ -130,8 +141,12 @@ function el(): FakeEl {
 	return Object.assign(e, {
 		className: '',
 		querySelector: () => null,
-		addEventListener() {},
-		removeEventListener() {},
+		addEventListener(type: string, cb: (event: object) => void) {
+			listeners.set(type, (listeners.get(type) ?? new Set()).add(cb));
+		},
+		removeEventListener(type: string, cb: (event: object) => void) {
+			listeners.get(type)?.delete(cb);
+		},
 		contains: () => false,
 	});
 }
@@ -369,6 +384,29 @@ describe('resumeSuspended (issue #10)', () => {
 
 		useTerminalStore.getState().setStatus('pty-9', 'waiting_input');
 		expect(core.write).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		['a paste', (next: FakeEl) => next.fire('paste')],
+		['an IME composition', (next: FakeEl) => next.fire('compositionend')],
+		['a quick reply', (_: FakeEl, id: string) => pressKey(id, '1')],
+		['a message sent to the session', (_: FakeEl, id: string) => sendToSession(id, 'go', false)],
+	])('%s_on_the_new_screen_drops_keys_held_for_a_missed_prompt', async (how, act) => {
+		const id = `s14 ${how}`;
+		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: `pty ${how}`, agent: 'claude', slot: 1 });
+		const { container, old } = suspendedScreen(id);
+
+		await resumeSuspended(id, 'p1', '/p');
+		await tick();
+		old.term.input('ab');
+		outputs.get(`pty ${how}`)?.(encoder.encode('a dialog, no prompt'));
+		expect(useTerminalStore.getState().resuming[id]).toBe(true);
+
+		act(resumedHost(container), id);
+		expect(useTerminalStore.getState().resuming[id]).toBeUndefined();
+		core.write.mockClear();
+		useTerminalStore.getState().setStatus(`pty ${how}`, 'waiting_input');
+		expect(core.write).not.toHaveBeenCalled();
 	});
 
 	it('the_agents_own_terminal_replies_do_not_drop_held_keys', async () => {

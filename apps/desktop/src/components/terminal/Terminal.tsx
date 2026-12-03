@@ -262,6 +262,10 @@ export interface PooledTerm {
 	 *  #10), sent once the resumed agent is ready (`resumeSuspended`). Absent
 	 *  on every terminal that is not an old screen waiting for its successor. */
 	held?: string;
+	/** Told of input a person sent into this screen through the app rather than
+	 *  its keyboard — a quick reply, a message, dropped paths — while a resume
+	 *  holds keys for it (`resumeSuspended`). */
+	userInput?: () => void;
 }
 
 // ── GPU rendering on Windows (PERF-19) ─────────────────────────────────────
@@ -621,6 +625,7 @@ function onDragDrop(ev: DragDropEvent): void {
 	if (!target?.terminalId()) return;
 	const text = formatDroppedPaths(ev.paths, isWindows());
 	if (!text) return;
+	target.userInput?.();
 	// `paste`, not `input`: bracketed paste applies where the program asked for
 	// it, and the text leaves through `onData` like everything typed.
 	target.term.paste(text);
@@ -1004,6 +1009,7 @@ export function readSessionTail(sessionId: string, count: number): string[] {
 export function sendToSession(sessionId: string, text: string, submit: boolean): boolean {
 	const entry = pool.get(sessionId);
 	if (!entry?.terminalId()) return false;
+	entry.userInput?.();
 	if (text) entry.term.paste(text);
 	if (submit) entry.term.input('\r');
 	return true;
@@ -1019,6 +1025,7 @@ export function focusTerminal(sessionId: string): void {
 export function pressKey(sessionId: string, key: string): boolean {
 	const entry = pool.get(sessionId);
 	if (!entry?.terminalId()) return false;
+	entry.userInput?.();
 	entry.term.input(key);
 	return true;
 }
@@ -1211,7 +1218,7 @@ function ensureTerminal(
  * terminal: whoever sees the agent's screen can see what it is ready for. A
  * new terminal that leaves the store before it is ready (it exited) takes the
  * held keys and the mark with it; so does one that draws with nothing held,
- * and so does the first key typed into the new screen while keys are held. One
+ * and so does the first input into the new screen while keys are held. One
  * that exits having drawn nothing leaves the old screen on, under a stopped tab.
  *
  * A failed spawn writes its error into the old screen, which takes its key back,
@@ -1260,6 +1267,9 @@ export function resumeSuspended(
 		done = true;
 		unsubscribe();
 		typedOnNew.dispose();
+		next.host.removeEventListener('paste', endHold, true);
+		next.host.removeEventListener('compositionend', endHold);
+		next.userInput = undefined;
 		old.held = undefined;
 		useTerminalStore.getState().clearResuming(sessionId);
 	};
@@ -1286,16 +1296,21 @@ export function resumeSuspended(
 			finish();
 		}
 	});
-	// A key typed into the new screen while keys are still held means the `✳`
-	// was missed — it landed before the store knew the terminal, or the agent
-	// opened with a dialog of its own. The held keys are dropped, not sent: they
-	// could answer a question their owner has not read. The new key goes through.
-	// `onKey`, not `onData`: xterm answers the agent's own queries through
-	// `onData` too (`CSI c`, focus reports once 1004 is on), and Claude Code
-	// asks at startup, so those would drop the keys with nothing typed.
-	const typedOnNew = next.term.onKey(() => {
+	// Input into the new screen while keys are still held means the `✳` was
+	// missed — it landed before the store knew the terminal, or the agent opened
+	// with a dialog of its own. The held keys are dropped, not sent: they could
+	// answer a question their owner has not read. The new input goes through.
+	// A key, a paste, an IME's text or the app's own sends (`userInput`), and
+	// not `onData`: xterm answers the agent's own queries through it too
+	// (`CSI c`, focus reports once 1004 is on), and Claude Code asks at startup,
+	// so those would drop the keys with nothing typed.
+	const endHold = () => {
 		if (old.held) finish();
-	});
+	};
+	const typedOnNew = next.term.onKey(endHold);
+	next.host.addEventListener('paste', endHold, true);
+	next.host.addEventListener('compositionend', endHold);
+	next.userInput = endHold;
 	// The first output that draws something: a TUI opens with modes and a title,
 	// and swapping on those would show a blank screen until it redraws. A
 	// visible row with a character on it is the signal; the scan stops with the
