@@ -83,6 +83,12 @@ the live sessions; a copy per version is plan 3. A slow client past 8 MiB is
 closed and gets a snapshot when it comes back. A session started by the CLI
 with no app shows in the tray only at the next event.
 
+A session start queued with no renderer is delivered once, to the first
+renderer that joins (issue #19, accepted). It is lost if that renderer drops
+before it handles it, or if the last renderer leaves in the narrow window
+between the core's renderer check and the emit; the agent's own tool call
+then times out and the agent can retry.
+
 The snapshot is the `vt100` screen, and these limits of it are accepted (issue
 #18; a faithful one is issue #21):
 
