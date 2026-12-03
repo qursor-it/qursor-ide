@@ -22,10 +22,11 @@ live PTY; a suspended session is not live, an open footer shell or SSH tab is.
 So a shell left open keeps the core up, and the tray "active", until it exits or
 "Stop all". Only "Stop all" (`core.shutdown`)
 kills live terminals. The app starts the core with `CREATE_BREAKAWAY_FROM_JOB`;
-inside a job that refuses it the core dies with the app, so the app records it
-and the quit dialog does not offer "Leave them running" (a remembered `keep`
-asks) and says why (issue #17). A core found through `core.json` was started by
-an earlier run and outlived it, so it is not counted as sharing the job.
+inside a job that refuses it the core dies with the app. On every link the app
+asks Windows whether the core's process is in any job (`IsProcessInJob`; a core
+that broke away is in none): if it is, or the answer cannot be read, the quit
+dialog does not offer "Leave them running" (a remembered `keep` asks) and says
+why (issue #17). A job that does not kill on close only hides the option.
 
 **The quit dialog** (amends ADR-0020: the trigger and the buttons). It opens when
 agent sessions are live, working or not: `core.counts` gains `agents`, the

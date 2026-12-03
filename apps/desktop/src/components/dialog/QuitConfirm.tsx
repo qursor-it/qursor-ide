@@ -88,7 +88,7 @@ export function QuitConfirm() {
 							: `${stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This cannot be undone.`}
 					</DialogDescription>
 				</DialogHeader>
-				{!keepSupported && sharesJob && (
+				{sharesJob && (
 					<p className="text-muted-foreground text-xs">
 						Sessions can't outlive the app when it is started from this launcher.
 					</p>

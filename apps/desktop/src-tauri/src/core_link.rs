@@ -96,9 +96,8 @@ struct Counts {
 struct Inner {
 	endpoint: CoreEndpoint,
 	pid: u32,
-	/// This app started the core and the app's job refused it breakaway: the
-	/// core dies when that job does (issue #17). False for a core found through
-	/// `core.json`: an earlier run started it, and it outlived that run.
+	/// The core is in a job, so it may die with the app's (issue #17): see
+	/// [`core_in_a_job`]. Read from the process on every link, a found one too.
 	shares_app_job: bool,
 	out: mpsc::UnboundedSender<Message>,
 	pending: Mutex<HashMap<u64, oneshot::Sender<Reply>>>,
@@ -139,13 +138,13 @@ impl CoreLink {
 					record::remove(&dir);
 				} else if rec.protocol_version == PROTOCOL_VERSION {
 					match handshake(rec.port, &rec.secret, app_version).await {
-						Ok((ws, host_id)) => return Ok(Self::run(ws, rec, host_id, false)),
+						Ok((ws, host_id)) => return Ok(Self::run(ws, rec, host_id)),
 						Err(error) => warn!("the recorded core did not answer: {error:#}"),
 					}
 				}
 			}
 			match spawn(binary, data_dir, env).await? {
-				Started::Ready { mut child, pid, port, shares_app_job } => {
+				Started::Ready { mut child, pid, port } => {
 					let rec = match read_record(&dir) {
 						Some(rec) if rec.pid == pid && rec.port == port => rec,
 						_ => {
@@ -156,7 +155,7 @@ impl CoreLink {
 					return match handshake(port, &rec.secret, app_version).await {
 						Ok((ws, host_id)) => {
 							info!(pid, port, "qursor-core started");
-							Ok(Self::run(ws, rec, host_id, shares_app_job))
+							Ok(Self::run(ws, rec, host_id))
 						}
 						Err(error) => {
 							let _ = child.start_kill();
@@ -180,7 +179,7 @@ impl CoreLink {
 		self.0.pid
 	}
 
-	/// Whether the core dies with the app's job (see `Inner::shares_app_job`).
+	/// Whether the core may die with the app's job (see `Inner::shares_app_job`).
 	pub fn shares_app_job(&self) -> bool {
 		self.0.shares_app_job
 	}
@@ -237,7 +236,7 @@ impl CoreLink {
 		.context("qursor-core did not stop within 3 s")?
 	}
 
-	fn run(ws: Ws, rec: Record, host_id: String, shares_app_job: bool) -> Self {
+	fn run(ws: Ws, rec: Record, host_id: String) -> Self {
 		let (mut sink, mut stream) = ws.split();
 		let (out, mut outgoing) = mpsc::unbounded_channel::<Message>();
 		let (closed_tx, closed) = watch::channel(false);
@@ -248,7 +247,7 @@ impl CoreLink {
 				host_id,
 			},
 			pid: rec.pid,
-			shares_app_job,
+			shares_app_job: shares_app_job(rec.pid, core_in_a_job(rec.pid)),
 			out,
 			pending: Mutex::default(),
 			next_id: AtomicU64::new(1),
@@ -407,8 +406,6 @@ enum Started {
 		child: Box<tokio::process::Child>,
 		pid: u32,
 		port: u16,
-		/// Started without breakaway, in the app's job.
-		shares_app_job: bool,
 	},
 	/// Exit 3: another core holds the data folder's lock.
 	LockHeld,
@@ -435,7 +432,7 @@ async fn spawn(binary: &Path, data_dir: &Path, env: &[(&str, &str)]) -> anyhow::
 		.stdout(Stdio::piped())
 		// The core logs to `core/core.log`; nobody reads a detached stderr.
 		.stderr(Stdio::null());
-	let (mut child, shares_app_job) = detached_spawn(&mut cmd)
+	let mut child = detached_spawn(&mut cmd)
 		.with_context(|| format!("could not start {}", binary.display()))?;
 	let pid = child.id().context("qursor-core exited at once")?;
 	let stdout = child.stdout.take().context("qursor-core's stdout")?;
@@ -464,9 +461,7 @@ async fn spawn(binary: &Path, data_dir: &Path, env: &[(&str, &str)]) -> anyhow::
 		port: u16,
 	}
 	match serde_json::from_str::<Ready>(&line) {
-		Ok(Ready { ready: true, port }) => {
-			Ok(Started::Ready { child: Box::new(child), pid, port, shares_app_job })
-		}
+		Ok(Ready { ready: true, port }) => Ok(Started::Ready { child: Box::new(child), pid, port }),
 		Ok(_) => {
 			let _ = child.start_kill();
 			bail!("qursor-core said it is not ready")
@@ -489,11 +484,8 @@ fn exit_reason(code: Option<i32>) -> String {
 	}
 }
 
-/// The child, and whether it shares the app's job.
 #[cfg(windows)]
-fn detached_spawn(
-	cmd: &mut tokio::process::Command,
-) -> std::io::Result<(tokio::process::Child, bool)> {
+fn detached_spawn(cmd: &mut tokio::process::Command) -> std::io::Result<tokio::process::Child> {
 	use windows_sys::Win32::System::Threading::{
 		CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS,
 	};
@@ -502,26 +494,67 @@ fn detached_spawn(
 	match cmd.spawn() {
 		// A job that does not allow breakaway (a terminal or an IDE that runs
 		// us in one) refuses the flag; the core then shares our job, and if
-		// that job kills on close it dies with the app, so the quit dialog does
-		// not offer "Leave them running".
+		// that job kills on close it dies with the app; the link sees it in a
+		// job and the quit dialog does not offer "Leave them running".
 		Err(e) if e.raw_os_error() == Some(5) => {
 			warn!(
 				"the core could not break away from the app's job; if that job kills its \
 				 processes on close, every session ends when the app does"
 			);
 			cmd.creation_flags(flags);
-			Ok((cmd.spawn()?, true))
+			cmd.spawn()
 		}
-		other => Ok((other?, false)),
+		other => other,
 	}
 }
 
 #[cfg(unix)]
-fn detached_spawn(
-	cmd: &mut tokio::process::Command,
-) -> std::io::Result<(tokio::process::Child, bool)> {
+fn detached_spawn(cmd: &mut tokio::process::Command) -> std::io::Result<tokio::process::Child> {
 	cmd.process_group(0);
-	Ok((cmd.spawn()?, false))
+	cmd.spawn()
+}
+
+/// Whether the core is in any job. Started with `CREATE_BREAKAWAY_FROM_JOB` it
+/// is in none unless the app's job refused the flag, so "any job" is the
+/// signal; a job that does not kill on close only hides "Leave them running".
+#[cfg(windows)]
+fn core_in_a_job(pid: u32) -> std::io::Result<bool> {
+	use windows_sys::Win32::Foundation::CloseHandle;
+	use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+	use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+
+	let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+	if process.is_null() {
+		return Err(std::io::Error::last_os_error());
+	}
+	let mut in_job = 0;
+	let asked = unsafe { IsProcessInJob(process, std::ptr::null_mut(), &mut in_job) } != 0;
+	let error = std::io::Error::last_os_error();
+	unsafe {
+		CloseHandle(process);
+	}
+	if !asked {
+		return Err(error);
+	}
+	Ok(in_job != 0)
+}
+
+/// Off Windows the core watches the app's pid and stops with it anyway.
+#[cfg(unix)]
+fn core_in_a_job(_: u32) -> std::io::Result<bool> {
+	Ok(false)
+}
+
+/// A core whose job cannot be read counts as sharing ours: offering "Leave them
+/// running" for one that then dies is what the "forgotten agents" rule forbids.
+fn shares_app_job(pid: u32, in_job: std::io::Result<bool>) -> bool {
+	in_job.unwrap_or_else(|error| {
+		warn!(
+			pid,
+			"could not tell whether qursor-core is in a job; not offering to keep it: {error}"
+		);
+		true
+	})
 }
 
 /// The core binary Tauri bundles beside the app (`bundle.externalBin`), and
@@ -652,7 +685,7 @@ impl CoreCell {
 		self.link.lock().as_ref().map(CoreLink::counts).unwrap_or((0, 0, 0))
 	}
 
-	/// Whether the last core linked dies with the app's job, like
+	/// Whether the last core linked may die with the app's job, like
 	/// [`CoreCell::last_counts`]. No link ever: no core to keep.
 	pub fn core_shares_app_job(&self) -> bool {
 		self.link.lock().as_ref().is_some_and(CoreLink::shares_app_job)
@@ -679,5 +712,17 @@ mod tests {
 	fn unix_core_watches_the_app_pid() {
 		let args = spawn_args(Path::new("data"), 42, false);
 		assert_eq!(args, ["--data-dir", "data", "--parent-pid", "42"].map(OsString::from));
+	}
+
+	#[test]
+	fn a_core_in_a_job_or_unreadable_shares_the_app_job() {
+		assert!(shares_app_job(42, Ok(true)));
+		assert!(!shares_app_job(42, Ok(false)));
+		assert!(shares_app_job(42, Err(std::io::Error::from_raw_os_error(5))));
+	}
+
+	#[test]
+	fn a_live_process_can_be_asked_about_its_job() {
+		assert!(core_in_a_job(std::process::id()).is_ok());
 	}
 }

@@ -72,6 +72,9 @@ impl Screen {
 					self.osc.clear();
 					Osc::Body
 				}
+				// vte runs a C0 control after ESC and stays in escape; CAN and SUB
+				// cancel it.
+				(Osc::Esc, 0x00..=0x17 | 0x19 | 0x1c..=0x1f) => Osc::Esc,
 				(Osc::Ground | Osc::Esc, _) => Osc::Ground,
 				(Osc::Body | Osc::Skip, 0x07 | 0x18 | 0x1a | 0x1b) => {
 					if matches!(self.osc_state, Osc::Body) {
@@ -232,6 +235,24 @@ mod tests {
 		// The next title is read again.
 		src.feed(b"\x1b]2;next\x07");
 		assert_eq!(src.title, b"next");
+	}
+
+	#[test]
+	fn an_over_long_osc_ended_by_the_next_one_lets_its_title_through() {
+		let mut src = Screen::new(24, 80);
+		src.feed(b"\x1b]0;");
+		src.feed(&[b'x'; 2 * OSC_MAX]);
+		src.feed(b"\x1b]0;t\x07");
+		assert_eq!(src.title, b"t");
+	}
+
+	#[test]
+	fn a_control_after_esc_does_not_lose_the_osc() {
+		// vte runs the control and stays in its escape state, so `]` still
+		// opens the OSC.
+		let mut src = Screen::new(24, 80);
+		src.feed(b"\x1b\r]2;t\x07");
+		assert_eq!(src.title, b"t");
 	}
 
 	#[test]

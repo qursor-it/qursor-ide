@@ -238,7 +238,7 @@ When the app runs inside a job that refuses `CREATE_BREAKAWAY_FROM_JOB` (a termi
 - [x] The app records that the core could not break away.
 - [x] The quit dialog hides "Leave them running", or warns, when it was recorded.
 
-Closed: the link records a core started without breakaway; the quit decision then offers no keep and a remembered `keep` asks, and the dialog follows Rust's `keepSupported` (no longer `isWindows()`) with a note that sessions can't outlive the app from this launcher. A core found through `core.json` was started by an earlier run and outlived it, so it does not count.
+Closed: on every link the app asks whether the core's process is in any job (`IsProcessInJob`; an unreadable answer counts as yes); then the quit decision offers no keep and a remembered `keep` asks, and the dialog follows Rust's `keepSupported` (no longer `isWindows()`) with a note that sessions can't outlive the app from this launcher. Settings → Sessions may still offer Keep; the dialog then falls back to Ask.
 
 ## #18 Screen snapshot: what the vt100 screen does not restore
 
