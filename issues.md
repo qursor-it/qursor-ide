@@ -254,16 +254,18 @@ Closed: the core reads the OSC 0/2 title itself (bounded at 4 KiB, across `feed`
 
 ## #19 Core with no client: attach and queue edge cases
 
-**State:** open · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 3 to 8
+**State:** closed (ba9b37d..e913cff on `fix/issues-17-20`; the rest accepted in ADR-0130, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 3 to 8
 
-- [ ] Plain `Output` for a slot that is not attached after a spawn or a plain attach is dropped (older than plan 2).
-- [ ] A dispose during an in-flight attach plus a queued second attach of the same terminal: the first continuation detaches the shared slot and the new pane gets no output (older than plan 2).
-- [ ] Queued session starts are at-most-once: lost if the joining renderer drops before flushing, and a start can miss the queue if the last renderer leaves between `drop(clients)` and the emit.
-- [ ] `getOpenEditors` with no client is unchanged (design 5b).
-- [ ] Stale confirm cards after a reconnect: confirms that ended while the socket was down stay shown.
-- [ ] A renderer joining as the human approves can show again a delegation dialog that is dead (approve then errors).
-- [ ] Tray: a message posted while the menu is open waits for it to close; a setup failure is reported as Ok and warns on each update; the label can lag up to 30 s; a CLI spawn with no app does not show the tray until another event.
-- [ ] `suspended.json` entries of closed tabs are never pruned; `services/terminal.rs` calls `server::record::write_json` (layering).
+- [x] Plain `Output` for a slot that is not attached after a spawn or a plain attach is dropped (older than plan 2).
+- [x] A dispose during an in-flight attach plus a queued second attach of the same terminal: the first continuation detaches the shared slot and the new pane gets no output (older than plan 2).
+- [x] Queued session starts are at-most-once: lost if the joining renderer drops before flushing, and a start can miss the queue if the last renderer leaves between `drop(clients)` and the emit. Accepted, documented (ADR-0130 § Consequences).
+- [x] `getOpenEditors` with no client is unchanged (design 5b).
+- [x] Stale confirm cards after a reconnect: confirms that ended while the socket was down stay shown.
+- [x] A renderer joining as the human approves can show again a delegation dialog that is dead (approve then errors).
+- [x] Tray: a message posted while the menu is open waits for it to close (accepted, documented in `tray.rs`); a setup failure is reported as Ok and warns on each update; the label can lag up to 30 s; a CLI spawn with no app does not show the tray until another event.
+- [x] `suspended.json` entries of closed tabs are never pruned (already fixed by `terminal.retainSuspended`, plan 2 final fix); `services/terminal.rs` calls `server::record::write_json` (layering).
+
+Closed: the client holds output for a slot not bound yet (1 MiB in all) and writes it when the slot is bound, and a disposed pane leaves the slot to another attach of the same terminal. `getOpenEditors` with no renderer fails like `openFile`. On each (re)connect the renderer drops its confirm cards and delegation dialogs before the core announces the waiting ones again, and a decision on a delegation no longer waiting (now a `Conflict`) says "This request was already handled". The tray's setup failure fails `Tray::start`, and a terminal leaves the count before its exit is announced, and every spawn refreshes the tray. The atomic JSON write moved to `crate::fs_atomic`. The at-most-once starts and the tray waiting on its open menu are accepted.
 
 ## #20 Plan 2 tests not run on Unix
 
