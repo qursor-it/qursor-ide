@@ -102,8 +102,12 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	/** Slots whose output is dropped, not held: detached until the core confirms,
 	 *  or past `EARLY_MAX` until bound. */
 	const unwanted = new Set<number>();
-	/** `terminal.attach` requests on their way, by terminal. */
+	/** `terminal.attach` requests on their way, attaches and re-attaches, by
+	 *  terminal. */
 	const attaching = new Map<string, number>();
+	/** The slot a detach left attached for an attach of the same terminal still
+	 *  on its way: given back if that attach fails. */
+	const deferred = new Map<string, number>();
 	const shown = new Set<string>();
 
 	let status: CoreStatus = { state: 'connecting', since: Date.now() };
@@ -163,14 +167,22 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		held.push(bytes);
 		earlyBytes += bytes.length;
 		if (earlyBytes <= EARLY_MAX) return;
-		takeEarly(slot);
-		unwanted.add(slot);
+		// The largest holds at least what just came, so dropping it is enough.
+		let largest = slot;
+		let size = 0;
+		for (const [s, chunks] of early) {
+			const n = chunks.reduce((sum, b) => sum + b.length, 0);
+			if (n > size) [largest, size] = [s, n];
+		}
+		takeEarly(largest);
+		unwanted.add(largest);
 		console.warn(
-			`qursor-core: slot ${slot} had more output ahead of its attach than can be held; it is dropped`,
+			`qursor-core: slot ${largest} had more output ahead of its attach than can be held; it is dropped`,
 		);
 	};
 
 	const bind = (att: Attachment) => {
+		deferred.delete(att.terminalId);
 		bySlot.set(att.slot, att);
 		unwanted.delete(att.slot);
 		for (const bytes of takeEarly(att.slot)) att.onOutput(bytes);
@@ -186,20 +198,48 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		);
 	};
 
+	const attachStarted = (terminalId: string) =>
+		attaching.set(terminalId, (attaching.get(terminalId) ?? 0) + 1);
+
+	const attachEnded = (terminalId: string) => {
+		const left = (attaching.get(terminalId) as number) - 1;
+		if (left) attaching.set(terminalId, left);
+		else attaching.delete(terminalId);
+	};
+
+	/** Give `slot` back, unless another pane of the terminal holds it or is
+	 *  getting it: the core has one slot per terminal on a connection. */
+	const release = (terminalId: string, slot: number) => {
+		if (attaching.has(terminalId)) return void deferred.set(terminalId, slot);
+		deferred.delete(terminalId);
+		if (![...attachments].some((a) => a.terminalId === terminalId)) detachSlot(slot);
+	};
+
+	/** An attach that failed on a live connection: a slot a detach left for it
+	 *  is no one's now. */
+	const attachFailed = (terminalId: string) => {
+		const slot = deferred.get(terminalId);
+		if (slot !== undefined) release(terminalId, slot);
+	};
+
 	const reattach = (att: Attachment) => {
+		attachStarted(att.terminalId);
 		send<{ slot: number }>('terminal.attach', { terminalId: att.terminalId }).then(
 			({ slot }) => {
+				attachEnded(att.terminalId);
 				// Detached while the answer was on its way: give the slot back.
-				if (!attachments.has(att)) return detachSlot(slot);
+				if (!attachments.has(att)) return release(att.terminalId, slot);
 				att.slot = slot;
 				bind(att);
 			},
 			(e: unknown) => {
-				if (!isAppError(e)) return console.error('terminal.attach (re-attach) failed', e);
-				// The terminal ended while we were away: nothing left to stream.
-				if (e.kind === 'NotFound') attachments.delete(att);
+				attachEnded(att.terminalId);
 				// Lost again: the next handshake re-attaches it.
-				else if (e.kind !== 'Process') console.error('terminal.attach (re-attach) failed', e);
+				if (isAppError(e) && e.kind === 'Process') return;
+				// The terminal ended while we were away: nothing left to stream.
+				if (isAppError(e) && e.kind === 'NotFound') attachments.delete(att);
+				else console.error('terminal.attach (re-attach) failed', e);
+				attachFailed(att.terminalId);
 			},
 		);
 	};
@@ -267,6 +307,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		early.clear();
 		earlyBytes = 0;
 		unwanted.clear();
+		deferred.clear();
 		for (const att of attachments) att.slot = 0;
 		for (const call of pending.values()) call.reject(error);
 		pending.clear();
@@ -376,17 +417,19 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 				// streams, and plain attach moves the stream over, as it always did.
 				const held =
 					attaching.has(terminalId) || [...attachments].some((a) => a.terminalId === terminalId);
-				attaching.set(terminalId, (attaching.get(terminalId) ?? 0) + 1);
+				attachStarted(terminalId);
 				try {
 					({ slot } = await request<{ slot: number }>('terminal.attach', {
 						terminalId,
 						snapshot: held ? undefined : opts?.snapshot,
 					}));
-				} finally {
-					const left = (attaching.get(terminalId) as number) - 1;
-					if (left) attaching.set(terminalId, left);
-					else attaching.delete(terminalId);
+				} catch (e) {
+					attachEnded(terminalId);
+					// Lost: the teardown dropped every slot of that connection.
+					if (!isAppError(e) || e.kind !== 'Process') attachFailed(terminalId);
+					throw e;
 				}
+				attachEnded(terminalId);
 			}
 			const att: Attachment = { terminalId, slot, onOutput };
 			attachments.add(att);
@@ -397,13 +440,15 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 				},
 				detach() {
 					attachments.delete(att);
+					// Not bound: a re-attach on its way gives its slot back itself.
 					if (bySlot.get(att.slot) !== att) return;
-					// The core has one slot per terminal on a connection: another pane
-					// holding it, or about to, keeps it streaming.
-					const other = [...attachments].find((a) => a.slot === att.slot);
-					if (other) return void bySlot.set(att.slot, other);
 					bySlot.delete(att.slot);
-					if (!attaching.has(att.terminalId)) detachSlot(att.slot);
+					// Another pane already on the slot keeps it streaming.
+					const other = [...attachments].find(
+						(a) => a.terminalId === att.terminalId && a.slot === att.slot,
+					);
+					if (other) return void bySlot.set(att.slot, other);
+					release(att.terminalId, att.slot);
 				},
 			};
 		},

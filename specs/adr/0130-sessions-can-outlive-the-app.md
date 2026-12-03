@@ -85,8 +85,10 @@ closed and gets a snapshot when it comes back.
 A session start queued with no renderer is delivered once, to the first
 renderer that joins (issue #19, accepted). It is lost if that renderer drops
 before it handles it, or if the last renderer leaves in the narrow window
-between the core's renderer check and the emit; the agent's own tool call
-then times out and the agent can retry.
+between the core's renderer check and the emit. Nothing tells the agent:
+`startSession` has already answered that the session was requested, and an
+auto-approved delegation stays "starting" until its approval window (600 s)
+passes, when `getDelegation` reports it declined.
 
 The snapshot is the `vt100` screen, and these limits of it are accepted (issue
 #18; a faithful one is issue #21):

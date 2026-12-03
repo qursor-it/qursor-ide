@@ -92,7 +92,9 @@ impl UiState {
 		self.renderer.store(connected, Ordering::SeqCst);
 	}
 
-	/// What `getOpenEditors` answers; `None` with no renderer connected.
+	/// What `getOpenEditors` answers; `None` with no renderer connected. A
+	/// renderer that joins is served the last one's snapshot until it sends its
+	/// own `ide.reportUi`.
 	pub fn open_files(&self) -> Option<Vec<String>> {
 		self.renderer
 			.load(Ordering::SeqCst)

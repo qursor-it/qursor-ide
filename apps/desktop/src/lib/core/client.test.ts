@@ -352,6 +352,21 @@ describe('core client', () => {
 		warn.mockRestore();
 	});
 
+	it('held_output_past_the_cap_drops_the_largest_slot', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const { client, ws } = await connected();
+		const big = new Uint8Array(900 * 1024);
+		const small = new Uint8Array(200 * 1024);
+		ws.receiveBinary(encodeFrame(Op.Output, 1, big));
+		ws.receiveBinary(encodeFrame(Op.Output, 2, small));
+		const one = await attach(client, ws, 't1', 1);
+		const two = await attach(client, ws, 't2', 2);
+		expect(one.out).toEqual([]);
+		expect(two.out).toEqual([small]);
+		expect(warn).toHaveBeenCalledTimes(1);
+		warn.mockRestore();
+	});
+
 	it('output_after_a_detach_is_not_held', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 		const { client, ws } = await connected();
@@ -432,6 +447,52 @@ describe('core client', () => {
 		expect(ws.requests('terminal.detach')).toEqual([]);
 		expect(one.out).toEqual([new Uint8Array([1])]);
 		one.handle.detach();
+		expect(ws.requests('terminal.detach')).toMatchObject([{ params: { slot: 1 } }]);
+	});
+
+	it('a_pane_disposed_during_its_reattach_leaves_the_slot_to_the_other_pane', async () => {
+		const { client, ws } = await connected();
+		const one = await attach(client, ws, 't1', 1);
+		const two = await attach(client, ws, 't1', 1);
+		const next = await reconnect(ws);
+		const [req1, req2] = next.requests('terminal.attach');
+		one.handle.detach();
+		next.receive({ type: 'response', requestId: req1.requestId, result: { slot: 3 } });
+		await flush();
+		next.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([1])));
+		next.receive({ type: 'response', requestId: req2.requestId, result: { slot: 3 } });
+		await flush();
+		next.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([2])));
+		expect(next.requests('terminal.detach')).toEqual([]);
+		expect(two.handle.slot).toBe(3);
+		expect(two.out).toEqual([[1], [2]].map((b) => new Uint8Array(b)));
+	});
+
+	it('a_bound_pane_disposed_while_the_other_reattaches_leaves_it_the_slot', async () => {
+		const { client, ws } = await connected();
+		const one = await attach(client, ws, 't1', 1);
+		const two = await attach(client, ws, 't1', 1);
+		const next = await reconnect(ws);
+		const [req1, req2] = next.requests('terminal.attach');
+		next.receive({ type: 'response', requestId: req1.requestId, result: { slot: 3 } });
+		await flush();
+		one.handle.detach();
+		next.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([1])));
+		next.receive({ type: 'response', requestId: req2.requestId, result: { slot: 3 } });
+		await flush();
+		expect(next.requests('terminal.detach')).toEqual([]);
+		expect(two.out).toEqual([new Uint8Array([1])]);
+	});
+
+	it('a_detach_left_for_an_attach_that_then_fails_is_sent', async () => {
+		const { client, ws } = await connected();
+		const one = await attach(client, ws, 't1', 1);
+		const two = client.attach('t1', () => undefined);
+		await flush();
+		one.handle.detach();
+		expect(ws.requests('terminal.detach')).toEqual([]);
+		ws.fail('terminal.attach', { kind: 'InvalidInput', message: 'no' });
+		await expect(two).rejects.toMatchObject({ kind: 'InvalidInput' });
 		expect(ws.requests('terminal.detach')).toMatchObject([{ params: { slot: 1 } }]);
 	});
 
