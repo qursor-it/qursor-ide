@@ -693,6 +693,42 @@ fn vault_relocks_when_the_last_app_leaves() {
 	});
 }
 
+#[test]
+fn vault_stays_unlocked_while_an_app_remains() {
+	runtime().block_on(async {
+		let dir = tempfile::TempDir::new().unwrap();
+		qursor_core::db::Db::open(dir.path()).unwrap();
+		let path = dir.path().join("secrets.vault");
+		let vault = qursor_core::services::vault::Vault::open(path, Box::new(NoKeychain)).unwrap();
+		vault.set_master_password(Some("correct horse")).unwrap();
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: NO_GRACE,
+			idle_exit: NO_GRACE,
+			parent_pid: None,
+		};
+		let server = server::start(config).await.expect("server starts");
+
+		let mut first = client_as(&server, "renderer").await;
+		let mut second = client_as(&server, "app").await;
+		let status =
+			request(&mut first, 1, "vault.unlock", json!({"password":"correct horse"})).await;
+		assert_eq!(status["locked"], false, "{status}");
+		first.close(None).await.unwrap();
+		drop(first);
+		let deadline = Instant::now() + Duration::from_secs(5);
+		while server.client_count() > 1 {
+			assert!(Instant::now() < deadline, "the first app never left");
+			tokio::time::sleep(Duration::from_millis(20)).await;
+		}
+		// `left` locks after the count drops: give a wrongful relock time to land.
+		tokio::time::sleep(Duration::from_millis(300)).await;
+		let status = request(&mut second, 2, "vault.status", Value::Null).await;
+		assert_eq!(status["locked"], false, "{status}");
+		shutdown(&mut second, server).await;
+	});
+}
+
 #[cfg(not(windows))]
 #[test]
 fn no_join_once_the_grace_has_run_out() {
