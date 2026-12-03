@@ -1143,9 +1143,10 @@ impl TerminalManager {
 
 	/// The session starts no renderer has seen yet, oldest first; taken, so each
 	/// is handed out once. Called under `Shared.clients` by a joining renderer.
-	pub fn pending_session_starts(&self) -> Vec<SessionStart> {
+	pub fn pending_session_starts(&self, now: Instant) -> Vec<SessionStart> {
 		let mut queue = self.session_starts.lock();
-		queue.drain(..).filter(|(at, _)| at.elapsed() < STARTS_KEPT).map(|(_, s)| s).collect()
+		let kept = |(at, _): &(Instant, SessionStart)| now.duration_since(*at) < STARTS_KEPT;
+		queue.drain(..).filter(kept).map(|(_, s)| s).collect()
 	}
 
 	/// An agent's `startSession`, as its tool fires it. For tests only.
@@ -5446,14 +5447,16 @@ mod tests {
 			prompt: prompt.into(),
 			cwd: "/p1".into(),
 		};
-		let stale = Instant::now()
-			.checked_sub(STARTS_KEPT + Duration::from_secs(1))
-			.expect("the clock has run longer than STARTS_KEPT");
-		mgr.session_starts.lock().push((stale, start("stale")));
-		mgr.session_starts.lock().push((Instant::now(), start("fresh")));
-		let prompts: Vec<_> = mgr.pending_session_starts().into_iter().map(|s| s.prompt).collect();
+		// Later instants, not earlier ones: `Instant::now()` minus STARTS_KEPT
+		// does not exist on a machine booted less than that ago.
+		let queued = Instant::now();
+		mgr.session_starts.lock().push((queued, start("stale")));
+		mgr.session_starts.lock().push((queued + Duration::from_secs(2), start("fresh")));
+		let now = queued + STARTS_KEPT + Duration::from_secs(1);
+		let prompts: Vec<_> =
+			mgr.pending_session_starts(now).into_iter().map(|s| s.prompt).collect();
 		assert_eq!(prompts, ["fresh"]);
-		assert!(mgr.pending_session_starts().is_empty());
+		assert!(mgr.pending_session_starts(now).is_empty());
 	}
 
 	#[test]

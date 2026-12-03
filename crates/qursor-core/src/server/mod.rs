@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
@@ -410,7 +410,7 @@ impl Shared {
 		let renderer = client.client_type == ClientType::Renderer;
 		if renderer {
 			// Under the lock `emit_to_renderer` queues under: no start falls between.
-			for start in self.core.terminals.pending_session_starts() {
+			for start in self.core.terminals.pending_session_starts(Instant::now()) {
 				client.reply(&ServerMsg::Event(CoreEvent::AgentSessionStart(start)));
 			}
 		}
@@ -1066,7 +1066,8 @@ mod tests {
 			let event = next_json(&mut renderer).await;
 			assert_eq!(event["event"], "agentSessionStart", "{event}");
 			assert_eq!(event["payload"]["prompt"], "Review the diff");
-			assert!(server.shared.core.terminals.pending_session_starts().is_empty());
+			let left = server.shared.core.terminals.pending_session_starts(Instant::now());
+			assert!(left.is_empty());
 			server.shared.shutdown();
 		});
 	}
