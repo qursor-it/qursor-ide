@@ -56,6 +56,9 @@ const PARENT_POLL: Duration = Duration::from_millis(500);
 /// How often an idle SSH login is looked for (ADR-0105).
 const SSH_REAP: Duration = Duration::from_secs(20);
 
+/// How long `core.suspendAll` waits for the Claude sessions it killed to exit.
+const SUSPEND_ALL_WAIT: Duration = Duration::from_secs(5);
+
 pub struct Config {
 	pub data_dir: PathBuf,
 	/// Without `KEEP_ALIVE`: the wait between the last client leaving and the kill.
@@ -933,6 +936,14 @@ impl Shared {
 				}
 				self.shutdown();
 				Ok(Value::Null)
+			}
+			// A restart to update: every Claude session is saved as suspended,
+			// then the core stops as for `core.shutdown`.
+			"core.suspendAll" => {
+				let terminals = terminals.clone();
+				let done = blocking(move || Ok(terminals.suspend_all(SUSPEND_ALL_WAIT))).await?;
+				self.shutdown();
+				Ok(json!({ "suspended": done.suspended, "notSuspended": done.not_suspended }))
 			}
 			other => match self.remote_rpc(other, params).await {
 				Some(result) => result,

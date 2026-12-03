@@ -554,6 +554,61 @@ fn core_shutdown_kills_live_terminals() {
 	});
 }
 
+/// A restart to update: the Claude sessions answer from `suspended.json` after.
+#[test]
+fn core_suspend_all_saves_the_claude_sessions_then_stops() {
+	use qursor_core::models::SettingKey;
+	use qursor_core::services::{profiles, settings};
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let dir = tempfile::TempDir::new().unwrap();
+		// A `claude` that waits: the binary is not under test.
+		#[cfg(windows)]
+		let claude = {
+			let path = dir.path().join("claude.cmd");
+			std::fs::write(&path, "@ping -n 30 127.0.0.1 >nul\r\n").unwrap();
+			path
+		};
+		#[cfg(not(windows))]
+		let claude = {
+			use std::os::unix::fs::PermissionsExt;
+			let path = dir.path().join("claude");
+			std::fs::write(&path, "#!/bin/sh\nsleep 30\n").unwrap();
+			std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+			path
+		};
+		let db = qursor_core::db::Db::open(dir.path()).unwrap();
+		let claude = claude.to_string_lossy().into_owned();
+		db.with(|c| settings::set(c, SettingKey::ClaudeBinaryPath, Some(&claude))).unwrap();
+		// As the app does before the first scan: the sessions' store, and their
+		// IDE lockfiles, in the temp dir.
+		profiles::ensure_default(&db, &dir.path().join("claude")).unwrap();
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: NO_GRACE,
+			idle_exit: NO_GRACE,
+			parent_pid: None,
+		};
+		let server = server::start(config).await.expect("server starts");
+		let mut ws = client(&server).await;
+		let sessions =
+			["11111111-2222-3333-4444-555555555555", "22222222-2222-3333-4444-555555555555"];
+		for (n, session) in sessions.iter().enumerate() {
+			let opts =
+				json!({"sessionId":session,"projectId":"p1","cwd":dir.path(),"cols":80,"rows":24});
+			request(&mut ws, n as u64 + 1, "terminal.spawn", opts).await;
+		}
+		let counts = request(&mut ws, 10, "core.suspendAll", json!({})).await;
+		assert_eq!(counts, json!({"suspended":2,"notSuspended":0}));
+		tokio::time::timeout(Duration::from_secs(5), server.exited).await.unwrap().unwrap();
+		let saved = std::fs::read(dir.path().join("core").join("suspended.json")).unwrap();
+		let saved: Vec<Value> = serde_json::from_slice(&saved).unwrap();
+		let mut ids: Vec<_> = saved.iter().map(|s| s["sessionId"].as_str().unwrap()).collect();
+		ids.sort();
+		assert_eq!(ids, sessions);
+	});
+}
+
 #[cfg(windows)]
 #[test]
 fn an_empty_core_exits_after_idle() {

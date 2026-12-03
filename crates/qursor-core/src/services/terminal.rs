@@ -372,6 +372,14 @@ pub struct SuspendedSession {
 	pub at_ms: i64,
 }
 
+/// What [`TerminalManager::suspend_all`] did: sessions saved as suspended, and
+/// sessions that had not exited when the wait ran out.
+#[derive(Debug, Clone, Copy)]
+pub struct SuspendAll {
+	pub suspended: usize,
+	pub not_suspended: usize,
+}
+
 const SUSPENDED_FILE: &str = "suspended.json";
 
 /// The suspended sessions, saved to `suspended.json` in the core folder on
@@ -1414,6 +1422,34 @@ impl TerminalManager {
 			signal(h);
 		}
 		picked.len()
+	}
+
+	/// Kill every Claude session as suspended, whatever it is doing: a restart
+	/// to update. Waits up to `wait` for their waiters to save them and take
+	/// them out of the map; the ones still in it are `not_suspended`.
+	pub fn suspend_all(&self, wait: Duration) -> SuspendAll {
+		let picked: Vec<(TerminalId, Arc<TerminalHandle>)> = self
+			.terminals
+			.iter()
+			.filter(|e| {
+				let h = e.value();
+				h.kind == TerminalKind::Agent && h.agent.is_some_and(|a| a.id == agents::CLAUDE)
+			})
+			.map(|e| (e.key().clone(), e.value().clone()))
+			.collect();
+		for (id, h) in &picked {
+			info!(terminal = %id, session = ?h.session_id, "suspending a session to restart");
+			h.suspended.store(true, Ordering::Relaxed);
+			signal(h);
+		}
+		let deadline = Instant::now() + wait;
+		let left = || picked.iter().filter(|(id, _)| self.terminals.contains_key(id)).count();
+		let mut not_suspended = left();
+		while not_suspended > 0 && Instant::now() < deadline {
+			std::thread::sleep(Duration::from_millis(20));
+			not_suspended = left();
+		}
+		SuspendAll { suspended: picked.len() - not_suspended, not_suspended }
 	}
 
 	/// The sessions the suspend tick killed and nobody has spawned since.
@@ -5482,6 +5518,52 @@ mod tests {
 			.with_suspended_dir(dir.path().to_path_buf())
 			.suspended()
 			.is_empty());
+	}
+
+	#[test]
+	fn suspend_all_puts_every_claude_session_in_the_suspended_set() {
+		let dir = tempfile::TempDir::new().unwrap();
+		let mgr = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		let mut second = opts(80, 24);
+		second.session_id = "22222222-2222-3333-4444-555555555555".into();
+		mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		mgr.spawn_with_argv(second.clone(), sleeper(30)).expect("spawn");
+		let shell = mgr
+			.spawn_inner(shell_req("11111111-aaaa-4bbb-8ccc-dddddddddddd"), sleeper(30))
+			.expect("shell");
+		let result = mgr.suspend_all(Duration::from_secs(10));
+		assert_eq!((result.suspended, result.not_suspended), (2, 0));
+		let mut ids: Vec<_> = mgr.suspended().into_iter().map(|s| s.session_id).collect();
+		ids.sort();
+		assert_eq!(ids, vec![opts(80, 24).session_id, second.session_id]);
+		assert_eq!(mgr.live_count(), 1, "the shell is not a Claude session");
+		let restarted = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		assert_eq!(restarted.suspended().len(), 2);
+		mgr.kill(&shell).unwrap();
+	}
+
+	#[test]
+	fn suspend_all_takes_working_sessions_too() {
+		let (mgr, _data, _exit) = make_manager();
+		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		{
+			let handle = mgr.terminals.get(&id).unwrap();
+			*handle.status.lock() = TerminalStatus::Working;
+			handle.hooks.lock().open_request = true;
+		}
+		let result = mgr.suspend_all(Duration::from_secs(10));
+		assert_eq!((result.suspended, result.not_suspended), (1, 0));
+		assert_eq!(mgr.suspended()[0].session_id, opts(80, 24).session_id);
+	}
+
+	#[test]
+	fn a_session_that_does_not_exit_in_time_is_counted() {
+		let (mgr, _data, exit) = make_manager();
+		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		let result = mgr.suspend_all(Duration::ZERO);
+		assert_eq!((result.suspended, result.not_suspended), (0, 1));
+		// It still leaves, as suspended, after the count.
+		assert!(wait_exit(&mgr, &exit, &id).suspended);
 	}
 
 	#[test]
