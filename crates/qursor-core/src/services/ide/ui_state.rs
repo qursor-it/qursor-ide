@@ -16,6 +16,7 @@
 //! the read is one MCP call.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -41,6 +42,9 @@ pub struct UiState {
 	/// Terminal id → how many clients say it is visible: each client of the core
 	/// reports its own (docs/superpowers/specs/2026-11-26-local-core-design.md §4).
 	visible: Mutex<HashMap<String, usize>>,
+	/// Whether a renderer is connected: the snapshot is the last one reported,
+	/// so with none it describes no editor at all.
+	renderer: AtomicBool,
 }
 
 impl UiState {
@@ -84,9 +88,15 @@ impl UiState {
 		self.visible.lock().contains_key(terminal_id)
 	}
 
-	/// What `getOpenEditors` answers.
-	pub fn open_files(&self) -> Vec<String> {
-		self.snapshot.lock().open_file.iter().cloned().collect()
+	pub fn set_renderer_connected(&self, connected: bool) {
+		self.renderer.store(connected, Ordering::SeqCst);
+	}
+
+	/// What `getOpenEditors` answers; `None` with no renderer connected.
+	pub fn open_files(&self) -> Option<Vec<String>> {
+		self.renderer
+			.load(Ordering::SeqCst)
+			.then(|| self.snapshot.lock().open_file.iter().cloned().collect())
 	}
 }
 
@@ -98,7 +108,7 @@ mod tests {
 	fn nothing_is_active_until_the_renderer_says_so() {
 		let ui = UiState::default();
 		assert!(!ui.is_active("a"));
-		assert!(ui.open_files().is_empty());
+		assert_eq!(ui.open_files(), None);
 	}
 
 	#[test]
@@ -123,11 +133,16 @@ mod tests {
 	#[test]
 	fn open_files_reports_the_viewer_and_nothing_when_it_is_closed() {
 		let ui = UiState::default();
+		ui.set_renderer_connected(true);
 		ui.set(UiSnapshot { active_session: Some("a".into()), open_file: Some("/p/a.rs".into()) });
-		assert_eq!(ui.open_files(), vec!["/p/a.rs".to_string()]);
+		assert_eq!(ui.open_files(), Some(vec!["/p/a.rs".to_string()]));
 
 		ui.set(UiSnapshot { active_session: Some("a".into()), open_file: None });
-		assert!(ui.open_files().is_empty());
+		assert_eq!(ui.open_files(), Some(vec![]));
+
+		// The last report outlives its renderer; it is no editor's.
+		ui.set_renderer_connected(false);
+		assert_eq!(ui.open_files(), None);
 	}
 
 	#[test]

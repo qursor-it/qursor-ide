@@ -417,6 +417,9 @@ impl Shared {
 			}
 		}
 		clients.insert(id, client.clone());
+		if renderer {
+			self.core.ui.set_renderer_connected(true);
+		}
 		drop(clients);
 		if renderer {
 			for confirm in self.core.confirmations.pending() {
@@ -438,6 +441,10 @@ impl Shared {
 		let gone = clients.remove(&id);
 		let empty = clients.is_empty();
 		let last_app = gone.is_some_and(|c| shows(&c)) && !clients.values().any(|c| shows(c));
+		// Under the lock `joined` sets it under.
+		self.core.ui.set_renderer_connected(
+			clients.values().any(|c| c.client_type == ClientType::Renderer),
+		);
 		drop(clients);
 		// A master password is asked again once no app is left; open SSH logins
 		// stay (design §5a). A keychain vault has nothing to lock.

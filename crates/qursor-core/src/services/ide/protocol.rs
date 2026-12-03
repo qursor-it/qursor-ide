@@ -60,8 +60,9 @@ pub struct OpenFileRequest {
 /// is an error (design §5b).
 pub type OpenFile = Arc<dyn Fn(OpenFileRequest) -> Option<bool> + Send + Sync>;
 
-/// Absolute paths the human currently has open, for `getOpenEditors`.
-pub type OpenEditors = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
+/// Absolute paths the human currently has open, for `getOpenEditors`. `None`
+/// when no editor is connected, an error as for `OpenFile`.
+pub type OpenEditors = Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>;
 
 /// What this session's bridge knows about its repository's checkouts (F21).
 ///
@@ -220,9 +221,10 @@ impl Mcp {
 			"openFile" => Ok(self.open_file(&args)),
 			"getWorkspaceFolders" => Ok(self.workspace_folders()),
 			"setWorktree" => Ok(self.set_worktree(&args)),
-			"getOpenEditors" => {
-				Ok(tool_text(&json!({ "editors": (self.open_editors)() }).to_string()))
-			}
+			"getOpenEditors" => Ok(match (self.open_editors)() {
+				Some(editors) => tool_text(&json!({ "editors": editors }).to_string()),
+				None => tool_error("No editor is connected"),
+			}),
 			other => Err(Failure::rpc(METHOD_NOT_FOUND, format!("no such tool: {other}"))),
 		}
 	}
@@ -472,7 +474,7 @@ mod tests {
 				sink.lock().push(req);
 				Some(accepts)
 			}),
-			Arc::new(|| vec!["/p/open.rs".to_string()]),
+			Arc::new(|| Some(vec!["/p/open.rs".to_string()])),
 		);
 		Fixture { project, mcp, opened, signalled }
 	}
@@ -721,7 +723,7 @@ mod tests {
 				current: Arc::new(move || Some(viewing.clone())),
 			},
 			Arc::new(|_| Some(true)),
-			Arc::new(Vec::new),
+			Arc::new(|| Some(Vec::new())),
 		);
 
 		let reply = call(&mcp, "tools/call", json!({ "name": "getWorkspaceFolders" }));
@@ -816,6 +818,17 @@ mod tests {
 			"tools/call",
 			json!({ "name": "openFile", "arguments": { "filePath": file.to_str().unwrap() } }),
 		);
+
+		let (text, is_error) = tool_result(&reply);
+		assert!(is_error, "{text}");
+		assert_eq!(text, "No editor is connected");
+	}
+
+	#[test]
+	fn get_open_editors_without_a_client_is_an_error() {
+		let mut f = fixture(true);
+		f.mcp.open_editors = Arc::new(|| None);
+		let reply = call(&f.mcp, "tools/call", json!({ "name": "getOpenEditors" }));
 
 		let (text, is_error) = tool_result(&reply);
 		assert!(is_error, "{text}");
