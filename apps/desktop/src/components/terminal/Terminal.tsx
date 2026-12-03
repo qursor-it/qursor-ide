@@ -898,10 +898,10 @@ export function attachStream(
 
 	spawn(term.cols, term.rows)
 		.then(async (id) => {
-			// The spawn was awaited; the terminal may not have survived it. Writing
-			// into a disposed xterm throws from inside its own viewport, and the
-			// dispose is exactly what a restart or a dead-chip respawn does.
-			if (entry.disposed) return;
+			// The spawn was awaited; the terminal may not have survived it (a restart
+			// or a dead-chip respawn disposes it). It is attached all the same, so the
+			// slot the spawn handed out is taken and the detach below gives it back;
+			// nothing is written into a disposed xterm, which throws.
 			// This runs once per pooled xterm, before anything is written into it,
 			// so the terminal's screen is asked for: a live one adopted after a
 			// restart or a reload shows what it showed. A spawn's own slot skips it.

@@ -1,4 +1,10 @@
-import { getOrCreateTerm, restartSession, resumeSuspended } from '@components/terminal/Terminal';
+import {
+	attachStream,
+	disposeTerminal,
+	getOrCreateTerm,
+	restartSession,
+	resumeSuspended,
+} from '@components/terminal/Terminal';
 import { cmd } from '@lib/tauri';
 import { markLiveAdopted, useTerminalStore } from '@store/terminalStore';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -368,5 +374,30 @@ describe('resumeSuspended (issue #10)', () => {
 
 		expect(old.term.disposed).toBe(false);
 		expect(useTerminalStore.getState().restartEpoch.s5).toBeUndefined();
+	});
+});
+
+describe('attachStream', () => {
+	it('a_terminal_disposed_during_its_spawn_gives_the_slot_back', async () => {
+		const detach = vi.fn();
+		core.attach.mockResolvedValueOnce({ slot: 3, detach });
+		const entry = getOrCreateTerm('sd', el() as unknown as HTMLElement, () => undefined);
+		let spawned!: (id: string) => void;
+		attachStream(
+			entry,
+			() =>
+				new Promise<string>((resolve) => {
+					spawned = resolve;
+				}),
+			'spawn',
+		);
+		disposeTerminal('sd');
+		spawned('pty-9');
+		await tick();
+
+		expect(core.attach).toHaveBeenLastCalledWith('pty-9', expect.any(Function), {
+			snapshot: true,
+		});
+		expect(detach).toHaveBeenCalledTimes(1);
 	});
 });
