@@ -212,14 +212,16 @@ Closed: a hook under an id other than the session's current one adopts it, once 
 
 ## #15 Session resume: polish leftovers
 
-**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-01 · **From:** reviews of the session suspend renderer work (ADR-0128, `resumeSuspended` in `apps/desktop/src/components/terminal/Terminal.tsx`)
+**State:** closed (2cde43a, 5b354f3, 979a913, 9c7df32, 3741da8, 0b30c99 on `fix/issues-13-15`, 2026-12-03) · **Labels:** `enhancement` · **Opened:** 2026-12-01 · **From:** reviews of the session suspend renderer work (ADR-0128, `resumeSuspended` in `apps/desktop/src/components/terminal/Terminal.tsx`)
 
-- [ ] The swap at the first output may show a blank frame before the CLI redraws.
-- [ ] The old screen is not refit when the window resizes during a resume.
-- [ ] A remount mid-resume focuses the hidden xterm, so the visible one has no caret.
-- [ ] A suspended tab with no xterm after a renderer reload spawns on mount even if the window is unfocused.
-- [ ] A new terminal that exits before any output leaves the old screen under "Resuming…" until restart or close.
-- [ ] Paste, IME and `pressKey` into the new screen do not end the key hold (only matters when the first `✳` was missed).
+- [x] The swap at the first output may show a blank frame before the CLI redraws.
+- [x] The old screen is not refit when the window resizes during a resume.
+- [x] A remount mid-resume focuses the hidden xterm, so the visible one has no caret.
+- [x] A suspended tab with no xterm after a renderer reload spawns on mount even if the window is unfocused.
+- [x] A new terminal that exits before any output leaves the old screen under "Resuming…" until restart or close.
+- [x] Paste, IME and `pressKey` into the new screen do not end the key hold (only matters when the first `✳` was missed).
+
+Closed: the swap waits for a visible row with a character on it (2cde43a). An exit before the new screen drew ends the resume and leaves the old screen on under a stopped tab (5b354f3). A paste, an IME's text, a quick reply, a message sent to the session and dropped paths end the hold; xterm's own replies still do not (979a913). The pane's resize observer fits the old screen too (9c7df32). A remount focuses the old screen, and coming back from the project route moves it into the new pane with the new terminal, which used to leave the tab blank (3741da8). A suspended tab's first mount spawns only with the window focused (0b30c99); `windowFocused` still starts `true`, so a reload in a window that is already unfocused passes the gate until the next blur. Not covered: an exit the core reports before its spawn reply (the waiter thread can win that race) would still leave a live-looking tab, on any spawn, not only a resume.
 
 ## #16 Plan 2b: sessions outlive the app on macOS and Linux too
 
