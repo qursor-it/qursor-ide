@@ -398,8 +398,12 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 				detach() {
 					attachments.delete(att);
 					if (bySlot.get(att.slot) !== att) return;
+					// The core has one slot per terminal on a connection: another pane
+					// holding it, or about to, keeps it streaming.
+					const other = [...attachments].find((a) => a.slot === att.slot);
+					if (other) return void bySlot.set(att.slot, other);
 					bySlot.delete(att.slot);
-					detachSlot(att.slot);
+					if (!attaching.has(att.terminalId)) detachSlot(att.slot);
 				},
 			};
 		},

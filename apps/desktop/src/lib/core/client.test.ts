@@ -404,6 +404,37 @@ describe('core client', () => {
 		expect(ws.requests('terminal.attach')[2]).not.toHaveProperty('params.snapshot');
 	});
 
+	it('a_dispose_racing_its_attach_leaves_the_slot_to_the_next_attach', async () => {
+		const { client, ws } = await connected();
+		const one = client.attach('t1', () => undefined, { snapshot: true });
+		await flush();
+		const second: Uint8Array[] = [];
+		const two = client.attach('t1', (b) => second.push(b.slice()));
+		await flush();
+		const [req1, req2] = ws.requests('terminal.attach');
+		ws.receive({ type: 'response', requestId: req1.requestId, result: { slot: 1 } });
+		// The first pane was disposed while its attach was on its way.
+		(await one).detach();
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([1])));
+		ws.receive({ type: 'response', requestId: req2.requestId, result: { slot: 1 } });
+		await two;
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([2])));
+		expect(ws.requests('terminal.detach')).toEqual([]);
+		expect(second).toEqual([[1], [2]].map((b) => new Uint8Array(b)));
+	});
+
+	it('a_detach_leaves_the_slot_to_another_attachment_of_the_terminal', async () => {
+		const { client, ws } = await connected();
+		const one = await attach(client, ws, 't1', 1);
+		const two = await attach(client, ws, 't1', 1);
+		two.handle.detach();
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([1])));
+		expect(ws.requests('terminal.detach')).toEqual([]);
+		expect(one.out).toEqual([new Uint8Array([1])]);
+		one.handle.detach();
+		expect(ws.requests('terminal.detach')).toMatchObject([{ params: { slot: 1 } }]);
+	});
+
 	it('a_throwing_websocket_rejects_waiters_and_retries', async () => {
 		let throwOnce = true;
 		class Throwing extends FakeWebSocket {
