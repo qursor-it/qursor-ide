@@ -13,6 +13,7 @@ const COMMANDS: Record<string, string> = {
 	'session.start': 'start_session',
 	'terminal.kill': 'terminal_kill',
 	'terminal.list': 'terminal_list',
+	'terminal.suspended': 'terminal_suspended',
 	'shell.killForProject': 'shell_kill_for_project',
 	'delegations.list': 'list_delegations',
 	'delegations.resolve': 'resolve_delegation',
@@ -108,8 +109,6 @@ export function mockCore(): CoreClient {
 			case 'terminal.visibility':
 			case 'terminal.retainSuspended':
 				return null;
-			case 'terminal.suspended':
-				return [];
 		}
 		const command = COMMANDS[method];
 		if (!command) throw new Error(`mockCore: unknown method "${method}"`);

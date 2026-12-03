@@ -118,3 +118,28 @@ test('@smoke coming back to a resuming tab puts the caret in the screen on show'
 	await page.keyboard.type('x');
 	expect(await calls(page, 'terminal_write')).toHaveLength(0);
 });
+
+test('@smoke a suspended tab with no screen yet waits for the window to spawn', async ({
+	page,
+}) => {
+	// After a reload: the core suspended the session, and nothing has drawn it.
+	await installMockBridge(page, {
+		...fixtureOneProjectOneSession(),
+		suspendedSessions: [{ sessionId: 'session-uuid-001', agent: 'claude', atMs: Date.now() }],
+	});
+	await page.goto('/');
+	await emit(page, 'tauri://blur', null);
+	await page.locator('aside').getByText('foo', { exact: true }).click();
+	await page.getByText('Refactor the auth middleware').click();
+	await expect(page.locator('.xterm:visible')).toHaveCount(1);
+	const tab = page.getByTestId('session-tabs').getByRole('tab');
+	await expect(tab.locator('[title="Suspended"]')).toHaveCount(1);
+	// The spawn would follow the mount by a few microtasks.
+	await page.waitForTimeout(300);
+	expect(await calls(page, 'terminal_spawn')).toHaveLength(0);
+
+	await emit(page, 'tauri://focus', null);
+	await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(1);
+	await output(page, 'resumed');
+	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('resumed');
+});

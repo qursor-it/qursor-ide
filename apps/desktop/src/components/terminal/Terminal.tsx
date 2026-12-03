@@ -1464,7 +1464,14 @@ export function Terminal({
 			// no-op and the timer below catches up — `onResize` then forwards the
 			// corrected size to the PTY.
 			fitToHost(entry);
-			attachPty(entry, sessionId, projectId, projectCwd);
+			// A suspended session spawns only in front, like its resume below: with
+			// the window away it waits there for focus.
+			if (
+				!useTerminalStore.getState().suspended[sessionId] ||
+				useAttentionStore.getState().windowFocused
+			) {
+				attachPty(entry, sessionId, projectId, projectCwd);
+			}
 
 			// An adopted terminal was measured against a different box — the routine
 			// pane's fixed 900×600, or a pane that has since unmounted — so the first
@@ -1538,12 +1545,18 @@ export function Terminal({
 	// screen and the window focused, so this runs again when focus comes back.
 	// After the mount effect, which has put the old screen in this pane. A
 	// terminal not built yet is left alone: its mount is a frame away, and the
-	// spawn that mount makes is the resume.
+	// spawn that mount makes is the resume. One the mount built with the window
+	// away has no PTY and nothing on it to keep, so its spawn is the resume.
 	const suspended = useTerminalStore((s) => s.suspended[sessionId] === true);
 	const windowFocused = useAttentionStore((s) => s.windowFocused);
 	useEffect(() => {
 		if (!suspended || !windowFocused || !active || projectCwd === undefined) return;
-		if (!pool.has(sessionId)) return;
+		const entry = pool.get(sessionId);
+		if (!entry) return;
+		if (!entry.ptyAttached) {
+			attachPty(entry, sessionId, projectId, projectCwd);
+			return;
+		}
 		// The error is already written into the old screen: handled, not swallowed.
 		void resumeSuspended(sessionId, projectId, projectCwd).catch(() => undefined);
 	}, [sessionId, projectId, projectCwd, active, suspended, windowFocused]);
