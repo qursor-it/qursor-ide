@@ -1,6 +1,7 @@
 //! The core's tray icon on Windows (docs/superpowers/specs/2026-11-26-local-core-design.md §2):
 //! while no app is open and sessions run or wait suspended, it says how many,
-//! so none is forgotten.
+//! so none is forgotten. While its menu is open, Windows runs the menu's own
+//! loop: a show, hide or label change waits for the menu to close (accepted).
 
 use std::time::Duration;
 
@@ -76,7 +77,7 @@ mod windows {
 		/// quit" is picked.
 		pub(crate) fn start(quit: impl Fn() + Send + 'static) -> anyhow::Result<Tray> {
 			let (tx, rx) = mpsc::channel();
-			let (id_tx, id_rx) = mpsc::sync_channel(1);
+			let (ready_tx, ready_rx) = mpsc::sync_channel(1);
 			let thread =
 				std::thread::Builder::new().name("qursor-tray".into()).spawn(move || {
 					// SAFETY: a zeroed MSG is a valid out-parameter. The peek creates
@@ -86,11 +87,10 @@ mod windows {
 						let mut msg: MSG = std::mem::zeroed();
 						PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
 					}
-					// SAFETY: no arguments, no failure.
-					let _ = id_tx.send(unsafe { GetCurrentThreadId() });
-					run(rx, quit);
+					run(rx, ready_tx, quit);
 				})?;
-			let thread_id = id_rx.recv().context("the tray thread ended before it started")?;
+			let thread_id =
+				ready_rx.recv().context("the tray thread ended before it started")??;
 			Ok(Tray { tx, thread_id, thread })
 		}
 
@@ -114,20 +114,33 @@ mod windows {
 		}
 	}
 
-	fn run(rx: mpsc::Receiver<Command>, quit: impl Fn()) {
+	/// Answers `ready` with this thread's id once the menu and the icon are
+	/// built, or with why they could not be: a tray that cannot be built fails
+	/// `start`, once, rather than warn on every update sent to a thread that is gone.
+	fn run(
+		rx: mpsc::Receiver<Command>,
+		ready: mpsc::SyncSender<anyhow::Result<u32>>,
+		quit: impl Fn(),
+	) {
 		// Clicks on the icon itself do nothing; without a handler they would
 		// pile up in the crate's channel.
 		TrayIconEvent::set_event_handler(Some(|_| {}));
 		let open = MenuItem::new("Open Qursor IDE", true, None);
 		let stop = MenuItem::new("Stop all and quit", true, None);
 		let menu = Menu::new();
-		if let Err(error) = menu.append_items(&[&open, &stop]) {
-			return warn!(%error, "could not build the tray menu");
-		}
-		let icon = match icon() {
+		let built = menu
+			.append_items(&[&open, &stop])
+			.context("could not build the tray menu")
+			.and_then(|()| icon().context("could not load the tray icon"));
+		let icon = match built {
 			Ok(icon) => icon,
-			Err(error) => return warn!("could not load the tray icon: {error:#}"),
+			Err(error) => {
+				let _ = ready.send(Err(error));
+				return;
+			}
 		};
+		// SAFETY: no arguments, no failure.
+		let _ = ready.send(Ok(unsafe { GetCurrentThreadId() }));
 		let mut tray: Option<TrayIcon> = None;
 		// SAFETY: a zeroed MSG is a valid out-parameter.
 		let mut msg: MSG = unsafe { std::mem::zeroed() };
