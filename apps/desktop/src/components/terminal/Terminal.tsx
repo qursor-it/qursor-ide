@@ -1239,8 +1239,6 @@ export function resumeSuspended(
 	const pending = spawnInFlight.get(sessionId);
 	if (pending) return pending;
 	const old = pool.get(sessionId) as PooledTerm;
-	// A pooled host is in a pane from its construction until its dispose.
-	const container = old.host.parentElement as HTMLElement;
 
 	pool.delete(sessionId);
 	pool.set(resumingKey(sessionId), old);
@@ -1250,7 +1248,11 @@ export function resumeSuspended(
 	old.held = '';
 	useTerminalStore.getState().markResuming(sessionId);
 
-	const next = getOrCreateTerm(sessionId, container, () => agentTerminalId(sessionId));
+	// A pooled host is in a pane from its construction until its dispose. Read
+	// again at the swap: a remount meanwhile moves both into a new pane.
+	const next = getOrCreateTerm(sessionId, old.host.parentElement as HTMLElement, () =>
+		agentTerminalId(sessionId),
+	);
 	next.host.style.visibility = 'hidden';
 	next.host.style.transform = OFFSCREEN;
 	fitToHost(next);
@@ -1313,8 +1315,8 @@ export function resumeSuspended(
 	next.userInput = endHold;
 	// The first output that draws something: a TUI opens with modes and a title,
 	// and swapping on those would show a blank screen until it redraws. A
-	// visible row with a character on it is the signal; the scan stops with the
-	// swap.
+	// visible row with a non-blank character on it is the signal (a row painted
+	// only with background colour does not count); the scan stops with the swap.
 	const firstOutput = next.term.onWriteParsed(() => {
 		const buffer = next.term.buffer.active;
 		let drawn = false;
@@ -1327,7 +1329,7 @@ export function resumeSuspended(
 		// left meanwhile, and the new one then waits hidden for its next mount.
 		if (old.host.style.visibility !== 'hidden') {
 			const hadFocus = old.host.contains(document.activeElement);
-			showOnly(container, next);
+			showOnly(old.host.parentElement as HTMLElement, next);
 			if (hadFocus) next.term.focus();
 		}
 		disposeOld();

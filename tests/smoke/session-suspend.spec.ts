@@ -117,6 +117,10 @@ test('@smoke coming back to a resuming tab puts the caret in the screen on show'
 	// Typed into the old screen, so held for the resumed agent.
 	await page.keyboard.type('x');
 	expect(await calls(page, 'terminal_write')).toHaveLength(0);
+
+	// The resumed agent draws: its screen takes the old one's place in this pane.
+	await output(page, 'resumed');
+	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('resumed');
 });
 
 test('@smoke a suspended tab with no screen yet waits for the window to spawn', async ({
