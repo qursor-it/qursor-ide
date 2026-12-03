@@ -5451,8 +5451,7 @@ mod tests {
 			.expect("the clock has run longer than STARTS_KEPT");
 		mgr.session_starts.lock().push((stale, start("stale")));
 		mgr.session_starts.lock().push((Instant::now(), start("fresh")));
-		let prompts: Vec<_> =
-			mgr.pending_session_starts().into_iter().map(|s| s.prompt).collect();
+		let prompts: Vec<_> = mgr.pending_session_starts().into_iter().map(|s| s.prompt).collect();
 		assert_eq!(prompts, ["fresh"]);
 		assert!(mgr.pending_session_starts().is_empty());
 	}
