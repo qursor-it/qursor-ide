@@ -50,6 +50,8 @@ const BACKOFF_MAX_MS = 2_000;
 /** Connections the core closes before its `server_info` — a wrong secret —
  *  before the client gives up rather than retry forever. */
 const MAX_REFUSALS = 3;
+/** Output held for slots not bound yet, all slots together. */
+const EARLY_MAX = 1024 * 1024;
 
 interface Attachment {
 	terminalId: string;
@@ -92,9 +94,14 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	const listeners = new Map<string, Set<(payload: unknown) => void>>();
 	const attachments = new Set<Attachment>();
 	const bySlot = new Map<number, Attachment>();
-	/** Bytes for a slot whose snapshot attach is not answered yet: the core
-	 *  sends the snapshot, and output after it, ahead of the response. */
+	/** Bytes for a slot not bound yet: the core streams a slot from the moment
+	 *  it hands it out, so its snapshot and output can come ahead of the response,
+	 *  or of the `attach` that takes a spawned slot. */
 	const early = new Map<number, Uint8Array[]>();
+	let earlyBytes = 0;
+	/** Slots whose output is dropped, not held: detached until the core confirms,
+	 *  or past `EARLY_MAX` until bound. */
+	const unwanted = new Set<number>();
 	/** `terminal.attach` requests on their way, by terminal. */
 	const attaching = new Map<string, number>();
 	const shown = new Set<string>();
@@ -141,8 +148,43 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		return send<T>(method, params);
 	};
 
-	const detachSlot = (slot: number) =>
-		void send('terminal.detach', { slot }).catch(unlessLost('terminal.detach'));
+	/** What was held for `slot`, no longer held. */
+	const takeEarly = (slot: number): Uint8Array[] => {
+		const held = early.get(slot) ?? [];
+		early.delete(slot);
+		for (const bytes of held) earlyBytes -= bytes.length;
+		return held;
+	};
+
+	const hold = (slot: number, bytes: Uint8Array) => {
+		if (unwanted.has(slot)) return;
+		const held = early.get(slot) ?? [];
+		early.set(slot, held);
+		held.push(bytes);
+		earlyBytes += bytes.length;
+		if (earlyBytes <= EARLY_MAX) return;
+		takeEarly(slot);
+		unwanted.add(slot);
+		console.warn(
+			`qursor-core: slot ${slot} had more output ahead of its attach than can be held; it is dropped`,
+		);
+	};
+
+	const bind = (att: Attachment) => {
+		bySlot.set(att.slot, att);
+		unwanted.delete(att.slot);
+		for (const bytes of takeEarly(att.slot)) att.onOutput(bytes);
+	};
+
+	const detachSlot = (slot: number) => {
+		// Output the core sent before it reads the detach is no one's.
+		takeEarly(slot);
+		unwanted.add(slot);
+		void send('terminal.detach', { slot }).then(
+			() => unwanted.delete(slot),
+			unlessLost('terminal.detach'),
+		);
+	};
 
 	const reattach = (att: Attachment) => {
 		send<{ slot: number }>('terminal.attach', { terminalId: att.terminalId }).then(
@@ -150,7 +192,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 				// Detached while the answer was on its way: give the slot back.
 				if (!attachments.has(att)) return detachSlot(slot);
 				att.slot = slot;
-				bySlot.set(slot, att);
+				bind(att);
 			},
 			(e: unknown) => {
 				if (!isAppError(e)) return console.error('terminal.attach (re-attach) failed', e);
@@ -223,6 +265,8 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		bySlot.clear();
 		spawned.clear();
 		early.clear();
+		earlyBytes = 0;
+		unwanted.clear();
 		for (const att of attachments) att.slot = 0;
 		for (const call of pending.values()) call.reject(error);
 		pending.clear();
@@ -293,13 +337,12 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 			if (typeof e.data === 'string') return onText(JSON.parse(e.data) as ServerMsg);
 			// The view goes straight to xterm: no copy, no base64 (§4).
 			const frame = decodeFrame(e.data as ArrayBuffer);
-			// The snapshot's bytes are output like any other; its end needs nothing,
-			// since only an xterm that has never had a byte asks for one.
-			if (frame.op === Op.SnapshotBegin) early.set(frame.slot, []);
-			else if (frame.op === Op.Output || frame.op === Op.SnapshotData) {
+			// The snapshot's bytes are output like any other; its begin and end need
+			// nothing, since only an xterm that has never had a byte asks for one.
+			if (frame.op === Op.Output || frame.op === Op.SnapshotData) {
 				const att = bySlot.get(frame.slot);
 				if (att) att.onOutput(frame.payload);
-				else early.get(frame.slot)?.push(frame.payload);
+				else hold(frame.slot, frame.payload);
 			}
 		};
 		// A browser may report a refusal as an error before the close.
@@ -347,9 +390,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 			}
 			const att: Attachment = { terminalId, slot, onOutput };
 			attachments.add(att);
-			bySlot.set(slot, att);
-			for (const bytes of early.get(slot) ?? []) onOutput(bytes);
-			early.delete(slot);
+			bind(att);
 			return {
 				get slot() {
 					return att.slot;

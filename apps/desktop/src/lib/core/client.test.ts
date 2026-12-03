@@ -292,6 +292,81 @@ describe('core client', () => {
 		expect(out).toEqual([[1, 2], [3], [4], [5]].map((b) => new Uint8Array(b)));
 	});
 
+	it('output_ahead_of_a_spawn_response_reaches_the_attach', async () => {
+		const { client, ws } = await connected();
+		const spawn = client.request<{ id: string }>('terminal.spawn', { sessionId: 's' });
+		await flush();
+		ws.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([1])));
+		ws.answer('terminal.spawn', { id: 't9', agent: null, slot: 3 });
+		await spawn;
+		ws.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([2])));
+		const out: Uint8Array[] = [];
+		await client.attach('t9', (b) => out.push(b.slice()));
+		ws.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([3])));
+		expect(out).toEqual([[1], [2], [3]].map((b) => new Uint8Array(b)));
+	});
+
+	it('output_ahead_of_a_plain_attach_or_reattach_response_is_kept', async () => {
+		const { client, ws } = await connected();
+		const out: Uint8Array[] = [];
+		const pending = client.attach('t1', (b) => out.push(b.slice()));
+		await flush();
+		ws.receiveBinary(encodeFrame(Op.Output, 2, new Uint8Array([1])));
+		ws.answer('terminal.attach', { slot: 2 });
+		await pending;
+		const next = await reconnect(ws);
+		next.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([2])));
+		next.answer('terminal.attach', { slot: 1 });
+		await flush();
+		expect(out).toEqual([[1], [2]].map((b) => new Uint8Array(b)));
+	});
+
+	it('held_output_does_not_outlive_its_connection', async () => {
+		const { client, ws } = await connected();
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([1])));
+		const next = await reconnect(ws);
+		const out: Uint8Array[] = [];
+		const pending = client.attach('t1', (b) => out.push(b.slice()));
+		await flush();
+		next.answer('terminal.attach', { slot: 1 });
+		await pending;
+		expect(out).toEqual([]);
+	});
+
+	it('held_output_past_the_cap_drops_that_slot_and_warns_once', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const { client, ws } = await connected();
+		const half = new Uint8Array(600 * 1024);
+		ws.receiveBinary(encodeFrame(Op.Output, 1, half));
+		ws.receiveBinary(encodeFrame(Op.Output, 1, half));
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([1])));
+		expect(warn).toHaveBeenCalledTimes(1);
+		// The cap is free again for another slot.
+		ws.receiveBinary(encodeFrame(Op.Output, 2, half));
+		const one = await attach(client, ws, 't1', 1);
+		const two = await attach(client, ws, 't2', 2);
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([2])));
+		expect(one.out).toEqual([new Uint8Array([2])]);
+		expect(two.out).toEqual([half]);
+		expect(warn).toHaveBeenCalledTimes(1);
+		warn.mockRestore();
+	});
+
+	it('output_after_a_detach_is_not_held', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const { client, ws } = await connected();
+		const { handle } = await attach(client, ws, 't1', 1);
+		handle.detach();
+		// Sent before the core read the detach: if it were held, it would eat the cap.
+		const half = new Uint8Array(600 * 1024);
+		ws.receiveBinary(encodeFrame(Op.Output, 1, half));
+		ws.receiveBinary(encodeFrame(Op.Output, 2, half));
+		const two = await attach(client, ws, 't2', 2);
+		expect(two.out).toEqual([half]);
+		expect(warn).not.toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
 	it('reconnect_does_not_request_a_snapshot', async () => {
 		const { client, ws } = await connected();
 		const pending = client.attach('t1', () => undefined, { snapshot: true });
