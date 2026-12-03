@@ -475,8 +475,9 @@ export interface QuitRequestedEvent {
 	/** The dialog offers "Leave them running": on Windows, with a core that
 	 *  does not share the app's job. Rust decides; the dialog follows. */
 	keepSupported: boolean;
-	/** The core could not break away from the job the app was started in, so
-	 *  it dies with the app (issue #17); the dialog says why keep is missing. */
+	/** The core is in a job (it could not break away from the one the app was
+	 *  started in), so it may die with the app (issue #17); the dialog says why
+	 *  keep is missing. */
 	coreSharesAppJob: boolean;
 }
 
