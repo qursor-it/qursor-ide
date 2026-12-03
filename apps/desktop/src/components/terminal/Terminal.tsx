@@ -1211,7 +1211,8 @@ function ensureTerminal(
  * terminal: whoever sees the agent's screen can see what it is ready for. A
  * new terminal that leaves the store before it is ready (it exited) takes the
  * held keys and the mark with it; so does one that draws with nothing held,
- * and so does the first key typed into the new screen while keys are held.
+ * and so does the first key typed into the new screen while keys are held. One
+ * that exits having drawn nothing leaves the old screen on, under a stopped tab.
  *
  * A failed spawn writes its error into the old screen, which takes its key back,
  * and `ensureTerminal` drops the suspended mark: the tab is stopped, and a click
@@ -1279,6 +1280,9 @@ export function resumeSuspended(
 			ready = true;
 			deliver();
 		} else if (!now && prev.bySession[sessionId]) {
+			// Exited. If it drew nothing, the old screen stays on, under a stopped
+			// tab: the exit line `attachStream` writes is no reason to swap.
+			firstOutput.dispose();
 			finish();
 		}
 	});

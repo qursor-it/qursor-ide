@@ -302,6 +302,26 @@ describe('resumeSuspended (issue #10)', () => {
 		expect(core.write).not.toHaveBeenCalled();
 	});
 
+	it('an_exit_before_any_output_keeps_the_old_screen', async () => {
+		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: 'pty-13', agent: 'claude', slot: 1 });
+		const { container, old } = suspendedScreen('s13');
+
+		await resumeSuspended('s13', 'p1', '/p');
+		await tick();
+		const next = resumedHost(container);
+		useTerminalStore.getState().removeByTerminal('pty-13');
+		// What `attachStream` writes into the new screen on the exit.
+		outputs.get('pty-13')?.(encoder.encode('\r\n[process exited: 1]\r\n'));
+
+		expect(useTerminalStore.getState().resuming.s13).toBeUndefined();
+		expect(old.term.disposed).toBe(false);
+		expect(old.host.style.visibility).not.toBe('hidden');
+		expect(next.style.visibility).toBe('hidden');
+		// A restart from the stopped tab disposes both.
+		restartSession('s13');
+		expect(old.term.disposed).toBe(true);
+	});
+
 	it('a_second_suspend_and_resume_of_the_same_session_runs_once', async () => {
 		vi.mocked(cmd.terminalSpawn)
 			.mockResolvedValueOnce({ id: 'pty-6a', agent: 'claude', slot: 1 })
