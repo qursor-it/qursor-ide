@@ -72,8 +72,8 @@ pub struct Config {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Idle {
 	Stay,
-	/// Leave once it has been idle this long; nothing is left to kill.
-	ExitAfter(Duration),
+	/// Leave once it has been idle `Config.idle_exit`; nothing is left to kill.
+	ExitAfter,
 	/// Kill every terminal and leave: today's kill-on-quit.
 	KillAndExit,
 }
@@ -84,7 +84,7 @@ pub fn lifecycle_on_idle(live_ptys: usize, clients: usize, keep_alive: bool) -> 
 	if clients > 0 || (keep_alive && live_ptys > 0) {
 		Idle::Stay
 	} else if keep_alive {
-		Idle::ExitAfter(IDLE_EXIT)
+		Idle::ExitAfter
 	} else {
 		Idle::KillAndExit
 	}
@@ -479,7 +479,7 @@ impl Shared {
 				let live = me.core.terminals.live_count();
 				match lifecycle_on_idle(live, clients.len(), KEEP_ALIVE) {
 					Idle::Stay => return,
-					Idle::ExitAfter(_) => info!("no client and no terminal; leaving"),
+					Idle::ExitAfter => info!("no client and no terminal; leaving"),
 					Idle::KillAndExit => info!("no client came back; shutting down"),
 				}
 				me.stopping.store(true, Ordering::SeqCst);
@@ -1141,7 +1141,7 @@ mod tests {
 		// (live PTYs, clients, keep_alive) -> what the core does.
 		let cases = [
 			// Windows: the core outlives the app while it has terminals.
-			(0, 0, true, Idle::ExitAfter(IDLE_EXIT)),
+			(0, 0, true, Idle::ExitAfter),
 			(2, 0, true, Idle::Stay),
 			(0, 1, true, Idle::Stay),
 			(2, 1, true, Idle::Stay),
