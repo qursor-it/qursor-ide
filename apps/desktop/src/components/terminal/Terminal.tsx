@@ -1448,10 +1448,15 @@ export function Terminal({
 			// routine's terminal is the third case: it was born in the offscreen pane
 			// and this is the first time anybody has looked at it (F22).
 			const adopted = entry.host.parentElement !== container;
-			if (adopted) container.appendChild(entry.host);
 			// A session still resuming shows the screen it left, not the new
-			// terminal that has drawn nothing yet (`resumeSuspended`).
-			showOnly(container, pool.get(resumingKey(sessionId)) ?? entry);
+			// terminal that has drawn nothing yet (`resumeSuspended`). The two share
+			// a pane, so the old one moves with it.
+			const resuming = pool.get(resumingKey(sessionId));
+			if (adopted) {
+				container.appendChild(entry.host);
+				if (resuming) container.appendChild(resuming.host);
+			}
+			showOnly(container, resuming ?? entry);
 			// Size the terminal to its container before the PTY exists, so the spawn
 			// carries the real cols/rows. `fit()` reads layout synchronously, and the
 			// host has a layout by now, so this measures the final width. If the
@@ -1475,9 +1480,11 @@ export function Terminal({
 			const focusTimer = setTimeout(() => {
 				fitToHost(entry);
 				// Coming back to a pooled terminal: jump to the latest output (the live
-				// prompt) rather than wherever the buffer was last scrolled.
-				entry.term.scrollToBottom();
-				entry.term.focus();
+				// prompt) rather than wherever the buffer was last scrolled. Into the
+				// screen on show, which holds what is typed while it resumes.
+				const shown = pool.get(resumingKey(sessionId)) ?? entry;
+				shown.term.scrollToBottom();
+				shown.term.focus();
 			}, 0);
 
 			// `fit()` is all this needs to do — the terminal's `onResize` handler

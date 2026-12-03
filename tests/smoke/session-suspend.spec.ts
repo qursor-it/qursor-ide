@@ -102,3 +102,19 @@ test('@smoke the screen a session resumes behind follows the window size', async
 	await expect.poll(() => rows.count()).toBeLessThan(before);
 	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('before the suspension');
 });
+
+test('@smoke coming back to a resuming tab puts the caret in the screen on show', async ({
+	page,
+}) => {
+	await resumeBehindTheOldScreen(page);
+	// Away to the project and back: the session's terminal mounts again.
+	await page.locator('aside').getByText('foo', { exact: true }).click();
+	await expect(page.locator('.xterm:visible')).toHaveCount(0);
+	await page.getByTestId('session-tabs').getByRole('tab').click();
+
+	await expect(page.locator('.xterm:visible .xterm-helper-textarea')).toBeFocused();
+	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('before the suspension');
+	// Typed into the old screen, so held for the resumed agent.
+	await page.keyboard.type('x');
+	expect(await calls(page, 'terminal_write')).toHaveLength(0);
+});
