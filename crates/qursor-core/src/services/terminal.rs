@@ -795,12 +795,15 @@ impl TerminalHandle {
 		self.adopted.lock().clone().or_else(|| self.session_id.clone())
 	}
 
-	/// Whether `id` names this session now. The id before an adoption does not:
-	/// after `/clear` it is a listed conversation of its own, which opening must
-	/// resume rather than land on this PTY. Delegations and routines keep the
-	/// spawn id (`session_id`).
+	/// Whether `id` names this session. The spawn id still does when we minted
+	/// it for an agent that names its own sessions (Codex, OpenCode): it is no
+	/// conversation, and a tab that missed the adoption still holds it. Claude's
+	/// does not once adopted: after `/clear` it is a listed conversation of its
+	/// own, which opening must resume rather than land on this PTY.
 	fn is_session(&self, id: &str) -> bool {
+		let minted = self.agent.is_some_and(|a| a.id_source != IdSource::Ours);
 		self.effective_id().as_deref() == Some(id)
+			|| (minted && self.session_id.as_deref() == Some(id))
 	}
 }
 
@@ -5408,6 +5411,21 @@ mod tests {
 		ids.sort();
 		assert_eq!(ids, vec![opts(80, 24).session_id, cleared.to_string()]);
 		mgr.kill(&before).unwrap();
+		mgr.kill(&id).unwrap();
+	}
+
+	#[test]
+	fn an_adopted_codex_session_still_answers_to_its_minted_id() {
+		// A tab that missed the adoption (no renderer connected) spawns under
+		// the minted id, which names no conversation: it re-attaches.
+		let (mgr, _data, _exit) = make_manager();
+		let mut o = opts(80, 24);
+		o.agent = Some("codex".into());
+		let id = mgr.spawn_with_argv(o.clone(), sleeper(30)).expect("spawn");
+		let handle = mgr.terminals.get(&id).expect("live").value().clone();
+		adopt_session(&id, &handle, "codex-own-id".into(), &(Arc::new(|_| {}) as AdoptedCb));
+		assert_eq!(mgr.spawn_with_argv(o, sleeper(30)).expect("spawn"), id);
+		assert_eq!(mgr.list().len(), 1);
 		mgr.kill(&id).unwrap();
 	}
 

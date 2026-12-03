@@ -301,3 +301,8 @@ An adoption (Codex and OpenCode once, Claude on every `/clear`, #14) moves the t
 
 - [ ] `session_routines` (`crates/qursor-core/src/services/routines.rs`): a routine session that runs `/clear` and is then suspended and resumed comes back under the new id, which has no row. It escapes the routine cap (`running_count`) and the "previous run still running" guard, and its tab loses the routine origin icon.
 - [ ] The worktree store (`WorktreeStore`, `session:worktree`): the checkout recorded for the old id is not found for the new one after a resume or a restart.
+
+Also from the same review (documented, not fixed):
+
+- [ ] After a Claude `/clear`, opening the pre-clear conversation starts a second terminal whose spawn id is the old PTY's spawn id. Checks keyed by the spawn id (`signal_session`, `can_start_delegate`, the tools server's author check, `suspend_idle`'s `in_delegation`) see both terminals. This matters only when the cleared session was in a delegation.
+- [ ] `live_session_ids` (`crates/qursor-core/src/services/terminal.rs`) keeps reporting the spawn id while the session runs under another id: deleting the pre-clear transcript is refused as live, the indexer's reap and Project Intelligence treat it as running. The UI does not mark it running: the renderer's running state comes from `terminal.list` (current ids) and its own store, not from this set.
