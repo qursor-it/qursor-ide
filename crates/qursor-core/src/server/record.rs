@@ -2,7 +2,7 @@
 //! data folder (docs/superpowers/specs/2026-11-26-local-core-design.md §1).
 
 use std::fs::{File, TryLockError};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -42,19 +42,9 @@ pub fn core_dir(data_dir: &Path) -> io::Result<PathBuf> {
 	Ok(dir)
 }
 
-/// Written whole or not at all: a temp file beside it, renamed over it. The temp
-/// file is created owner-only (0600 on Unix), and the rename keeps the mode.
+/// Written whole or not at all, owner-only.
 pub fn write(dir: &Path, record: &Record) -> io::Result<()> {
-	write_json(dir, RECORD, record)
-}
-
-/// [`write`] for any file of the core folder.
-pub fn write_json(dir: &Path, name: &str, value: &impl Serialize) -> io::Result<()> {
-	let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-	tmp.write_all(&serde_json::to_vec(value)?)?;
-	tmp.as_file().sync_all()?;
-	tmp.persist(dir.join(name)).map_err(|e| e.error)?;
-	Ok(())
+	crate::fs_atomic::write_json(dir, RECORD, record)
 }
 
 /// Gone already is fine. One that will not go (permissions, a scanner holding

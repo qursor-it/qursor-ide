@@ -445,7 +445,7 @@ impl SuspendedSet {
 
 	fn save(&self) {
 		let Some(dir) = &self.dir else { return };
-		if let Err(error) = crate::server::record::write_json(dir, SUSPENDED_FILE, &self.list()) {
+		if let Err(error) = crate::fs_atomic::write_json(dir, SUSPENDED_FILE, &self.list()) {
 			warn!(%error, "could not save suspended.json");
 		}
 	}

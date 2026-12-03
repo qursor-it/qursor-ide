@@ -5,6 +5,7 @@ pub mod agents;
 pub mod attention;
 pub mod db;
 pub mod error;
+pub mod fs_atomic;
 pub mod models;
 pub mod protocol;
 pub mod server;
