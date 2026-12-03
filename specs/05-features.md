@@ -4045,7 +4045,11 @@ shells and SSH tabs included (they are not counted, but an open one keeps the
 core and the tray up); "Stop all" sends `core.shutdown`. Remember saves `quit.sessions` (`ask`, `keep`, `stop`;
 Settings → Sessions, "When quitting with open sessions"), after which the dialog
 does not open. Counts that cannot be refreshed still ask (the core may hold sessions this
-side never heard of), opening with "qursor-core is not answering". Elsewhere than Windows the dialog has only "Stop
+side never heard of), opening with "qursor-core is not answering". A core
+process inside a job (it could not break away from the launcher's job, or asking
+Windows failed; issue #17) dies with the app, so the dialog does not offer "Leave
+them running", shows a note saying why, and a remembered `keep` asks instead.
+Elsewhere than Windows the dialog has only "Stop
 all" and the paragraph below holds as written. The updater's restart dialog opens
 on live agent sessions too and says updating stops all sessions (button "Stop all
 & restart").
