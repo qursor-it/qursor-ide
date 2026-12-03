@@ -231,41 +231,41 @@ Plan 2 keeps sessions running after the app closes only on Windows, where the tr
 
 ## #17 On Windows, a core started inside a job that refuses breakaway dies with the app
 
-**State:** closed (a22d79f, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** review of plan 2 task 9 (`detached_spawn` in `apps/desktop/src-tauri/src/core_link.rs`)
+**State:** closed (a22d79f, cc9cd9f, 83af3d7, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** review of plan 2 task 9 (`detached_spawn` in `apps/desktop/src-tauri/src/core_link.rs`)
 
 When the app runs inside a job that refuses `CREATE_BREAKAWAY_FROM_JOB` (a terminal or an IDE that launches it), the core is started without breakaway and shares the app's job. If that job kills on close, quitting with "Leave them running" kills every session with nothing saying so, which the "forgotten agents" rule forbids. Today only a `warn!` is logged.
 
 - [x] The app records that the core could not break away.
 - [x] The quit dialog hides "Leave them running", or warns, when it was recorded.
 
-Closed: on every link the app asks whether the core's process is in any job (`IsProcessInJob`; an unreadable answer counts as yes); then the quit decision offers no keep and a remembered `keep` asks, and the dialog follows Rust's `keepSupported` (no longer `isWindows()`) with a note that sessions can't outlive the app from this launcher. Settings → Sessions may still offer Keep; the dialog then falls back to Ask.
+Closed: on every link the app asks whether the core's process is in any job (`IsProcessInJob`; an unreadable answer counts as yes); then the quit decision offers no keep and a remembered `keep` asks, and the dialog follows Rust's `keepSupported` (no longer `isWindows()`) with a note that sessions can't outlive the app while the core runs inside its launcher's job. Settings → Sessions may still offer Keep; the dialog then falls back to Ask.
 
 ## #18 Screen snapshot: what the vt100 screen does not restore
 
 **State:** closed (fixed on `fix/issues-17-20`; the rest accepted in ADR-0130, 2026-12-03) · **Labels:** `enhancement` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 1 and 2 (ADR-0130, `services/screen.rs`)
 
-- [ ] An app on the alternate screen: the snapshot has only that screen, not the main grid or the history under it (a `vt100` limit).
-- [ ] Scroll region, origin mode, the saved cursor and the character sets are not restored.
+- [x] An app on the alternate screen: the snapshot has only that screen, not the main grid or the history under it (a `vt100` limit). Accepted: ADR-0130 § Consequences; a faithful snapshot is #21.
+- [x] Scroll region, origin mode, the saved cursor and the character sets are not restored. Accepted: ADR-0130 § Consequences.
 - [x] An OSC title containing `;` is lost (`vt100`).
 - [x] No test for a soft wrap across the history boundary, or after a clear.
-- [ ] The snapshot is built on a tokio worker under a `parking_lot` lock (P9): move it off the lock if a large screen delays output.
+- [x] The snapshot is built on a tokio worker under a `parking_lot` lock (P9): move it off the lock if a large screen delays output. Accepted: median 97 ms for 4 MiB, and the lock makes it exact (ADR-0130 § Consequences).
 
 Closed: the core reads the OSC 0/2 title itself (bounded at 4 KiB, across `feed` calls), and tests cover a soft wrap across the history boundary and a clear (`ESC[2J`, `ESC[3J`). The alternate screen, the unrestored modes and the snapshot under the output lock (median 97 ms for 4 MiB, kept: the lock makes it exact) are accepted limits in ADR-0130 § Consequences; a faithful snapshot is #21.
 
 ## #19 Core with no client: attach and queue edge cases
 
-**State:** closed (ba9b37d..e913cff on `fix/issues-17-20`; the rest accepted in ADR-0130, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 3 to 8
+**State:** closed (ba9b37d..e913cff on `fix/issues-17-20`; the at-most-once starts accepted in ADR-0130, the tray's open menu in `tray.rs`, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 3 to 8
 
 - [x] Plain `Output` for a slot that is not attached after a spawn or a plain attach is dropped (older than plan 2).
 - [x] A dispose during an in-flight attach plus a queued second attach of the same terminal: the first continuation detaches the shared slot and the new pane gets no output (older than plan 2).
-- [x] Queued session starts are at-most-once: lost if the joining renderer drops before flushing, and a start can miss the queue if the last renderer leaves between `drop(clients)` and the emit. Accepted, documented (ADR-0130 § Consequences).
+- [x] Queued session starts are at-most-once: lost if the joining renderer drops before flushing, and a start can miss the queue if the last renderer leaves between `drop(clients)` and the emit. Accepted: ADR-0130 § Consequences.
 - [x] `getOpenEditors` with no client is unchanged (design 5b).
 - [x] Stale confirm cards after a reconnect: confirms that ended while the socket was down stay shown.
 - [x] A renderer joining as the human approves can show again a delegation dialog that is dead (approve then errors).
-- [x] Tray: a message posted while the menu is open waits for it to close (accepted, documented in `tray.rs`); a setup failure is reported as Ok and warns on each update; the label can lag up to 30 s; a CLI spawn with no app does not show the tray until another event.
+- [x] Tray: a message posted while the menu is open waits for it to close; a setup failure is reported as Ok and warns on each update; the label can lag up to 30 s; a CLI spawn with no app does not show the tray until another event. Accepted: the wait on the open menu, documented in `tray.rs`.
 - [x] `suspended.json` entries of closed tabs are never pruned (already fixed by `terminal.retainSuspended`, plan 2 final fix); `services/terminal.rs` calls `server::record::write_json` (layering).
 
-Closed: the client holds output for a slot not bound yet (1 MiB in all) and writes it when the slot is bound, and a disposed pane leaves the slot to another attach of the same terminal. `getOpenEditors` with no renderer fails like `openFile`. On each (re)connect the renderer drops its confirm cards and delegation dialogs before the core announces the waiting ones again, and a decision on a delegation no longer waiting (now a `Conflict`) says "This request was already handled". The tray's setup failure fails `Tray::start`, and a terminal leaves the count before its exit is announced, and every spawn refreshes the tray. The atomic JSON write moved to `crate::fs_atomic`. The at-most-once starts and the tray waiting on its open menu are accepted.
+Closed: the client holds output for a slot not bound yet (1 MiB in all, a snapshot apart: the core caps it) and writes it when the slot is bound, and a disposed pane leaves the slot to another attach of the same terminal. `getOpenEditors` with no renderer fails like `openFile`. On each (re)connect the renderer drops its confirm cards and delegation dialogs before the core announces the waiting ones again, and a decision on a delegation no longer waiting (now a `Conflict`) says "This request was already handled". The tray's setup failure fails `Tray::start`, and a terminal leaves the count before its exit is announced, and every spawn refreshes the tray. The atomic JSON write moved to `crate::fs_atomic`. The at-most-once starts and the tray waiting on its open menu are accepted.
 
 ## #20 Plan 2 tests not run on Unix
 
