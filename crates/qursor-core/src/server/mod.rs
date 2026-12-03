@@ -944,6 +944,11 @@ impl Shared {
 
 #[cfg(test)]
 mod tests {
+	// `core`, `join` and `next_json` here are a second harness next to the one in
+	// `tests/core_ws.rs`, on purpose: these tests reach into `server.shared`
+	// in-process, which an integration test (a separate crate that cannot see
+	// `cfg(test)` items or private fields) cannot; those drive the core over its
+	// socket like a real client.
 	use futures_util::{SinkExt, StreamExt};
 	use tokio::net::TcpStream;
 	use tokio_tungstenite::WebSocketStream;
