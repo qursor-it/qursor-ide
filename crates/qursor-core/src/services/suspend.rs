@@ -56,9 +56,6 @@ pub struct HookState {
 	pub turn_finished: bool,
 	pub open_request: bool,
 	pub busy: bool,
-	/// A hook named another session id: `/clear` moved the CLI to a new
-	/// session, and a resume would bring back the one before it.
-	pub session_moved: bool,
 }
 
 impl HookState {
@@ -106,7 +103,6 @@ pub fn should_suspend(c: &Candidate, minutes: i64) -> bool {
 		&& c.hooks.turn_finished
 		&& !c.hooks.open_request
 		&& !c.hooks.busy
-		&& !c.hooks.session_moved
 		&& c.idle_ms >= minutes.saturating_mul(60_000)
 		&& !c.on_screen
 		&& !c.in_delegation
@@ -318,7 +314,6 @@ mod tests {
 		blocked_by("turn not finished", |c| c.hooks.turn_finished = false);
 		blocked_by("open request", |c| c.hooks.open_request = true);
 		blocked_by("busy", |c| c.hooks.busy = true);
-		blocked_by("session moved", |c| c.hooks.session_moved = true);
 		blocked_by("one ms short", |c| c.idle_ms = MIN * 60_000 - 1);
 		blocked_by("on screen", |c| c.on_screen = true);
 		blocked_by("in delegation", |c| c.in_delegation = true);

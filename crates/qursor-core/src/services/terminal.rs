@@ -329,9 +329,10 @@ impl IdeSlot {
 }
 
 /// `session:adopted` (F30, ADR-0062): a session that started under an id
-/// factorai minted has been named by its agent. Emitted once per PTY, when
-/// the rollout carrying the title's thread prefix appears on disk; the
-/// renderer re-keys the route, the tab, the pool and the store in one go.
+/// factorai minted has been named by its agent. Emitted once per PTY for
+/// Codex and OpenCode, when the agent's id appears on disk, and for Claude on
+/// each hook under a new id (`/clear`); `provisional` is the id it had until
+/// now. The renderer re-keys the route, the tab, the pool and the store in one go.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionAdoptedEvent {
@@ -768,7 +769,7 @@ struct Attach {
 	agent_tools: Option<AgentToolsServer>,
 	/// Set to the handle once it is registered; what the tools server's hook
 	/// handler resolves its terminal through.
-	hook_target: Arc<OnceLock<Weak<TerminalHandle>>>,
+	hook_target: Arc<OnceLock<(TerminalId, Weak<TerminalHandle>)>>,
 }
 
 impl TerminalHandle {
@@ -818,7 +819,7 @@ struct TerminalHandle {
 	/// parses and what `list` reports; `None` for a shell.
 	agent: Option<&'static AgentDescriptor>,
 	/// The id the agent gave this session, once adopted (ADR-0062). `None` for
-	/// Claude — which runs under the id we minted — and for a Codex session
+	/// Claude until a `/clear` moves it to a new id, and for a Codex session
 	/// before its first turn. Every lookup by session id answers to both.
 	adopted: Mutex<Option<String>>,
 	/// The thread-id prefix the title last carried, for the adoption probe.
@@ -1340,6 +1341,13 @@ impl TerminalManager {
 			suspend::HookState { seen: true, turn_finished: true, ..Default::default() };
 	}
 
+	/// A hook payload as the session's tools server hands it over. For tests only.
+	#[cfg(test)]
+	pub(crate) fn hook(&self, id: &str, body: &str) {
+		let handle = self.terminals.get(id).unwrap().value().clone();
+		on_hook(&id.to_string(), &handle, body, &self.on_adopted);
+	}
+
 	/// Override the binary the manager will spawn. For tests only.
 	#[cfg(test)]
 	pub fn set_binary(&mut self, path: PathBuf) {
@@ -1709,7 +1717,7 @@ impl TerminalManager {
 		project_id: &str,
 		agent: &str,
 		cwd: &Path,
-		hook_target: Arc<OnceLock<Weak<TerminalHandle>>>,
+		hook_target: Arc<OnceLock<(TerminalId, Weak<TerminalHandle>)>>,
 	) -> AppResult<AgentToolsServer> {
 		let store = self.routine_store.clone();
 		let author = session_id.to_string();
@@ -1832,14 +1840,12 @@ impl TerminalManager {
 		// **Resolved late**: the server starts before the handle exists, so a hook
 		// that arrives first has nothing to land on and is dropped — the session
 		// has not started. The body is never logged.
+		let on_adopted = self.on_adopted.clone();
 		let hooks: Arc<dyn Fn(&str) + Send + Sync> = Arc::new(move |text| {
-			if let (Some(handle), Some((event, session))) =
-				(hook_target.get().and_then(Weak::upgrade), suspend::parse_hook(text))
+			if let Some((id, handle)) =
+				hook_target.get().and_then(|(id, handle)| Some((id, handle.upgrade()?)))
 			{
-				let moved = session.is_some_and(|s| !handle.is_session(&s));
-				let mut hooks = handle.hooks.lock();
-				hooks.session_moved |= moved;
-				hooks.apply(event);
+				on_hook(id, &handle, text, &on_adopted);
 			}
 		});
 		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)), Some(hooks))
@@ -2664,7 +2670,7 @@ impl TerminalManager {
 
 		self.terminals.insert(id.clone(), handle.clone());
 		// Fresh per attach and set exactly once, so `set` cannot fail.
-		let _ = hook_target.set(Arc::downgrade(&handle));
+		let _ = hook_target.set((id.clone(), Arc::downgrade(&handle)));
 
 		// **A prompted Claude session announces `Working` at spawn** (F32). The
 		// handle is seeded `Working` silently, and `set_status` only emits on
@@ -3271,19 +3277,32 @@ fn try_adopt(id: &TerminalId, handle: &Arc<TerminalHandle>, payload: &str, on_ad
 	adopt_session(id, handle, adopted, on_adopted);
 }
 
+/// One hook payload from a Claude session. A hook under another session id is
+/// `/clear` (or `/resume`) moving the CLI to that conversation: the session
+/// adopts it, so a resume or a restart brings back the one on screen.
+fn on_hook(id: &TerminalId, handle: &TerminalHandle, text: &str, on_adopted: &AdoptedCb) {
+	let Some((event, session)) = suspend::parse_hook(text) else { return };
+	if let Some(session) = session.filter(|s| handle.effective_id().as_deref() != Some(s)) {
+		adopt_session(id, handle, session, on_adopted);
+	}
+	handle.hooks.lock().apply(event);
+}
+
 fn adopt_session(
 	id: &TerminalId,
 	handle: &TerminalHandle,
 	adopted: String,
 	on_adopted: &AdoptedCb,
 ) {
-	let Some(provisional) = handle.session_id.as_deref() else { return };
+	// The id it answered to until now: a Claude session adopts again on each
+	// `/clear`, and the renderer and the delegations know it by the last one.
+	let Some(provisional) = handle.effective_id() else { return };
 
 	*handle.adopted.lock() = Some(adopted.clone());
 	info!(%id, %provisional, %adopted, "session adopted its agent's id");
 	on_adopted(SessionAdoptedEvent {
 		id: id.clone(),
-		provisional: provisional.to_string(),
+		provisional,
 		adopted,
 		project_id: handle.project_id.clone(),
 	});
@@ -5329,6 +5348,41 @@ mod tests {
 		assert_eq!(suspended.len(), 1);
 		assert_eq!(suspended[0].session_id, opts(80, 24).session_id);
 		assert_eq!(suspended[0].agent, agents::CLAUDE);
+	}
+
+	#[test]
+	fn a_hook_under_a_new_session_id_adopts_it_and_the_session_can_sleep_again() {
+		let (mut mgr, _data, exit) = make_manager();
+		let adopted = Arc::new(StdMutex::new(Vec::<SessionAdoptedEvent>::new()));
+		let seen = adopted.clone();
+		mgr.set_adopted_cb(Arc::new(move |e| seen.lock().unwrap().push(e)));
+		let id = idle_claude(&mgr);
+		let spawned = opts(80, 24).session_id;
+		let stop =
+			|session: &str| format!(r#"{{"hook_event_name":"Stop","session_id":"{session}"}}"#);
+		// `/clear`, then `/clear` again: each hook after it names the new id.
+		let first = "aaaaaaaa-2222-3333-4444-555555555555";
+		let second = "bbbbbbbb-2222-3333-4444-555555555555";
+		mgr.hook(&id, &stop(first));
+		mgr.hook(&id, &stop(first));
+		mgr.hook(&id, &stop(second));
+		assert_eq!(mgr.list()[0].session_id.as_deref(), Some(second));
+		let moves: Vec<_> = adopted
+			.lock()
+			.unwrap()
+			.iter()
+			.map(|e| (e.id.clone(), e.provisional.clone(), e.adopted.clone()))
+			.collect();
+		assert_eq!(
+			moves,
+			vec![
+				(id.clone(), spawned.clone(), first.to_string()),
+				(id.clone(), first.to_string(), second.to_string()),
+			]
+		);
+		assert_eq!(mgr.suspend_idle(later(), 15), 1);
+		assert!(wait_exit(&mgr, &exit, &id).suspended);
+		assert_eq!(mgr.suspended()[0].session_id, second);
 	}
 
 	#[test]

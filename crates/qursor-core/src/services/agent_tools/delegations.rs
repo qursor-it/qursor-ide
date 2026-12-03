@@ -241,16 +241,18 @@ impl Delegations {
 	}
 
 	/// A child's or a parent's agent handed back its own session id (ADR-0062).
+	/// `provisional` is the id it had until now: a Claude session moves on each
+	/// `/clear`.
 	pub fn adopted(&self, provisional: &str, adopted: &str) {
 		let mut projects = Vec::new();
 		let mut child = false;
 		{
 			let mut inner = self.inner.lock();
-			for (id, entry) in inner.entries.iter_mut() {
-				if id == provisional {
+			for entry in inner.entries.values_mut() {
+				if entry.session_id == provisional {
 					entry.session_id = adopted.into();
 					child = true;
-				} else if entry.parent == provisional {
+				} else if entry.parent_view == provisional {
 					entry.parent_view = adopted.into();
 				} else {
 					continue;
@@ -553,6 +555,14 @@ mod tests {
 			("ses_child", "ses_parent")
 		);
 		assert!(store.get("ses_parent", &id).is_err(), "authority stays with the bound caller");
+		// `/clear` in either moves it again, from the id it last took.
+		store.adopted("ses_child", "ses_child_2");
+		store.adopted("ses_parent", "ses_parent_2");
+		let live = &store.list("project").active[0];
+		assert_eq!(
+			(live.session_id.as_str(), live.parent_session_id.as_str()),
+			("ses_child_2", "ses_parent_2")
+		);
 
 		store.complete(&id, "Done").expect("complete");
 		let list = store.list("project");
@@ -560,8 +570,8 @@ mod tests {
 		assert_eq!(
 			list.retired,
 			vec![RetiredDelegate {
-				session_id: "ses_child".into(),
-				parent_session_id: "ses_parent".into()
+				session_id: "ses_child_2".into(),
+				parent_session_id: "ses_parent_2".into()
 			}]
 		);
 		assert_eq!(store.get("parent", &id).expect("result")["summary"], "Done");

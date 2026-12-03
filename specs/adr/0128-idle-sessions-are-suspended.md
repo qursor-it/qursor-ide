@@ -54,9 +54,8 @@ When in doubt the session stays on: the error this accepts is "uses RAM", never
 "lost your request". An Esc-interrupted turn or an Esc-denied permission fires
 no hook, so that session stays awake until the next completed turn. A status
 line with `refreshInterval` produces periodic output and keeps its session
-awake. A tab where `/clear` ran is never suspended: later hooks name a new
-session id, and resuming the tab's own would bring back the pre-clear
-conversation (a gap that predates this: the tab never adopts the new id). A
+awake. After `/clear` later hooks name a new session id: the session adopts
+it (issue #14), so it is suspended and resumed as the conversation on screen. A
 resumed session is suspendable again although an idle resume fires no hook,
 because the core remembers that hooks were live for it. A failed resume can be
 retried once per renderer reload, since the core keeps the session in
