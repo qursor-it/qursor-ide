@@ -750,13 +750,15 @@ pub fn running_count(conn: &Connection, live: &HashSet<String>) -> AppResult<i64
 
 /// A setting that is a whole number, or the default when it is unset or is not
 /// one. A malformed value is a preference to ignore, never a reason to stop
-/// scheduling.
-pub fn numeric_setting(conn: &Connection, key: crate::models::SettingKey, default: i64) -> i64 {
-	crate::services::settings::get(conn, key)
-		.ok()
-		.flatten()
+/// scheduling; a failed read is an error, never the default (issue #13).
+pub fn numeric_setting(
+	conn: &Connection,
+	key: crate::models::SettingKey,
+	default: i64,
+) -> AppResult<i64> {
+	Ok(crate::services::settings::get(conn, key)?
 		.and_then(|v| v.trim().parse::<i64>().ok())
-		.unwrap_or(default)
+		.unwrap_or(default))
 }
 
 // ------------------------------------------------------------------- runner
@@ -929,18 +931,22 @@ impl Runner {
 				"its previous session is still running — close it, or wait for it to finish",
 			);
 		}
-		let cap = self
-			.db
-			.with(|conn| {
-				let cap = numeric_setting(
-					conn,
-					crate::models::SettingKey::RoutinesMaxConcurrent,
-					DEFAULT_MAX_CONCURRENT,
-				)
-				.max(1);
-				Ok((running_count(conn, &live)?, cap))
-			})
-			.unwrap_or((0, DEFAULT_MAX_CONCURRENT));
+		let cap = self.db.with(|conn| {
+			let cap = numeric_setting(
+				conn,
+				crate::models::SettingKey::RoutinesMaxConcurrent,
+				DEFAULT_MAX_CONCURRENT,
+			)?
+			.max(1);
+			Ok((running_count(conn, &live)?, cap))
+		});
+		let cap = match cap {
+			Ok(cap) => cap,
+			Err(e) => {
+				tracing::warn!(error = %e, routine = %routine.name, "could not read the routine cap");
+				return RunNowResult::failed(&e.to_string());
+			}
+		};
 		if cap.0 >= cap.1 {
 			return RunNowResult::capped(&format!(
 				"{} routine sessions are already running, which is the limit in Settings → Routines",
@@ -971,13 +977,13 @@ impl Runner {
 				conn,
 				crate::models::SettingKey::RoutinesMaxConcurrent,
 				DEFAULT_MAX_CONCURRENT,
-			)
+			)?
 			.max(1);
 			let default_catchup = numeric_setting(
 				conn,
 				crate::models::SettingKey::RoutinesCatchupHours,
 				DEFAULT_CATCHUP_HOURS,
-			);
+			)?;
 			let running = running_count(conn, &live)?;
 			let claimed = claimed_routine_ids(conn)?;
 			let planned = plan(&routines, &live, &claimed, now_ms, default_catchup, cap, running);
@@ -1090,16 +1096,19 @@ impl Runner {
 				return Vec::new();
 			}
 		};
-		let default_catchup = self
-			.db
-			.with(|conn| {
-				Ok(numeric_setting(
-					conn,
-					crate::models::SettingKey::RoutinesCatchupHours,
-					DEFAULT_CATCHUP_HOURS,
-				))
-			})
-			.unwrap_or(DEFAULT_CATCHUP_HOURS);
+		let default_catchup = match self.db.with(|conn| {
+			numeric_setting(
+				conn,
+				crate::models::SettingKey::RoutinesCatchupHours,
+				DEFAULT_CATCHUP_HOURS,
+			)
+		}) {
+			Ok(hours) => hours,
+			Err(e) => {
+				tracing::warn!(error = %e, "could not read the routine catch-up setting");
+				return Vec::new();
+			}
+		};
 
 		let mut out = Vec::new();
 		for claim in pending {
@@ -1656,14 +1665,57 @@ mod tests {
 		let (_tmp, db) = db();
 		db.with(|conn| {
 			use crate::models::SettingKey;
-			assert_eq!(numeric_setting(conn, SettingKey::RoutinesMaxConcurrent, 2), 2);
+			assert_eq!(numeric_setting(conn, SettingKey::RoutinesMaxConcurrent, 2)?, 2);
 			crate::services::settings::set(conn, SettingKey::RoutinesMaxConcurrent, Some("4"))?;
-			assert_eq!(numeric_setting(conn, SettingKey::RoutinesMaxConcurrent, 2), 4);
+			assert_eq!(numeric_setting(conn, SettingKey::RoutinesMaxConcurrent, 2)?, 4);
 			crate::services::settings::set(conn, SettingKey::RoutinesMaxConcurrent, Some("lots"))?;
-			assert_eq!(numeric_setting(conn, SettingKey::RoutinesMaxConcurrent, 2), 2);
+			assert_eq!(numeric_setting(conn, SettingKey::RoutinesMaxConcurrent, 2)?, 2);
 			Ok(())
 		})
 		.unwrap();
+	}
+
+	#[test]
+	fn a_failing_settings_read_is_an_error_not_the_default() {
+		let (_tmp, db) = db();
+		db.with(|conn| {
+			conn.execute("DROP TABLE settings", [])?;
+			let read = numeric_setting(conn, crate::models::SettingKey::RoutinesMaxConcurrent, 2);
+			assert!(read.is_err(), "{read:?}");
+			Ok(())
+		})
+		.unwrap();
+	}
+
+	#[derive(Default)]
+	struct CountingSink(parking_lot::Mutex<usize>);
+
+	impl EventSink for CountingSink {
+		fn emit(&self, _event: CoreEvent) {
+			*self.0.lock() += 1;
+		}
+	}
+
+	#[test]
+	fn a_tick_that_cannot_read_its_settings_fires_nothing() {
+		let (tmp, db) = db();
+		let now = at(2026, 8, 20, 12, 0);
+		db.with(|conn| {
+			// A folder that exists, so a fire would reach the sink.
+			conn.execute(
+				"UPDATE projects SET real_path = ?1 WHERE id = 'p1'",
+				[tmp.path().to_string_lossy()],
+			)?;
+			let due = RoutineInput { cron: "0 11 * * *".into(), ..input() };
+			create(conn, &due, None, at(2026, 8, 20, 10, 0))?;
+			conn.execute("DROP TABLE settings", [])?;
+			Ok(())
+		})
+		.unwrap();
+		let sink = std::sync::Arc::new(CountingSink::default());
+		let runner = Runner::new(db.clone(), sink.clone(), std::sync::Arc::new(HashSet::new));
+		runner.tick(now);
+		assert_eq!(*sink.0.lock(), 0);
 	}
 
 	#[test]

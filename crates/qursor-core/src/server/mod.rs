@@ -354,7 +354,7 @@ async fn suspend_idle(shared: Arc<Shared>) {
 				// we cannot read suspends nothing this tick.
 				let minutes = match core
 					.db
-					.read(|c| Ok(numeric_setting(c, SettingKey::SessionSuspendMinutes, DEFAULT_MINUTES)))
+					.read(|c| numeric_setting(c, SettingKey::SessionSuspendMinutes, DEFAULT_MINUTES))
 				{
 					Ok(minutes) => minutes,
 					Err(error) => {
