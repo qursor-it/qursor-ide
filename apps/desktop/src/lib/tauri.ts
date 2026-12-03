@@ -940,6 +940,17 @@ export const events = {
 	onAgentTerminalRun: (cb: (p: AgentRunEvent) => void) => onCore('agentTerminalRun', cb),
 	/** An agent command waits for the human's yes or no (ADR-0110). */
 	onAgentTerminalConfirm: (cb: (p: ConfirmEvent) => void) => onCore('agentTerminalConfirm', cb),
+	/** The core's socket came up, first or again. Heard ahead of every event on
+	 *  it, so ahead of the confirmations and delegations the core announces again
+	 *  to a renderer that joins: a list of them starts over here. */
+	onCoreConnected: async (cb: () => void): Promise<UnlistenFn> => {
+		const client = coreClient();
+		let state = client.status().state;
+		return client.onStatus((s) => {
+			if (s.state === 'connected' && state !== 'connected') cb();
+			state = s.state;
+		});
+	},
 	onQuitRequested: (cb: (p: QuitRequestedEvent) => void) =>
 		listen<QuitRequestedEvent>('app:quit-requested', cb),
 	/** The window came to the front. Tauri's own event, not ours — it is what

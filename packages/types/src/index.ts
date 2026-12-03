@@ -1127,7 +1127,8 @@ export type AppError =
 	 *  the SHA-256 fingerprint the human is asked to confirm before retrying
 	 *  with it. */
 	| { kind: 'HostKey'; message: string }
-	/** A file changed on disk since it was last read; nothing was written. */
+	/** What was asked about changed since it was last read: a file on disk
+	 *  (nothing was written), a delegation already decided. */
 	| { kind: 'Conflict'; message: string };
 
 /**

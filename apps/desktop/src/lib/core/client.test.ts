@@ -500,6 +500,20 @@ describe('core client', () => {
 		expect(seen).toEqual(['connecting', 'connected', 'connecting']);
 	});
 
+	it('a_reconnect_is_reported_ahead_of_the_events_after_it', async () => {
+		const { client, ws } = await connected();
+		const seen: string[] = [];
+		client.onStatus((s) => seen.push(s.state));
+		client.on('delegationsChanged', () => seen.push('event'));
+		ws.onclose?.();
+		await vi.advanceTimersByTimeAsync(2_000);
+		const next = latest();
+		next.onopen?.();
+		next.receive(SERVER_INFO);
+		next.receive({ type: 'event', event: 'delegationsChanged', payload: { projectId: 'p' } });
+		expect(seen).toEqual(['connecting', 'connected', 'event']);
+	});
+
 	it('status_is_failed_after_a_refusal', async () => {
 		const client = connectCore(async () => ({ url: 'ws://x', secret: 'wrong', hostId: 'h' }));
 		for (let i = 0; i < 3; i++) {

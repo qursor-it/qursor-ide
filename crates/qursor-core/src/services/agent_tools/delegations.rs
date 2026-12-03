@@ -174,10 +174,10 @@ impl Delegations {
 	) -> AppResult<Option<SessionStart>> {
 		let (project, launch) = {
 			let mut inner = self.inner.lock();
-			let entry = inner.entries.get_mut(id).ok_or_else(unavailable)?;
+			let entry = inner.entries.get_mut(id).ok_or_else(decided)?;
 			entry.expire();
 			if !matches!(entry.state, State::Pending) {
-				return Err(unavailable());
+				return Err(decided());
 			}
 			let launch = if approve && parent_live(&entry.parent) {
 				entry.state = State::Approved;
@@ -456,6 +456,12 @@ fn unavailable() -> AppError {
 	AppError::InvalidInput("this delegation is unavailable to the session".into())
 }
 
+/// A decision on a delegation no longer waiting for one: decided in another
+/// window, or expired, while its dialog was up. The renderer says so, not an error.
+fn decided() -> AppError {
+	AppError::Conflict("this delegation is no longer waiting for a decision".into())
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -517,7 +523,7 @@ mod tests {
 		assert_eq!(pending[0].delegation_id.as_deref(), Some(id.as_str()));
 		assert!(store.decide(&id, true, |parent| parent == "parent").expect("decision").is_some());
 		assert!(store.pending_launches().is_empty(), "approved is no longer pending");
-		assert!(store.decide(&id, true, |_| true).is_err());
+		assert!(matches!(store.decide(&id, true, |_| true), Err(AppError::Conflict(_))));
 		assert!(store.begin(&opts(&launch), |_| true).expect("start"));
 		store.started(&id, true);
 		assert!(store.complete("other", "wrong session").is_err());

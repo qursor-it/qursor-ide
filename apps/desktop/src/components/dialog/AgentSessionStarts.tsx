@@ -7,13 +7,14 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
+	toast,
 } from '@factorai/ui';
 import { disposeTerminal, startAgentSession } from '@components/terminal/Terminal';
 import { useSessionTitles } from '@hooks/useSessionTitles';
 import { agentName } from '@lib/agents';
 import { queryKeys } from '@lib/queryKeys';
 import { showErrorNotice } from '@lib/errorNotice';
-import { formatError } from '@lib/errors';
+import { formatError, isAppError } from '@lib/errors';
 import { cmd, events } from '@lib/tauri';
 import { useTerminalStore } from '@store/terminalStore';
 import { useQueryClient } from '@tanstack/react-query';
@@ -27,6 +28,21 @@ export function addRequest(
 	event: AgentSessionStartEvent,
 ): AgentSessionStartEvent[] {
 	return items.some((item) => item.delegationId === event.delegationId) ? items : [...items, event];
+}
+
+/** Approve or decline a delegation. One the core no longer has waiting was
+ *  decided elsewhere, or expired, while this dialog was up: said, not an error. */
+export async function resolveRequest(id: string, approve: boolean): Promise<void> {
+	try {
+		const launch = await cmd.resolveDelegation(id, approve);
+		if (launch) {
+			useTerminalStore.getState().markDelegate(id);
+			startAgentSession(id, launch);
+		}
+	} catch (error) {
+		if (isAppError(error) && error.kind === 'Conflict') toast('This request was already handled');
+		else showErrorNotice(`Could not resolve the delegation: ${formatError(error)}`);
+	}
 }
 
 /** F50 session starts and delegation approval. */
@@ -85,9 +101,13 @@ export function AgentSessionStarts() {
 				})
 				.catch((error) => console.error('list_delegations failed', error));
 		});
+		// The core announces every delegation still waiting to a renderer that
+		// joins; one decided while the socket was down is not among them.
+		const connected = events.onCoreConnected(() => setRequests([]));
 		return () => {
 			void listener.then((off) => off());
 			void changes.then((off) => off());
+			void connected.then((off) => off());
 		};
 	}, [queryClient, router]);
 
@@ -96,13 +116,7 @@ export function AgentSessionStarts() {
 		if (!id || busy) return;
 		setBusy(true);
 		try {
-			const launch = await cmd.resolveDelegation(id, approve);
-			if (launch) {
-				useTerminalStore.getState().markDelegate(id);
-				startAgentSession(id, launch);
-			}
-		} catch (error) {
-			showErrorNotice(`Could not resolve the delegation: ${formatError(error)}`);
+			await resolveRequest(id, approve);
 		} finally {
 			setRequests((items) => items.filter((item) => item.delegationId !== id));
 			setBusy(false);

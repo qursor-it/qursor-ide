@@ -23,11 +23,23 @@ export function useServerEvents() {
 				useServerStore.getState().setRunning(e.terminalId, e.running ? e.command : null),
 			),
 		);
+		// Cards shown before the last reconnect: one the core announces again is
+		// back, not new.
+		let shown = new Set<string>();
+		keep(
+			events.onCoreConnected(() => {
+				// The core announces every confirmation still waiting to a renderer
+				// that joins; one that ended while the socket was down is not among them.
+				shown = new Set(useServerStore.getState().confirms.map((c) => c.id));
+				useServerStore.setState({ confirms: [] });
+			}),
+		);
 		keep(
 			events.onAgentTerminalConfirm((c) => {
-				// The core announces a waiting one again on every reconnect.
+				// One created as a renderer joins can come both ways.
 				if (useServerStore.getState().confirms.some((x) => x.id === c.id)) return;
 				useServerStore.getState().addConfirm(c);
+				if (shown.has(c.id)) return;
 				const s = useServerStore.getState();
 				const visible =
 					useGitModeStore.getState().mode === 'servers' &&

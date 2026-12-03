@@ -34,7 +34,8 @@ pub enum AppError {
 	/// SHA-256 fingerprint the human is asked to confirm (F45).
 	#[error("unknown host key: {0}")]
 	HostKey(String),
-	/// A file changed on disk since it was last read; nothing was written.
+	/// What was asked about changed since it was last read: a file on disk
+	/// (nothing was written), a delegation already decided.
 	#[error("conflict: {0}")]
 	Conflict(String),
 }
