@@ -2453,14 +2453,28 @@ impl TerminalManager {
 		let mut opencode_signal = None;
 		cmd.env_remove(opencode::TOOLS_TOKEN_ENV);
 		cmd.env_remove(opencode::SESSION_SIGNAL_ENV);
+		cmd.env_remove(opencode::STATUS_SIGNAL_ENV);
+		cmd.env_remove(opencode::STATUS_SESSION_ENV);
 		if env_agent.id == agents::OPENCODE {
-			if let Some(dir) = self.opencode_signal_dir.as_deref().filter(|_| {
-				uses_agent_binary
-					&& req.session_id.as_deref().is_some_and(|id| !opencode::is_session_id(id))
-			}) {
-				match opencode::SessionSignal::create(dir) {
+			// Every OpenCode PTY gets a status signal, resume or not; only a
+			// provisional session has an id for the plugin to report (ADR-0122,
+			// ADR-0129). `argv[0]` is the binary `argv_for` already resolved, so
+			// the version probe is the same cached one that admitted the spawn.
+			if let Some(dir) = self.opencode_signal_dir.as_deref().filter(|_| uses_agent_binary) {
+				let version = opencode_version(Path::new(&argv[0]));
+				let provisional =
+					req.session_id.as_deref().is_some_and(|id| !opencode::is_session_id(id));
+				match opencode::SessionSignal::create(dir, version.as_deref(), provisional) {
 					Ok(signal) => {
-						cmd.env(opencode::SESSION_SIGNAL_ENV, signal.path());
+						if let Some(path) = signal.path() {
+							cmd.env(opencode::SESSION_SIGNAL_ENV, path);
+						}
+						cmd.env(opencode::STATUS_SIGNAL_ENV, signal.status_path());
+						if let Some(id) =
+							req.session_id.as_deref().filter(|id| opencode::is_session_id(id))
+						{
+							cmd.env(opencode::STATUS_SESSION_ENV, id);
+						}
 						opencode_signal = Some(signal);
 					}
 					Err(e) => warn!(error = %e, "could not track this OpenCode session"),
@@ -3053,10 +3067,12 @@ fn spawn_reader(
 	let buf_r = buffer.clone();
 	let eof_r = eof.clone();
 	let handle_r = handle.clone();
-	// The flusher asks this which session it is serving, per tick.
+	// The flusher asks this which session it is serving, per tick. It also
+	// reads the OpenCode plugin's status file, so it needs the same callback.
 	let handle_f = handle.clone();
 	let id_r = id.clone();
 	let on_reader_adopted = on_adopted.clone();
+	let on_flush_status = on_status.clone();
 	std::thread::Builder::new()
 		.name(format!("term-reader-{id}"))
 		.spawn(move || {
@@ -3124,8 +3140,10 @@ fn spawn_reader(
 				// background when it started is the common case for the one you
 				// switch to (PERF-14).
 				std::thread::sleep(flush_window(&ui, &id));
-				if let Some(signal) =
-					handle_f.opencode_signal.as_ref().filter(|_| !adoption_checked)
+				if let Some(signal) = handle_f
+					.opencode_signal
+					.as_ref()
+					.filter(|signal| !adoption_checked && signal.is_provisional())
 				{
 					let mut last = handle_f.last_probe.lock();
 					if handle_f.adopted.lock().is_none()
@@ -3150,6 +3168,15 @@ fn spawn_reader(
 							}
 						}
 					}
+				}
+				// OpenCode has no title dialect to classify. Its plugin writes
+				// the state beside the adoption signal (ADR-0129); reading it
+				// here keeps the same loop that already wakes this PTY, and
+				// `set_status` drops a repeat before it can reach the renderer.
+				if let Some(next) =
+					handle_f.opencode_signal.as_ref().and_then(|signal| signal.status())
+				{
+					set_status(&id, &handle_f, next, &on_flush_status);
 				}
 				let chunk = {
 					let mut buf = buffer.lock();
@@ -4469,6 +4496,70 @@ mod tests {
 
 		let _ = mgr.kill(&id);
 		assert_eq!(got.as_deref(), Some(id.as_str()), "no waiting_input event for the title");
+	}
+
+	/// The state an OpenCode plugin writes has to reach the event too, through
+	/// the flusher that already wakes for this PTY. `opencode::SessionSignal`'s
+	/// tests cover the file; this one covers the wiring (ADR-0129).
+	#[cfg(unix)]
+	#[test]
+	fn an_opencode_status_file_moves_the_status() {
+		use std::os::unix::fs::PermissionsExt;
+
+		let tmp = tempfile::tempdir().unwrap();
+		let bin = tmp.path().join("opencode");
+		std::fs::write(
+			&bin,
+			"#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 1.18.30; exit 0; fi\nsleep 30\n",
+		)
+		.unwrap();
+		std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+		let signals = tmp.path().join("signals");
+		opencode::prepare_signal_dir(&signals).unwrap();
+		let statuses: Arc<StdMutex<Vec<TerminalStatusEvent>>> = Arc::new(StdMutex::new(Vec::new()));
+		let sc = statuses.clone();
+		let mut mgr = TerminalManager::with_callbacks(
+			PathBuf::from("/nonexistent-claude-dir"),
+			Arc::new(|_| {}),
+			Arc::new(move |e| sc.lock().unwrap().push(e)),
+			Arc::new(|_| {}),
+			crate::test_support::handle(),
+		)
+		.with_opencode_signal_dir(signals);
+		mgr.set_binary(bin);
+		let mut o = opts(80, 24);
+		o.agent = Some(agents::OPENCODE.to_string());
+		o.session_id = "ses_abc123".into();
+		let id = mgr.spawn(o).expect("spawn");
+		let handle = mgr.terminals.get(&id).expect("handle").value().clone();
+		let status_path = handle
+			.opencode_signal
+			.as_ref()
+			.expect("an OpenCode PTY has a status signal")
+			.status_path()
+			.to_path_buf();
+
+		let saw = |status: TerminalStatus| {
+			let deadline = std::time::Instant::now() + Duration::from_secs(5);
+			loop {
+				if statuses.lock().unwrap().iter().any(|e| e.id == id && e.status == status) {
+					return true;
+				}
+				if std::time::Instant::now() > deadline {
+					return false;
+				}
+				std::thread::sleep(Duration::from_millis(25));
+			}
+		};
+
+		std::fs::write(&status_path, "working").unwrap();
+		assert!(saw(TerminalStatus::Working), "no working event from the status file");
+		std::fs::write(&status_path, "waiting_input").unwrap();
+		assert!(saw(TerminalStatus::WaitingInput), "no waiting event from the status file");
+		assert_eq!(mgr.working_count(), 0, "the plugin said the turn ended");
+
+		let _ = mgr.kill(&id);
 	}
 
 	/// A shell's spawn request: a project, a pane key, and **no session id at

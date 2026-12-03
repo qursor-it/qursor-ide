@@ -7435,8 +7435,21 @@ The sidebar
 shows the persisted title and opens the same OpenCode session and profile
 after a restart. Fresh terminals adopt the ID reported by their own OpenCode
 process. OpenCode keeps the transcript and manages its deletion.
-See [ADR-0122](adr/0122-opencode-session-metadata-is-read-only.md) and
-[ADR-0123](adr/0123-open-code-sessions-follow-workspace-folders.md).
+
+**Status.** OpenCode writes no terminal title Qursor can classify, so every
+OpenCode PTY gets a per-session plugin that reports the root session's state
+beside the id signal (ADR-0129). The core reads it in the PTY flusher:
+`busy`/`retry` is `working`, `idle` is `waiting_input`; until the plugin has
+said anything the dot stays the hollow `unknown`. The plugin is picked by the
+CLI's major version — 1.x uses its event hook (`session.status`,
+`session.idle`, `permission.*`), and a 2.x adapter is written against
+`setup(ctx)` / `ctx.event.subscribe()` (`session.execution.*`) — but 2.x spawn
+is still refused until its store and resume arguments are verified, so the 2.x
+adapter is ready and dormant.
+
+See [ADR-0122](adr/0122-opencode-session-metadata-is-read-only.md),
+[ADR-0123](adr/0123-open-code-sessions-follow-workspace-folders.md) and
+[ADR-0129](adr/0129-open-code-status-comes-from-a-plugin-signal.md).
 
 ## F31 — Pull requests from the project's remote, through `gh`
 
