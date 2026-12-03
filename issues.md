@@ -186,23 +186,27 @@ On Windows a session's whole tree dies with its Job Object. On POSIX, `TerminalH
 
 ## #13 `numeric_setting` turns a SQL error into the default
 
-**State:** open · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** review of the session suspend work (ADR-0128)
+**State:** closed (8fa4d6d, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** review of the session suspend work (ADR-0128)
 
 `numeric_setting` (`crates/qursor-core/src/services/routines.rs` ~:755) reads with `settings::get(...).ok()`, so a failing query reads as "unset" and returns the default. Owner rule: no default hides an error. Routines use it, and now the suspend tick too (`sessionSuspendMinutes`).
 
-- [ ] Return the error (or log it and skip the pass) instead of the default; keep the default only for a missing row.
-- [ ] A test with a failing settings read.
+- [x] Return the error (or log it and skip the pass) instead of the default; keep the default only for a missing row.
+- [x] A test with a failing settings read.
+
+Closed: `numeric_setting` returns `AppResult<i64>`; the default stays for a missing row and for a value that is not a whole number. The routine tick and the suspend tick log the error and skip the pass, the catch-up sweep emits nothing, and Run now reports it as a failure.
 
 ---
 
 ## #14 `/clear` gives a Claude tab a new session id the tab never adopts
 
-**State:** open · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** final review of the session suspend work (ADR-0128), confirmed on Claude Code 2.1.333
+**State:** closed (731373c, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** final review of the session suspend work (ADR-0128), confirmed on Claude Code 2.1.333
 
 After `/clear` the CLI continues under a new session id: later hook payloads carry it (seen 31936665 -> 3bb861d8). The tab and the core keep the id it was spawned with, so a restart (F16) or a resume brings back the pre-clear conversation. Since ADR-0128 such a tab is never suspended (`HookState::session_moved`), which avoids the wrong resume but leaves the process alive.
 
-- [ ] Adopt the hook's `session_id` as the terminal's id, through the path Codex already uses (`adopt_session` in `crates/qursor-core/src/services/terminal.rs`, `SessionAdoptedEvent` to the renderer).
-- [ ] Then let a `/clear`-ed session be suspended again (drop the `session_moved` blocker or reset it on adoption). Test both.
+- [x] Adopt the hook's `session_id` as the terminal's id, through the path Codex already uses (`adopt_session` in `crates/qursor-core/src/services/terminal.rs`, `SessionAdoptedEvent` to the renderer).
+- [x] Then let a `/clear`-ed session be suspended again (drop the `session_moved` blocker or reset it on adoption). Test both.
+
+Closed: a hook under an id other than the session's current one adopts it, once per `/clear`; the event's `provisional` is the id the session had until then, which is what the renderer's rebind and the delegations (now matched on their current child and parent ids) know it by. `session_moved` is gone, so a cleared session is suspended and resumed under its new id.
 
 ---
 
