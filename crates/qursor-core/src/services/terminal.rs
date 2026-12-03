@@ -5416,6 +5416,25 @@ mod tests {
 	}
 
 	#[test]
+	fn a_missing_suspended_file_is_the_empty_set() {
+		let dir = tempfile::TempDir::new().unwrap();
+		let mgr = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		assert!(mgr.suspended().is_empty());
+		assert!(!dir.path().join("suspended.json.bad").exists());
+	}
+
+	#[test]
+	fn a_suspended_file_that_cannot_be_read_is_set_aside() {
+		let dir = tempfile::TempDir::new().unwrap();
+		// A directory in its place: the read fails with something other than NotFound.
+		std::fs::create_dir(dir.path().join("suspended.json")).unwrap();
+		let mgr = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		assert!(mgr.suspended().is_empty());
+		assert!(!dir.path().join("suspended.json").exists());
+		assert!(dir.path().join("suspended.json.bad").is_dir());
+	}
+
+	#[test]
 	fn a_session_start_older_than_starts_kept_is_dropped() {
 		let mgr = make_manager().0;
 		let start = |prompt: &str| SessionStart {
