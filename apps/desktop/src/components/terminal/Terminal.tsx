@@ -1200,8 +1200,8 @@ function ensureTerminal(
  *
  * **The old screen stays until the new one draws.** It moves to
  * `resumingKey`; the new xterm is built hidden under the session's own key and
- * takes its place at its first byte of output, which is when the old one is
- * disposed. Claude reprints the conversation itself on `--resume`, so drawing
+ * takes its place at its first output that draws a character, which is when the
+ * old one is disposed. Claude reprints the conversation itself on `--resume`, so drawing
  * into a fresh xterm is what keeps the history from appearing twice.
  *
  * **Keys typed into the old screen are held** (`PooledTerm.held`) and sent
@@ -1292,7 +1292,17 @@ export function resumeSuspended(
 	const typedOnNew = next.term.onKey(() => {
 		if (old.held) finish();
 	});
+	// The first output that draws something: a TUI opens with modes and a title,
+	// and swapping on those would show a blank screen until it redraws. A
+	// visible row with a character on it is the signal; the scan stops with the
+	// swap.
 	const firstOutput = next.term.onWriteParsed(() => {
+		const buffer = next.term.buffer.active;
+		let drawn = false;
+		for (let y = 0; y < next.term.rows && !drawn; y++) {
+			drawn = !!buffer.getLine(buffer.viewportY + y)?.translateToString(true);
+		}
+		if (!drawn) return;
 		firstOutput.dispose();
 		// Only onto the screen if the old one is still on it: the tab may have been
 		// left meanwhile, and the new one then waits hidden for its next mount.

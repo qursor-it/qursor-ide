@@ -63,6 +63,17 @@ const { FakeTerm, core, outputs, terms } = vi.hoisted(() => {
 		dispose() {
 			this.disposals++;
 		}
+		/** One line holding what was written so far, where a chunk that opens
+		 *  with an escape (modes, a title) draws nothing. */
+		get buffer() {
+			const text = this.written.filter((w) => !w.startsWith('\x1b')).join('');
+			return {
+				active: {
+					viewportY: 0,
+					getLine: (y: number) => (y === 0 ? { translateToString: () => text } : undefined),
+				},
+			};
+		}
 	}
 	/** Every xterm built, in order — the last is the one a resume just made. */
 	const terms: FakeTerm[] = [];
@@ -224,6 +235,23 @@ describe('resumeSuspended (issue #10)', () => {
 		expect(old.host.parentElement).toBeNull();
 		expect(next.style.visibility).toBe('');
 		expect(next.parentElement).toBe(container);
+	});
+
+	it('output_that_draws_nothing_does_not_swap_the_screens', async () => {
+		vi.mocked(cmd.terminalSpawn).mockResolvedValue({ id: 'pty-12', agent: 'claude', slot: 1 });
+		const { container, old } = suspendedScreen('s12');
+
+		await resumeSuspended('s12', 'p1', '/p');
+		await tick();
+		const next = resumedHost(container);
+		// Bracketed paste on and a window title, as a TUI opens: nothing drawn.
+		outputs.get('pty-12')?.(encoder.encode('\x1b[?2004h\x1b]0;claude\x07'));
+		expect(old.term.disposed).toBe(false);
+		expect(next.style.visibility).toBe('hidden');
+
+		outputs.get('pty-12')?.(encoder.encode('resumed'));
+		expect(old.term.disposed).toBe(true);
+		expect(next.style.visibility).toBe('');
 	});
 
 	it('a_failed_resume_clears_suspended_and_does_not_retry', async () => {
