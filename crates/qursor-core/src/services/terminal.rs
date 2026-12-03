@@ -5416,6 +5416,29 @@ mod tests {
 	}
 
 	#[test]
+	fn a_session_start_older_than_starts_kept_is_dropped() {
+		let mgr = make_manager().0;
+		let start = |prompt: &str| SessionStart {
+			delegation_id: None,
+			parent_session_id: None,
+			auto_approved: false,
+			project_id: "p1".into(),
+			agent: "claude".into(),
+			prompt: prompt.into(),
+			cwd: "/p1".into(),
+		};
+		let stale = Instant::now()
+			.checked_sub(STARTS_KEPT + Duration::from_secs(1))
+			.expect("the clock has run longer than STARTS_KEPT");
+		mgr.session_starts.lock().push((stale, start("stale")));
+		mgr.session_starts.lock().push((Instant::now(), start("fresh")));
+		let prompts: Vec<_> =
+			mgr.pending_session_starts().into_iter().map(|s| s.prompt).collect();
+		assert_eq!(prompts, ["fresh"]);
+		assert!(mgr.pending_session_starts().is_empty());
+	}
+
+	#[test]
 	fn a_resumed_session_starts_with_its_turn_finished() {
 		let (mgr, _data, exit) = make_manager();
 		let fresh = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
