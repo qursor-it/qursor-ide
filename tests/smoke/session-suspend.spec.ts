@@ -68,3 +68,37 @@ test('@smoke a suspended tab resumes once when the window comes back to it', asy
 		.toEqual(['hi']);
 	expect(await calls(page, 'terminal_spawn')).toHaveLength(2);
 });
+
+/** Open the session, have the core suspend it, and bring the window back: the
+ *  tab is resuming, on the screen it left. */
+async function resumeBehindTheOldScreen(page: Page) {
+	await installMockBridge(page, fixtureOneProjectOneSession());
+	await page.goto('/');
+	await page.locator('aside').getByText('foo').click();
+	await page.getByText('Refactor the auth middleware').click();
+	await output(page, 'before the suspension');
+	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('before the suspension');
+	await emit(page, 'tauri://blur', null);
+	await emit(page, 'terminal:exit', {
+		id: TERMINAL_ID,
+		code: null,
+		killed: true,
+		suspended: true,
+	});
+	await emit(page, 'tauri://focus', null);
+	const tab = page.getByTestId('session-tabs').getByRole('tab');
+	await expect(tab.locator('[title="Resuming…"]')).toHaveCount(1);
+	await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(2);
+}
+
+test('@smoke the screen a session resumes behind follows the window size', async ({ page }) => {
+	await resumeBehindTheOldScreen(page);
+	const rows = page.locator('.xterm:visible .xterm-rows > div');
+	const before = await rows.count();
+	const size = page.viewportSize() as { width: number; height: number };
+
+	await page.setViewportSize({ width: size.width, height: size.height - 200 });
+
+	await expect.poll(() => rows.count()).toBeLessThan(before);
+	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('before the suspension');
+});

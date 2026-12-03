@@ -1486,8 +1486,13 @@ export function Terminal({
 			//
 			// This and the teardown read the pool when they run, not `entry`: a resume
 			// replaces this session's xterm while it is on screen, and keeps the old
-			// one beside it until then (`resumeSuspended`).
-			const ro = new ResizeObserver(() => fitToHost(pool.get(sessionId) ?? entry));
+			// one beside it until then (`resumeSuspended`): the one on show, so it is
+			// fitted too.
+			const ro = new ResizeObserver(() => {
+				fitToHost(pool.get(sessionId) ?? entry);
+				const resuming = pool.get(resumingKey(sessionId));
+				if (resuming) fitToHost(resuming);
+			});
 			ro.observe(container);
 
 			teardown = () => {
