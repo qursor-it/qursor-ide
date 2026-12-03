@@ -20,7 +20,7 @@ const requestQuit = (page: Page, keepSupported: boolean, coreSharesAppJob = fals
 			}),
 		[keepSupported, coreSharesAppJob],
 	);
-const JOB_NOTE = "Sessions can't outlive the app when it is started from this launcher.";
+const JOB_NOTE = "Sessions can't outlive the app while the core runs inside its launcher's job.";
 const calls = (page: Page, name: string) =>
 	page.evaluate(
 		(name) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === name),

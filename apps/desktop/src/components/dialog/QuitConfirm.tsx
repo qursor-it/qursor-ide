@@ -90,7 +90,7 @@ export function QuitConfirm() {
 				</DialogHeader>
 				{sharesJob && (
 					<p className="text-muted-foreground text-xs">
-						Sessions can't outlive the app when it is started from this launcher.
+						Sessions can't outlive the app while the core runs inside its launcher's job.
 					</p>
 				)}
 				<div className="flex items-center gap-1.5 text-secondary-foreground text-sm">
