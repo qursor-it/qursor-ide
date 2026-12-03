@@ -50,7 +50,8 @@ const BACKOFF_MAX_MS = 2_000;
 /** Connections the core closes before its `server_info` — a wrong secret —
  *  before the client gives up rather than retry forever. */
 const MAX_REFUSALS = 3;
-/** Output held for slots not bound yet, all slots together. */
+/** Output held for slots not bound yet, all slots together. A snapshot is not
+ *  counted: the core caps it already, and it is the screen the pane reopens to. */
 const EARLY_MAX = 1024 * 1024;
 
 interface Attachment {
@@ -98,6 +99,9 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	 *  it hands it out, so its snapshot and output can come ahead of the response,
 	 *  or of the `attach` that takes a spawned slot. */
 	const early = new Map<number, Uint8Array[]>();
+	/** Held slots that began with a snapshot: what they hold is one attach's
+	 *  answer, so it is kept whole and not counted in `earlyBytes`. */
+	const snapshots = new Set<number>();
 	let earlyBytes = 0;
 	/** Slots whose output is dropped, not held: detached until the core confirms,
 	 *  or past `EARLY_MAX` until bound. */
@@ -156,7 +160,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	const takeEarly = (slot: number): Uint8Array[] => {
 		const held = early.get(slot) ?? [];
 		early.delete(slot);
-		for (const bytes of held) earlyBytes -= bytes.length;
+		if (!snapshots.delete(slot)) for (const bytes of held) earlyBytes -= bytes.length;
 		return held;
 	};
 
@@ -165,12 +169,14 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		const held = early.get(slot) ?? [];
 		early.set(slot, held);
 		held.push(bytes);
+		if (snapshots.has(slot)) return;
 		earlyBytes += bytes.length;
 		if (earlyBytes <= EARLY_MAX) return;
 		// The largest holds at least what just came, so dropping it is enough.
 		let largest = slot;
 		let size = 0;
 		for (const [s, chunks] of early) {
+			if (snapshots.has(s)) continue;
 			const n = chunks.reduce((sum, b) => sum + b.length, 0);
 			if (n > size) [largest, size] = [s, n];
 		}
@@ -305,6 +311,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		bySlot.clear();
 		spawned.clear();
 		early.clear();
+		snapshots.clear();
 		earlyBytes = 0;
 		unwanted.clear();
 		deferred.clear();
@@ -378,8 +385,11 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 			if (typeof e.data === 'string') return onText(JSON.parse(e.data) as ServerMsg);
 			// The view goes straight to xterm: no copy, no base64 (§4).
 			const frame = decodeFrame(e.data as ArrayBuffer);
-			// The snapshot's bytes are output like any other; its begin and end need
-			// nothing, since only an xterm that has never had a byte asks for one.
+			// The snapshot's bytes are output like any other, since only an xterm that
+			// has never had a byte asks for one. Its begin, first on a slot not bound
+			// yet, only marks what is held from then on as one attach's answer.
+			const fresh = !bySlot.has(frame.slot) && !early.has(frame.slot) && !unwanted.has(frame.slot);
+			if (frame.op === Op.SnapshotBegin && fresh) snapshots.add(frame.slot);
 			if (frame.op === Op.Output || frame.op === Op.SnapshotData) {
 				const att = bySlot.get(frame.slot);
 				if (att) att.onOutput(frame.payload);

@@ -382,6 +382,42 @@ describe('core client', () => {
 		warn.mockRestore();
 	});
 
+	it('a_snapshot_past_the_cap_ahead_of_its_attach_response_arrives_whole', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const { client, ws } = await connected();
+		// Two panes reopened at once, each with a 2 MiB screen (the core caps at 4 MiB).
+		const chunks = (fill: number) =>
+			Array.from({ length: 32 }, (_, i) => new Uint8Array(64 * 1024).fill(fill + i));
+		const panes = [
+			{ terminalId: 't1', slot: 1, snapshot: chunks(0) },
+			{ terminalId: 't2', slot: 2, snapshot: chunks(100) },
+		].map((p) => {
+			const out: Uint8Array[] = [];
+			const pending = client.attach(p.terminalId, (b) => out.push(b.slice()), { snapshot: true });
+			return { ...p, out, pending };
+		});
+		await flush();
+		for (const p of panes)
+			ws.receiveBinary(encodeFrame(Op.SnapshotBegin, p.slot, new Uint8Array()));
+		for (let i = 0; i < 32; i++) {
+			for (const p of panes) ws.receiveBinary(encodeFrame(Op.SnapshotData, p.slot, p.snapshot[i]));
+		}
+		for (const p of panes) {
+			ws.receiveBinary(encodeFrame(Op.SnapshotEnd, p.slot, new Uint8Array()));
+			ws.receiveBinary(encodeFrame(Op.Output, p.slot, new Uint8Array([p.slot])));
+		}
+		const requests = ws.requests('terminal.attach');
+		for (const [i, p] of panes.entries()) {
+			ws.receive({ type: 'response', requestId: requests[i].requestId, result: { slot: p.slot } });
+			await p.pending;
+			// Compared as one buffer: a deep compare of 2 MiB takes seconds.
+			const want = Buffer.concat([...p.snapshot, new Uint8Array([p.slot])]);
+			expect(Buffer.concat(p.out).equals(want)).toBe(true);
+		}
+		expect(warn).not.toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
 	it('reconnect_does_not_request_a_snapshot', async () => {
 		const { client, ws } = await connected();
 		const pending = client.attach('t1', () => undefined, { snapshot: true });
