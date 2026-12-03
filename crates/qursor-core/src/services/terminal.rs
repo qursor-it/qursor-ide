@@ -795,9 +795,12 @@ impl TerminalHandle {
 		self.adopted.lock().clone().or_else(|| self.session_id.clone())
 	}
 
-	/// Whether `id` names this session, before or after adoption.
+	/// Whether `id` names this session now. The id before an adoption does not:
+	/// after `/clear` it is a listed conversation of its own, which opening must
+	/// resume rather than land on this PTY. Delegations and routines keep the
+	/// spawn id (`session_id`).
 	fn is_session(&self, id: &str) -> bool {
-		self.session_id.as_deref() == Some(id) || self.adopted.lock().as_deref() == Some(id)
+		self.effective_id().as_deref() == Some(id)
 	}
 }
 
@@ -3277,12 +3280,16 @@ fn try_adopt(id: &TerminalId, handle: &Arc<TerminalHandle>, payload: &str, on_ad
 	adopt_session(id, handle, adopted, on_adopted);
 }
 
-/// One hook payload from a Claude session. A hook under another session id is
-/// `/clear` (or `/resume`) moving the CLI to that conversation: the session
-/// adopts it, so a resume or a restart brings back the one on screen.
+/// One hook payload from a Claude session. A `Stop` or `UserPromptSubmit` under
+/// another session id is `/clear` (or `/resume`) moving the CLI to that
+/// conversation: the session adopts it, so a resume or a restart brings back the
+/// one on screen. Only those two: they fire for the main conversation alone,
+/// where a request or a tool hook may come from a subagent.
 fn on_hook(id: &TerminalId, handle: &TerminalHandle, text: &str, on_adopted: &AdoptedCb) {
 	let Some((event, session)) = suspend::parse_hook(text) else { return };
-	if let Some(session) = session.filter(|s| handle.effective_id().as_deref() != Some(s)) {
+	let main =
+		matches!(event, suspend::HookEvent::Stop { .. } | suspend::HookEvent::UserPromptSubmit);
+	if let Some(session) = session.filter(|s| main && handle.effective_id().as_deref() != Some(s)) {
 		adopt_session(id, handle, session, on_adopted);
 	}
 	handle.hooks.lock().apply(event);
@@ -5358,14 +5365,18 @@ mod tests {
 		mgr.set_adopted_cb(Arc::new(move |e| seen.lock().unwrap().push(e)));
 		let id = idle_claude(&mgr);
 		let spawned = opts(80, 24).session_id;
-		let stop =
-			|session: &str| format!(r#"{{"hook_event_name":"Stop","session_id":"{session}"}}"#);
-		// `/clear`, then `/clear` again: each hook after it names the new id.
+		let hook = |event: &str, session: &str| {
+			format!(r#"{{"hook_event_name":"{event}","session_id":"{session}"}}"#)
+		};
+		// A subagent's request may carry its own id: never adopted.
+		mgr.hook(&id, &hook("PermissionRequest", "cccccccc-2222-3333-4444-555555555555"));
+		mgr.hook(&id, &hook("PermissionRequest", &spawned));
+		// `/clear`, then `/clear` again: the next prompt or turn end names the new id.
 		let first = "aaaaaaaa-2222-3333-4444-555555555555";
 		let second = "bbbbbbbb-2222-3333-4444-555555555555";
-		mgr.hook(&id, &stop(first));
-		mgr.hook(&id, &stop(first));
-		mgr.hook(&id, &stop(second));
+		mgr.hook(&id, &hook("UserPromptSubmit", first));
+		mgr.hook(&id, &hook("Stop", first));
+		mgr.hook(&id, &hook("Stop", second));
 		assert_eq!(mgr.list()[0].session_id.as_deref(), Some(second));
 		let moves: Vec<_> = adopted
 			.lock()
@@ -5383,6 +5394,21 @@ mod tests {
 		assert_eq!(mgr.suspend_idle(later(), 15), 1);
 		assert!(wait_exit(&mgr, &exit, &id).suspended);
 		assert_eq!(mgr.suspended()[0].session_id, second);
+	}
+
+	#[test]
+	fn the_conversation_before_a_clear_gets_its_own_terminal() {
+		let (mgr, _data, _exit) = make_manager();
+		let id = idle_claude(&mgr);
+		let cleared = "aaaaaaaa-2222-3333-4444-555555555555";
+		mgr.hook(&id, &format!(r#"{{"hook_event_name":"Stop","session_id":"{cleared}"}}"#));
+		let before = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		assert_ne!(before, id, "the pre-clear conversation is not the live PTY");
+		let mut ids: Vec<_> = mgr.list().into_iter().filter_map(|t| t.session_id).collect();
+		ids.sort();
+		assert_eq!(ids, vec![opts(80, 24).session_id, cleared.to_string()]);
+		mgr.kill(&before).unwrap();
+		mgr.kill(&id).unwrap();
 	}
 
 	#[test]

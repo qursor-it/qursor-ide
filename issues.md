@@ -199,14 +199,14 @@ Closed: `numeric_setting` returns `AppResult<i64>`; the default stays for a miss
 
 ## #14 `/clear` gives a Claude tab a new session id the tab never adopts
 
-**State:** closed (731373c, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** final review of the session suspend work (ADR-0128), confirmed on Claude Code 2.1.333
+**State:** closed (731373c and its review fix after it on `fix/issues-13-15`, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** final review of the session suspend work (ADR-0128), confirmed on Claude Code 2.1.333
 
 After `/clear` the CLI continues under a new session id: later hook payloads carry it (seen 31936665 -> 3bb861d8). The tab and the core keep the id it was spawned with, so a restart (F16) or a resume brings back the pre-clear conversation. Since ADR-0128 such a tab is never suspended (`HookState::session_moved`), which avoids the wrong resume but leaves the process alive.
 
 - [x] Adopt the hook's `session_id` as the terminal's id, through the path Codex already uses (`adopt_session` in `crates/qursor-core/src/services/terminal.rs`, `SessionAdoptedEvent` to the renderer).
 - [x] Then let a `/clear`-ed session be suspended again (drop the `session_moved` blocker or reset it on adoption). Test both.
 
-Closed: a hook under an id other than the session's current one adopts it, once per `/clear`; the event's `provisional` is the id the session had until then, which is what the renderer's rebind and the delegations (now matched on their current child and parent ids) know it by. `session_moved` is gone, so a cleared session is suspended and resumed under its new id.
+Closed: a hook under an id other than the session's current one adopts it, once per `/clear`; the event's `provisional` is the id the session had until then, which is what the renderer's rebind and the delegations (now matched on their current child and parent ids) know it by. `session_moved` is gone, so a cleared session is suspended and resumed under its new id. Only `Stop` and `UserPromptSubmit` adopt (a subagent's hooks may carry its own id), and after an adoption a spawn or a mention matches only the current id, so opening the pre-clear conversation resumes it in a new tab. Stores keyed by session id other than delegations and the suspended set are not re-keyed: #22.
 
 ---
 
@@ -292,3 +292,12 @@ The `vt100` screen behind the reattach snapshot cannot give back an app on the a
 - [ ] Benchmark it first, like plan 2 Task 1 did for `vt100`: throughput of a fed PTY and memory per terminal at `SCROLLBACK` rows.
 - [ ] Weigh the costs: a serializer of our own (it has no `contents_formatted`), a 0.x API that changes between releases, a heavier dependency.
 - [ ] If it wins: swap `services/screen.rs` behind the same `feed`/`resize`/`snapshot`, keeping the `SNAPSHOT_MAX` cap and the existing snapshot tests.
+
+## #22 Session-keyed stores are not re-keyed on adoption
+
+**State:** open · **Labels:** `bug` · **Opened:** 2026-12-03 · **From:** review of #14 (a Claude session adopts the id its hooks name after `/clear`)
+
+An adoption (Codex and OpenCode once, Claude on every `/clear`, #14) moves the tab, the renderer's stores, the delegations and the suspended set to the new id. Two stores keyed by session id stay on the old one:
+
+- [ ] `session_routines` (`crates/qursor-core/src/services/routines.rs`): a routine session that runs `/clear` and is then suspended and resumed comes back under the new id, which has no row. It escapes the routine cap (`running_count`) and the "previous run still running" guard, and its tab loses the routine origin icon.
+- [ ] The worktree store (`WorktreeStore`, `session:worktree`): the checkout recorded for the old id is not found for the new one after a resume or a restart.
