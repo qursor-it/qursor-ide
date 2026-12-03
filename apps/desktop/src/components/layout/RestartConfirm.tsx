@@ -19,7 +19,7 @@ import { useUpdaterStore } from '@store/updaterStore';
  * live PTY with it — but it never fires `CloseRequested`, so the quit guard
  * (ADR-0005) never sees it and a working Claude session would die without a
  * word. Hence this. It names no count: updating stops the core with every
- * session and shell in it, and a number would undercount (ADR-0129).
+ * session and shell in it, and a number would undercount (ADR-0130).
  *
  * It was `UpdateBadge`'s own dialog until the About section became a second
  * door (F29). One component now, mounted once by `AppShell` and opened through

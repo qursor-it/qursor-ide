@@ -119,7 +119,7 @@ function RootLayout() {
 			.then((list) => {
 				const terminals = useTerminalStore.getState();
 				for (const s of list) terminals.markSuspended(s.sessionId);
-				// And the core forgets the ones whose tab is gone (ADR-0129).
+				// And the core forgets the ones whose tab is gone (ADR-0130).
 				retainSuspended();
 			})
 			.catch((e) => console.error('terminal_suspended failed', e));

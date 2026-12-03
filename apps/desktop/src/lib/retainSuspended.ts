@@ -3,7 +3,7 @@ import { useTerminalStore } from '@store/terminalStore';
 
 /**
  * Tell the core to forget every suspended session without an open tab
- * (ADR-0129). Without it `suspended.json` keeps a closed tab's session for ever
+ * (ADR-0130). Without it `suspended.json` keeps a closed tab's session for ever
  * and the tray counts it. Called once at boot, after the suspended set was read.
  */
 export function retainSuspended(): void {

@@ -551,7 +551,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									onCheckedChange={(v) => set('confirmAgentDelegations', v)}
 								/>
 							</SettingRow>
-							{/* What the quit dialog does (ADR-0129): it asks while an agent session
+							{/* What the quit dialog does (ADR-0130): it asks while an agent session
 							    is open; the answer can be given ahead of time under Sessions. */}
 							<p className="pt-2.5 text-muted-foreground text-xs" data-testid="settings-quit-note">
 								Quitting asks first whenever an agent session is open, because it would otherwise

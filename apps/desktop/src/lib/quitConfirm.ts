@@ -8,9 +8,9 @@
  * gestures F10 did not cover. `needsCloseConfirm` in
  * `components/dialog/CloseSessionConfirm` is that rule; this is its pair.
  *
- * **Since ADR-0129 the quit asks about live agent sessions, not working ones**
+ * **Since ADR-0130 the quit asks about live agent sessions, not working ones**
  * (Rust decides; on Windows it also offers to leave them running). What still
- * ends every live PTY is the restart: updating stops the core (ADR-0129), so
+ * ends every live PTY is the restart: updating stops the core (ADR-0130), so
  * the sentence below is written from `live` and not from `working`: a restart
  * with one working session and three idle ones ends four processes, and saying
  * "1" would be the honest-sounding version of a lie.

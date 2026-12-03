@@ -1,4 +1,4 @@
-# ADR-0129 — Sessions can outlive the app (Windows)
+# ADR-0130 — Sessions can outlive the app (Windows)
 
 ## Context
 

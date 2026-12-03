@@ -104,7 +104,7 @@ export async function check(manual = false): Promise<void> {
 		if (isWindows()) {
 			// Download only: on Windows `install()` runs the NSIS installer and
 			// exits the app on the spot, with no quit dialog, and the installer
-			// stops the core with every kept session (ADR-0129). `restart()`
+			// stops the core with every kept session (ADR-0130). `restart()`
 			// installs, after `RestartConfirm` and the core's shutdown.
 			await update.download();
 			staged = update;

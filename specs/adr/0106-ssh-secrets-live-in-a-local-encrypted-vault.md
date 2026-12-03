@@ -5,7 +5,7 @@
 ("the app never reads, stores or sends a token") by narrowing its scope. Arises
 from F45.
 
-**Amended by [ADR-0129](0129-sessions-can-outlive-the-app.md).** The vault
+**Amended by [ADR-0130](0130-sessions-can-outlive-the-app.md).** The vault
 relocks when the last app disconnects from the core.
 
 ## Context

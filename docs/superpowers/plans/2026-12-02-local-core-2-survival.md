@@ -298,7 +298,7 @@ Regole:
 ### Task 10: Documenti, gate completo, prova nella finestra vera
 
 **Files:**
-- Create: `specs/adr/0129-sessions-can-outlive-the-app.md`: supera ADR-0005 e Q10 di `specs/07-open-questions.md`, modifica ADR-0020 (trigger "agenti vivi", tre bottoni) e ADR-0106 (il vault si richiude all'ultima disconnessione)
+- Create: `specs/adr/0130-sessions-can-outlive-the-app.md`: supera ADR-0005 e Q10 di `specs/07-open-questions.md`, modifica ADR-0020 (trigger "agenti vivi", tre bottoni) e ADR-0106 (il vault si richiude all'ultima disconnessione)
 - Modify: `specs/adr/0005-*.md` e `0020-*.md` (righe "Superseded by" e "Amended by"), `specs/01-architecture.md`, `specs/03-backend-rust.md` (frame 4–6, `terminal.attach {snapshot}`, ciclo di vita), `specs/05-features.md` (quit guard, tray), `specs/10-performance.md` (riaggancio < 100 ms con 10.000 righe, misurato), `docs/superpowers/specs/2026-11-26-local-core-design.md` (le sette scelte di questo piano, in una sezione "Esiti del piano 2"), `issues.md`
 
 - [ ] **Step 1:** misurare il riaggancio: un test `#[ignore]` in `core_ws.rs` riempie 10.000 righe, poi misura dal `terminal.attach {snapshot:true}` all'ultimo frame 6. Deve stare sotto 100 ms; scriverlo in P9.
@@ -310,4 +310,4 @@ Regole:
   - chiusura con "Stop all" e "Remember my choice": la chiusura successiva non chiede;
   - kill dell'app da Gestione attività: sessione viva e tray presente;
   - sessione sospesa ad app chiusa: la tray mostra "1 suspended", alla riapertura la tab riprende al focus.
-- [ ] **Step 5:** commit `docs: sessions can outlive the app (ADR-0129)`.
+- [ ] **Step 5:** commit `docs: sessions can outlive the app (ADR-0130)`.

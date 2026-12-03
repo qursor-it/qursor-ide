@@ -26,7 +26,7 @@ the core. `core_shutdown` is the separate Tauri command the updater invokes
 before its relaunch, and it sends the same `core.shutdown`. **Lifecycle,
 elsewhere than Windows:** with the last client gone the core waits 10 s, kills
 its PTYs and exits; with `--parent-pid` it polls the parent every 500 ms and shuts
-down at once when the parent is gone. **On Windows (ADR-0129)** the app passes no
+down at once when the parent is gone. **On Windows (ADR-0130)** the app passes no
 `--parent-pid` and the core keeps its PTYs: it exits `IDLE_EXIT` (30 s) after it
 has no client and no live PTY (suspended ones do not count), and only
 `core.shutdown` kills terminals. `core.counts` returns `agents`, the Agent-kind

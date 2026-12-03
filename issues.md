@@ -240,7 +240,7 @@ When the app runs inside a job that refuses `CREATE_BREAKAWAY_FROM_JOB` (a termi
 
 ## #18 Screen snapshot: what the vt100 screen does not restore
 
-**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 1 and 2 (ADR-0129, `services/screen.rs`)
+**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 1 and 2 (ADR-0130, `services/screen.rs`)
 
 - [ ] An app on the alternate screen: the snapshot has only that screen, not the main grid or the history under it (a `vt100` limit).
 - [ ] Scroll region, origin mode, the saved cursor and the character sets are not restored.

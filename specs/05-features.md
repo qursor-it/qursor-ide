@@ -2828,7 +2828,7 @@ live PTY with it — but it never fires `CloseRequested`, so the quit guard
 (ADR-0005) never sees it, and a working Claude session would die without a
 word. So the badge runs the same confirmation on the same terms — literally the
 same terms, since 2026-08-21: `needsQuitConfirm` in `lib/quitConfirm.ts`
-decides for both doors (ADR-0020). Since ADR-0129 the sentence names no count:
+decides for both doors (ADR-0020). Since ADR-0130 the sentence names no count:
 updating stops the core with every session and shell in it. On Windows the
 background check only downloads; the install runs from the restart, after this
 dialog and the core's shutdown, because the installer exits the app at once. Since 2026-09-16 it is
@@ -3164,7 +3164,7 @@ you restart the app. This is what the invariant above was changed for.
 **Restored tabs are stopped, and nothing spawns on launch.** Kill-on-quit is
 non-optional and this does not reopen it (ADR-0005, Q10): every PTY died at quit,
 so there is no process to bring back. (On Windows a session left running at quit,
-ADR-0129, is not restored but adopted: the tab attaches with a snapshot.) The alternative — respawning
+ADR-0130, is not restored but adopted: the tab attaches with a snapshot.) The alternative — respawning
 `claude --resume` for each tab at launch — was rejected, and not for the reason
 it is usually given. It is not API cost: a resumed `claude` loads its transcript
 and sits at a prompt, spending nothing. It is that N tabs means N processes, N
@@ -4031,7 +4031,7 @@ happens, `CloseRequested` and `app_quit_confirmed` first call
 group (the process tree on Windows) without asking: it has no work to lose, since
 a run writes only when it finishes. `Drop` on the service is the backstop.
 
-**Sessions can outlive the app (ADR-0129, Windows).** The close handler opens the
+**Sessions can outlive the app (ADR-0130, Windows).** The close handler opens the
 dialog when `core.counts` reports live **agent** sessions (`agents`), working or
 not, and it offers three buttons plus a checkbox:
 

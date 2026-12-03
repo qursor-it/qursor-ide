@@ -99,7 +99,7 @@ test.describe('settings', () => {
 	test('@smoke the confirmations copy says when each one asks', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/?settings=confirmations');
-		// The quit dialog asks while an agent session is open (ADR-0129).
+		// The quit dialog asks while an agent session is open (ADR-0130).
 		const note = page.getByTestId('settings-quit-note');
 		await expect(note).toContainText('whenever an agent session is open');
 		await expect(note).not.toContainText('always');

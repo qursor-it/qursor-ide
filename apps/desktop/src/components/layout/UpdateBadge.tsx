@@ -63,7 +63,7 @@ export function UpdateBadge() {
 			type="button"
 			data-testid="update-badge"
 			title={
-				// On Windows the install itself waits for the restart (ADR-0129).
+				// On Windows the install itself waits for the restart (ADR-0130).
 				isWindows()
 					? `Version ${state.version} is downloaded and installs when you restart — click to restart`
 					: `Version ${state.version} is installed and starts on the next launch — click to restart`

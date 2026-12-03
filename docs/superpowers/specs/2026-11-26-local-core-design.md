@@ -326,7 +326,7 @@ Il builder misura prima i valori di oggi, poi:
 ## Esiti del piano 2
 
 Il piano 2 (`docs/superpowers/plans/2026-12-02-local-core-2-survival.md`) ha
-costruito la sopravvivenza delle sessioni; l'ADR è `specs/adr/0129-sessions-can-outlive-the-app.md`.
+costruito la sopravvivenza delle sessioni; l'ADR è `specs/adr/0130-sessions-can-outlive-the-app.md`.
 Le sette scelte rispetto a questo design:
 
 1. **Solo Windows.** La tray c'è solo lì e la sospensione aspetta la #12; macOS e Linux restano come prima (issue #16).

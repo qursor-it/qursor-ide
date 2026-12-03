@@ -546,7 +546,7 @@ export const cmd = {
 	terminalKill: (id: TerminalId) => core<void>('terminal.kill', { id }),
 	terminalList: () => core<TerminalStatusDto[]>('terminal.list'),
 	terminalSuspended: () => core<SuspendedSession[]>('terminal.suspended'),
-	/** The core forgets every suspended session not in `sessionIds` (ADR-0129). */
+	/** The core forgets every suspended session not in `sessionIds` (ADR-0130). */
 	terminalRetainSuspended: (sessionIds: string[]) =>
 		core<void>('terminal.retainSuspended', { sessionIds }),
 	/** Open a shell in a project's footer (F23). A separate command from
