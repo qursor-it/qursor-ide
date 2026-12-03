@@ -273,9 +273,11 @@ Closed: the client holds output for a slot not bound yet (1 MiB in all) and writ
 
 - [ ] The `seq` path of `attach_with_snapshot_has_no_gap_or_duplicate_under_load`.
 - [ ] The non-Windows lifecycle paths and the join race test of the idle exit.
-- [ ] No test for the vault staying unlocked while a client remains, or the `STARTS_KEPT` expiry; the server test harness is duplicated in `server/mod.rs`.
-- [ ] No test for `suspended.json` missing or unreadable (non-NotFound error).
-- [ ] `Idle::ExitAfter` carries a payload the plumbing does not use.
+- [x] Tests for the vault staying unlocked while an app remains and the `STARTS_KEPT` expiry; the duplicated server test harness stays (in-process vs over the socket) and says why.
+- [x] Tests for `suspended.json` missing, and unreadable with a non-NotFound error.
+- [x] `Idle::ExitAfter` no longer carries a payload.
+
+The two open items need a Linux/macOS run (no machine, no CI).
 
 ## #21 Consider alacritty_terminal for a faithful snapshot
 
