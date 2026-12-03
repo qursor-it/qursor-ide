@@ -33,6 +33,10 @@ pub(crate) const MAX_QUEUED: usize = 8 * 1024 * 1024;
 /// Two of the client's 10 s ping windows with nothing arriving (§3).
 const SILENCE: Duration = Duration::from_secs(20);
 
+/// How long a stopping core gives each client to be sent what is queued for it:
+/// the reply to the `core.shutdown` or `core.suspendAll` that stopped it.
+pub(crate) const FLUSH_ON_STOP: Duration = Duration::from_secs(1);
+
 /// The Tauri webview, and the dev server in development. No `Origin` at all is
 /// a client that is not a browser (§3).
 const ORIGINS: [&str; 4] = [
@@ -215,11 +219,24 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 			}
 		}
 	};
-	tokio::select! {
-		_ = write => {}
-		_ = read => {}
-		_ = client.dropped.notified() => {}
-		_ = stop.wait_for(|stopped| *stopped) => {}
+	let stopped = tokio::select! {
+		_ = write => false,
+		_ = read => false,
+		_ = client.dropped.notified() => false,
+		_ = stop.wait_for(|stopped| *stopped) => true,
+	};
+	if stopped {
+		let flush = async {
+			while let Ok(msg) = rx.try_recv() {
+				sink.feed(msg).await?;
+			}
+			sink.flush().await
+		};
+		match tokio::time::timeout(FLUSH_ON_STOP, flush).await {
+			Ok(Ok(())) => {}
+			Ok(Err(error)) => debug!(%error, "a stopping core could not flush a client"),
+			Err(_) => debug!("a stopping core gave up flushing a client"),
+		}
 	}
 
 	for terminal_id in std::mem::take(&mut client.slots.lock().visible) {

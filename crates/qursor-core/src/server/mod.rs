@@ -515,6 +515,12 @@ impl Shared {
 			}
 			me.core.ssh.disconnect_all();
 			me.stop.send_replace(true);
+			// Each connection flushes what is queued for it, then leaves: the
+			// process ends on `exited`.
+			let deadline = Instant::now() + client::FLUSH_ON_STOP;
+			while !me.clients.lock().is_empty() && Instant::now() < deadline {
+				tokio::time::sleep(Duration::from_millis(10)).await;
+			}
 			let _ = exited.send(());
 		});
 	}

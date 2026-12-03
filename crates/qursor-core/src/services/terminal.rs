@@ -928,6 +928,10 @@ pub struct TerminalManager {
 	// ponytail: one gate for every agent spawn (a spawn takes milliseconds);
 	// per-session-id locks if that ever shows up.
 	spawn_gate: Arc<Mutex<()>>,
+	/// Set by [`TerminalManager::suspend_all`] under `spawn_gate`: the core is
+	/// about to stop, so nothing new starts. A resume would take its session out
+	/// of the suspended set only for `kill_all` to end it unsaved.
+	stopping_for_update: Arc<AtomicBool>,
 	/// Sessions the suspend tick killed, by session id. Saved to disk when the
 	/// manager has a folder, so they outlive the core. Not pruned when a tab
 	/// closes: an entry for a closed tab stays, across restarts too, and is
@@ -1110,6 +1114,7 @@ impl TerminalManager {
 		Self {
 			terminals: Arc::new(DashMap::new()),
 			spawn_gate: Arc::default(),
+			stopping_for_update: Arc::default(),
 			suspended_sessions: SuspendedSet::default(),
 			session_starts: Arc::default(),
 			on_data,
@@ -1428,6 +1433,12 @@ impl TerminalManager {
 	/// to update. Waits up to `wait` for their waiters to save them and take
 	/// them out of the map; the ones still in it are `not_suspended`.
 	pub fn suspend_all(&self, wait: Duration) -> SuspendAll {
+		// Under the gate: an agent spawn already past it is in the map below and
+		// signalled with the rest; any later one is refused.
+		{
+			let _gate = self.spawn_gate.lock();
+			self.stopping_for_update.store(true, Ordering::Relaxed);
+		}
 		let picked: Vec<(TerminalId, Arc<TerminalHandle>)> = self
 			.terminals
 			.iter()
@@ -1450,6 +1461,13 @@ impl TerminalManager {
 			not_suspended = left();
 		}
 		SuspendAll { suspended: picked.len() - not_suspended, not_suspended }
+	}
+
+	fn refuse_while_stopping(&self) -> AppResult<()> {
+		if self.stopping_for_update.load(Ordering::Relaxed) {
+			return Err(AppError::Conflict("qursor-core is stopping for an update".into()));
+		}
+		Ok(())
 	}
 
 	/// The sessions the suspend tick killed and nobody has spawned since.
@@ -2288,6 +2306,7 @@ impl TerminalManager {
 		req: PtyRequest,
 		argv_override: Option<Vec<String>>,
 	) -> AppResult<TerminalId> {
+		self.refuse_while_stopping()?;
 		// A shell has no agent of its own; its footer follows the project's
 		// Claude identity (F25), which is what the config directory below is for.
 		let env_agent = req.agent.unwrap_or_else(claude_desc);
@@ -2783,6 +2802,7 @@ impl TerminalManager {
 		master: Box<dyn MasterPty + Send>,
 		child: Box<dyn Child + Send + Sync>,
 	) -> AppResult<TerminalId> {
+		self.refuse_while_stopping()?;
 		let size = master.get_size().map_err(|e| AppError::Process(e.to_string()))?;
 		self.attach(Attach {
 			opencode_signal: None,
@@ -5564,6 +5584,24 @@ mod tests {
 		assert_eq!((result.suspended, result.not_suspended), (0, 1));
 		// It still leaves, as suspended, after the count.
 		assert!(wait_exit(&mgr, &exit, &id).suspended);
+	}
+
+	#[test]
+	fn a_spawn_once_suspend_all_has_begun_is_refused_and_the_session_stays_saved() {
+		let dir = tempfile::TempDir::new().unwrap();
+		let mgr = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
+		mgr.suspend_all(Duration::from_secs(10));
+		// The renderer resuming the tab in front as it hears the suspended exit.
+		let err = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect_err("refused");
+		assert!(err.to_string().contains("stopping for an update"), "{err}");
+		let shell = mgr
+			.spawn_inner(shell_req("11111111-aaaa-4bbb-8ccc-dddddddddddd"), sleeper(30))
+			.expect_err("refused");
+		assert!(matches!(shell, AppError::Conflict(_)), "{shell}");
+		assert_eq!(mgr.live_count(), 0);
+		let restarted = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
+		assert_eq!(restarted.suspended()[0].session_id, opts(80, 24).session_id);
 	}
 
 	#[test]
