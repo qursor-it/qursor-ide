@@ -472,6 +472,12 @@ export interface QuitRequestedEvent {
 	 *  so `workingCount` may be 0 or out of date. The dialog says so and does
 	 *  not claim how many are working. */
 	stale: boolean;
+	/** The dialog offers "Leave them running": on Windows, with a core that
+	 *  does not share the app's job. Rust decides; the dialog follows. */
+	keepSupported: boolean;
+	/** The core could not break away from the job the app was started in, so
+	 *  it dies with the app (issue #17); the dialog says why keep is missing. */
+	coreSharesAppJob: boolean;
 }
 
 // ── Files ───────────────────────────────────────────────────────────────────

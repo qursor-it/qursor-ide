@@ -1,36 +1,37 @@
 /**
- * The quit dialog (ADR-0020): on Windows it offers to leave the agent sessions
- * running, elsewhere only to stop them. The close itself is Rust's; the dialog
- * is opened with the `app:quit-requested` it emits.
+ * The quit dialog (ADR-0020): where Rust says the core can outlive the app
+ * (`keepSupported`) it offers to leave the agent sessions running, elsewhere
+ * only to stop them. The close itself is Rust's; the dialog is opened with the
+ * `app:quit-requested` it emits.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
-const requestQuit = (page: Page) =>
-	page.evaluate(() =>
-		window.__FACTORAI_EMIT__?.('app:quit-requested', {
-			liveCount: 3,
-			workingCount: 0,
-			agentCount: 2,
-			stale: false,
-		}),
+const requestQuit = (page: Page, keepSupported: boolean, coreSharesAppJob = false) =>
+	page.evaluate(
+		([keepSupported, coreSharesAppJob]) =>
+			window.__FACTORAI_EMIT__?.('app:quit-requested', {
+				liveCount: 3,
+				workingCount: 0,
+				agentCount: 2,
+				stale: false,
+				keepSupported,
+				coreSharesAppJob,
+			}),
+		[keepSupported, coreSharesAppJob],
 	);
+const JOB_NOTE = "Sessions can't outlive the app when it is started from this launcher.";
 const calls = (page: Page, name: string) =>
 	page.evaluate(
 		(name) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === name),
 		name,
 	);
 
-test.describe('on Windows', () => {
-	test.use({
-		userAgent:
-			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML) Chrome/130.0 Safari/537.36',
-	});
-
+test.describe('where the core can outlive the app', () => {
 	test('@smoke leaving the sessions running, remembered', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await requestQuit(page);
+		await requestQuit(page, true);
 
 		const dialog = page.getByRole('dialog');
 		await expect(dialog).toContainText(
@@ -54,11 +55,23 @@ test.describe('on Windows', () => {
 test('@smoke elsewhere the dialog only stops, and remembers nothing unasked', async ({ page }) => {
 	await installMockBridge(page, fixtureOneProjectOneSession());
 	await page.goto('/');
-	await requestQuit(page);
+	await requestQuit(page, false);
 
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByRole('button', { name: 'Leave them running' })).toHaveCount(0);
+	await expect(dialog).not.toContainText(JOB_NOTE);
 	await dialog.getByRole('button', { name: 'Stop all' }).click();
 	await expect.poll(async () => (await calls(page, 'app_quit_confirmed')).length).toBe(1);
 	expect(await calls(page, 'set_setting')).toHaveLength(0);
+});
+
+test("@smoke a core in the app's job offers no keep and says why", async ({ page }) => {
+	await installMockBridge(page, fixtureOneProjectOneSession());
+	await page.goto('/');
+	await requestQuit(page, false, true);
+
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText(JOB_NOTE);
+	await expect(dialog.getByRole('button', { name: 'Leave them running' })).toHaveCount(0);
+	await expect(dialog.getByRole('button', { name: 'Stop all' })).toBeVisible();
 });

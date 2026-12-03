@@ -10,7 +10,6 @@ import {
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatError } from '@lib/errors';
-import { isWindows } from '@lib/platform';
 import {
 	keepOrStopSentence,
 	type LiveCounts,
@@ -22,8 +21,10 @@ import { cmd, events } from '@lib/tauri';
 /**
  * Listens for `app:quit-requested` (fired from Rust when the user tries to
  * close the window **with an agent session live** and no choice remembered, or
- * with qursor-core not answering: `stale`). On Windows the sessions can be left
- * running in the core; elsewhere quitting stops them (ADR-0005, ADR-0020).
+ * with qursor-core not answering: `stale`). Where Rust says the core can outlive
+ * the app (`keepSupported`: Windows, and a core out of the app's job, issue #17)
+ * the sessions can be left running in it; elsewhere quitting stops them
+ * (ADR-0005, ADR-0020).
  *
  * The gate is Rust's, not this component's: a close with only shells never
  * emits the event at all, and Rust stops them itself on the way out. So there
@@ -37,7 +38,8 @@ export function QuitConfirm() {
 	const [agents, setAgents] = useState(0);
 	const [stale, setStale] = useState(false);
 	const [remember, setRemember] = useState(false);
-	const keepSupported = isWindows();
+	const [keepSupported, setKeepSupported] = useState(false);
+	const [sharesJob, setSharesJob] = useState(false);
 
 	useEffect(() => {
 		let unlisten: (() => void) | undefined;
@@ -46,6 +48,8 @@ export function QuitConfirm() {
 				setCounts({ live: p.liveCount, working: p.workingCount });
 				setAgents(p.agentCount);
 				setStale(p.stale);
+				setKeepSupported(p.keepSupported);
+				setSharesJob(p.coreSharesAppJob);
 				setRemember(false);
 				setOpen(true);
 			})
@@ -84,6 +88,11 @@ export function QuitConfirm() {
 							: `${stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This cannot be undone.`}
 					</DialogDescription>
 				</DialogHeader>
+				{!keepSupported && sharesJob && (
+					<p className="text-muted-foreground text-xs">
+						Sessions can't outlive the app when it is started from this launcher.
+					</p>
+				)}
 				<div className="flex items-center gap-1.5 text-secondary-foreground text-sm">
 					<Checkbox
 						id="quit-remember"

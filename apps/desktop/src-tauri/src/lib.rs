@@ -339,10 +339,12 @@ pub fn run() {
 					// leaves them running, Stop ends them).
 					// Every count goes to the renderer so the dialog can say what dies.
 					let (live, working, agents) = state.core.last_counts();
+					let shares_job = state.core.core_shares_app_job();
+					let remembered = remembered_quit(&state.db);
 					let decision =
-						quit_decision(fresh, agents, remembered_quit(&state.db), cfg!(windows));
+						quit_decision(fresh, agents, remembered, cfg!(windows), shares_job);
 					match decision {
-						QuitDecision::Ask { stale } => {
+						QuitDecision::Ask { stale, keep } => {
 							api.prevent_close();
 							// Emit via the AppHandle, NOT `window.emit`: in Tauri v2 the
 							// `Window` from `on_window_event` emits to window-level
@@ -358,6 +360,8 @@ pub fn run() {
 									"workingCount": working,
 									"agentCount": agents,
 									"stale": stale,
+									"keepSupported": keep,
+									"coreSharesAppJob": shares_job,
 								}),
 							);
 						}
@@ -540,7 +544,8 @@ pub fn refresh_counts_at_close(core: &CoreCell) -> bool {
 enum QuitDecision {
 	/// Prevent the close and ask. `stale`: the counts are the last ones heard,
 	/// not fresh ones, so the dialog must not claim how many are working.
-	Ask { stale: bool },
+	/// `keep`: the dialog offers "Leave them running".
+	Ask { stale: bool, keep: bool },
 	/// Close and leave the core running with its sessions.
 	Keep,
 	/// Stop the core with every terminal it holds, then close.
@@ -587,19 +592,21 @@ fn remembered_quit(db: &Db) -> QuitSessions {
 /// go with the core. Counts that could not be refreshed: ask, whatever was
 /// remembered, since the core may hold work this side never heard about.
 /// Otherwise the remembered choice; keep only where the core can outlive the
-/// app (`keep_supported`).
+/// app: on Windows, and not in the app's job (issue #17).
 fn quit_decision(
 	fresh: bool,
 	live_agents: usize,
 	remembered: QuitSessions,
-	keep_supported: bool,
+	windows: bool,
+	core_shares_app_job: bool,
 ) -> QuitDecision {
+	let keep = windows && !core_shares_app_job;
 	match (fresh, live_agents, remembered) {
 		(_, 0, _) => QuitDecision::Stop,
-		(false, _, _) => QuitDecision::Ask { stale: true },
+		(false, _, _) => QuitDecision::Ask { stale: true, keep },
 		(true, _, QuitSessions::Stop) => QuitDecision::Stop,
-		(true, _, QuitSessions::Keep) if keep_supported => QuitDecision::Keep,
-		(true, _, _) => QuitDecision::Ask { stale: false },
+		(true, _, QuitSessions::Keep) if keep => QuitDecision::Keep,
+		(true, _, _) => QuitDecision::Ask { stale: false, keep },
 	}
 }
 
@@ -626,31 +633,39 @@ mod tests {
 	#[test]
 	fn the_quit_decision_table() {
 		use QuitSessions::{Ask, Keep, Stop};
-		let ask = QuitDecision::Ask { stale: false };
-		let stale = QuitDecision::Ask { stale: true };
-		// (fresh, live agents, remembered, keep supported) -> decision
+		let ask = QuitDecision::Ask { stale: false, keep: true };
+		let ask_stop = QuitDecision::Ask { stale: false, keep: false };
+		let stale = QuitDecision::Ask { stale: true, keep: true };
+		let stale_stop = QuitDecision::Ask { stale: true, keep: false };
+		// (fresh, live agents, remembered, windows, core shares the app's job) -> decision
 		let table = [
 			// No agent session: the footer shells close, nothing is asked.
-			(true, 0, Ask, true, QuitDecision::Stop),
-			(true, 0, Keep, true, QuitDecision::Stop),
-			(false, 0, Ask, true, QuitDecision::Stop),
-			(true, 2, Ask, true, ask),
-			(true, 2, Ask, false, ask),
-			(true, 2, Keep, true, QuitDecision::Keep),
+			(true, 0, Ask, true, false, QuitDecision::Stop),
+			(true, 0, Keep, true, false, QuitDecision::Stop),
+			(false, 0, Ask, true, false, QuitDecision::Stop),
+			(true, 2, Ask, true, false, ask),
+			(true, 2, Ask, false, false, ask_stop),
+			(true, 2, Keep, true, false, QuitDecision::Keep),
 			// Keep is remembered on Windows only; elsewhere it asks.
-			(true, 2, Keep, false, ask),
-			(true, 2, Stop, true, QuitDecision::Stop),
-			(true, 2, Stop, false, QuitDecision::Stop),
+			(true, 2, Keep, false, false, ask_stop),
+			// A core in the app's job dies with it (issue #17): keep is not
+			// offered, and a remembered keep asks.
+			(true, 2, Ask, true, true, ask_stop),
+			(true, 2, Keep, true, true, ask_stop),
+			(false, 1, Keep, true, true, stale_stop),
+			(true, 2, Stop, true, false, QuitDecision::Stop),
+			(true, 2, Stop, false, false, QuitDecision::Stop),
 			// Counts that could not be refreshed always ask, whatever was remembered.
-			(false, 1, Ask, true, stale),
-			(false, 1, Keep, true, stale),
-			(false, 1, Stop, false, stale),
+			(false, 1, Ask, true, false, stale),
+			(false, 1, Keep, true, false, stale),
+			(false, 1, Stop, false, false, stale_stop),
 		];
-		for (fresh, agents, remembered, keep, want) in table {
+		for (fresh, agents, remembered, windows, shares_job, want) in table {
 			assert_eq!(
-				quit_decision(fresh, agents, remembered, keep),
+				quit_decision(fresh, agents, remembered, windows, shares_job),
 				want,
-				"fresh={fresh} agents={agents} remembered={remembered:?} keep={keep}"
+				"fresh={fresh} agents={agents} remembered={remembered:?} windows={windows} \
+				 shares_job={shares_job}"
 			);
 		}
 	}
