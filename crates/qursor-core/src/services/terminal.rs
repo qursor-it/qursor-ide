@@ -3372,13 +3372,15 @@ fn spawn_waiter(
 					at_ms: now_ms(),
 				});
 			}
+			// Out of the map before the exit is announced: whoever hears it (the
+			// tray's count, a respawn of the session) sees it gone.
+			terminals.remove(&id);
 			(on_exit)(TerminalExitEvent {
 				id: id.clone(),
 				code: exit_code,
 				killed: handle.killed.load(Ordering::Relaxed),
 				suspended,
 			});
-			terminals.remove(&id);
 		})
 		.expect("spawn term-wait thread");
 }
@@ -5250,6 +5252,31 @@ mod tests {
 		let second = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("respawn");
 		assert_ne!(second, first);
 		mgr.kill(&second).unwrap();
+	}
+
+	#[test]
+	fn a_terminal_has_left_the_count_when_its_exit_is_announced() {
+		// What the tray reads on the exit: it must not count the terminal that ended.
+		let slot: Arc<OnceLock<TerminalManager>> = Arc::new(OnceLock::new());
+		let counted: Arc<StdMutex<Vec<usize>>> = Arc::new(StdMutex::new(Vec::new()));
+		let (weak, c) = (Arc::downgrade(&slot), counted.clone());
+		let mgr = TerminalManager::with_callbacks(
+			PathBuf::from(NO_STORE),
+			Arc::new(|_| {}),
+			Arc::new(|_| {}),
+			Arc::new(move |_| {
+				let slot = weak.upgrade().expect("the test holds it");
+				c.lock().unwrap().push(slot.get().expect("set").live_count());
+			}),
+			crate::test_support::handle(),
+		);
+		let mgr = slot.get_or_init(|| mgr);
+		mgr.spawn_with_argv(opts(80, 24), sleeper(0)).expect("spawn");
+		let started = std::time::Instant::now();
+		while counted.lock().unwrap().is_empty() && started.elapsed() < Duration::from_secs(5) {
+			std::thread::sleep(Duration::from_millis(20));
+		}
+		assert_eq!(*counted.lock().unwrap(), vec![0]);
 	}
 
 	#[test]

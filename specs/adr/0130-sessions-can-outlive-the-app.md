@@ -80,8 +80,7 @@ tab exists). Adopting a live session opens no tab (F22).
 Supersedes ADR-0005 and Q10 where they say every quit kills every PTY: it now
 holds only for "Stop all", for an update and for macOS and Linux. Updating costs
 the live sessions; a copy per version is plan 3. A slow client past 8 MiB is
-closed and gets a snapshot when it comes back. A session started by the CLI
-with no app shows in the tray only at the next event.
+closed and gets a snapshot when it comes back.
 
 A session start queued with no renderer is delivered once, to the first
 renderer that joins (issue #19, accepted). It is lost if that renderer drops

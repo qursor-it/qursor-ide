@@ -289,9 +289,7 @@ fn start_tray(shared: &Arc<Shared>) {
 	}
 }
 
-/// On every `counts_changed`, and every 30 s while shown. An exit is announced
-/// just before its terminal leaves the count, so after the last one the icon
-/// can stay until the next refresh.
+/// On every `counts_changed`, and every 30 s while shown.
 #[cfg(all(windows, feature = "tray"))]
 async fn update_tray(shared: Arc<Shared>) {
 	use crate::protocol::messages::ClientType;
@@ -466,7 +464,7 @@ impl Shared {
 
 	/// Look again after the wait, then shut down if `lifecycle_on_idle` says so
 	/// and no client joined meanwhile. The look comes after the wait, not before:
-	/// an exiting terminal is still counted when its exit is announced.
+	/// a terminal may start or end during it.
 	fn arm_idle(self: &Arc<Self>) {
 		let joins = self.joins.load(Ordering::SeqCst);
 		let wait = if KEEP_ALIVE { self.idle_exit } else { self.grace };
@@ -615,6 +613,7 @@ impl Shared {
 					Ok((id, agent))
 				})
 				.await?;
+				self.counts_changed();
 				let slot = client.attach(&id)?;
 				Ok(json!({ "id": id, "agent": agent, "slot": slot }))
 			}
@@ -622,6 +621,7 @@ impl Shared {
 				let opts: ShellSpawnOpts = parse(params)?;
 				let terminals = terminals.clone();
 				let id = blocking(move || terminals.spawn_shell(opts)).await?;
+				self.counts_changed();
 				let slot = client.attach(&id)?;
 				Ok(json!({ "id": id, "slot": slot }))
 			}
@@ -789,6 +789,7 @@ impl Shared {
 				let id = self
 					.open_shell(p.server_id, p.client_key, p.cols, p.rows, p.accept_fingerprint)
 					.await?;
+				self.counts_changed();
 				let slot = client.attach(&id)?;
 				Ok(json!({ "id": id, "slot": slot }))
 			}
