@@ -231,22 +231,26 @@ Plan 2 keeps sessions running after the app closes only on Windows, where the tr
 
 ## #17 On Windows, a core started inside a job that refuses breakaway dies with the app
 
-**State:** open · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** review of plan 2 task 9 (`detached_spawn` in `apps/desktop/src-tauri/src/core_link.rs`)
+**State:** closed (a22d79f, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-02 · **From:** review of plan 2 task 9 (`detached_spawn` in `apps/desktop/src-tauri/src/core_link.rs`)
 
 When the app runs inside a job that refuses `CREATE_BREAKAWAY_FROM_JOB` (a terminal or an IDE that launches it), the core is started without breakaway and shares the app's job. If that job kills on close, quitting with "Leave them running" kills every session with nothing saying so, which the "forgotten agents" rule forbids. Today only a `warn!` is logged.
 
-- [ ] The app records that the core could not break away.
-- [ ] The quit dialog hides "Leave them running", or warns, when it was recorded.
+- [x] The app records that the core could not break away.
+- [x] The quit dialog hides "Leave them running", or warns, when it was recorded.
+
+Closed: the link records a core started without breakaway; the quit decision then offers no keep and a remembered `keep` asks, and the dialog follows Rust's `keepSupported` (no longer `isWindows()`) with a note that sessions can't outlive the app from this launcher. A core found through `core.json` was started by an earlier run and outlived it, so it does not count.
 
 ## #18 Screen snapshot: what the vt100 screen does not restore
 
-**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 1 and 2 (ADR-0130, `services/screen.rs`)
+**State:** closed (fixed on `fix/issues-17-20`; the rest accepted in ADR-0130, 2026-12-03) · **Labels:** `enhancement` · **Opened:** 2026-12-02 · **From:** reviews of plan 2 tasks 1 and 2 (ADR-0130, `services/screen.rs`)
 
 - [ ] An app on the alternate screen: the snapshot has only that screen, not the main grid or the history under it (a `vt100` limit).
 - [ ] Scroll region, origin mode, the saved cursor and the character sets are not restored.
-- [ ] An OSC title containing `;` is lost (`vt100`).
-- [ ] No test for a soft wrap across the history boundary, or after a clear.
+- [x] An OSC title containing `;` is lost (`vt100`).
+- [x] No test for a soft wrap across the history boundary, or after a clear.
 - [ ] The snapshot is built on a tokio worker under a `parking_lot` lock (P9): move it off the lock if a large screen delays output.
+
+Closed: the core reads the OSC 0/2 title itself (bounded at 4 KiB, across `feed` calls), and tests cover a soft wrap across the history boundary and a clear (`ESC[2J`, `ESC[3J`). The alternate screen, the unrestored modes and the snapshot under the output lock (median 97 ms for 4 MiB, kept: the lock makes it exact) are accepted limits in ADR-0130 § Consequences; a faithful snapshot is #21.
 
 ## #19 Core with no client: attach and queue edge cases
 
@@ -270,3 +274,13 @@ When the app runs inside a job that refuses `CREATE_BREAKAWAY_FROM_JOB` (a termi
 - [ ] No test for the vault staying unlocked while a client remains, or the `STARTS_KEPT` expiry; the server test harness is duplicated in `server/mod.rs`.
 - [ ] No test for `suspended.json` missing or unreadable (non-NotFound error).
 - [ ] `Idle::ExitAfter` carries a payload the plumbing does not use.
+
+## #21 Consider alacritty_terminal for a faithful snapshot
+
+**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-03 · **From:** #18 (ADR-0130 § Consequences)
+
+The `vt100` screen behind the reattach snapshot cannot give back an app on the alternate screen with the main grid and history beneath it (full-screen TUIs such as OpenCode), nor the scroll region, origin mode, saved cursor and character sets. `alacritty_terminal` keeps both grids and that mode state.
+
+- [ ] Benchmark it first, like plan 2 Task 1 did for `vt100`: throughput of a fed PTY and memory per terminal at `SCROLLBACK` rows.
+- [ ] Weigh the costs: a serializer of our own (it has no `contents_formatted`), a 0.x API that changes between releases, a heavier dependency.
+- [ ] If it wins: swap `services/screen.rs` behind the same `feed`/`resize`/`snapshot`, keeping the `SNAPSHOT_MAX` cap and the existing snapshot tests.

@@ -17,19 +17,30 @@ pub const SCROLLBACK: usize = 5_000;
 /// it is dropped (`MAX_QUEUED`): the oldest history rows go first.
 pub const SNAPSHOT_MAX: usize = 4 * 1024 * 1024;
 
-/// The window title, which vt100 reports to a callback instead of keeping.
-#[derive(Default)]
-struct Title(Vec<u8>);
+/// The longest OSC body kept while looking for a title; a longer one is dropped
+/// whole, so a stray or hostile sequence cannot grow the carry.
+const OSC_MAX: usize = 4096;
 
-impl vt100::Callbacks for Title {
-	fn set_window_title(&mut self, _: &mut vt100::Screen, title: &[u8]) {
-		self.0.clear();
-		self.0.extend_from_slice(title);
-	}
+/// Where [`Screen::scan_title`] is in the output, across `feed` calls.
+#[derive(Clone, Copy, Default)]
+enum Osc {
+	#[default]
+	Ground,
+	/// After an ESC outside an OSC.
+	Esc,
+	/// Inside `ESC ]`, keeping its body.
+	Body,
+	/// Inside an OSC past [`OSC_MAX`], waiting for its end.
+	Skip,
 }
 
 pub struct Screen {
-	parser: vt100::Parser<Title>,
+	parser: vt100::Parser,
+	/// The window title (OSC 0 or 2), read here rather than from vt100, which
+	/// splits an OSC at every `;` and drops a title holding one.
+	title: Vec<u8>,
+	osc: Vec<u8>,
+	osc_state: Osc,
 }
 
 fn nz(v: u16) -> NonZeroU16 {
@@ -39,17 +50,58 @@ fn nz(v: u16) -> NonZeroU16 {
 impl Screen {
 	pub fn new(rows: u16, cols: u16) -> Self {
 		Self {
-			parser: vt100::Parser::new_with_callbacks(
-				nz(rows),
-				nz(cols),
-				SCROLLBACK,
-				Title::default(),
-			),
+			parser: vt100::Parser::new(nz(rows), nz(cols), SCROLLBACK),
+			title: Vec::new(),
+			osc: Vec::new(),
+			osc_state: Osc::Ground,
 		}
 	}
 
 	pub fn feed(&mut self, bytes: &[u8]) {
+		self.scan_title(bytes);
 		self.parser.process(bytes);
+	}
+
+	/// Follow OSC strings the way vte does (BEL, CAN, SUB or any ESC ends one;
+	/// other controls inside are ignored) and keep the body of an OSC 0 or 2.
+	fn scan_title(&mut self, bytes: &[u8]) {
+		for &b in bytes {
+			self.osc_state = match (self.osc_state, b) {
+				(Osc::Ground | Osc::Esc, 0x1b) => Osc::Esc,
+				(Osc::Esc, b']') => {
+					self.osc.clear();
+					Osc::Body
+				}
+				(Osc::Ground | Osc::Esc, _) => Osc::Ground,
+				(Osc::Body | Osc::Skip, 0x07 | 0x18 | 0x1a | 0x1b) => {
+					if matches!(self.osc_state, Osc::Body) {
+						self.end_osc();
+					}
+					if b == 0x1b {
+						Osc::Esc
+					} else {
+						Osc::Ground
+					}
+				}
+				(state, 0x00..=0x1f) => state,
+				(Osc::Body, _) if self.osc.len() == OSC_MAX => {
+					self.osc = Vec::new();
+					Osc::Skip
+				}
+				(Osc::Body, b) => {
+					self.osc.push(b);
+					Osc::Body
+				}
+				(Osc::Skip, _) => Osc::Skip,
+			};
+		}
+	}
+
+	fn end_osc(&mut self) {
+		if let Some(title) = self.osc.strip_prefix(b"0;").or_else(|| self.osc.strip_prefix(b"2;")) {
+			self.title = title.to_vec();
+		}
+		self.osc.clear();
 	}
 
 	pub fn resize(&mut self, rows: u16, cols: u16) {
@@ -77,10 +129,9 @@ impl Screen {
 		let mut tail = Vec::new();
 		tail.extend_from_slice(screen.contents_formatted().as_bytes());
 		tail.extend_from_slice(screen.input_mode_formatted().as_bytes());
-		let title = &self.parser.callbacks().0;
-		if !title.is_empty() {
+		if !self.title.is_empty() {
 			tail.extend_from_slice(b"\x1b]0;");
-			tail.extend_from_slice(title);
+			tail.extend_from_slice(&self.title);
 			tail.push(0x07);
 		}
 		if screen.alternate_screen() {
@@ -144,7 +195,83 @@ mod tests {
 		assert!(s.bracketed_paste());
 		assert_eq!(s.cursor_position(), (5, 10));
 		assert_eq!(s.contents(), "hello");
-		assert_eq!(dst.parser.callbacks().0, b"a title");
+		assert_eq!(dst.title, b"a title");
+	}
+
+	#[test]
+	fn a_title_with_a_semicolon_round_trips() {
+		let mut src = Screen::new(24, 80);
+		src.feed(b"\x1b]2;build; test 1;2\x1b\\hello");
+		let mut dst = Screen::new(24, 80);
+		dst.feed(&src.snapshot());
+
+		assert_eq!(dst.title, b"build; test 1;2");
+		assert_eq!(dst.parser.screen().contents(), "hello");
+	}
+
+	#[test]
+	fn a_title_split_across_feeds_is_kept() {
+		let mut src = Screen::new(24, 80);
+		for part in [b"x\x1b".as_slice(), b"]0;ab", b"c;d", b"\x07y"] {
+			src.feed(part);
+		}
+		assert_eq!(src.title, b"abc;d");
+		assert_eq!(src.parser.screen().contents(), "xy");
+	}
+
+	#[test]
+	fn an_over_long_osc_is_dropped_without_growing_memory() {
+		let mut src = Screen::new(24, 80);
+		src.feed(b"\x1b]0;kept\x07\x1b]0;");
+		for _ in 0..10 {
+			src.feed(&[b'x'; 1024]);
+		}
+		src.feed(b"\x07");
+		assert_eq!(src.title, b"kept");
+		assert!(src.osc.capacity() <= OSC_MAX, "{} bytes", src.osc.capacity());
+		// The next title is read again.
+		src.feed(b"\x1b]2;next\x07");
+		assert_eq!(src.title, b"next");
+	}
+
+	#[test]
+	fn a_soft_wrap_across_the_history_boundary_round_trips() {
+		let mut src = Screen::new(5, 10);
+		// Three rows wrapped from one line, then four more: the first two go
+		// into history and the third, still wrapped from them, stays on screen.
+		src.feed(b"abcdefghijklmnopqrstuvwxy\r\n1\r\n2\r\n3\r\n4");
+		let mut dst = vt100::Parser::new(nz(5), nz(10), SCROLLBACK);
+		dst.process(&src.snapshot());
+
+		let s = src.parser.screen_mut();
+		assert_eq!(dst.screen().scrollback_len(), 2);
+		assert_eq!(dst.screen().contents_formatted(), s.contents_formatted());
+		s.set_scrollback(2);
+		dst.screen_mut().set_scrollback(2);
+		assert_eq!(dst.screen().contents(), s.contents());
+		for row in 0..5 {
+			assert_eq!(dst.screen().row_wrapped(row), s.row_wrapped(row), "row {row}");
+		}
+	}
+
+	#[test]
+	fn a_snapshot_after_a_clear_shows_a_cleared_screen() {
+		let mut src = Screen::new(24, 80);
+		src.feed(&numbered(100));
+		src.feed(b"\x1b[2J\x1b[H$ ");
+		let mut dst = vt100::Parser::new(nz(24), nz(80), SCROLLBACK);
+		dst.process(&src.snapshot());
+		assert_eq!(dst.screen().contents(), "$ ");
+		assert_eq!(dst.screen().contents_formatted(), src.parser.screen().contents_formatted());
+		assert_eq!(dst.screen().scrollback_len(), src.parser.screen().scrollback_len());
+
+		src.feed(b"\x1b[3J");
+		let mut dst = vt100::Parser::new(nz(24), nz(80), SCROLLBACK);
+		dst.process(&src.snapshot());
+		assert_eq!(src.parser.screen().scrollback_len(), 0);
+		assert_eq!(dst.screen().scrollback_len(), 0);
+		assert_eq!(dst.screen().contents(), "$ ");
+		assert_eq!(dst.screen().cursor_position(), (0, 2));
 	}
 
 	#[test]

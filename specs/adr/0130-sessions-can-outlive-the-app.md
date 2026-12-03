@@ -22,7 +22,10 @@ live PTY; a suspended session is not live, an open footer shell or SSH tab is.
 So a shell left open keeps the core up, and the tray "active", until it exits or
 "Stop all". Only "Stop all" (`core.shutdown`)
 kills live terminals. The app starts the core with `CREATE_BREAKAWAY_FROM_JOB`;
-inside a job that refuses it the core dies with the app (issue #17).
+inside a job that refuses it the core dies with the app, so the app records it
+and the quit dialog does not offer "Leave them running" (a remembered `keep`
+asks) and says why (issue #17). A core found through `core.json` was started by
+an earlier run and outlived it, so it is not counted as sharing the job.
 
 **The quit dialog** (amends ADR-0020: the trigger and the buttons). It opens when
 agent sessions are live, working or not: `core.counts` gains `agents`, the
@@ -76,7 +79,21 @@ tab exists). Adopting a live session opens no tab (F22).
 Supersedes ADR-0005 and Q10 where they say every quit kills every PTY: it now
 holds only for "Stop all", for an update and for macOS and Linux. Updating costs
 the live sessions; a copy per version is plan 3. A slow client past 8 MiB is
-closed and gets a snapshot when it comes back. The snapshot is the vt100 screen:
-an alternate-screen app shows only that screen, and scroll regions, origin mode
-and the saved cursor are not restored (issue #18). A session started by the CLI
+closed and gets a snapshot when it comes back. A session started by the CLI
 with no app shows in the tray only at the next event.
+
+The snapshot is the `vt100` screen, and these limits of it are accepted (issue
+#18; a faithful one is issue #21):
+
+- An app on the alternate screen comes back without the main grid and the
+  history beneath it. This hits full-screen TUIs such as OpenCode; Claude Code
+  writes inline and is unaffected.
+- The scroll region, origin mode, the saved cursor and the character sets are
+  not restored.
+- The snapshot is built under the terminal's output lock, so that terminal's
+  output waits for it: the worst case measured, a 4 MiB coloured snapshot, took
+  a median 97 ms from attach to the last frame (specs/10 P9). It stays under
+  the lock because the lock is what makes it exact against the output.
+
+The window title is read by the core itself, not by `vt100`, which drops an OSC
+title containing `;`.
