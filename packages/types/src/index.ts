@@ -1130,7 +1130,11 @@ export type AppError =
 	| { kind: 'HostKey'; message: string }
 	/** What was asked about changed since it was last read: a file on disk
 	 *  (nothing was written), a delegation already decided. */
-	| { kind: 'Conflict'; message: string };
+	| { kind: 'Conflict'; message: string }
+	/** The renderer's connection to qursor-core dropped before the answer: the
+	 *  same request may succeed on the next one. Never sent by Rust; a refusal
+	 *  that no retry would change stays `Process`. */
+	| { kind: 'Disconnected'; message: string };
 
 /**
  * A project's scheduled prompt (F22, ADR-0026). Mirrors the Rust `Routine`.

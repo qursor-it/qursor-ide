@@ -176,7 +176,7 @@ describe('core client', () => {
 		const pending = client.request('core.counts');
 		await flush();
 		ws.onclose?.();
-		await expect(pending).rejects.toMatchObject({ kind: 'Process' });
+		await expect(pending).rejects.toMatchObject({ kind: 'Disconnected' });
 	});
 
 	it('no_duplicate_input_after_reconnect', async () => {
@@ -532,6 +532,17 @@ describe('core client', () => {
 		expect(ws.requests('terminal.detach')).toMatchObject([{ params: { slot: 1 } }]);
 	});
 
+	it('a_process_error_from_the_core_is_not_a_lost_connection', async () => {
+		const { client, ws } = await connected();
+		const one = await attach(client, ws, 't1', 1);
+		const two = client.attach('t1', () => undefined);
+		await flush();
+		one.handle.detach();
+		ws.fail('terminal.attach', { kind: 'Process', message: 'no' });
+		await expect(two).rejects.toMatchObject({ kind: 'Process' });
+		expect(ws.requests('terminal.detach')).toMatchObject([{ params: { slot: 1 } }]);
+	});
+
 	it('a_throwing_websocket_rejects_waiters_and_retries', async () => {
 		let throwOnce = true;
 		class Throwing extends FakeWebSocket {
@@ -546,7 +557,7 @@ describe('core client', () => {
 		vi.stubGlobal('WebSocket', Throwing);
 		const client = connectCore(async () => ({ url: 'nope', secret: 's', hostId: 'h' }));
 		const rejected = expect(client.request('core.counts')).rejects.toMatchObject({
-			kind: 'Process',
+			kind: 'Disconnected',
 			message: expect.stringContaining('could not open a connection to the core'),
 		});
 		await flush();
@@ -566,6 +577,7 @@ describe('core client', () => {
 			ws.onclose?.();
 		}
 		await expect(client.request('core.counts')).rejects.toMatchObject({
+			kind: 'Process',
 			message: expect.stringContaining('refused this window'),
 		});
 		await vi.advanceTimersByTimeAsync(10_000);

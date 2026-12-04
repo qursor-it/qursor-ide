@@ -23,6 +23,7 @@ import {
 } from '@lib/shellLayout';
 import { cmd } from '@lib/tauri';
 import { type ShellPaneTab, type ShellTab, useShellStore } from '@store/shellStore';
+import { liveAdopted } from '@store/terminalStore';
 
 /**
  * The active chip's panes, side by side (`specs/05-features.md` § F23, F24).
@@ -121,10 +122,9 @@ function PaneRow({ chip, projectRoot }: { chip: ShellTab; projectRoot: string | 
  * **The reuse branch is what a renderer reload needs** (ADR-0032). A reload
  * empties the xterm pool while every PTY carries on, so `attachStream` arrives
  * here with `ptyAttached` false on a pane whose shell is still running — and
- * spawning then would leave the first one alive and unreachable. `adoptLive`
- * has already put its id back on the pane by the time a chip can be clicked,
- * and this returns it instead. The same shape as `ensureTerminal` for an agent,
- * and for the same reason.
+ * spawning then would leave the first one alive and unreachable. It waits for
+ * `liveAdopted`, which puts the id back on the pane, and returns it instead.
+ * The same shape as `ensureTerminal` for an agent, and for the same reason.
  *
  * A **dead** pane has no id, so it spawns: that is the click on a dead chip.
  */
@@ -135,16 +135,18 @@ function ensureShell(
 	cols: number,
 	rows: number,
 ): Promise<string> {
-	const existing = useShellStore
-		.getState()
-		.byProject[projectId]?.flatMap((c) => c.panes)
-		.find((p) => p.key === paneKey)?.terminalId;
-	if (existing) return Promise.resolve(existing);
-	// `clientKey` is this pane's own key, round-tripped by Rust so the next
-	// reload can find this PTY through `terminal_list`.
-	return cmd.shellSpawn({ clientKey: paneKey, projectId, cwd, cols, rows }).then((id) => {
-		useShellStore.getState().attach(paneKey, id);
-		return id;
+	return liveAdopted.then(() => {
+		const existing = useShellStore
+			.getState()
+			.byProject[projectId]?.flatMap((c) => c.panes)
+			.find((p) => p.key === paneKey)?.terminalId;
+		if (existing) return existing;
+		// `clientKey` is this pane's own key, round-tripped by Rust so the next
+		// reload can find this PTY through `terminal_list`.
+		return cmd.shellSpawn({ clientKey: paneKey, projectId, cwd, cols, rows }).then((id) => {
+			useShellStore.getState().attach(paneKey, id);
+			return id;
+		});
 	});
 }
 

@@ -218,10 +218,11 @@ interface TerminalState {
 }
 
 let liveAdoptedNow!: () => void;
-/** Settles once the boot's `terminal.list` has been adopted, or has failed. A
- *  spawn waits for it: the list crosses the core's socket, which may still be
- *  connecting when a session route mounts, and a spawn sent first starts a
- *  second process for a session the core already runs. */
+/** Settles once the boot's `terminal.list` has been adopted, or the core has
+ *  refused it. A spawn, an agent's or a footer shell's, waits for it: the list
+ *  crosses the core's socket, which may still be connecting when a pane
+ *  mounts, and a spawn sent first starts a second process for a session the
+ *  core already runs. */
 export const liveAdopted = new Promise<void>((resolve) => {
 	liveAdoptedNow = resolve;
 });

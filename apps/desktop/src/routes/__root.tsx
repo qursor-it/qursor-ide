@@ -20,6 +20,7 @@ import { useSettingsModal } from '@hooks/useSettingsModal';
 import { useViewerStore } from '@store/viewerStore';
 import { showErrorNotice } from '@lib/errorNotice';
 import { settingsSectionOf, type SettingsSection } from '@lib/settingsDraft';
+import { isAppError } from '@lib/errors';
 import { cmd, events } from '@lib/tauri';
 import { retainSuspended, retainSuspendedOnTabClose } from '@lib/retainSuspended';
 import { useIndexerStore } from '@store/indexerStore';
@@ -94,8 +95,16 @@ function RootLayout() {
 	// and it does not matter: `adoptLive` merges, and a `terminal:exit` that
 	// lands first simply finds nothing to remove.
 	useEffect(() => {
-		void cmd
-			.terminalList()
+		// A connection lost before the answer is asked again on the next one,
+		// which the client dials with backoff. A refusal is not: no retry would
+		// change it, and no spawn would get through either.
+		const listLive = (): ReturnType<typeof cmd.terminalList> =>
+			cmd
+				.terminalList()
+				.catch((e: unknown) =>
+					isAppError(e) && e.kind === 'Disconnected' ? listLive() : Promise.reject(e),
+				);
+		void listLive()
 			.then((live) => {
 				useTerminalStore.getState().adoptLive(live);
 				// **And the project footer's shells** (ADR-0032). One call, two
@@ -106,12 +115,6 @@ function RootLayout() {
 				// beside it.
 				useShellStore.getState().adoptLive(live);
 			})
-			// Not retried: a failure (the core's socket failing its first attempt,
-			// or the core refusing this window) settles `liveAdopted` anyway, and a
-			// spawn then goes ahead without the list, so a session the core already
-			// runs can get a second process. Retrying needs the client to tell a
-			// reconnect from a refusal that never ends; it belongs with gating the
-			// footer's shells on `liveAdopted` too.
 			.catch((e) => console.error('terminal_list failed', e))
 			.finally(markLiveAdopted);
 		// Which of the tabs without a PTY are suspended rather than stopped.

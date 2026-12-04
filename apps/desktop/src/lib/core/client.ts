@@ -60,12 +60,14 @@ interface Attachment {
 	onOutput: (bytes: Uint8Array) => void;
 }
 
-const lostError = (message: string): AppError => ({ kind: 'Process', message });
+const lostError = (message: string): AppError => ({ kind: 'Disconnected', message });
+/** What the client fails with once retrying cannot help. */
+const refusedError = (message: string): AppError => ({ kind: 'Process', message });
 
 /** For a send whose only expected failure is the connection dropping: the
  *  core's state for this client went with it, so there is nothing to undo. */
 const unlessLost = (what: string) => (e: unknown) => {
-	if (!isAppError(e) || e.kind !== 'Process') console.error(`${what} failed`, e);
+	if (!isAppError(e) || e.kind !== 'Disconnected') console.error(`${what} failed`, e);
 };
 
 /** The methods that answer with a slot already attached for the caller. */
@@ -241,7 +243,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 			(e: unknown) => {
 				attachEnded(att.terminalId);
 				// Lost again: the next handshake re-attaches it.
-				if (isAppError(e) && e.kind === 'Process') return;
+				if (isAppError(e) && e.kind === 'Disconnected') return;
 				// The terminal ended while we were away: nothing left to stream.
 				if (isAppError(e) && e.kind === 'NotFound') attachments.delete(att);
 				else console.error('terminal.attach (re-attach) failed', e);
@@ -254,7 +256,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		if (version !== PROTOCOL_VERSION) {
 			return fail(
 				ws,
-				lostError(`the core speaks protocol ${version}; this window speaks ${PROTOCOL_VERSION}`),
+				refusedError(`the core speaks protocol ${version}; this window speaks ${PROTOCOL_VERSION}`),
 			);
 		}
 		handshaken = true;
@@ -340,7 +342,10 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	const refused = (sock: WebSocket) => {
 		refusals += 1;
 		if (refusals < MAX_REFUSALS) return lost(sock, 'the core closed the connection at hello');
-		fail(sock, lostError('the core refused this window: its secret is not the one it was given'));
+		fail(
+			sock,
+			refusedError('the core refused this window: its secret is not the one it was given'),
+		);
 	};
 
 	const retry = (why: string) => {
@@ -436,7 +441,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 				} catch (e) {
 					attachEnded(terminalId);
 					// Lost: the teardown dropped every slot of that connection.
-					if (!isAppError(e) || e.kind !== 'Process') attachFailed(terminalId);
+					if (!isAppError(e) || e.kind !== 'Disconnected') attachFailed(terminalId);
 					throw e;
 				}
 				attachEnded(terminalId);
