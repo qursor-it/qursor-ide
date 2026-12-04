@@ -195,17 +195,39 @@ export async function restart(): Promise<void> {
 	try {
 		await staged?.install();
 	} catch (e) {
-		// The core is already stopped: say why the app did not restart
-		// instead of relaunching into a half-updated state. The app takes a
-		// core again, which brings the suspended tabs back to resume on focus,
-		// and "Update now" can retry.
+		// Say why the app did not restart instead of relaunching into a
+		// half-updated state.
 		console.error('update install failed', e);
-		setUpdating(false);
-		await cmd.coreResumeAfterFailedUpdate();
-		reportFailure(formatError(e), true, staged?.version ?? null);
+		await updateStopped(e, staged?.version ?? null);
 		return;
 	}
-	await relaunch();
+	try {
+		await relaunch();
+	} catch (e) {
+		console.error('relaunch failed', e);
+		const { state } = useUpdaterStore.getState();
+		await updateStopped(e, state.phase === 'ready' ? state.version : null);
+	}
+}
+
+/** An update that went no further than the core's suspend: say why, then take
+ *  a core again, which brings the suspended tabs back to resume on focus, and
+ *  "Update now" can retry. `updating` clears once the core is asked back, so the
+ *  tab in front resumes against a core that takes its spawn. */
+async function updateStopped(e: unknown, found: string | null): Promise<void> {
+	reportFailure(formatError(e), true, found);
+	try {
+		await cmd.coreResumeAfterFailedUpdate();
+	} catch (resumeError) {
+		console.error('taking qursor-core back failed', resumeError);
+		toast.error('Could not restart qursor-core', {
+			description: formatError(resumeError),
+			closeButton: true,
+			duration: 10_000,
+		});
+	} finally {
+		useUpdaterStore.getState().setUpdating(false);
+	}
 }
 
 /**

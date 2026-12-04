@@ -5,7 +5,11 @@ const h = vi.hoisted(() => ({
 	calls: [] as string[],
 	installFails: false,
 	suspendFails: false,
+	resumeFails: false,
+	relaunchFails: false,
 	toasts: [] as string[],
+	/** The toasts already shown when the app asked for its core back. */
+	toastsAtResume: [] as string[],
 }));
 
 vi.mock('react', () => ({ useEffect: () => {} }));
@@ -29,7 +33,8 @@ vi.mock('@lib/tauri', () => ({
 		},
 		coreResumeAfterFailedUpdate: () => {
 			h.calls.push('coreResumeAfterFailedUpdate');
-			return Promise.resolve();
+			h.toastsAtResume = [...h.toasts];
+			return h.resumeFails ? Promise.reject(new Error('no core')) : Promise.resolve();
 		},
 	},
 }));
@@ -45,7 +50,10 @@ vi.mock('@tauri-apps/plugin-updater', () => ({
 	},
 }));
 vi.mock('@tauri-apps/plugin-process', () => ({
-	relaunch: () => void h.calls.push('relaunch'),
+	relaunch: () => {
+		h.calls.push('relaunch');
+		return h.relaunchFails ? Promise.reject(new Error('relaunch refused')) : Promise.resolve();
+	},
 }));
 
 /** A fresh module per test: the staged update is module state. */
@@ -62,6 +70,8 @@ describe('updater', () => {
 		h.toasts = [];
 		h.installFails = false;
 		h.suspendFails = false;
+		h.resumeFails = false;
+		h.relaunchFails = false;
 	});
 
 	it('on Windows the background check downloads and never installs', async () => {
@@ -110,6 +120,20 @@ describe('updater', () => {
 		]);
 		expect(isUpdating()).toBe(false);
 		expect(store.getState().state).toEqual({ phase: 'error', message: 'installer gone' });
+		// Said before the core is asked back, which may take a while or fail.
+		expect(h.toastsAtResume).toEqual(['Could not install 9.9.9']);
+	});
+
+	it('a core that cannot be taken back after a failed install is said too', async () => {
+		h.windows = true;
+		h.installFails = true;
+		h.resumeFails = true;
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { check, restart, isUpdating } = await updater();
+		await check();
+		await restart();
+		expect(h.toasts).toEqual(['Could not install 9.9.9', 'Could not restart qursor-core']);
+		expect(isUpdating()).toBe(false);
 	});
 
 	it('a core that does not suspend is reported and nothing is installed', async () => {
@@ -154,6 +178,23 @@ describe('updater', () => {
 		restart();
 		await vi.waitFor(() => expect(h.toasts).toEqual(['Could not install 9.9.9']));
 		expect(h.calls).toEqual(['downloadAndInstall', 'coreSuspendAll']);
+	});
+
+	it('elsewhere a relaunch that fails takes the core back', async () => {
+		h.windows = false;
+		h.relaunchFails = true;
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { check, restart, isUpdating } = await updater();
+		await check();
+		await restart();
+		expect(h.calls).toEqual([
+			'downloadAndInstall',
+			'coreSuspendAll',
+			'relaunch',
+			'coreResumeAfterFailedUpdate',
+		]);
+		expect(h.toasts).toEqual(['Could not install 9.9.9']);
+		expect(isUpdating()).toBe(false);
 	});
 
 	it('elsewhere the check installs and restart only relaunches', async () => {
