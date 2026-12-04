@@ -121,6 +121,11 @@ bisogno di un control plane che Herdr non offre.
 
 ## Perché B e non C
 
+Un fatto in più, misurato: il backend PTY nativo su Linux non è pronto. Nove
+test di `qursor-core` su 708 falliscono su Linux, tra cui la perdita
+dell'output di un processo breve (#25, [15](15-poc-results.md)). Con A o C va
+prima corretto e reso robusto; con B, sul server, quel path non si usa.
+
 C porta il design degli holder dentro `qursor-core`. È la strada giusta se Herdr
 sparisce o cambia licenza. Ma oggi costa 2-5 gp in più per l'MVP e molto di più
 in manutenzione: Herdr ha già speso il lavoro sui casi difficili (adozione dopo

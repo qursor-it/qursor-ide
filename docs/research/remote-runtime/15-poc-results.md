@@ -53,6 +53,7 @@ del core.
 | Verifica | Risultato |
 |---|---|
 | `qursor-core` compila su Linux? | **No** a `12a7afc`: `dunce` dichiarata solo per Windows, usata in `server_files.rs:283`. Corretto in `d178432` (una riga nel manifest). Build release 1 m 37 s, binario 14 MB, dinamico su glibc + libz |
+| Test di `qursor-core` su Linux | 699/708 passano, **9 falliscono** (issue #25). Il più grave: l'output di un processo breve (`echo`) si perde. Il path Linux del backend nativo non è pronto per un server |
 | `qursor-core` parte senza app? | **No**: `factorai.db does not exist: the app creates and migrates it`, codice 4 |
 | Herdr dà agli agenti il socket di controllo? | **Sì**: `HC_TERMINAL_SOCKET`, `HC_TERMINAL_ID`, `HC_SCOPE` in ogni terminale. Passare `env` con valori vuoti non li toglie; dall'interno l'agente esegue `herdr-core ls` |
 | Build di Herdr da sorgente | Non riuscita qui: Zig 0.16 scarica pacchetti da host bloccati dal proxy (codeberg.org, deps.files.ghostty.org). `cargo check` dei crate Rust passa |

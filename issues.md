@@ -337,3 +337,13 @@ Plan 3 makes an update suspend the Claude sessions; their running turn is lost a
 `pnpm --filter @factorai/desktop test` fails 1-3 tests in `apps/desktop/src/lib/core/client.test.ts` on most full runs (seen: `held_output_past_the_cap_drops_that_slot_and_warns_once`, `output_after_a_detach_is_not_held`), always by timeout; the file alone passes 34/34. The tests wait on real timers and sockets, which a loaded machine slows past vitest's 5 s.
 
 - [ ] Find which waits are real time and drive them with fake timers, or give the file its own timeout with the reason.
+
+## #25 qursor-core tests fail on Linux
+
+**State:** open · **Labels:** `bug`, `test` · **Opened:** 2026-12-04 · **From:** the remote-runtime evaluation (`docs/research/remote-runtime/15-poc-results.md`)
+
+On Linux (x86_64, as root in a cloud sandbox, after `d178432` made the crate build there), `cargo test -p qursor-core --release` runs 708 tests: 699 pass, 9 fail. The path had never run on Linux (#7, #20).
+
+- [ ] `services::terminal::tests::spawn_runs_and_streams_output`: `/bin/sh -c 'echo HELLO_PTY'` exits and the stream is empty. Deterministic. The 50 MB `baseline_throughput` passes, so a short-lived child's output is lost, not every output. Also failing: `write_input_reaches_child_process`, `a_child_runs_with_the_login_shell_path`, `the_ambient_profile_leaves_the_config_variable_unset`, `kill_all_drops_every_terminal`.
+- [ ] SSH tests against a real sshd: `ssh::sftp::tests::list_write_and_conflicts_against_a_real_sshd`, `terminal::tests::an_agent_reads_and_edits_files_on_the_terminals_server`, `terminal::tests::a_persistent_tab_survives_its_channel_and_keeps_agent_markers`. Not yet told apart from the sandbox.
+- [ ] `files::tests::write_file_reports_an_unwritable_directory`: likely because the run was as root, which can write anywhere. Check as a normal user.

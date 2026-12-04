@@ -60,7 +60,7 @@ Windows.
 | # | Rischio | Prob. | Impatto | Mitigazione | Responsabile del controllo |
 |---|---|---|---|---|---|
 | R1 | Herdr cambia API o si ferma (un solo maintainer) | Media | Alto | Versione fissata, test di conformità P1(g), uscita B→C (15-25 gp) | P1 |
-| R2 | Il path Linux di `qursor-core` ha difetti mai visti (mai eseguito, #7/#20; non compilava) | Alta | Medio | P0 mette la build Linux e i test del core nel gate locale | P0 |
+| R2 | Il path Linux di `qursor-core` ha difetti mai visti (mai eseguito, #7/#20; non compilava; 9 test falliscono, #25) | Alta (confermata) | Medio | P0 mette la build Linux e i test del core nel gate locale | P0 |
 | R3 | Doppia verità sullo stato dei terminali tra core e Herdr | Media | Medio | Matrice di [08](08-target-architecture.md); solo labels nel core | P1 |
 | R4 | Gli agenti usano il socket Herdr e aggirano le policy | Bassa (utente singolo) | Alto (aziende) | Documentare nell'ADR; sandbox per agente prima di uso aziendale | dopo MVP |
 | R5 | 85 comandi su disco locale rendono il remoto "a metà" | Alta | Medio | P3(e): stato esplicito "non disponibile"; piano separato per file/git via core | P3 |

@@ -24,7 +24,8 @@ esecuzione sui server Linux (strategia B, ADR-0131 proposto).**
   core usa già.
 - Prima mossa, indipendente dalla scelta: rendere `qursor-core` capace di vivere
   da solo su Linux (fase P0). Oggi non partiva nemmeno: non compilava su Linux
-  (corretto in `d178432`) e senza l'app esce con codice 4.
+  (corretto in `d178432`), senza l'app esce con codice 4, e 9 test su 708
+  falliscono su Linux (#25).
 
 I punteggi di A (runtime tutto nostro), B e C (portare il design di Herdr nel
 core) sono vicini (101, 104, 103 su 140, [07](07-build-vs-integrate.md)).
