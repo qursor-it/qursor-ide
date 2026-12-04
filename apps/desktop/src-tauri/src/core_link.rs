@@ -601,8 +601,9 @@ pub struct CoreCell {
 	link: Mutex<Option<CoreLink>>,
 	/// One `ensure` at a time.
 	starting: tokio::sync::Mutex<()>,
-	/// Set under `link`'s lock, so a link stored after it is impossible.
-	stopped: std::sync::atomic::AtomicBool,
+	/// Set under `link`'s lock, so a link stored after it is impossible. A
+	/// watch, so `keep_linked` relinks once a failed suspend clears it.
+	stopped: watch::Sender<bool>,
 	data_dir: PathBuf,
 	app_version: String,
 	binary: PathBuf,
@@ -621,7 +622,7 @@ impl CoreCell {
 		Self {
 			link: Mutex::new(None),
 			starting: tokio::sync::Mutex::new(()),
-			stopped: Default::default(),
+			stopped: watch::Sender::new(false),
 			data_dir,
 			app_version,
 			binary,
@@ -630,11 +631,15 @@ impl CoreCell {
 	}
 
 	/// Link, and link again each time the link closes (a sleep, a reset, a core
-	/// that died), until [`CoreCell::shutdown`]: the quit guard, the indexer and
-	/// routines read what this keeps up. `on_link` runs on every new link.
+	/// that died), while the cell is not stopped: the quit guard, the indexer and
+	/// routines read what this keeps up. `on_link` runs on every new link. Never
+	/// returns: a suspend that fails clears `stopped`, and this links again.
 	pub async fn keep_linked(&self, on_link: impl Fn(&CoreLink)) {
 		let mut backoff = RELINK_MIN;
-		while !self.stopped.load(Ordering::SeqCst) {
+		let mut stopped = self.stopped.subscribe();
+		loop {
+			// The sender is `self`'s: it outlives this borrow, so this only waits.
+			let _ = stopped.wait_for(|stopped| !*stopped).await;
 			match self.link().await {
 				Ok(link) => {
 					backoff = RELINK_MIN;
@@ -658,7 +663,7 @@ impl CoreCell {
 		if let Some(link) = self.ready() {
 			return Ok(link);
 		}
-		if self.stopped.load(Ordering::SeqCst) {
+		if *self.stopped.borrow() {
 			return Err(AppError::Process("qursor-core was stopped for the quit".into()));
 		}
 		let env: Vec<(&str, &str)> =
@@ -667,7 +672,7 @@ impl CoreCell {
 			Ok(link) => {
 				{
 					let mut slot = self.link.lock();
-					if !self.stopped.load(Ordering::SeqCst) {
+					if !*self.stopped.borrow() {
 						*slot = Some(link.clone());
 						return Ok(link);
 					}
@@ -695,7 +700,7 @@ impl CoreCell {
 	pub async fn shutdown(&self) {
 		let link = {
 			let slot = self.link.lock();
-			self.stopped.store(true, Ordering::SeqCst);
+			self.stopped.send_replace(true);
 			slot.as_ref().filter(|link| !link.is_closed()).cloned()
 		};
 		if let Some(link) = link {
@@ -706,18 +711,25 @@ impl CoreCell {
 	}
 
 	/// Suspend every Claude session and stop the core with the rest, for the
-	/// updater's relaunch, and start no other, as [`CoreCell::shutdown`]. No
-	/// live link: no core, so no session to save.
-	pub async fn suspend_all(&self) -> anyhow::Result<SuspendedAll> {
-		let link = {
+	/// updater's relaunch, and start no other, as [`CoreCell::shutdown`]. The
+	/// core is linked first, a running one or a new one: a link that is down
+	/// does not mean no core holds sessions. A failure hands the core back to
+	/// `keep_linked`, so the app keeps working and a retry asks the real core.
+	pub async fn suspend_all(&self) -> AppResult<SuspendedAll> {
+		let link = loop {
+			let link = self.link().await?;
 			let slot = self.link.lock();
-			self.stopped.store(true, Ordering::SeqCst);
-			slot.as_ref().filter(|link| !link.is_closed()).cloned()
+			// Stopped only while the slot still holds this link: one that closed
+			// and was replaced meanwhile is asked again.
+			if slot.as_ref().is_some_and(|held| Arc::ptr_eq(&held.0, &link.0)) {
+				self.stopped.send_replace(true);
+				break link;
+			}
 		};
-		match link {
-			Some(link) => link.suspend_all().await,
-			None => Ok(SuspendedAll { suspended: 0, not_suspended: 0 }),
-		}
+		link.suspend_all().await.map_err(|error| {
+			self.stopped.send_replace(false);
+			AppError::Process(format!("{error:#}"))
+		})
 	}
 
 	/// `(live, working, agents)` as last heard, from a link that may have closed since
@@ -768,12 +780,67 @@ mod tests {
 		assert!(core_in_a_job(std::process::id()).is_ok());
 	}
 
+	/// A core in `data_dir` that answers the handshake and `core.counts`, and
+	/// refuses `core.suspendAll`, closing the connection after the refusal.
+	async fn refusing_core(data_dir: &Path) {
+		let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let rec = Record {
+			pid: std::process::id(),
+			protocol_version: PROTOCOL_VERSION,
+			app_version: "0.0.0".into(),
+			port: listener.local_addr().unwrap().port(),
+			secret: "secret".into(),
+		};
+		record::write(&record::core_dir(data_dir).unwrap(), &rec).unwrap();
+		tokio::spawn(async move {
+			loop {
+				let (stream, _) = listener.accept().await.unwrap();
+				tokio::spawn(async move {
+					let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+					ws.next().await; // hello
+					let info = json!({ "type": "server_info", "protocolVersion": PROTOCOL_VERSION, "hostId": "h" });
+					ws.send(Message::Text(info.to_string().into())).await.unwrap();
+					while let Some(Ok(Message::Text(text))) = ws.next().await {
+						let msg: Value = serde_json::from_str(&text).unwrap();
+						if msg["type"] != "request" {
+							continue;
+						}
+						let id = &msg["requestId"];
+						if msg["method"] == "core.suspendAll" {
+							let refused = json!({ "type": "rpc_error", "requestId": id, "error": { "kind": "Process", "message": "refused" } });
+							let _ = ws.send(Message::Text(refused.to_string().into())).await;
+							return;
+						}
+						let counts = json!({ "type": "response", "requestId": id, "result": { "live": 0, "working": 0, "agents": 0, "sessionIds": [] } });
+						let _ = ws.send(Message::Text(counts.to_string().into())).await;
+					}
+				});
+			}
+		});
+	}
+
 	#[tokio::test]
-	async fn suspending_with_no_core_saves_nothing_and_starts_none() {
-		let cell = CoreCell::new("data".into(), "0.0.0".into(), "missing-core".into(), None);
-		let done = cell.suspend_all().await.unwrap();
-		assert_eq!((done.suspended, done.not_suspended), (0, 0));
-		// Like the quit's shutdown: no core may start before the relaunch.
-		assert!(cell.link().await.is_err());
+	async fn suspending_with_no_core_reachable_is_an_error() {
+		let dir = tempfile::tempdir().unwrap();
+		let cell = CoreCell::new(dir.path().into(), "0.0.0".into(), "missing-core".into(), None);
+		assert!(cell.suspend_all().await.is_err());
+	}
+
+	#[tokio::test]
+	async fn a_failed_suspend_hands_the_core_back() {
+		let dir = tempfile::tempdir().unwrap();
+		refusing_core(dir.path()).await;
+		let cell =
+			Arc::new(CoreCell::new(dir.path().into(), "0.0.0".into(), "missing-core".into(), None));
+		let (linked, mut links) = mpsc::unbounded_channel();
+		let keeper = cell.clone();
+		tokio::spawn(async move { keeper.keep_linked(|_| linked.send(()).unwrap()).await });
+		links.recv().await.unwrap();
+
+		let error = cell.suspend_all().await.unwrap_err();
+		assert!(error.to_string().contains("refused"), "{error}");
+		// The refusal closed the link: `keep_linked` links again, and so does an ask.
+		tokio::time::timeout(Duration::from_secs(5), links.recv()).await.unwrap().unwrap();
+		assert!(cell.link().await.is_ok());
 	}
 }

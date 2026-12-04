@@ -25,8 +25,9 @@ const UP_TO_DATE_MS = 4000;
 /** The Windows update downloaded by `check` and installed by `restart`. */
 let staged: Update | null = null;
 
-/** Set by `restart` once it asks the core to suspend: until the relaunch no
- *  core takes a spawn, so a suspended tab in front must not try to resume. */
+/** Set by `restart` as it starts: from the core's suspend until the relaunch
+ *  no core takes a spawn, so a suspended tab in front must not try to resume.
+ *  It also makes a second `restart` a no-op while the first is running. */
 let updating = false;
 
 /** Whether a restart has suspended the sessions and is on its way out. */
@@ -170,40 +171,42 @@ function checkNow(): void {
  * `CloseRequested`, so the quit guard does not see it (ADR-0005, ADR-0020).
  * `RestartConfirm` is the component that owns that question for both doors.
  */
-export function restart(): void {
+export async function restart(): Promise<void> {
 	if (!isTauri()) {
 		recordMockCall('relaunch');
 		return;
 	}
-	void (async () => {
-		const { relaunch } = await import('@tauri-apps/plugin-process');
-		// The terminals live in qursor-core, which a relaunch would leave holding
-		// its data folder (and its binary, for an installer): stop it first. The
-		// Claude sessions are suspended on the way, and the new version resumes
-		// each when its tab is back in front.
-		updating = true;
-		try {
-			await cmd.coreSuspendAll();
-		} catch (e) {
-			// The sessions may not be saved: neither install nor relaunch.
-			updating = false;
-			console.error('suspending the sessions failed', e);
-			const { state } = useUpdaterStore.getState();
-			reportFailure(formatError(e), true, state.phase === 'ready' ? state.version : null);
-			return;
-		}
-		// Windows only: the installer exits the app and relaunches it itself.
-		try {
-			await staged?.install();
-		} catch (e) {
-			// The core is already stopped: say why the app did not restart
-			// instead of relaunching into a half-updated state.
-			console.error('update install failed', e);
-			reportFailure(formatError(e), true, staged?.version ?? null);
-			return;
-		}
-		await relaunch();
-	})();
+	// One at a time: the suspend takes seconds, and the dialog is still up.
+	if (updating) return;
+	updating = true;
+	const { relaunch } = await import('@tauri-apps/plugin-process');
+	// The terminals live in qursor-core, which a relaunch would leave holding
+	// its data folder (and its binary, for an installer): stop it first. The
+	// Claude sessions are suspended on the way, and the new version resumes
+	// each when its tab is back in front.
+	try {
+		await cmd.coreSuspendAll();
+	} catch (e) {
+		// The sessions may not be saved: neither install nor relaunch.
+		updating = false;
+		console.error('suspending the sessions failed', e);
+		const { state } = useUpdaterStore.getState();
+		reportFailure(formatError(e), true, state.phase === 'ready' ? state.version : null);
+		return;
+	}
+	// Windows only: the installer exits the app and relaunches it itself.
+	try {
+		await staged?.install();
+	} catch (e) {
+		// The core is already stopped: say why the app did not restart
+		// instead of relaunching into a half-updated state. `updating` stays
+		// set on purpose: with the core stopped no tab can resume, and the
+		// toast says why the app did not restart.
+		console.error('update install failed', e);
+		reportFailure(formatError(e), true, staged?.version ?? null);
+		return;
+	}
+	await relaunch();
 }
 
 /**
@@ -258,7 +261,7 @@ export function updateLabel(phase: UpdatePhase['phase']): string {
 export function useUpdater(): {
 	state: UpdatePhase;
 	checkNow: () => void;
-	restart: () => void;
+	restart: () => Promise<void>;
 } {
 	const state = useUpdaterStore((s) => s.state);
 	return { state, checkNow, restart };

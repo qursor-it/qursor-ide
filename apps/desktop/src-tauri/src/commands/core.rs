@@ -4,7 +4,7 @@
 use tauri::{AppHandle, State};
 
 use crate::core_link::{CoreEndpoint, SuspendedAll};
-use crate::error::{AppError, AppResult};
+use crate::error::AppResult;
 use crate::services::attention::AttentionNotice;
 use crate::state::AppState;
 
@@ -23,7 +23,7 @@ pub async fn core_endpoint(state: State<'_, AppState>) -> AppResult<CoreEndpoint
 #[tauri::command]
 pub async fn core_suspend_all(state: State<'_, AppState>) -> AppResult<SuspendedAll> {
 	state.intelligence.cancel_all();
-	state.core.suspend_all().await.map_err(|error| AppError::Process(format!("{error:#}")))
+	state.core.suspend_all().await
 }
 
 /// A session wants you and no window is in front (F32): the core decided, the

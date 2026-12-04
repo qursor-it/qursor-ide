@@ -8,6 +8,7 @@ import {
 	DialogTitle,
 } from '@factorai/ui';
 import { AlertTriangle } from 'lucide-react';
+import { useState } from 'react';
 import { restart } from '@hooks/useUpdater';
 import { restartSentence } from '@lib/quitConfirm';
 import { useTerminalStore } from '@store/terminalStore';
@@ -37,6 +38,9 @@ export function RestartConfirm() {
 		(s) => Object.values(s.bySession).filter((t) => t.status === 'working').length,
 	);
 
+	// Down while the core suspends its sessions, which takes seconds.
+	const [restarting, setRestarting] = useState(false);
+
 	const version = state.phase === 'ready' ? state.version : '';
 
 	return (
@@ -53,7 +57,14 @@ export function RestartConfirm() {
 					<Button variant="outline" onClick={() => setConfirming(false)}>
 						Later
 					</Button>
-					<Button variant="destructive" onClick={restart}>
+					<Button
+						variant="destructive"
+						disabled={restarting}
+						onClick={() => {
+							setRestarting(true);
+							void restart().finally(() => setRestarting(false));
+						}}
+					>
 						Update now
 					</Button>
 				</DialogFooter>
@@ -72,5 +83,5 @@ export function requestRestart(needsConfirm: boolean): void {
 		useUpdaterStore.getState().setConfirming(true);
 		return;
 	}
-	restart();
+	void restart();
 }

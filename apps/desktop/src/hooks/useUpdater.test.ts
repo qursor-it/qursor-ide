@@ -79,6 +79,16 @@ describe('updater', () => {
 		expect(isUpdating()).toBe(true);
 	});
 
+	it('a second restart while the first runs does nothing', async () => {
+		h.windows = true;
+		const { check, restart } = await updater();
+		await check();
+		const first = restart();
+		await restart();
+		await first;
+		expect(h.calls).toEqual(['download', 'coreSuspendAll', 'install', 'relaunch']);
+	});
+
 	it('on Windows a failed install is reported and the app does not relaunch', async () => {
 		h.windows = true;
 		h.installFails = true;
