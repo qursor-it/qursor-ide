@@ -38,8 +38,8 @@ const HANDSHAKE: Duration = Duration::from_secs(3);
 const READY: Duration = Duration::from_secs(10);
 /// `core.shutdown` until the socket closes.
 const SHUTDOWN: Duration = Duration::from_secs(3);
-/// `core.suspendAll` until the socket closes: the core waits up to 5 s for the
-/// Claude sessions to exit before it stops.
+/// `core.suspendAll` until its answer: the core waits up to 5 s for the Claude
+/// sessions to exit before it answers. The close after it has [`SHUTDOWN`].
 const SUSPEND_ALL: Duration = Duration::from_secs(10);
 /// How long a core on its way out (an app relaunching into itself) may keep
 /// the data folder's lock before `ensure` gives up.
@@ -253,14 +253,13 @@ impl CoreLink {
 	/// connection that closes before the answer is an error: the sessions may
 	/// not have been saved.
 	pub async fn suspend_all(&self) -> anyhow::Result<SuspendedAll> {
-		let mut closed = self.0.closed.clone();
-		tokio::time::timeout(SUSPEND_ALL, async {
-			let answer = self.request("core.suspendAll", json!({})).await?;
-			let _ = closed.wait_for(|closed| *closed).await;
-			Ok(serde_json::from_value(answer)?)
-		})
-		.await
-		.context("qursor-core did not suspend its sessions within 10 s")?
+		let answer = tokio::time::timeout(SUSPEND_ALL, self.request("core.suspendAll", json!({})))
+			.await
+			.context("qursor-core did not suspend its sessions within 10 s")??;
+		tokio::time::timeout(SHUTDOWN, self.closed())
+			.await
+			.context("qursor-core did not stop within 3 s of suspending its sessions")?;
+		Ok(serde_json::from_value(answer)?)
 	}
 
 	fn run(ws: Ws, rec: Record, host_id: String) -> Self {
