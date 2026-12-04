@@ -1,0 +1,90 @@
+{
+  "herdr_version": "hc 0.1.23",
+  "when": "2026-12-04T22:58:51Z",
+  "results": [
+    {
+      "check": "T02 programmatic connection (framed JSON-RPC over ssh stdio)",
+      "status": "PASS",
+      "detail": "generation 1, version 0.1.23, features ['framed', 'attach', 'events', 'status', 'shell', 'resize_notifications', 'automatic_input', 'restart_environment', 'put_chunks']"
+    },
+    {
+      "check": "M02 keystroke -> echo over ssh to vps-wan",
+      "status": "INFO",
+      "detail": "p50 32.4 ms, p95 33.43 ms, max 35.09 ms (n=200)"
+    },
+    {
+      "check": "T03 start a terminal session",
+      "status": "PASS",
+      "detail": "t9j pid 24687 state live"
+    },
+    {
+      "check": "T04 send input",
+      "status": "PASS",
+      "detail": "typed 'hello', saw 'ack:hello'"
+    },
+    {
+      "check": "T05 stream output",
+      "status": "PASS",
+      "detail": "live 'tick N' lines arrive on the attach channel"
+    },
+    {
+      "check": "T06 resize",
+      "status": "PASS",
+      "detail": "after RESIZE 120x40 the program reports size:120x40"
+    },
+    {
+      "check": "T07 client disconnects",
+      "status": "INFO",
+      "detail": "closed the ssh pipe without detach or kill"
+    },
+    {
+      "check": "T08 process persists with no client",
+      "status": "PASS",
+      "detail": "pid 24687 alive True; ticks 3 -> 10 in 3 s detached"
+    },
+    {
+      "check": "T09 reconnect",
+      "status": "PASS",
+      "detail": "connect + attach + first paint holding pre-disconnect output in 446 ms (3.9 s after the drop)"
+    },
+    {
+      "check": "T10 recover available state",
+      "status": "PASS",
+      "detail": "list: t9j live, name spike1; repaint carries output from before the drop; events.subscribe snapshot seq 18"
+    },
+    {
+      "check": "T11 two clients on one session",
+      "status": "PASS",
+      "detail": "A's input echoed to B and B's to A"
+    },
+    {
+      "check": "T11b concurrent writers",
+      "status": "PASS",
+      "detail": "60 acks of 60; per-client order kept: True; interleaving is byte-level, so lines can mix if both type mid-line (no input lock)"
+    },
+    {
+      "check": "T11c resize with two clients",
+      "status": "INFO",
+      "detail": "A 90x20 then B 130x45 -> program sees size:130x45 (last active viewer leads)"
+    },
+    {
+      "check": "T12 controlled termination",
+      "status": "PASS",
+      "detail": "terminal.kill -> state finished, both viewers got CLOSE {'exit_code': None, 'finished_ms': 1796425130675, 'reason': 'killed', 'signal': 1}; agent pid 24687 and its grandchild 24691 gone: True"
+    },
+    {
+      "check": "T13 error handling",
+      "status": "PASS",
+      "detail": "{\"no such terminal\": \"code -32000 kind not_found\", \"unknown method\": \"code -32601 kind unknown_method\", \"bad params\": \"code -32602 kind invalid_params\", \"missing program\": \"code -32000 kind spawn_failed\"}; connection still usable"
+    }
+  ],
+  "metrics": {
+    "echo_ms": {
+      "p50": 32.4,
+      "p95": 33.43,
+      "max": 35.09,
+      "n": 200
+    },
+    "reconnect_to_first_paint_ms": 446
+  }
+}

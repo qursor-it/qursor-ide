@@ -1,0 +1,160 @@
+{
+  "herdr_version": "hc 0.1.23",
+  "when": "2026-12-04T22:58:28Z",
+  "results": [
+    {
+      "check": "T01 headless runtime starts on first connect",
+      "status": "PASS",
+      "detail": "autostarted core pid [23734]; ssh alone 209 ms, cold connect+start 227 ms, warm 193 ms"
+    },
+    {
+      "check": "T02 programmatic connection (framed JSON-RPC over ssh stdio)",
+      "status": "PASS",
+      "detail": "generation 1, version 0.1.23, features ['framed', 'attach', 'events', 'status', 'shell', 'resize_notifications', 'automatic_input', 'restart_environment', 'put_chunks']"
+    },
+    {
+      "check": "M01 idle runtime",
+      "status": "INFO",
+      "detail": "core+holders 4920 KiB RSS, 0.1% CPU over 10 s (1 processes)"
+    },
+    {
+      "check": "T03 start a terminal session",
+      "status": "PASS",
+      "detail": "t55 pid 23771 state live"
+    },
+    {
+      "check": "T04 send input",
+      "status": "PASS",
+      "detail": "typed 'hello', saw 'ack:hello'"
+    },
+    {
+      "check": "T05 stream output",
+      "status": "PASS",
+      "detail": "live 'tick N' lines arrive on the attach channel"
+    },
+    {
+      "check": "T06 resize",
+      "status": "PASS",
+      "detail": "after RESIZE 120x40 the program reports size:120x40"
+    },
+    {
+      "check": "T07 client disconnects",
+      "status": "INFO",
+      "detail": "closed the ssh pipe without detach or kill"
+    },
+    {
+      "check": "T08 process persists with no client",
+      "status": "PASS",
+      "detail": "pid 23771 alive True; ticks 2 -> 9 in 3 s detached"
+    },
+    {
+      "check": "T09 reconnect",
+      "status": "PASS",
+      "detail": "connect + attach + first paint holding pre-disconnect output in 219 ms (3.4 s after the drop)"
+    },
+    {
+      "check": "T10 recover available state",
+      "status": "PASS",
+      "detail": "list: t55 live, name spike1; repaint carries output from before the drop; events.subscribe snapshot seq 5"
+    },
+    {
+      "check": "T11 two clients on one session",
+      "status": "PASS",
+      "detail": "A's input echoed to B and B's to A"
+    },
+    {
+      "check": "T11b concurrent writers",
+      "status": "PASS",
+      "detail": "60 acks of 60; per-client order kept: True; interleaving is byte-level, so lines can mix if both type mid-line (no input lock)"
+    },
+    {
+      "check": "T11c resize with two clients",
+      "status": "INFO",
+      "detail": "A 90x20 then B 130x45 -> program sees size:130x45 (last active viewer leads)"
+    },
+    {
+      "check": "T12 controlled termination",
+      "status": "PASS",
+      "detail": "terminal.kill -> state finished, both viewers got CLOSE {'exit_code': None, 'finished_ms': 1796425076712, 'reason': 'killed', 'signal': 1}; agent pid 23771 and its grandchild 23775 gone: True"
+    },
+    {
+      "check": "T13 error handling",
+      "status": "PASS",
+      "detail": "{\"no such terminal\": \"code -32000 kind not_found\", \"unknown method\": \"code -32601 kind unknown_method\", \"bad params\": \"code -32602 kind invalid_params\", \"missing program\": \"code -32000 kind spawn_failed\"}; connection still usable"
+    },
+    {
+      "check": "M02 keystroke -> echo over ssh to vps",
+      "status": "INFO",
+      "detail": "p50 1.09 ms, p95 1.47 ms, max 3.12 ms (n=200)"
+    },
+    {
+      "check": "M03 output throughput, 50 MB",
+      "status": "INFO",
+      "detail": "unattached 544 ms; attached over ssh 1134 ms, viewer received 13.3 MB (repaint instead of backlog past 4 MiB behind)"
+    },
+    {
+      "check": "M04 100 concurrent sessions",
+      "status": "PASS",
+      "detail": "100/100 live; spawn 0.60 s, kill 0.43 s; runtime RSS +4248 KiB (42 KiB/session, excluding the programs)"
+    },
+    {
+      "check": "M05 memory with full scrollback (20 sessions x 4 MB output)",
+      "status": "INFO",
+      "detail": "runtime RSS +141156 KiB, 7058 KiB/session (history_mb default 5)"
+    },
+    {
+      "check": "T14 core crash (kill -9)",
+      "status": "PASS",
+      "detail": "holder restarted the core in 3.16 s (new pid [24472]); t9b live, screen inexact, agent pid 24402 kept running"
+    },
+    {
+      "check": "T15 planned core restart (as an update does)",
+      "status": "PASS",
+      "detail": "back in 0.42 s; t9c live screen exact; agent pid 24509 kept running"
+    },
+    {
+      "check": "T16 holder crash (kill -9)",
+      "status": "INFO",
+      "detail": "t9d -> state finished reason holder_lost; agent and grandchild gone (no orphans): True"
+    },
+    {
+      "check": "T17 machine 'reboot' (kill -9 every process of the user)",
+      "status": "INFO",
+      "detail": "kept t9f: state live, new pid 24609 (a fresh shell, not the old program); old output visible: False"
+    },
+    {
+      "check": "T18 full-screen agent TUI (claude) detach/reattach",
+      "status": "PASS",
+      "detail": "t9g live; words on screen before detach ['Choose', 'style', 'looks', 'terminal', 'change', 'Light', 'Light', 'colors']; found again in the reattach paint: ['Choose', 'style', 'looks', 'terminal', 'change', 'Light', 'Light', 'colors']; screen equal via terminal.read: True"
+    }
+  ],
+  "metrics": {
+    "ssh_roundtrip_ms": 209,
+    "cold_connect_ms": 227,
+    "warm_connect_ms": 193,
+    "idle_cpu_percent": 0.1,
+    "idle_rss_kb": 4920,
+    "reconnect_to_first_paint_ms": 219,
+    "echo_ms": {
+      "p50": 1.09,
+      "p95": 1.47,
+      "max": 3.12,
+      "n": 200
+    },
+    "throughput_50mb": {
+      "bytes": 50500000,
+      "unattached_ms": 544,
+      "attached_ms": 1134,
+      "attached_bytes_received": 13262215
+    },
+    "sessions": {
+      "n": 100,
+      "live": 100,
+      "spawn_s": 0.6,
+      "kill_s": 0.43,
+      "runtime_rss_per_session_kb": 42.5
+    },
+    "runtime_rss_per_full_session_kb": 7058,
+    "core_crash_recovery_s": 3.16
+  }
+}
