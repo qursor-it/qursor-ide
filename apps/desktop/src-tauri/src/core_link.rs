@@ -602,6 +602,18 @@ enum Stop {
 	Quit,
 }
 
+impl Stop {
+	/// Why no core is linked, for the one asking.
+	fn error(self) -> AppError {
+		match self {
+			Stop::Updating => AppError::Process("qursor-core is stopping for an update".into()),
+			Stop::Running | Stop::Quit => {
+				AppError::Process("qursor-core was stopped for the quit".into())
+			}
+		}
+	}
+}
+
 /// The link once it exists. Setup starts it off the main thread with
 /// [`CoreCell::keep_linked`], which links again whenever it closes, and whoever
 /// asks waits for it. A failure is not kept: the next ask tries again, and so
@@ -673,25 +685,28 @@ impl CoreCell {
 		if let Some(link) = self.ready() {
 			return Ok(link);
 		}
-		if *self.stop.borrow() != Stop::Running {
-			return Err(AppError::Process("qursor-core was stopped for the quit".into()));
+		let stop = *self.stop.borrow();
+		if stop != Stop::Running {
+			return Err(stop.error());
 		}
 		let env: Vec<(&str, &str)> =
 			self.go_key.iter().map(|key| (GO_KEY_ENV, key.as_str())).collect();
 		match CoreLink::ensure_with(&self.data_dir, &self.app_version, &self.binary, &env).await {
 			Ok(link) => {
-				{
+				let stop = {
 					let mut slot = self.link.lock();
-					if *self.stop.borrow() == Stop::Running {
+					let stop = *self.stop.borrow();
+					if stop == Stop::Running {
 						*slot = Some(link.clone());
 						return Ok(link);
 					}
-				}
+					stop
+				};
 				// `shutdown` ran while this was starting and found no link to stop.
 				if let Err(error) = link.shutdown().await {
 					warn!("qursor-core did not stop cleanly: {error:#}");
 				}
-				Err(AppError::Process("qursor-core was stopped for the quit".into()))
+				Err(stop.error())
 			}
 			Err(error) => {
 				warn!("qursor-core is not available: {error:#}");
@@ -730,8 +745,9 @@ impl CoreCell {
 			let link = self.link().await?;
 			let slot = self.link.lock();
 			// A quit since the link wins: it is not turned into an update.
-			if *self.stop.borrow() != Stop::Running {
-				return Err(AppError::Process("qursor-core was stopped for the quit".into()));
+			let stop = *self.stop.borrow();
+			if stop != Stop::Running {
+				return Err(stop.error());
 			}
 			// Stopped only while the slot still holds this link: one that closed
 			// and was replaced meanwhile is asked again.
@@ -900,7 +916,8 @@ mod tests {
 
 		let done = cell.suspend_all().await.unwrap();
 		assert_eq!((done.suspended, done.not_suspended), (1, 0));
-		assert!(cell.link().await.is_err(), "stopped until the relaunch");
+		let error = cell.link().await.err().expect("stopped until the relaunch");
+		assert!(error.to_string().contains("stopping for an update"), "{error}");
 
 		// The install failed: the app takes a core again.
 		cell.resume_after_failed_update();
