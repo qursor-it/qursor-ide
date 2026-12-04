@@ -333,19 +333,13 @@ pub fn run() {
 					// An analysis is a child process too (ADR-0005, ADR-0084): it ends
 					// with the window whether or not a session is asking to be kept.
 					state.intelligence.cancel_all();
-					let fresh = refresh_counts_at_close(&state.core);
-					// **Live agent sessions decide whether we ask** (ADR-0020): shells
-					// and SSH tabs alone do not, and they follow the answer (Keep
-					// leaves them running, Stop ends them).
-					// Every count goes to the renderer so the dialog can say what dies.
-					let (live, working, agents) = state.core.last_counts();
-					let shares_job = state.core.core_shares_app_job();
-					let remembered = remembered_quit(&state.db);
-					let decision =
-						quit_decision(fresh, agents, remembered, cfg!(windows), shares_job);
-					match decision {
+					match close_requested(&state.core, &state.db) {
 						QuitDecision::Ask { stale, keep } => {
 							api.prevent_close();
+							// Every count goes to the renderer so the dialog can say
+							// what dies.
+							let (live, working, agents) = state.core.last_counts();
+							let shares_job = state.core.core_shares_app_job();
 							// Emit via the AppHandle, NOT `window.emit`: in Tauri v2 the
 							// `Window` from `on_window_event` emits to window-level
 							// listeners, but the frontend's `listen()` is registered on
@@ -365,22 +359,10 @@ pub fn run() {
 								}),
 							);
 						}
-						// The core outlives the app on its own (Windows): the close
-						// goes ahead and only the widget goes with it.
-						QuitDecision::Keep => state.taskbar_widget.stop(),
-						QuitDecision::Stop => {
-							// The core stops with every terminal it holds, footer
-							// shells included (ADR-0005).
-							//
-							// Synchronous on purpose, and the close proceeds when it
-							// returns: the core's shutdown waits out the terminals' grace
-							// before it closes the connection, which a process already
-							// gone could not. Without it the core would still follow us
-							// out at once, with no grace (off Windows through
-							// `--parent-pid`, on Windows when it shares our job).
-							tauri::async_runtime::block_on(state.core.shutdown());
-							state.taskbar_widget.stop();
-						}
+						// The close goes ahead and the widget goes with it: on Keep
+						// the core outlives the app on its own (Windows), on Stop
+						// `close_requested` has stopped it already.
+						QuitDecision::Keep | QuitDecision::Stop => state.taskbar_widget.stop(),
 					}
 				}
 			}
@@ -541,8 +523,32 @@ pub fn refresh_counts_at_close(core: &CoreCell) -> bool {
 	}
 }
 
+/// The window's close, apart from the window (the handler shows the dialog):
+/// what it does, and on [`QuitDecision::Stop`] the core stopped with every
+/// terminal it holds, footer shells included (ADR-0005). Runs on the main
+/// thread, which has no runtime.
+///
+/// **Live agent sessions decide whether we ask** (ADR-0020): shells and SSH
+/// tabs alone do not, and they follow the answer (Keep leaves them running,
+/// Stop ends them).
+pub fn close_requested(core: &CoreCell, db: &Db) -> QuitDecision {
+	let fresh = refresh_counts_at_close(core);
+	let (_, _, agents) = core.last_counts();
+	let shares_job = core.core_shares_app_job();
+	let decision = quit_decision(fresh, agents, remembered_quit(db), cfg!(windows), shares_job);
+	if decision == QuitDecision::Stop {
+		// Synchronous on purpose, and the close proceeds when it returns: the
+		// core's shutdown waits out the terminals' grace before it closes the
+		// connection, which a process already gone could not. Without it the
+		// core would still follow us out at once, with no grace (off Windows
+		// through `--parent-pid`, on Windows when it shares our job).
+		tauri::async_runtime::block_on(core.shutdown());
+	}
+	decision
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum QuitDecision {
+pub enum QuitDecision {
 	/// Prevent the close and ask. `stale`: the counts are the last ones heard,
 	/// not fresh ones, so the dialog must not claim how many are working.
 	/// `keep`: the dialog offers "Leave them running".
