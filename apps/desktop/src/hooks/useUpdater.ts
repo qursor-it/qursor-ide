@@ -199,10 +199,12 @@ export async function restart(): Promise<void> {
 		await staged?.install();
 	} catch (e) {
 		// The core is already stopped: say why the app did not restart
-		// instead of relaunching into a half-updated state. `updating` stays
-		// set on purpose: with the core stopped no tab can resume, and the
-		// toast says why the app did not restart.
+		// instead of relaunching into a half-updated state. The app takes a
+		// core again, which brings the suspended tabs back to resume on focus,
+		// and "Update now" can retry.
 		console.error('update install failed', e);
+		updating = false;
+		await cmd.coreResumeAfterFailedUpdate();
 		reportFailure(formatError(e), true, staged?.version ?? null);
 		return;
 	}

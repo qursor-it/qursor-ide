@@ -389,6 +389,7 @@ pub fn run() {
 			commands::core::core_endpoint,
 			commands::core::attention_show,
 			commands::core::core_suspend_all,
+			commands::core::core_resume_after_failed_update,
 			commands::servers::create_server_folder,
 			commands::servers::rename_server_folder,
 			commands::servers::delete_server_folder,

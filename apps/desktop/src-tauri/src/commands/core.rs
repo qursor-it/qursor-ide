@@ -26,6 +26,13 @@ pub async fn core_suspend_all(state: State<'_, AppState>) -> AppResult<Suspended
 	state.core.suspend_all().await
 }
 
+/// The update did not install after `core_suspend_all`: the app takes a core
+/// again, which brings the suspended sessions back, and "Update now" can retry.
+#[tauri::command]
+pub fn core_resume_after_failed_update(state: State<'_, AppState>) {
+	state.core.resume_after_failed_update();
+}
+
 /// A session wants you and no window is in front (F32): the core decided, the
 /// app shows it.
 #[tauri::command]

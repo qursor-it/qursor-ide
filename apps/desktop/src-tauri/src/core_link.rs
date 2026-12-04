@@ -727,9 +727,16 @@ impl CoreCell {
 			}
 		};
 		link.suspend_all().await.map_err(|error| {
-			self.stopped.send_replace(false);
+			self.resume_after_failed_update();
 			AppError::Process(format!("{error:#}"))
 		})
+	}
+
+	/// Undo [`CoreCell::suspend_all`]'s stop when the update goes no further:
+	/// `keep_linked` starts a core again, which finds the suspended sessions in
+	/// `suspended.json`, and a retry has a core to ask.
+	pub fn resume_after_failed_update(&self) {
+		self.stopped.send_replace(false);
 	}
 
 	/// `(live, working, agents)` as last heard, from a link that may have closed since
@@ -781,8 +788,9 @@ mod tests {
 	}
 
 	/// A core in `data_dir` that answers the handshake and `core.counts`, and
-	/// refuses `core.suspendAll`, closing the connection after the refusal.
-	async fn refusing_core(data_dir: &Path) {
+	/// answers or (`refuse`) refuses `core.suspendAll`, closing the connection
+	/// after that answer.
+	async fn fake_core(data_dir: &Path, refuse: bool) {
 		let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let rec = Record {
 			pid: std::process::id(),
@@ -807,8 +815,12 @@ mod tests {
 						}
 						let id = &msg["requestId"];
 						if msg["method"] == "core.suspendAll" {
-							let refused = json!({ "type": "rpc_error", "requestId": id, "error": { "kind": "Process", "message": "refused" } });
-							let _ = ws.send(Message::Text(refused.to_string().into())).await;
+							let answer = if refuse {
+								json!({ "type": "rpc_error", "requestId": id, "error": { "kind": "Process", "message": "refused" } })
+							} else {
+								json!({ "type": "response", "requestId": id, "result": { "suspended": 1, "notSuspended": 0 } })
+							};
+							let _ = ws.send(Message::Text(answer.to_string().into())).await;
 							return;
 						}
 						let counts = json!({ "type": "response", "requestId": id, "result": { "live": 0, "working": 0, "agents": 0, "sessionIds": [] } });
@@ -829,7 +841,7 @@ mod tests {
 	#[tokio::test]
 	async fn a_failed_suspend_hands_the_core_back() {
 		let dir = tempfile::tempdir().unwrap();
-		refusing_core(dir.path()).await;
+		fake_core(dir.path(), true).await;
 		let cell =
 			Arc::new(CoreCell::new(dir.path().into(), "0.0.0".into(), "missing-core".into(), None));
 		let (linked, mut links) = mpsc::unbounded_channel();
@@ -841,6 +853,21 @@ mod tests {
 		assert!(error.to_string().contains("refused"), "{error}");
 		// The refusal closed the link: `keep_linked` links again, and so does an ask.
 		tokio::time::timeout(Duration::from_secs(5), links.recv()).await.unwrap().unwrap();
+		assert!(cell.link().await.is_ok());
+	}
+
+	#[tokio::test]
+	async fn a_failed_update_after_the_suspend_links_again() {
+		let dir = tempfile::tempdir().unwrap();
+		fake_core(dir.path(), false).await;
+		let cell = CoreCell::new(dir.path().into(), "0.0.0".into(), "missing-core".into(), None);
+
+		let done = cell.suspend_all().await.unwrap();
+		assert_eq!((done.suspended, done.not_suspended), (1, 0));
+		assert!(cell.link().await.is_err(), "stopped until the relaunch");
+
+		// The install failed: the app takes a core again.
+		cell.resume_after_failed_update();
 		assert!(cell.link().await.is_ok());
 	}
 }

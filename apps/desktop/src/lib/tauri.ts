@@ -636,6 +636,9 @@ export const cmd = {
 	 *  the updater's relaunch, which no quit guard sees. Ask `RestartConfirm`'s
 	 *  question first. Resolves once the sessions are saved for the next launch. */
 	coreSuspendAll: () => invoke<{ suspended: number; notSuspended: number }>('core_suspend_all'),
+	/** After `coreSuspendAll`, when the update does not install: the app takes a
+	 *  core again, with the suspended sessions in it, and a restart can retry. */
+	coreResumeAfterFailedUpdate: () => invoke<void>('core_resume_after_failed_update'),
 	/** One sentence if this renderer is running because the last one crashed and
 	 *  was reloaded under the reader (F7, ADR-0059), and `null` otherwise — which
 	 *  is what almost every boot gets. Asked once on mount; the backend clears it

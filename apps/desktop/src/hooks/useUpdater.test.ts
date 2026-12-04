@@ -27,6 +27,10 @@ vi.mock('@lib/tauri', () => ({
 				? Promise.reject(new Error('qursor-core did not answer'))
 				: Promise.resolve({ suspended: 1, notSuspended: 0 });
 		},
+		coreResumeAfterFailedUpdate: () => {
+			h.calls.push('coreResumeAfterFailedUpdate');
+			return Promise.resolve();
+		},
 	},
 }));
 vi.mock('@tauri-apps/plugin-updater', () => ({
@@ -93,11 +97,18 @@ describe('updater', () => {
 		h.windows = true;
 		h.installFails = true;
 		vi.spyOn(console, 'error').mockImplementation(() => {});
-		const { check, restart, store } = await updater();
+		const { check, restart, store, isUpdating } = await updater();
 		await check();
 		restart();
 		await vi.waitFor(() => expect(h.toasts).toEqual(['Could not install 9.9.9']));
-		expect(h.calls).toEqual(['download', 'coreSuspendAll', 'install']);
+		// The app takes its core back, and a retry is not swallowed.
+		expect(h.calls).toEqual([
+			'download',
+			'coreSuspendAll',
+			'install',
+			'coreResumeAfterFailedUpdate',
+		]);
+		expect(isUpdating()).toBe(false);
 		expect(store.getState().state).toEqual({ phase: 'error', message: 'installer gone' });
 	});
 
