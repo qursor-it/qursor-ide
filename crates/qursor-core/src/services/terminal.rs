@@ -2783,7 +2783,7 @@ impl TerminalManager {
 
 		// Reader thread: pump PTY bytes → on_data event, and derive status from
 		// the OSC 0 titles in that same stream (F10).
-		spawn_reader(
+		let drained = spawn_reader(
 			id.clone(),
 			reader,
 			handle.clone(),
@@ -2797,7 +2797,7 @@ impl TerminalManager {
 		// `kill()` from blocking — see `TerminalHandle::killer`.
 		spawn_waiter(
 			id.clone(),
-			child,
+			(child, drained),
 			handle.clone(),
 			self.on_status.clone(),
 			self.on_exit.clone(),
@@ -3139,6 +3139,14 @@ fn flush_window(ui: &UiState, terminal_id: &str) -> Duration {
 	}
 }
 
+/// Set once the flusher has emitted the last byte after EOF.
+type Drained = Arc<(Mutex<bool>, parking_lot::Condvar)>;
+
+/// How long an exit waits for the output still in flight (#25). A grandchild
+/// that keeps the PTY open would hold EOF back forever, so this is a bound.
+#[cfg(unix)]
+const DRAIN_ON_EXIT: Duration = Duration::from_millis(500);
+
 fn spawn_reader(
 	id: TerminalId,
 	mut reader: Box<dyn Read + Send>,
@@ -3147,7 +3155,9 @@ fn spawn_reader(
 	on_status: StatusCb,
 	on_adopted: AdoptedCb,
 	ui: Arc<UiState>,
-) {
+) -> Drained {
+	let drained: Drained = Arc::default();
+	let drained_f = drained.clone();
 	let buffer: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::with_capacity(FLUSH_BYTES)));
 	let eof = Arc::new(AtomicBool::new(false));
 
@@ -3289,8 +3299,11 @@ fn spawn_reader(
 				screen.feed(&chunk);
 				emit_data(&id, &chunk, &on_data);
 			}
+			*drained_f.0.lock() = true;
+			drained_f.1.notify_all();
 		})
 		.expect("spawn term-flush thread");
+	drained
 }
 
 /// Record a status the title implied, and emit only on a real change.
@@ -3437,7 +3450,7 @@ fn emit_data(id: &TerminalId, bytes: &[u8], on_data: &DataCb) {
 
 fn spawn_waiter(
 	id: TerminalId,
-	mut child: Box<dyn Child + Send + Sync>,
+	(mut child, drained): (Box<dyn Child + Send + Sync>, Drained),
 	handle: Arc<TerminalHandle>,
 	on_status: StatusCb,
 	on_exit: ExitCb,
@@ -3450,6 +3463,19 @@ fn spawn_waiter(
 			// This thread exclusively owns `child`; nothing else can touch it,
 			// so blocking here for the process's whole life holds no shared lock.
 			let exit_code = child.wait().ok().and_then(|s| s.exit_code().try_into().ok());
+			// On Unix the child can exit before the flusher's next tick: announcing
+			// the exit first lost a short command's whole output (#25). ConPTY
+			// delivers output before the exit, and its EOF can lag, so Unix only.
+			#[cfg(unix)]
+			{
+				let (done, cv) = &*drained;
+				let mut done = done.lock();
+				if !*done {
+					cv.wait_for(&mut done, DRAIN_ON_EXIT);
+				}
+			}
+			#[cfg(not(unix))]
+			drop(drained);
 			{
 				let mut st = handle.status.lock();
 				*st = TerminalStatus::Stopped;
@@ -4133,6 +4159,8 @@ mod tests {
 				Some(&name),
 			))
 			.expect("shell");
+			// `bridge` spawns on the current runtime, as the server's caller does.
+			let _rt = crate::test_support::handle().enter();
 			let (m, c) = ssh::pty::bridge(ch, 100, 30);
 			let id = mgr.attach_ssh("server-1", "ssh:tab".into(), "/tmp", m, c).expect("attach");
 			mgr.set_tmux(&id, name.clone());
@@ -6159,9 +6187,11 @@ mod tests {
 	#[cfg(unix)]
 	fn kill_all_drops_every_terminal() {
 		let (mgr, _data, _exit) = make_manager();
-		for _ in 0..3 {
+		// One session each: a second spawn of a live session returns the first.
+		for n in 0..3 {
+			let session_id = format!("11111111-2222-3333-4444-55555555555{n}");
 			mgr.spawn_with_argv(
-				opts(80, 24),
+				SpawnOpts { session_id, ..opts(80, 24) },
 				Some(vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()]),
 			)
 			.unwrap();
