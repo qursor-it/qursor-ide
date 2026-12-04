@@ -230,13 +230,12 @@ fn a_dropped_link_comes_back_with_fresh_counts() {
 		assert_eq!(again.pid(), core.pid(), "a new core was started for a dropped socket");
 		until("the second link's counts", || again.counts().0 == 1).await;
 
+		// `keep_linked` never returns: a stopped cell parks it, it does not link.
 		cell.shutdown().await;
-		tokio::time::timeout(Duration::from_secs(5), relinking)
-			.await
-			.expect("keep_linked outlived shutdown")
-			.unwrap();
 		assert!(cell.link().await.is_err(), "a stopped cell linked again");
 		until("the core to stop", || core.is_closed()).await;
+		assert_eq!(links.load(Ordering::SeqCst), 2, "keep_linked linked after the shutdown");
+		relinking.abort();
 	});
 }
 
