@@ -25,14 +25,10 @@ const UP_TO_DATE_MS = 4000;
 /** The Windows update downloaded by `check` and installed by `restart`. */
 let staged: Update | null = null;
 
-/** Set by `restart` as it starts: from the core's suspend until the relaunch
- *  no core takes a spawn, so a suspended tab in front must not try to resume.
- *  It also makes a second `restart` a no-op while the first is running. */
-let updating = false;
-
-/** Whether a restart has suspended the sessions and is on its way out. */
+/** Whether a restart has suspended the sessions and is on its way out
+ *  (`updaterStore.updating`). */
 export function isUpdating(): boolean {
-	return updating;
+	return useUpdaterStore.getState().updating;
 }
 
 /**
@@ -177,8 +173,9 @@ export async function restart(): Promise<void> {
 		return;
 	}
 	// One at a time: the suspend takes seconds, and the dialog is still up.
+	const { updating, setUpdating } = useUpdaterStore.getState();
 	if (updating) return;
-	updating = true;
+	setUpdating(true);
 	const { relaunch } = await import('@tauri-apps/plugin-process');
 	// The terminals live in qursor-core, which a relaunch would leave holding
 	// its data folder (and its binary, for an installer): stop it first. The
@@ -188,7 +185,7 @@ export async function restart(): Promise<void> {
 		await cmd.coreSuspendAll();
 	} catch (e) {
 		// The sessions may not be saved: neither install nor relaunch.
-		updating = false;
+		setUpdating(false);
 		console.error('suspending the sessions failed', e);
 		const { state } = useUpdaterStore.getState();
 		reportFailure(formatError(e), true, state.phase === 'ready' ? state.version : null);
@@ -203,7 +200,7 @@ export async function restart(): Promise<void> {
 		// core again, which brings the suspended tabs back to resume on focus,
 		// and "Update now" can retry.
 		console.error('update install failed', e);
-		updating = false;
+		setUpdating(false);
 		await cmd.coreResumeAfterFailedUpdate();
 		reportFailure(formatError(e), true, staged?.version ?? null);
 		return;

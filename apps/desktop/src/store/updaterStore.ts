@@ -43,10 +43,15 @@ interface UpdaterState {
 	 *  which is every dev build, where the updater never runs. Read by About
 	 *  and by the crash screen, which must not call the bridge to learn it. */
 	channel: UpdateChannel | null;
+	/** Set by `restart` as it starts: from the core's suspend until the relaunch
+	 *  no core takes a spawn, so a suspended tab in front must not try to resume.
+	 *  Here so the resume runs again when a failed update clears it. */
+	updating: boolean;
 	setState: (state: UpdatePhase) => void;
 	setInstalled: (installed: boolean) => void;
 	setConfirming: (confirming: boolean) => void;
 	setChannel: (channel: UpdateChannel) => void;
+	setUpdating: (updating: boolean) => void;
 }
 
 export const useUpdaterStore = create<UpdaterState>((set) => ({
@@ -54,8 +59,10 @@ export const useUpdaterStore = create<UpdaterState>((set) => ({
 	installed: false,
 	confirming: false,
 	channel: null,
+	updating: false,
 	setState: (state) => set({ state }),
 	setInstalled: (installed) => set({ installed }),
 	setConfirming: (confirming) => set({ confirming }),
 	setChannel: (channel) => set({ channel }),
+	setUpdating: (updating) => set({ updating }),
 }));

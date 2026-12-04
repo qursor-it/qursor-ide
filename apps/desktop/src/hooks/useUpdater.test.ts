@@ -129,6 +129,22 @@ describe('updater', () => {
 		expect(isUpdating()).toBe(false);
 	});
 
+	it('a failed update tells the store, so a suspended tab in front resumes again', async () => {
+		h.windows = true;
+		h.installFails = true;
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { check, restart, store } = await updater();
+		await check();
+		// What Terminal's resume effect subscribes to: no resume while it is
+		// true, and the effect runs again when it turns false.
+		const seen: boolean[] = [];
+		store.subscribe((s, prev) => {
+			if (s.updating !== prev.updating) seen.push(s.updating);
+		});
+		await restart();
+		expect(seen).toEqual([true, false]);
+	});
+
 	it('elsewhere too a core that does not suspend stops the relaunch', async () => {
 		h.windows = false;
 		h.suspendFails = true;

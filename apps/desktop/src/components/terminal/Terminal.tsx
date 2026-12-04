@@ -29,6 +29,7 @@ import { useAttentionStore } from '@store/attentionStore';
 import { useGitModeStore } from '@store/gitModeStore';
 import { currentPrefs, usePrefsStore } from '@store/prefsStore';
 import { liveAdopted, useTerminalStore } from '@store/terminalStore';
+import { useUpdaterStore } from '@store/updaterStore';
 
 /**
  * What a click on a URL in the terminal does (specs/05-features.md F5).
@@ -1560,11 +1561,13 @@ export function Terminal({
 	// spawn that mount makes is the resume. One the mount built with the window
 	// away has no PTY and nothing on it to keep, so its spawn is the resume.
 	// Not while a restart is updating: the core suspended it to stop, and takes
-	// no spawn until the new version resumes it.
+	// no spawn until the new version resumes it. An update that fails clears
+	// `updating`, and this runs again.
 	const suspended = useTerminalStore((s) => s.suspended[sessionId] === true);
 	const windowFocused = useAttentionStore((s) => s.windowFocused);
+	const updating = useUpdaterStore((s) => s.updating);
 	useEffect(() => {
-		if (!suspended || !windowFocused || !active || projectCwd === undefined || isUpdating()) return;
+		if (!suspended || !windowFocused || !active || projectCwd === undefined || updating) return;
 		const entry = pool.get(sessionId);
 		if (!entry) return;
 		if (!entry.ptyAttached) {
@@ -1573,7 +1576,7 @@ export function Terminal({
 		}
 		// The error is already written into the old screen: handled, not swallowed.
 		void resumeSuspended(sessionId, projectId, projectCwd).catch(() => undefined);
-	}, [sessionId, projectId, projectCwd, active, suspended, windowFocused]);
+	}, [sessionId, projectId, projectCwd, active, suspended, windowFocused, updating]);
 
 	// The padding is breathing room for the output (ADR-0082), and its 16px at
 	// the sides is also the slack the rows paint into at a fractional zoom — see
