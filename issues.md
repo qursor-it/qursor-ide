@@ -61,15 +61,17 @@ Fix: keep focus in a flag updated by `WindowEvent::Focused` and read the flag in
 
 ## #5 Renderer: tell a lost core connection from a refusal; gate footer shells on adoption
 
-**State:** open · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
+**State:** closed (d1d2c12, 2026-12-04) · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
 Two related renderer gaps left by plan 1:
 
 - `apps/desktop/src/routes/__root.tsx` (~109): `liveAdopted` resolves even when the boot `terminal.list` fails. A retry is not safe today because `apps/desktop/src/lib/core/client.ts` rejects both "connection lost" (`lost()`) and "refused" (`fail()`) with `kind: 'Process'`, so a retry could loop forever on a permanent refusal.
 - Footer-shell spawns are not gated on `liveAdopted`.
 
-- [ ] Give the client distinct error kinds for lost vs. refused.
-- [ ] Retry the boot list on "lost" only; gate footer-shell spawns on adoption.
+- [x] Give the client distinct error kinds for lost vs. refused.
+- [x] Retry the boot list on "lost" only; gate footer-shell spawns on adoption.
+
+Done: a lost connection rejects with `Disconnected` (renderer-only kind), a refusal or another protocol with `Process`; a core `Process` answer is no longer taken for a lost connection. The boot `terminal.list` is asked again on `Disconnected` only, and `ensureShell` waits for `liveAdopted`.
 
 ---
 
@@ -303,12 +305,14 @@ The `vt100` screen behind the reattach snapshot cannot give back an app on the a
 
 ## #22 Session-keyed stores are not re-keyed on adoption
 
-**State:** open · **Labels:** `bug` · **Opened:** 2026-12-03 · **From:** review of #14 (a Claude session adopts the id its hooks name after `/clear`)
+**State:** closed (e422c26, 2026-12-04; the two "documented, not fixed" items stay as they are) · **Labels:** `bug` · **Opened:** 2026-12-03 · **From:** review of #14 (a Claude session adopts the id its hooks name after `/clear`)
 
 An adoption (Codex and OpenCode once, Claude on every `/clear`, #14) moves the tab, the renderer's stores, the delegations and the suspended set to the new id. Two stores keyed by session id stay on the old one:
 
-- [ ] `session_routines` (`crates/qursor-core/src/services/routines.rs`): a routine session that runs `/clear` and is then suspended and resumed comes back under the new id, which has no row. It escapes the routine cap (`running_count`) and the "previous run still running" guard, and its tab loses the routine origin icon.
-- [ ] The worktree store (`WorktreeStore`, `session:worktree`): the checkout recorded for the old id is not found for the new one after a resume or a restart.
+- [x] `session_routines` (`crates/qursor-core/src/services/routines.rs`): a routine session that runs `/clear` and is then suspended and resumed comes back under the new id, which has no row. It escapes the routine cap (`running_count`) and the "previous run still running" guard, and its tab loses the routine origin icon.
+- [x] The worktree store (`WorktreeStore`, `session:worktree`): the checkout recorded for the old id is not found for the new one after a resume or a restart.
+
+Done: a tap on the adoption (`with_adopted_tap`, wired in `server/wiring.rs`) moves the `session_routines` row and `routines.last_session_id` to the adopted id, and copies the `session_worktrees` row (the running PTY's bridge still answers under the spawn id, and the pre-`/clear` conversation ran in that checkout too). A worktree signal after a `/clear` is still recorded under the spawn id only, like the checks below.
 
 Also from the same review (documented, not fixed):
 
