@@ -1,6 +1,8 @@
 //! The app's side of qursor-core (docs/superpowers/specs/2026-11-26-local-core-design.md §1-§3):
 //! where the renderer finds it, and what the app shows for it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::{AppHandle, State};
 
 use crate::core_link::{CoreEndpoint, SuspendedAll};
@@ -31,6 +33,18 @@ pub async fn core_suspend_all(state: State<'_, AppState>) -> AppResult<Suspended
 #[tauri::command]
 pub fn core_resume_after_failed_update(state: State<'_, AppState>) {
 	state.core.resume_after_failed_update();
+}
+
+/// One sentence if the other Qursor IDE's core is running (the dev build beside
+/// the installed app, issue #11). Asked on boot and answered once per app run:
+/// a reloaded renderer is not told again.
+#[tauri::command]
+pub fn sibling_core_notice(app: AppHandle, state: State<'_, AppState>) -> Option<String> {
+	static TOLD: AtomicBool = AtomicBool::new(false);
+	if TOLD.swap(true, Ordering::Relaxed) {
+		return None;
+	}
+	crate::core_link::sibling_core_notice(&state.data_dir, &app.config().identifier)
 }
 
 /// A session wants you and no window is in front (F32): the core decided, the

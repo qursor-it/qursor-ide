@@ -639,6 +639,10 @@ export const cmd = {
 	/** After `coreSuspendAll`, when the update does not install: the app takes a
 	 *  core again, with the suspended sessions in it, and a restart can retry. */
 	coreResumeAfterFailedUpdate: () => invoke<void>('core_resume_after_failed_update'),
+	/** One sentence if the other Qursor IDE's core is running (the dev build
+	 *  beside the installed one, issue #11), `null` otherwise. Answered once per
+	 *  app run, so a reloaded renderer is not told again. */
+	siblingCoreNotice: () => invoke<string | null>('sibling_core_notice'),
 	/** One sentence if this renderer is running because the last one crashed and
 	 *  was reloaded under the reader (F7, ADR-0059), and `null` otherwise — which
 	 *  is what almost every boot gets. Asked once on mount; the backend clears it
@@ -2666,6 +2670,8 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 		// A browser has no web process of ours to lose, so there is never
 		// anything to report (ADR-0059).
 		case 'webview_crash_notice':
+		// No second app beside a browser.
+		case 'sibling_core_notice':
 			return null as unknown as T;
 		default:
 			throw new Error(`mockInvoke: unknown command "${name}"`);

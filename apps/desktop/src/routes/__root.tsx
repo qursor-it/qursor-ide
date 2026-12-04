@@ -1,3 +1,4 @@
+import { toast } from '@factorai/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { createRootRoute, Outlet, useParams, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
@@ -155,6 +156,17 @@ function RootLayout() {
 			// A notice we could not fetch is not worth a notice of its own — the
 			// app is up, which is the thing the reader can see for themselves.
 			.catch(() => undefined);
+	}, []);
+
+	// The dev build and the installed app read the same `~/.claude` through two
+	// cores, so both can resume one session (issue #11): said once, at boot.
+	useEffect(() => {
+		void cmd
+			.siblingCoreNotice()
+			.then((notice) => {
+				if (notice) toast(notice);
+			})
+			.catch((e) => console.error('sibling_core_notice failed', e));
 	}, []);
 
 	// **Tell the backend what is on screen** (F20). The IDE bridge answers two

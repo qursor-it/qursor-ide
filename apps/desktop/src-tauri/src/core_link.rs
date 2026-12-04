@@ -593,6 +593,25 @@ pub fn sidecar() -> anyhow::Result<PathBuf> {
 	Ok(dir.join(format!("qursor-core{}", std::env::consts::EXE_SUFFIX)))
 }
 
+/// The other Qursor IDE's core, if it is running: the dev build and the
+/// installed app keep sibling data folders, named by their identifiers, and
+/// each runs a core over the same `~/.claude`, so both can resume one session
+/// (issue #11). One sentence for the renderer, or `None`.
+pub fn sibling_core_notice(data_dir: &Path, identifier: &str) -> Option<String> {
+	let (sibling, name) = match identifier {
+		"it.qursor.ide" => ("it.qursor.ide-dev", "dev build"),
+		"it.qursor.ide-dev" => ("it.qursor.ide", "installed"),
+		_ => return None,
+	};
+	let rec = read_record(&data_dir.parent()?.join(sibling).join("core"))?;
+	pid_is_alive(rec.pid).then(|| {
+		format!(
+			"Another Qursor IDE ({name}) is running. Opening the same session in both can \
+			 resume it twice."
+		)
+	})
+}
+
 /// Why [`CoreCell`] starts no core, if it does not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stop {
@@ -829,6 +848,53 @@ mod tests {
 	#[test]
 	fn a_live_process_can_be_asked_about_its_job() {
 		assert!(core_in_a_job(std::process::id()).is_ok());
+	}
+
+	/// `<base>/<sibling>/core/core.json` naming `pid`.
+	fn sibling_record(base: &Path, sibling: &str, pid: u32) {
+		let rec = Record {
+			pid,
+			protocol_version: PROTOCOL_VERSION,
+			app_version: "0.0.0".into(),
+			port: 1,
+			secret: "secret".into(),
+		};
+		record::write(&record::core_dir(&base.join(sibling)).unwrap(), &rec).unwrap();
+	}
+
+	#[test]
+	fn the_other_instance_s_live_core_is_noticed() {
+		let base = tempfile::tempdir().unwrap();
+		let installed = base.path().join("it.qursor.ide");
+		let dev = base.path().join("it.qursor.ide-dev");
+		assert_eq!(sibling_core_notice(&installed, "it.qursor.ide"), None, "no record");
+
+		sibling_record(base.path(), "it.qursor.ide-dev", std::process::id());
+		let notice = sibling_core_notice(&installed, "it.qursor.ide").unwrap();
+		assert_eq!(
+			notice,
+			"Another Qursor IDE (dev build) is running. Opening the same session in both can \
+			 resume it twice."
+		);
+		// Only the two that share `~/.claude` are siblings.
+		assert_eq!(sibling_core_notice(&installed, "it.qursor.ide-windows-smoke"), None);
+
+		sibling_record(base.path(), "it.qursor.ide", std::process::id());
+		assert!(sibling_core_notice(&dev, "it.qursor.ide-dev").unwrap().contains("(installed)"));
+	}
+
+	#[test]
+	fn a_sibling_record_whose_core_is_gone_says_nothing() {
+		let base = tempfile::tempdir().unwrap();
+		let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+			.arg("--list")
+			.stdout(Stdio::null())
+			.spawn()
+			.unwrap();
+		let dead = child.id();
+		child.wait().unwrap();
+		sibling_record(base.path(), "it.qursor.ide-dev", dead);
+		assert_eq!(sibling_core_notice(&base.path().join("it.qursor.ide"), "it.qursor.ide"), None);
 	}
 
 	/// What the fake core does with `core.suspendAll`.

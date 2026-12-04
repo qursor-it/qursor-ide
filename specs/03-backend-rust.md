@@ -64,6 +64,13 @@ the NSIS pre-install hook (`windows/hooks.nsh`) stops a `qursor-core.exe` still
 running from this install's own path before it overwrites the binary; a core of
 another install is left alone.
 
+The dev build (`it.qursor.ide-dev`) and the installed app (`it.qursor.ide`) have
+sibling data folders and a core each, and both read the same `~/.claude`, so both
+can resume one session. The renderer asks `sibling_core_notice` on boot: if the
+other identifier's `core/core.json` names a live pid, it shows one toast, "Another
+Qursor IDE (dev build|installed) is running. Opening the same session in both can
+resume it twice.", once per app run.
+
 The terminal commands and `terminal:*` events below moved to this protocol and
 are listed only until the table is rewritten.
 
