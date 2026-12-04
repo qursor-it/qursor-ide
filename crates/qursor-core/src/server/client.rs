@@ -191,10 +191,23 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	if sink.send(Message::Text(info.into())).await.is_err() {
 		return shared.left(id);
 	}
-	let mut stop = shared.stop.subscribe();
+	let (mut stop, mut stopped) = (shared.stop.subscribe(), shared.stop.subscribe());
 
+	// A stop closes the queue rather than cancelling this loop: what was queued
+	// before it (the reply to the request that stopped the core) is still sent,
+	// and a message taken off the queue is never dropped mid-send.
 	let write = async {
-		while let Some(msg) = rx.recv().await {
+		let mut closing = false;
+		loop {
+			let msg = tokio::select! {
+				msg = rx.recv() => msg,
+				_ = stop.wait_for(|stopped| *stopped), if !closing => {
+					rx.close();
+					closing = true;
+					continue;
+				}
+			};
+			let Some(msg) = msg else { break };
 			let len = msg.len();
 			if sink.send(msg).await.is_err() {
 				break;
@@ -219,24 +232,17 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 			}
 		}
 	};
-	let stopped = tokio::select! {
-		_ = write => false,
-		_ = read => false,
-		_ = client.dropped.notified() => false,
-		_ = stop.wait_for(|stopped| *stopped) => true,
+	// A client too slow to take the rest gets `FLUSH_ON_STOP`, no more.
+	let flush_cap = async {
+		let _ = stopped.wait_for(|stopped| *stopped).await;
+		tokio::time::sleep(FLUSH_ON_STOP).await;
+		debug!("a stopping core gave up flushing a client");
 	};
-	if stopped {
-		let flush = async {
-			while let Ok(msg) = rx.try_recv() {
-				sink.feed(msg).await?;
-			}
-			sink.flush().await
-		};
-		match tokio::time::timeout(FLUSH_ON_STOP, flush).await {
-			Ok(Ok(())) => {}
-			Ok(Err(error)) => debug!(%error, "a stopping core could not flush a client"),
-			Err(_) => debug!("a stopping core gave up flushing a client"),
-		}
+	tokio::select! {
+		_ = write => {}
+		_ = read => {}
+		_ = client.dropped.notified() => {}
+		_ = flush_cap => {}
 	}
 
 	for terminal_id in std::mem::take(&mut client.slots.lock().visible) {
@@ -254,11 +260,17 @@ fn on_text(shared: &Arc<Shared>, client: &Arc<Client>, text: &str) {
 			// Its own task: a spawn takes a while and the keys typed meanwhile
 			// must not wait behind it.
 			tokio::spawn(async move {
+				let stops = matches!(method.as_str(), "core.shutdown" | "core.suspendAll");
 				let reply = match shared.rpc(&client, &method, params).await {
 					Ok(result) => ServerMsg::Response { request_id, result },
 					Err(error) => ServerMsg::RpcError { request_id, error },
 				};
+				let answered = matches!(reply, ServerMsg::Response { .. });
 				client.reply(&reply);
+				// After the reply is queued, so the stop closes the queue behind it.
+				if stops && answered {
+					shared.shutdown();
+				}
 			});
 		}
 		Ok(ClientMsg::Hello { .. }) => debug!("ignored a second hello"),

@@ -1433,6 +1433,7 @@ impl TerminalManager {
 	/// to update. Waits up to `wait` for their waiters to save them and take
 	/// them out of the map; the ones still in it are `not_suspended`.
 	pub fn suspend_all(&self, wait: Duration) -> SuspendAll {
+		let started = Instant::now();
 		// Under the gate: an agent spawn already past it is in the map below and
 		// signalled with the rest; any later one is refused.
 		{
@@ -1444,7 +1445,10 @@ impl TerminalManager {
 			.iter()
 			.filter(|e| {
 				let h = e.value();
-				h.kind == TerminalKind::Agent && h.agent.is_some_and(|a| a.id == agents::CLAUDE)
+				// One already killed is on its way out, and was counted by whoever killed it.
+				h.kind == TerminalKind::Agent
+					&& h.agent.is_some_and(|a| a.id == agents::CLAUDE)
+					&& !h.killed.load(Ordering::Relaxed)
 			})
 			.map(|e| (e.key().clone(), e.value().clone()))
 			.collect();
@@ -1460,6 +1464,7 @@ impl TerminalManager {
 			std::thread::sleep(Duration::from_millis(20));
 			not_suspended = left();
 		}
+		debug!(sessions = picked.len(), not_suspended, elapsed = ?started.elapsed(), "suspend_all");
 		SuspendAll { suspended: picked.len() - not_suspended, not_suspended }
 	}
 
@@ -5580,8 +5585,15 @@ mod tests {
 	fn a_session_that_does_not_exit_in_time_is_counted() {
 		let (mgr, _data, exit) = make_manager();
 		let id = mgr.spawn_with_argv(opts(80, 24), sleeper(30)).expect("spawn");
-		let result = mgr.suspend_all(Duration::ZERO);
+		// The waiter saves under this gate before it leaves the map: held, the
+		// session cannot be done in time, however fast its process dies.
+		let gate = mgr.suspended_sessions.save_gate.lock();
+		let result = mgr.suspend_all(Duration::from_millis(200));
 		assert_eq!((result.suspended, result.not_suspended), (0, 1));
+		// Already killed: a second call does not count it again.
+		let again = mgr.suspend_all(Duration::ZERO);
+		assert_eq!((again.suspended, again.not_suspended), (0, 0));
+		drop(gate);
 		// It still leaves, as suspended, after the count.
 		assert!(wait_exit(&mgr, &exit, &id).suspended);
 	}

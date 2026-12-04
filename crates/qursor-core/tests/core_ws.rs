@@ -609,6 +609,20 @@ fn core_suspend_all_saves_the_claude_sessions_then_stops() {
 	});
 }
 
+/// With nothing to kill the core stops at once: the reply must still come first.
+#[test]
+fn the_reply_to_a_stopping_request_always_arrives() {
+	runtime().block_on(async {
+		for n in 0..20 {
+			let (server, _dir) = start(NO_GRACE).await;
+			let mut ws = client(&server).await;
+			let counts = request(&mut ws, n, "core.suspendAll", json!({})).await;
+			assert_eq!(counts, json!({"suspended":0,"notSuspended":0}));
+			tokio::time::timeout(Duration::from_secs(5), server.exited).await.unwrap().unwrap();
+		}
+	});
+}
+
 #[cfg(windows)]
 #[test]
 fn an_empty_core_exits_after_idle() {

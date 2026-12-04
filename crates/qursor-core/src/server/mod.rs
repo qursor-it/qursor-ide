@@ -928,6 +928,8 @@ impl Shared {
 				.await?;
 				Ok(Value::Null)
 			}
+			// Both stop the core, but only once their reply is queued: the request
+			// task calls `shutdown` (`client::on_text`).
 			"core.shutdown" => {
 				#[derive(Deserialize)]
 				#[serde(rename_all = "camelCase")]
@@ -940,7 +942,6 @@ impl Shared {
 						"keeping terminals is not supported yet".into(),
 					));
 				}
-				self.shutdown();
 				Ok(Value::Null)
 			}
 			// A restart to update: every Claude session is saved as suspended,
@@ -948,7 +949,6 @@ impl Shared {
 			"core.suspendAll" => {
 				let terminals = terminals.clone();
 				let done = blocking(move || Ok(terminals.suspend_all(SUSPEND_ALL_WAIT))).await?;
-				self.shutdown();
 				Ok(json!({ "suspended": done.suspended, "notSuspended": done.not_suspended }))
 			}
 			other => match self.remote_rpc(other, params).await {
