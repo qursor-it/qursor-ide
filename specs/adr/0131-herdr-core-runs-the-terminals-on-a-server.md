@@ -1,8 +1,8 @@
 # ADR-0131 — herdr-core runs the terminals on a server
 
-**Status.** Proposed, not accepted. Waits for the owner's decision; no code
-depends on it. Evidence: `docs/research/remote-runtime/` (analysis 01-05, choice
-in 07, spike results in 15).
+**Status.** Accepted (2026-12-04, by the owner after the remote-runtime
+review). Evidence: `docs/research/remote-runtime/` (analysis 01-05, choice in
+07, spike results in 15).
 
 ## Context
 
@@ -29,7 +29,7 @@ restart kept the agent alive (3.2 s and 0.42 s), a kill removed the agent and
 its grandchild, and Claude Code's full-screen TUI repainted identically after a
 reattach. Echo added about 2 ms above the network round trip.
 
-## Decision (proposed)
+## Decision
 
 1. On a server, `qursor-core` stays the control plane (sessions, hooks, MCP
    tools, policies, delegations, approvals, routines, the database, the app

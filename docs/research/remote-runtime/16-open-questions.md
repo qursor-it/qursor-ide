@@ -3,6 +3,11 @@
 Scopo: le decisioni che questa revisione non può prendere da sola. Ognuna dice
 chi decide e cosa la sblocca.
 
+**Decise dal proprietario il 2026-12-04:** Q1 (strategia B, ADR-0131 accettato),
+Q4 (un progetto appartiene a un solo host), Q5 (chiave del vault in un file 0600
+sul server, master password opzionale), Q6 (sospensione spenta di default sul
+server). Le altre restano aperte.
+
 | # | Domanda | Perché è aperta | Chi decide / cosa serve |
 |---|---|---|---|
 | Q1 | Adottare la strategia B (Herdr come backend dei server) | Decisione con dipendenza esterna; i punteggi di A, B, C sono vicini | Proprietario. Proposta in `specs/adr/0131-*` |
