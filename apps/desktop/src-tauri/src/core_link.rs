@@ -592,6 +592,16 @@ pub fn sidecar() -> anyhow::Result<PathBuf> {
 	Ok(dir.join(format!("qursor-core{}", std::env::consts::EXE_SUFFIX)))
 }
 
+/// Why [`CoreCell`] starts no core, if it does not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stop {
+	Running,
+	/// `suspend_all` began; a failed update moves it back to `Running`.
+	Updating,
+	/// The app is quitting: nothing undoes it.
+	Quit,
+}
+
 /// The link once it exists. Setup starts it off the main thread with
 /// [`CoreCell::keep_linked`], which links again whenever it closes, and whoever
 /// asks waits for it. A failure is not kept: the next ask tries again, and so
@@ -601,9 +611,9 @@ pub struct CoreCell {
 	link: Mutex<Option<CoreLink>>,
 	/// One `ensure` at a time.
 	starting: tokio::sync::Mutex<()>,
-	/// Set under `link`'s lock, so a link stored after it is impossible. A
-	/// watch, so `keep_linked` relinks once a failed suspend clears it.
-	stopped: watch::Sender<bool>,
+	/// Set under `link`'s lock, so a link stored after a stop is impossible. A
+	/// watch, so `keep_linked` relinks once a failed update is `Running` again.
+	stop: watch::Sender<Stop>,
 	data_dir: PathBuf,
 	app_version: String,
 	binary: PathBuf,
@@ -622,7 +632,7 @@ impl CoreCell {
 		Self {
 			link: Mutex::new(None),
 			starting: tokio::sync::Mutex::new(()),
-			stopped: watch::Sender::new(false),
+			stop: watch::Sender::new(Stop::Running),
 			data_dir,
 			app_version,
 			binary,
@@ -633,13 +643,13 @@ impl CoreCell {
 	/// Link, and link again each time the link closes (a sleep, a reset, a core
 	/// that died), while the cell is not stopped: the quit guard, the indexer and
 	/// routines read what this keeps up. `on_link` runs on every new link. Never
-	/// returns: a suspend that fails clears `stopped`, and this links again.
+	/// returns: an update that fails is `Running` again, and this links again.
 	pub async fn keep_linked(&self, on_link: impl Fn(&CoreLink)) {
 		let mut backoff = RELINK_MIN;
-		let mut stopped = self.stopped.subscribe();
+		let mut stop = self.stop.subscribe();
 		loop {
 			// The sender is `self`'s: it outlives this borrow, so this only waits.
-			let _ = stopped.wait_for(|stopped| !*stopped).await;
+			let _ = stop.wait_for(|stop| *stop == Stop::Running).await;
 			match self.link().await {
 				Ok(link) => {
 					backoff = RELINK_MIN;
@@ -663,7 +673,7 @@ impl CoreCell {
 		if let Some(link) = self.ready() {
 			return Ok(link);
 		}
-		if *self.stopped.borrow() {
+		if *self.stop.borrow() != Stop::Running {
 			return Err(AppError::Process("qursor-core was stopped for the quit".into()));
 		}
 		let env: Vec<(&str, &str)> =
@@ -672,7 +682,7 @@ impl CoreCell {
 			Ok(link) => {
 				{
 					let mut slot = self.link.lock();
-					if !*self.stopped.borrow() {
+					if *self.stop.borrow() == Stop::Running {
 						*slot = Some(link.clone());
 						return Ok(link);
 					}
@@ -700,7 +710,7 @@ impl CoreCell {
 	pub async fn shutdown(&self) {
 		let link = {
 			let slot = self.link.lock();
-			self.stopped.send_replace(true);
+			self.stop.send_replace(Stop::Quit);
 			slot.as_ref().filter(|link| !link.is_closed()).cloned()
 		};
 		if let Some(link) = link {
@@ -719,10 +729,14 @@ impl CoreCell {
 		let link = loop {
 			let link = self.link().await?;
 			let slot = self.link.lock();
+			// A quit since the link wins: it is not turned into an update.
+			if *self.stop.borrow() != Stop::Running {
+				return Err(AppError::Process("qursor-core was stopped for the quit".into()));
+			}
 			// Stopped only while the slot still holds this link: one that closed
 			// and was replaced meanwhile is asked again.
 			if slot.as_ref().is_some_and(|held| Arc::ptr_eq(&held.0, &link.0)) {
-				self.stopped.send_replace(true);
+				self.stop.send_replace(Stop::Updating);
 				break link;
 			}
 		};
@@ -734,9 +748,16 @@ impl CoreCell {
 
 	/// Undo [`CoreCell::suspend_all`]'s stop when the update goes no further:
 	/// `keep_linked` starts a core again, which finds the suspended sessions in
-	/// `suspended.json`, and a retry has a core to ask.
+	/// `suspended.json`, and a retry has a core to ask. A quit made meanwhile
+	/// stays: the app is going away.
 	pub fn resume_after_failed_update(&self) {
-		self.stopped.send_replace(false);
+		self.stop.send_if_modified(|stop| {
+			let updating = *stop == Stop::Updating;
+			if updating {
+				*stop = Stop::Running;
+			}
+			updating
+		});
 	}
 
 	/// `(live, working, agents)` as last heard, from a link that may have closed since
@@ -787,10 +808,19 @@ mod tests {
 		assert!(core_in_a_job(std::process::id()).is_ok());
 	}
 
+	/// What the fake core does with `core.suspendAll`.
+	#[derive(Clone, Copy, PartialEq)]
+	enum Suspend {
+		Answer,
+		Refuse,
+		/// No answer: only `core.shutdown` closes the connection.
+		Hang,
+	}
+
 	/// A core in `data_dir` that answers the handshake and `core.counts`, and
-	/// answers or (`refuse`) refuses `core.suspendAll`, closing the connection
-	/// after that answer.
-	async fn fake_core(data_dir: &Path, refuse: bool) {
+	/// `core.suspendAll` as `suspend` says, closing the connection after its
+	/// answer, and after `core.shutdown`.
+	async fn fake_core(data_dir: &Path, suspend: Suspend) {
 		let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let rec = Record {
 			pid: std::process::id(),
@@ -814,14 +844,20 @@ mod tests {
 							continue;
 						}
 						let id = &msg["requestId"];
-						if msg["method"] == "core.suspendAll" {
-							let answer = if refuse {
+						if msg["method"] == "core.shutdown" {
+							return;
+						}
+						if msg["method"] == "core.suspendAll" && suspend != Suspend::Hang {
+							let answer = if suspend == Suspend::Refuse {
 								json!({ "type": "rpc_error", "requestId": id, "error": { "kind": "Process", "message": "refused" } })
 							} else {
 								json!({ "type": "response", "requestId": id, "result": { "suspended": 1, "notSuspended": 0 } })
 							};
 							let _ = ws.send(Message::Text(answer.to_string().into())).await;
 							return;
+						}
+						if msg["method"] == "core.suspendAll" {
+							continue;
 						}
 						let counts = json!({ "type": "response", "requestId": id, "result": { "live": 0, "working": 0, "agents": 0, "sessionIds": [] } });
 						let _ = ws.send(Message::Text(counts.to_string().into())).await;
@@ -841,7 +877,7 @@ mod tests {
 	#[tokio::test]
 	async fn a_failed_suspend_hands_the_core_back() {
 		let dir = tempfile::tempdir().unwrap();
-		fake_core(dir.path(), true).await;
+		fake_core(dir.path(), Suspend::Refuse).await;
 		let cell =
 			Arc::new(CoreCell::new(dir.path().into(), "0.0.0".into(), "missing-core".into(), None));
 		let (linked, mut links) = mpsc::unbounded_channel();
@@ -859,7 +895,7 @@ mod tests {
 	#[tokio::test]
 	async fn a_failed_update_after_the_suspend_links_again() {
 		let dir = tempfile::tempdir().unwrap();
-		fake_core(dir.path(), false).await;
+		fake_core(dir.path(), Suspend::Answer).await;
 		let cell = CoreCell::new(dir.path().into(), "0.0.0".into(), "missing-core".into(), None);
 
 		let done = cell.suspend_all().await.unwrap();
@@ -869,5 +905,26 @@ mod tests {
 		// The install failed: the app takes a core again.
 		cell.resume_after_failed_update();
 		assert!(cell.link().await.is_ok());
+	}
+
+	#[tokio::test]
+	async fn a_quit_during_a_suspend_that_fails_stays_stopped() {
+		let dir = tempfile::tempdir().unwrap();
+		fake_core(dir.path(), Suspend::Hang).await;
+		let cell =
+			Arc::new(CoreCell::new(dir.path().into(), "0.0.0".into(), "missing-core".into(), None));
+		cell.link().await.unwrap();
+		let suspending = tokio::spawn({
+			let cell = cell.clone();
+			async move { cell.suspend_all().await }
+		});
+		cell.stop.subscribe().wait_for(|stop| *stop == Stop::Updating).await.unwrap();
+
+		// "Stop all": the core closes under the suspend, which fails.
+		cell.shutdown().await;
+		assert!(suspending.await.unwrap().is_err());
+
+		assert_eq!(*cell.stop.borrow(), Stop::Quit);
+		assert!(cell.link().await.is_err());
 	}
 }
