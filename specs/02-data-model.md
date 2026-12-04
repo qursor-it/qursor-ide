@@ -559,6 +559,11 @@ against `git_worktrees`. The scan never writes here.
 badge's revert. It has to remove the row rather than merely stop reading it, or
 the next read resolves straight back to the checkout the human just left.
 
+**An adoption copies the row to the adopted id** (ADR-0062, issue #22), so a
+resume or a restart under that id finds its checkout. Copied rather than moved:
+the running PTY's bridge still answers under the spawn id, and after a Claude
+`/clear` the old id is a listed conversation that ran there too.
+
 **Its own table rather than a column on `sessions`, and the reason is the one
 ADR-0011 turns on.** `sessions` is derived state: the indexer upserts it from
 transcripts, so a decision recorded there has to be defended from its own owner
@@ -669,6 +674,11 @@ would quietly rewrite history to say those sessions were started by hand.
 
 Cleanup of the session side joins `reap_deleted`, which is where sessions are
 actually deleted and which already exempts live ones.
+
+**An adoption moves the row**, and `routines.last_session_id` with it
+(ADR-0062, issue #22): a session resumed under its adopted id is still the
+routine's for the cap and the overlap skip. Moved, not copied, because the cap
+counts a live session by either id.
 
 ### `routine_claims` — a fire decided but not yet started
 

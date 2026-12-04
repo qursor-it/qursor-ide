@@ -1319,6 +1319,20 @@ impl TerminalManager {
 		self
 	}
 
+	/// Also hand every adoption to `tap`, before it is emitted: the renderer
+	/// re-reads the session list when it hears one. Call it before anything spawns.
+	pub fn with_adopted_tap(
+		mut self,
+		tap: impl Fn(&SessionAdoptedEvent) + Send + Sync + 'static,
+	) -> Self {
+		let inner = self.on_adopted.clone();
+		self.on_adopted = Arc::new(move |e| {
+			tap(&e);
+			inner(e);
+		});
+		self
+	}
+
 	/// Resolve the descriptor a spawn runs under: the caller's override first,
 	/// then the wired resolver, then Claude. An id no release ever wrote is an
 	/// error rather than Claude — the caller believed something false.

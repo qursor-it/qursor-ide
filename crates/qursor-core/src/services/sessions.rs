@@ -106,6 +106,21 @@ pub fn set_worktree(db: &Db, session_id: &str, path: &str, now_ms: i64) -> AppRe
 	})
 }
 
+/// A session took its agent's id (ADR-0062): the new id gets the checkout too.
+/// Copied, not moved: the IDE bridge of the running PTY still answers under the
+/// spawn id, and after a Claude `/clear` the old id is a listed conversation
+/// that ran in that checkout.
+pub fn adopt_worktree(db: &Db, provisional: &str, adopted: &str) -> AppResult<()> {
+	db.with(|conn| {
+		conn.execute(
+			"INSERT OR REPLACE INTO session_worktrees(session_id, path, updated_at)
+			 SELECT ?2, path, updated_at FROM session_worktrees WHERE session_id = ?1",
+			rusqlite::params![provisional, adopted],
+		)?;
+		Ok(())
+	})
+}
+
 /// The checkout recorded for a session, if any.
 ///
 /// **Not re-validated here.** A row is a record, not a guarantee: the checkout it
@@ -125,4 +140,23 @@ pub fn worktree(db: &Db, session_id: &str) -> Option<String> {
 	})
 	.ok()
 	.flatten()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use tempfile::TempDir;
+
+	#[test]
+	fn an_adopted_session_finds_its_checkout_and_the_old_id_keeps_it() {
+		let tmp = TempDir::new().unwrap();
+		let db = Db::open(&tmp.path().join("data")).expect("open db");
+		set_worktree(&db, "s-spawn", "/repo/.claude/worktrees/wt", 1).unwrap();
+		adopt_worktree(&db, "s-spawn", "s-agent").unwrap();
+		assert_eq!(worktree(&db, "s-agent").as_deref(), Some("/repo/.claude/worktrees/wt"));
+		assert_eq!(worktree(&db, "s-spawn").as_deref(), Some("/repo/.claude/worktrees/wt"));
+		// No checkout recorded: nothing to carry.
+		adopt_worktree(&db, "s-none", "s-other").unwrap();
+		assert_eq!(worktree(&db, "s-other"), None);
+	}
 }

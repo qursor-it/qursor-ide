@@ -82,6 +82,20 @@ pub fn build_manager(data_dir: &Path, sink: Arc<dyn EventSink>) -> anyhow::Resul
 	.with_suspended_dir(record::core_dir(data_dir)?)
 	.with_opencode_signal_dir(opencode_signals)
 	.with_status_tap(move |e| attention_tap.on_status(e))
+	// The rows keyed by session id follow an adoption (issue #22), as the
+	// delegations and the renderer's stores do.
+	.with_adopted_tap({
+		let db = db.clone();
+		move |e| {
+			if let Err(error) = db.with(|conn| routines::adopted(conn, &e.provisional, &e.adopted))
+			{
+				warn!(%error, "could not move a routine session to its adopted id");
+			}
+			if let Err(error) = sessions::adopt_worktree(&db, &e.provisional, &e.adopted) {
+				warn!(%error, "could not record a session's worktree under its adopted id");
+			}
+		}
+	})
 	.with_usage_sink_dir(data_dir.join("usage").join("statusline"))
 	.with_usage_limits({
 		let db = db.clone();

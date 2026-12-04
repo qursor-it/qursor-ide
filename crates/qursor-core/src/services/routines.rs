@@ -646,6 +646,21 @@ pub fn link_session(
 	Ok(())
 }
 
+/// A routine's session took its agent's id (ADR-0062; Claude on each `/clear`).
+/// Its row moves rather than being copied: the cap counts a live session by
+/// either id, and two rows would count it twice.
+pub fn adopted(conn: &Connection, provisional: &str, adopted: &str) -> AppResult<()> {
+	conn.execute(
+		"UPDATE OR REPLACE session_routines SET session_id = ?2 WHERE session_id = ?1",
+		params![provisional, adopted],
+	)?;
+	conn.execute(
+		"UPDATE routines SET last_session_id = ?2 WHERE last_session_id = ?1",
+		params![provisional, adopted],
+	)?;
+	Ok(())
+}
+
 /// A fire the runner decided on and nobody has started yet (ADR-0030).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Claim {
@@ -1655,6 +1670,27 @@ mod tests {
 			let live = HashSet::from(["s-live".to_string(), "s-human".to_string()]);
 			assert_eq!(running_count(conn, &live)?, 1);
 			assert_eq!(running_count(conn, &HashSet::new())?, 0);
+			Ok(())
+		})
+		.unwrap();
+	}
+
+	#[test]
+	fn an_adopted_session_keeps_its_routine() {
+		let (_tmp, db) = db();
+		db.with(|conn| {
+			let now = at(2026, 8, 20, 12, 0);
+			let r = create(conn, &input(), None, now)?;
+			link_session(conn, "s-spawn", &r.id, now)?;
+			record_fire(conn, &r.id, now, "s-spawn", now)?;
+			adopted(conn, "s-spawn", "s-agent")?;
+			// Resumed under the adopted id: the cap and the overlap guard see it.
+			let live = HashSet::from(["s-agent".to_string()]);
+			assert_eq!(running_count(conn, &live)?, 1);
+			assert_eq!(get(conn, &r.id, now)?.last_session_id.as_deref(), Some("s-agent"));
+			// Still running under both ids: counted once.
+			let both = HashSet::from(["s-spawn".to_string(), "s-agent".to_string()]);
+			assert_eq!(running_count(conn, &both)?, 1);
 			Ok(())
 		})
 		.unwrap();
