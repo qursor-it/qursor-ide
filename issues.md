@@ -329,3 +329,11 @@ Plan 3 makes an update suspend the Claude sessions; their running turn is lost a
 - [ ] Two cores per data directory: the old one drains (no new sessions) and exits with its last session; the new one takes the new sessions. The app shows the sessions of both.
 - [ ] An adapter for the previous protocol with only the operations on existing sessions: list, attach with snapshot, input, resize, stop.
 - [ ] Additive-only DB migrations (new columns and tables with defaults), so the old core keeps writing while the new app migrates. Past migrations 0004, 0007, 0011, 0012, 0018 and 0020 were destructive, so the rule starts from now; a destructive one needs no old core alive.
+
+## #24 client.test.ts times out under the full desktop suite
+
+**State:** open · **Labels:** `test` · **Opened:** 2026-12-04 · **From:** the issues batch (#3, #5, #9, #11, #22)
+
+`pnpm --filter @factorai/desktop test` fails 1-3 tests in `apps/desktop/src/lib/core/client.test.ts` on most full runs (seen: `held_output_past_the_cap_drops_that_slot_and_warns_once`, `output_after_a_detach_is_not_held`), always by timeout; the file alone passes 34/34. The tests wait on real timers and sockets, which a loaded machine slows past vitest's 5 s.
+
+- [ ] Find which waits are real time and drive them with fake timers, or give the file its own timeout with the reason.
