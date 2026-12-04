@@ -703,8 +703,12 @@ impl CoreCell {
 					stop
 				};
 				// `shutdown` ran while this was starting and found no link to stop.
-				if let Err(error) = link.shutdown().await {
-					warn!("qursor-core did not stop cleanly: {error:#}");
+				// An update's suspend is stopping the core itself, sessions saved:
+				// this link is left to close with it.
+				if stop == Stop::Quit {
+					if let Err(error) = link.shutdown().await {
+						warn!("qursor-core did not stop cleanly: {error:#}");
+					}
 				}
 				Err(stop.error())
 			}
@@ -749,9 +753,11 @@ impl CoreCell {
 			if stop != Stop::Running {
 				return Err(stop.error());
 			}
-			// Stopped only while the slot still holds this link: one that closed
-			// and was replaced meanwhile is asked again.
-			if slot.as_ref().is_some_and(|held| Arc::ptr_eq(&held.0, &link.0)) {
+			// Stopped only while the slot still holds this link, open: one that
+			// closed meanwhile is linked and asked again, rather than stopping the
+			// cell while a new link may be starting.
+			if slot.as_ref().is_some_and(|held| Arc::ptr_eq(&held.0, &link.0) && !held.is_closed())
+			{
 				self.stop.send_replace(Stop::Updating);
 				break link;
 			}
