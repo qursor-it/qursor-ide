@@ -29,8 +29,8 @@ describe('quitConfirmSentence', () => {
 	});
 
 	it('drops the "of N" clause when every live session is working', () => {
-		expect(quitConfirmSentence({ live: 2, working: 2 }, 'Restarting')).toBe(
-			'Agents are working in 2 sessions. Restarting terminates them — work in progress is lost.',
+		expect(quitConfirmSentence({ live: 2, working: 2 }, 'Quitting')).toBe(
+			'Agents are working in 2 sessions. Quitting terminates them — work in progress is lost.',
 		);
 	});
 

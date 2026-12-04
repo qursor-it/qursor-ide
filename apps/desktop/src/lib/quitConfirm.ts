@@ -51,9 +51,10 @@ export function restartSentence(version: string, working: number): string {
 	return `${ready} ${sessions} working and will be interrupted.`;
 }
 
-/** The verb the dialog is about — the two doors this rule guards. Not exported:
- *  callers pass the literal, and an alias nothing imports is what knip is for. */
-type QuitAct = 'Quitting' | 'Restarting';
+/** The verb the dialog is about. The restart says its own sentence since
+ *  ADR-0130. Not exported: callers pass the literal, and an alias nothing
+ *  imports is what knip is for. */
+type QuitAct = 'Quitting';
 
 /**
  * The sentence when qursor-core did not answer: what is working is unknown, so
