@@ -323,6 +323,16 @@ Il builder misura prima i valori di oggi, poi:
 - Timeout di uscita a vuoto del core.
 - Come il mock degli smoke test simula il socket.
 
+## Esiti del piano 3
+
+Il piano 3 (`docs/superpowers/plans/2026-12-03-local-core-3-update-suspends.md`)
+fa sì che aggiornare l'app sospenda le sessioni invece di perderle (ADR-0130,
+sezione "Updates"): `core.suspendAll` salva le sessioni Claude in
+`suspended.json`, il core esce, e dopo l'aggiornamento le tab riprendono con
+`--resume` al focus. Si perde solo il turno in corso. Codex, OpenCode, shell e
+SSH si chiudono come prima. La copia del core per versione e i due core in
+parallelo (§6) sono rimandati al piano 3b (issue #23).
+
 ## Esiti del piano 2
 
 Il piano 2 (`docs/superpowers/plans/2026-12-02-local-core-2-survival.md`) ha

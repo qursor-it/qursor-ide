@@ -22,8 +22,13 @@ whose queue passes 8 MiB is closed. Output flushes every 16 ms for a visible
 client and 100 ms otherwise. Clients ping every 10 s and the core drops one
 silent for 20 s. The wire method `core.shutdown` (`keepTerminals: false`; a
 confirmed or idle quit sends it through `CoreLink`) kills every PTY and stops
-the core. `core_shutdown` is the separate Tauri command the updater invokes
-before its relaunch, and it sends the same `core.shutdown`. **Lifecycle,
+the core. The wire method `core.suspendAll` (no parameters) suspends every
+Claude session, any status, waits up to 5 s for the exits, answers
+`{suspended, notSuspended}` and then stops the core; once it starts, spawns are
+refused with Conflict "qursor-core is stopping for an update". The updater
+invokes it through the Tauri command `core_suspend_all` (10 s timeout) before
+its relaunch, and `core_resume_after_failed_update` starts a fresh core (which
+loads `suspended.json`) when the install fails. **Lifecycle,
 elsewhere than Windows:** with the last client gone the core waits 10 s, kills
 its PTYs and exits; with `--parent-pid` it polls the parent every 500 ms and shuts
 down at once when the parent is gone. **On Windows (ADR-0130)** the app passes no

@@ -30,7 +30,8 @@ timings are in `specs/03-backend-rust.md` § "Where the code lives".
 
 In this plan kill-on-quit is unchanged in effect. A confirmed or idle quit
 sends the wire method `core.shutdown`, which kills every PTY and stops the core;
-the updater reaches the same method through the Tauri command `core_shutdown`.
+the updater suspends the Claude sessions first, through the Tauri command
+`core_suspend_all` (ADR-0130, "Updates").
 When the last client is gone the core waits 10 s (the reload of ADR-0059
 reconnects inside it), kills them and exits. When the `--parent-pid` process is
 gone, which the core checks every 500 ms, it shuts down at once, with no wait.

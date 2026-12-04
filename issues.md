@@ -97,7 +97,7 @@ Plan 1 (qursor-core sidecar, ADR-0127) was built and tested only on Windows 11. 
 - [ ] macOS/Linux build of `qursor-core` and the app; `.github/workflows` has only `windows-release.yml`.
 - [ ] POSIX branches of `crates/qursor-core/tests/pty_throughput.rs` and the `baseline_*` tests; P9 in `specs/10-performance.md` is Windows-only.
 - [ ] Unix-only tests (e.g. the SSH tab/reaper tests, which need sshd).
-- [ ] A real install and upgrade: NSIS hook that stops a running `qursor-core.exe`, `core_shutdown` before the updater restart.
+- [ ] A real install and upgrade: NSIS hook that stops a running `qursor-core.exe`, `core_suspend_all` before the updater restart.
 - [ ] In the real window: the quit dialog after a dropped core link, focus re-sent after a re-link.
 
 ---
@@ -308,3 +308,14 @@ Also from the same review (documented, not fixed):
 
 - [ ] After a Claude `/clear`, opening the pre-clear conversation starts a second terminal whose spawn id is the old PTY's spawn id. Checks keyed by the spawn id (`signal_session`, `can_start_delegate`, the tools server's author check, `suspend_idle`'s `in_delegation`) see both terminals. This matters only when the cleared session was in a delegation.
 - [ ] `live_session_ids` (`crates/qursor-core/src/services/terminal.rs`) keeps reporting the spawn id while the session runs under another id: deleting the pre-clear transcript is refused as live, the indexer's reap and Project Intelligence treat it as running. The UI does not mark it running: the renderer's running state comes from `terminal.list` (current ids) and its own store, not from this set.
+
+## #23 Plan 3b: update while sessions keep running
+
+**State:** open · **Labels:** `enhancement` · **Opened:** 2026-12-04 · **From:** plan 3 (ADR-0130, "Updates")
+
+Plan 3 makes an update suspend the Claude sessions; their running turn is lost and Codex, OpenCode, shells and SSH stop. Keeping every session alive across an update needs what the local-core design (§6) describes:
+
+- [ ] A copy of the core per version, so the installer can replace the app while a core still runs (today the installer stops the installed core).
+- [ ] Two cores per data directory: the old one drains (no new sessions) and exits with its last session; the new one takes the new sessions. The app shows the sessions of both.
+- [ ] An adapter for the previous protocol with only the operations on existing sessions: list, attach with snapshot, input, resize, stop.
+- [ ] Additive-only DB migrations (new columns and tables with defaults), so the old core keeps writing while the new app migrates. Past migrations 0004, 0007, 0011, 0012, 0018 and 0020 were destructive, so the rule starts from now; a destructive one needs no old core alive.

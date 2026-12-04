@@ -36,9 +36,9 @@ Buttons: **Leave them running**, **Stop all**, **Cancel**, and **Remember my
 choice**, which saves `quit.sessions` (`ask` default, `keep`, `stop`; also in
 Settings → Sessions). With `keep` or `stop` the dialog does not open. Counts the
 app could not refresh ask with the stale sentence. The updater's restart dialog
-opens on live agent sessions too and says that updating stops all sessions: the
-installer stops the installed core (`QURSOR_STOP_INSTALLED_CORE`). Its button
-reads "Stop all & restart".
+opens on live agent sessions too; since plan 3 updating suspends the Claude
+sessions (see "Updates"). The installer still stops the installed core
+(`QURSOR_STOP_INSTALLED_CORE`). Its button reads "Update now".
 
 **The tray** (feature `tray`, built with `build-core.mjs --bundle`) shows "N
 active · M suspended" and the menu "Open Qursor IDE" and "Stop all and quit".
@@ -75,11 +75,45 @@ and in the tray's count. With "Restore open tabs" off, the boot `terminal.retain
 every suspended session (they come back as ordinary stopped tabs only if their
 tab exists). Adopting a live session opens no tab (F22).
 
+## Updates
+
+Plan 3 changes what an update costs (issue #23 holds what is left):
+
+1. **Updating suspends everything it can.** There is no copy of the core per
+   version and no second core: the core stops as before, but its Claude sessions
+   come back with `--resume`.
+2. **The turn in progress is lost.** The dialog says how many sessions are
+   working ("N sessions are working and will be interrupted.") and offers
+   "Later" or "Update now".
+3. **Codex, OpenCode, shells and SSH stop as before.** Codex and OpenCode agent
+   tabs come back as stopped tabs (F16) and start on click.
+4. **It holds on every platform.** Resuming at focus does not depend on the
+   system; the kill on macOS and Linux is today's (issue #12).
+
+How it works: the app's `restart()` calls `core_suspend_all` (10 s timeout), which
+sends the wire method `core.suspendAll`. The core marks every Claude agent
+session suspended, whatever its status, waits up to 5 s for the processes to
+exit, writes `suspended.json`, replies `{suspended, notSuspended}` (a session
+that did not exit in time is stopped anyway and counted in `notSuspended`), flushes
+the reply and exits. From the moment it starts, spawns are refused with Conflict
+"qursor-core is stopping for an update", and the app does not resume tabs
+while it updates. `restart()` runs once. If the suspend fails the update is not
+installed and the core is handed back. If the install fails, the app calls
+`core_resume_after_failed_update`: a fresh core starts and loads
+`suspended.json`. A "Stop all" during an update is never undone (the stop reason
+is Running, Updating or Quit).
+
+Not done: a copy of the core per version (so the installer can replace the app
+while a core runs), two cores per data directory with the old one draining, an
+adapter for the previous protocol and additive-only migrations. They are plan
+3b, issue #23.
+
 ## Consequences
 
 Supersedes ADR-0005 and Q10 where they say every quit kills every PTY: it now
-holds only for "Stop all", for an update and for macOS and Linux. Updating costs
-the live sessions; a copy per version is plan 3. A slow client past 8 MiB is
+holds only for "Stop all", for an update and for macOS and Linux. Updating
+suspends the Claude sessions and costs the rest; a copy per version is plan 3b
+(issue #23). A slow client past 8 MiB is
 closed and gets a snapshot when it comes back.
 
 A session start queued with no renderer is delivered once, to the first

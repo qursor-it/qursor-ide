@@ -2829,24 +2829,32 @@ live PTY with it — but it never fires `CloseRequested`, so the quit guard
 word. So the badge runs the same confirmation on the same terms — literally the
 same terms, since 2026-08-21: `needsQuitConfirm` in `lib/quitConfirm.ts`
 decides for both doors (ADR-0020). Since ADR-0130 the sentence names no count:
-updating stops the core with every session and shell in it. On Windows the
+updating suspends the Claude sessions and stops the rest (see "Updates" in
+ADR-0130). On Windows the
 background check only downloads; the install runs from the restart, after this
 dialog and the core's shutdown, because the installer exits the app at once. Since 2026-09-16 it is
 also literally the same dialog: `RestartConfirm` is one component driven by
 `updaterStore`, so the About row's restart cannot become the door that forgets
 to ask.
 
-> Restart to update? Qursor IDE 0.2.0 is ready. Restarting stops all running
-> sessions and shells, and cannot be undone.
->   [Later]   [Stop all & restart]
+> Restart to update? Qursor IDE 0.2.0 is ready. Claude sessions pause and
+> resume when you return to their tab; shells and other agents stop. 2 sessions
+> are working and will be interrupted.
+>   [Later]   [Update now]
 
 **The dialog opens on any live agent session**, working or sitting at its
 prompt, which is the common case for an app left open beside finished work.
-Confirming runs `restart()`: it stops the core first (`coreShutdown`), the way
-the confirmed quit does, because a relaunch would leave the core holding its data
-folder. On Windows it installs the downloaded update only then, and the installer
-relaunches the app; elsewhere it calls `relaunch()`. If the install fails the app
-stays open and says why in a toast.
+Confirming runs `restart()`, once: it calls `coreSuspendAll` (the core
+suspends every Claude session, any status, then stops), because a relaunch would
+leave the core holding its data folder. While it runs, tabs do not resume. On
+Windows it installs the downloaded update only then, and the installer relaunches
+the app; elsewhere it calls `relaunch()`. The "N sessions are working" sentence
+appears only when some are: their turn is lost, the conversation is not. If the
+suspend fails the update is not installed and the core is handed back. If the
+install fails the app stays open, says why in a toast, and
+`core_resume_after_failed_update` starts a fresh core that loads
+`suspended.json`, so the sessions are back as Suspended tabs. A "Stop all"
+during an update is never undone.
 
 **Cadence.** On launch, then every 6 hours. factorai is meant to sit open for
 days beside running agents, so launch-only would rarely fire. One install per
