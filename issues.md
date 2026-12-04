@@ -39,11 +39,13 @@ Asking with `workingCount = 0` would break the dialog's contract and its sentenc
 
 ## #3 test: shutdown_during_a_start depends on the core starting slower than 50 ms
 
-**State:** open · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
+**State:** closed (d76cadb, 2026-12-04) · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
 `apps/desktop/src-tauri/tests/core_link.rs` (~line 256, `shutdown_during_a_start`): the test shuts down 50 ms after starting `link()` and expects `link()` to fail. On a runner where qursor-core starts in under 50 ms, `link()` returns `Ok` before the shutdown and the test fails even though the fix (stopped flag under the link lock, `core_link.rs` ~574) is correct.
 
 Make it deterministic: e.g. hold the start at a known point (a hook or a slow fake binary) instead of sleeping.
+
+Done: the test holds the data folder's `core.lock` itself, so every core `ensure` starts exits 3; it waits for one in `core.log`, shuts down, then lets the lock go, and expects the "stopped for the quit" error.
 
 ---
 
@@ -119,7 +121,7 @@ Rewrite to what the fork actually ships, or mark as upstream-only.
 
 ## #9 test: nothing runs the usage poller or the window close the way a release build does
 
-**State:** open · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** crash fixed in 26a5719
+**State:** closed (032956c, a46a760, 2026-12-04) · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** crash fixed in 26a5719
 
 Two `tokio::time::timeout` calls were built as the argument of `block_on`, on threads with no runtime (`services/usage/poller.rs` `go_step`, the `CloseRequested` handler in `lib.rs`). Creating the timer there panics, and `panic = "abort"` turned it into an app crash ~60 s after launch (the poller's second tick, the first with the core ready) and on every window close. The full gate was green:
 
@@ -127,8 +129,10 @@ Two `tokio::time::timeout` calls were built as the argument of `block_on`, on th
 - No test drives `go_step` with a linked core, nor the close handler at all.
 
 - [x] A test that runs `go_step` on a plain thread against a real core (like `tests/core_link.rs`) and fails on a panic instead of logging it.
-- [ ] A test (or the smoke harness on Windows) that closes the window with a live core and checks the process exits cleanly.
-- [x] Look for other `block_on(<future built outside>)` sites; consider a clippy lint or a grep in the gate. None found (2026-11-30); a grep guard is not added yet.
+- [x] A test (or the smoke harness on Windows) that closes the window with a live core and checks the process exits cleanly.
+- [x] Look for other `block_on(<future built outside>)` sites; consider a clippy lint or a grep in the gate. None found (2026-11-30).
+
+Done: the close handler's work apart from the window is `close_requested` (`lib.rs`), which `tests/release_path.rs` runs on a plain thread against a real core and checks the core exits; `no_timer_is_built_outside_block_on` there scans the app and core sources for `block_on(tokio::time::timeout(` / `block_on(tokio::time::sleep(`.
 
 ---
 
@@ -164,12 +168,14 @@ Done: the core suspends a finished Claude session idle for `sessionSuspendMinute
 
 ## #11 The core spawns a session id that is already live
 
-**State:** open (core part done in b383514, 2026-12-01; the two-instances note remains) · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** a colleague's report (the same session open twice via `--resume`)
+**State:** closed (b383514, 64e41ea, 2026-12-04) · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** a colleague's report (the same session open twice via `--resume`)
 
 `TerminalManager::spawn` (`crates/qursor-core/src/services/terminal.rs:1754` → `spawn_inner` 1931) never checks whether a live terminal already holds the session id; `session_flag` (3019-3027) picks `--resume` from the transcript only. The renderer dedupes within one window (`Terminal.tsx:389`, adoption at `:1121`), which covers today's single window, not a race or a second client.
 
 - [x] In the core: a spawn for a session id that is live returns the existing terminal (or a `Conflict` error) instead of a second process. Test it.
-- [ ] Note, not fixable in one core: two app instances with separate data folders (dev build `it.qursor.ide-dev` and the installed one) run two cores that read the same `~/.claude` transcripts, so both can resume one session. At least warn about it (e.g. a lock per session id under `~/.claude` or the data folder).
+- [x] Note, not fixable in one core: two app instances with separate data folders (dev build `it.qursor.ide-dev` and the installed one) run two cores that read the same `~/.claude` transcripts, so both can resume one session. At least warn about it (e.g. a lock per session id under `~/.claude` or the data folder).
+
+Done: the note is a notice, not a lock. On boot the app reads the other identifier's `core/core.json` beside its own data folder and, if that pid is alive, shows a toast once per app run: "Another Qursor IDE (dev build|installed) is running. Opening the same session in both can resume it twice."
 
 ---
 
