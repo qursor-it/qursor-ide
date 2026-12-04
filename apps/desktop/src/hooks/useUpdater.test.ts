@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
 	suspendFails: false,
 	resumeFails: false,
 	relaunchFails: false,
+	notSuspended: 0,
 	toasts: [] as string[],
 	/** The toasts already shown when the app asked for its core back. */
 	toastsAtResume: [] as string[],
@@ -29,7 +30,7 @@ vi.mock('@lib/tauri', () => ({
 			h.calls.push('coreSuspendAll');
 			return h.suspendFails
 				? Promise.reject(new Error('qursor-core did not answer'))
-				: Promise.resolve({ suspended: 1, notSuspended: 0 });
+				: Promise.resolve({ suspended: 1, notSuspended: h.notSuspended });
 		},
 		coreResumeAfterFailedUpdate: () => {
 			h.calls.push('coreResumeAfterFailedUpdate');
@@ -72,6 +73,7 @@ describe('updater', () => {
 		h.suspendFails = false;
 		h.resumeFails = false;
 		h.relaunchFails = false;
+		h.notSuspended = 0;
 	});
 
 	it('on Windows the background check downloads and never installs', async () => {
@@ -195,6 +197,16 @@ describe('updater', () => {
 		]);
 		expect(h.toasts).toEqual(['Could not install 9.9.9']);
 		expect(isUpdating()).toBe(false);
+	});
+
+	it('sessions that did not suspend in time are logged', async () => {
+		h.windows = false;
+		h.notSuspended = 2;
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { check, restart } = await updater();
+		await check();
+		await restart();
+		expect(warn).toHaveBeenCalledWith('2 sessions did not suspend in time');
 	});
 
 	it('elsewhere the check installs and restart only relaunches', async () => {
