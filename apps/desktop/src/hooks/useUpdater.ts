@@ -184,7 +184,10 @@ export async function restart(): Promise<void> {
 	try {
 		const { notSuspended } = await cmd.coreSuspendAll();
 		// Each comes back as a stopped tab: the core stopped it without saving it.
-		if (notSuspended > 0) console.warn(`${notSuspended} sessions did not suspend in time`);
+		if (notSuspended > 0)
+			console.warn(
+				`${notSuspended} ${notSuspended === 1 ? 'session' : 'sessions'} did not suspend in time`,
+			);
 	} catch (e) {
 		// The sessions may not be saved: neither install nor relaunch.
 		setUpdating(false);

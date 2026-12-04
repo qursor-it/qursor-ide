@@ -256,9 +256,11 @@ impl CoreLink {
 		let answer = tokio::time::timeout(SUSPEND_ALL, self.request("core.suspendAll", json!({})))
 			.await
 			.context("qursor-core did not suspend its sessions within 10 s")??;
-		tokio::time::timeout(SHUTDOWN, self.closed())
+		// HOLDER, the tolerance the next app's `ensure` gives an exiting core:
+		// the shells and SSH tabs still have to die after the answer.
+		tokio::time::timeout(HOLDER, self.closed())
 			.await
-			.context("qursor-core did not stop within 3 s of suspending its sessions")?;
+			.context("qursor-core did not stop within 10 s of suspending its sessions")?;
 		Ok(serde_json::from_value(answer)?)
 	}
 
