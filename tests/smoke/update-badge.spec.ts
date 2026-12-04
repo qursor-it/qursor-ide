@@ -86,7 +86,7 @@ test.describe('update badge', () => {
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(true);
 	});
 
-	test('@smoke confirms before killing a working session', async ({ page }) => {
+	test('@smoke confirms before interrupting a working session', async ({ page }) => {
 		await installMockBridge(page, { ...fixtureOneProjectOneSession(), updateReady: '0.2.0' });
 		await page.goto('/');
 
@@ -99,18 +99,23 @@ test.describe('update badge', () => {
 		await page.getByTestId('update-badge').click();
 
 		await expect(page.getByText('Restart to update?')).toBeVisible();
-		await expect(page.getByText(/Restarting stops all running sessions/)).toBeVisible();
+		// Spawn leaves the session `working`: its turn is what the update interrupts.
+		await expect(
+			page.getByText(
+				'Qursor IDE 0.2.0 is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop. 1 session is working and will be interrupted.',
+			),
+		).toBeVisible();
 		// Nothing happened yet.
 		let calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(false);
 
-		await page.getByRole('button', { name: /stop all & restart/i }).click();
+		await page.getByRole('button', { name: 'Update now' }).click();
 		calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(true);
 	});
 
 	test('@smoke asks even when the session is only waiting', async ({ page }) => {
-		// Updating stops every session, so an idle one is asked about too: gated on
+		// Updating suspends or stops every session, so an idle one is asked about too: gated on
 		// "working", the restart killed it without a word.
 		await installMockBridge(page, { ...fixtureOneProjectOneSession(), updateReady: '0.2.0' });
 		await page.goto('/');
@@ -131,8 +136,12 @@ test.describe('update badge', () => {
 		await page.getByTestId('update-badge').click();
 
 		await expect(page.getByText('Restart to update?')).toBeVisible();
+		// Nothing is working, so nothing is said to be interrupted.
 		await expect(
-			page.getByText(/Restarting stops all running sessions and shells, and cannot be undone/),
+			page.getByText(
+				'Qursor IDE 0.2.0 is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.',
+				{ exact: true },
+			),
 		).toBeVisible();
 		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(false);

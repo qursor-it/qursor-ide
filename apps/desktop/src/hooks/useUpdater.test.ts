@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
 	windows: true,
 	calls: [] as string[],
 	installFails: false,
+	suspendFails: false,
 	toasts: [] as string[],
 }));
 
@@ -20,9 +21,11 @@ vi.mock('@lib/tauri', () => ({
 	mockUpdateFailure: () => null,
 	cmd: {
 		checkUpdate: () => Promise.resolve({ channel: 'stable', update: { version: '9.9.9' } }),
-		coreShutdown: () => {
-			h.calls.push('coreShutdown');
-			return Promise.resolve();
+		coreSuspendAll: () => {
+			h.calls.push('coreSuspendAll');
+			return h.suspendFails
+				? Promise.reject(new Error('qursor-core did not answer'))
+				: Promise.resolve({ suspended: 1, notSuspended: 0 });
 		},
 	},
 }));
@@ -54,6 +57,7 @@ describe('updater', () => {
 		h.calls = [];
 		h.toasts = [];
 		h.installFails = false;
+		h.suspendFails = false;
 	});
 
 	it('on Windows the background check downloads and never installs', async () => {
@@ -64,13 +68,15 @@ describe('updater', () => {
 		expect(store.getState().state).toEqual({ phase: 'ready', version: '9.9.9' });
 	});
 
-	it('on Windows restart installs after the core has stopped', async () => {
+	it('on Windows restart installs after the core has suspended its sessions', async () => {
 		h.windows = true;
-		const { check, restart } = await updater();
+		const { check, restart, isUpdating } = await updater();
 		await check();
 		restart();
 		await vi.waitFor(() => expect(h.calls).toContain('relaunch'));
-		expect(h.calls).toEqual(['download', 'coreShutdown', 'install', 'relaunch']);
+		expect(h.calls).toEqual(['download', 'coreSuspendAll', 'install', 'relaunch']);
+		// The core is gone until the relaunch: nothing may try to resume a tab.
+		expect(isUpdating()).toBe(true);
 	});
 
 	it('on Windows a failed install is reported and the app does not relaunch', async () => {
@@ -81,8 +87,36 @@ describe('updater', () => {
 		await check();
 		restart();
 		await vi.waitFor(() => expect(h.toasts).toEqual(['Could not install 9.9.9']));
-		expect(h.calls).toEqual(['download', 'coreShutdown', 'install']);
+		expect(h.calls).toEqual(['download', 'coreSuspendAll', 'install']);
 		expect(store.getState().state).toEqual({ phase: 'error', message: 'installer gone' });
+	});
+
+	it('a core that does not suspend is reported and nothing is installed', async () => {
+		h.windows = true;
+		h.suspendFails = true;
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { check, restart, store, isUpdating } = await updater();
+		await check();
+		restart();
+		await vi.waitFor(() => expect(h.toasts).toEqual(['Could not install 9.9.9']));
+		expect(h.calls).toEqual(['download', 'coreSuspendAll']);
+		expect(store.getState().state).toEqual({
+			phase: 'error',
+			message: 'qursor-core did not answer',
+		});
+		// No relaunch is coming: a suspended tab in front may resume again.
+		expect(isUpdating()).toBe(false);
+	});
+
+	it('elsewhere too a core that does not suspend stops the relaunch', async () => {
+		h.windows = false;
+		h.suspendFails = true;
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { check, restart } = await updater();
+		await check();
+		restart();
+		await vi.waitFor(() => expect(h.toasts).toEqual(['Could not install 9.9.9']));
+		expect(h.calls).toEqual(['downloadAndInstall', 'coreSuspendAll']);
 	});
 
 	it('elsewhere the check installs and restart only relaunches', async () => {
@@ -91,6 +125,6 @@ describe('updater', () => {
 		await check();
 		restart();
 		await vi.waitFor(() => expect(h.calls).toContain('relaunch'));
-		expect(h.calls).toEqual(['downloadAndInstall', 'coreShutdown', 'relaunch']);
+		expect(h.calls).toEqual(['downloadAndInstall', 'coreSuspendAll', 'relaunch']);
 	});
 });

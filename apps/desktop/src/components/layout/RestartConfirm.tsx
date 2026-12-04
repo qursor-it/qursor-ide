@@ -9,6 +9,8 @@ import {
 } from '@factorai/ui';
 import { AlertTriangle } from 'lucide-react';
 import { restart } from '@hooks/useUpdater';
+import { restartSentence } from '@lib/quitConfirm';
+import { useTerminalStore } from '@store/terminalStore';
 import { useUpdaterStore } from '@store/updaterStore';
 
 /**
@@ -18,8 +20,8 @@ import { useUpdaterStore } from '@store/updaterStore';
  * **Restarting is a quit.** `relaunch()` tears the process down and takes every
  * live PTY with it — but it never fires `CloseRequested`, so the quit guard
  * (ADR-0005) never sees it and a working Claude session would die without a
- * word. Hence this. It names no count: updating stops the core with every
- * session and shell in it, and a number would undercount (ADR-0130).
+ * word. Hence this. Updating suspends the Claude sessions and stops the rest,
+ * so the count it names is the working sessions: their turn is what is lost.
  *
  * It was `UpdateBadge`'s own dialog until the About section became a second
  * door (F29). One component now, mounted once by `AppShell` and opened through
@@ -31,6 +33,9 @@ export function RestartConfirm() {
 	const confirming = useUpdaterStore((s) => s.confirming);
 	const setConfirming = useUpdaterStore((s) => s.setConfirming);
 	const state = useUpdaterStore((s) => s.state);
+	const working = useTerminalStore(
+		(s) => Object.values(s.bySession).filter((t) => t.status === 'working').length,
+	);
 
 	const version = state.phase === 'ready' ? state.version : '';
 
@@ -42,17 +47,14 @@ export function RestartConfirm() {
 						<AlertTriangle className="size-5 text-destructive" />
 						Restart to update?
 					</DialogTitle>
-					<DialogDescription>
-						Qursor IDE {version} is ready. Restarting stops all running sessions and shells, and
-						cannot be undone.
-					</DialogDescription>
+					<DialogDescription>{restartSentence(version, working)}</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>
 					<Button variant="outline" onClick={() => setConfirming(false)}>
 						Later
 					</Button>
 					<Button variant="destructive" onClick={restart}>
-						Stop all &amp; restart
+						Update now
 					</Button>
 				</DialogFooter>
 			</DialogContent>
@@ -62,7 +64,8 @@ export function RestartConfirm() {
 
 /**
  * Start a restart from any surface: ask first while an agent session is live,
- * working or not, since updating stops them all; go straight there when none is.
+ * working or not, since updating suspends or stops them all; go straight there
+ * when none is.
  */
 export function requestRestart(needsConfirm: boolean): void {
 	if (needsConfirm) {

@@ -9,11 +9,9 @@
  * `components/dialog/CloseSessionConfirm` is that rule; this is its pair.
  *
  * **Since ADR-0130 the quit asks about live agent sessions, not working ones**
- * (Rust decides; on Windows it also offers to leave them running). What still
- * ends every live PTY is the restart: updating stops the core (ADR-0130), so
- * the sentence below is written from `live` and not from `working`: a restart
- * with one working session and three idle ones ends four processes, and saying
- * "1" would be the honest-sounding version of a lie.
+ * (Rust decides; on Windows it also offers to leave them running). The restart
+ * asks about them too, but loses less: updating suspends every Claude session
+ * and stops the rest (`restartSentence`), so only a turn in progress is lost.
  *
  * Shared between the quit guard and the updater's restart because they are one
  * decision made at two doors. They already drifted once — the restart badge
@@ -40,6 +38,17 @@ export interface LiveCounts {
  */
 export function needsQuitConfirm({ live }: LiveCounts): boolean {
 	return live > 0;
+}
+
+/**
+ * The restart dialog's body: Claude sessions come back in the new version,
+ * everything else stops, and a working session loses the turn it is on.
+ */
+export function restartSentence(version: string, working: number): string {
+	const ready = `Qursor IDE ${version} is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.`;
+	if (working === 0) return ready;
+	const sessions = working === 1 ? '1 session is' : `${working} sessions are`;
+	return `${ready} ${sessions} working and will be interrupted.`;
 }
 
 /** The verb the dialog is about — the two doors this rule guards. Not exported:

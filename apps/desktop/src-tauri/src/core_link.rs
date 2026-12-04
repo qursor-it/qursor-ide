@@ -38,6 +38,9 @@ const HANDSHAKE: Duration = Duration::from_secs(3);
 const READY: Duration = Duration::from_secs(10);
 /// `core.shutdown` until the socket closes.
 const SHUTDOWN: Duration = Duration::from_secs(3);
+/// `core.suspendAll` until the socket closes: the core waits up to 5 s for the
+/// Claude sessions to exit before it stops.
+const SUSPEND_ALL: Duration = Duration::from_secs(10);
 /// How long a core on its way out (an app relaunching into itself) may keep
 /// the data folder's lock before `ensure` gives up.
 const HOLDER: Duration = Duration::from_secs(10);
@@ -59,6 +62,15 @@ pub struct CoreEndpoint {
 	pub url: String,
 	pub secret: String,
 	pub host_id: String,
+}
+
+/// What `core.suspendAll` answered: sessions saved for `--resume`, and sessions
+/// that had not exited in time and were stopped with the core.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuspendedAll {
+	pub suspended: usize,
+	pub not_suspended: usize,
 }
 
 /// An `rpc_error`'s payload. `AppError` only serializes, so the app reads the
@@ -234,6 +246,21 @@ impl CoreLink {
 		})
 		.await
 		.context("qursor-core did not stop within 3 s")?
+	}
+
+	/// Suspend every Claude session and stop the core with the rest, and wait
+	/// for it to close the connection. Unlike [`CoreLink::shutdown`], a
+	/// connection that closes before the answer is an error: the sessions may
+	/// not have been saved.
+	pub async fn suspend_all(&self) -> anyhow::Result<SuspendedAll> {
+		let mut closed = self.0.closed.clone();
+		tokio::time::timeout(SUSPEND_ALL, async {
+			let answer = self.request("core.suspendAll", json!({})).await?;
+			let _ = closed.wait_for(|closed| *closed).await;
+			Ok(serde_json::from_value(answer)?)
+		})
+		.await
+		.context("qursor-core did not suspend its sessions within 10 s")?
 	}
 
 	fn run(ws: Ws, rec: Record, host_id: String) -> Self {
@@ -678,6 +705,21 @@ impl CoreCell {
 		}
 	}
 
+	/// Suspend every Claude session and stop the core with the rest, for the
+	/// updater's relaunch, and start no other, as [`CoreCell::shutdown`]. No
+	/// live link: no core, so no session to save.
+	pub async fn suspend_all(&self) -> anyhow::Result<SuspendedAll> {
+		let link = {
+			let slot = self.link.lock();
+			self.stopped.store(true, Ordering::SeqCst);
+			slot.as_ref().filter(|link| !link.is_closed()).cloned()
+		};
+		match link {
+			Some(link) => link.suspend_all().await,
+			None => Ok(SuspendedAll { suspended: 0, not_suspended: 0 }),
+		}
+	}
+
 	/// `(live, working, agents)` as last heard, from a link that may have closed since
 	/// and is coming back. No link ever means no core was reached, and so no
 	/// terminal was started.
@@ -724,5 +766,14 @@ mod tests {
 	#[test]
 	fn a_live_process_can_be_asked_about_its_job() {
 		assert!(core_in_a_job(std::process::id()).is_ok());
+	}
+
+	#[tokio::test]
+	async fn suspending_with_no_core_saves_nothing_and_starts_none() {
+		let cell = CoreCell::new("data".into(), "0.0.0".into(), "missing-core".into(), None);
+		let done = cell.suspend_all().await.unwrap();
+		assert_eq!((done.suspended, done.not_suspended), (0, 0));
+		// Like the quit's shutdown: no core may start before the relaunch.
+		assert!(cell.link().await.is_err());
 	}
 }

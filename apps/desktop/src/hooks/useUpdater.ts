@@ -25,6 +25,15 @@ const UP_TO_DATE_MS = 4000;
 /** The Windows update downloaded by `check` and installed by `restart`. */
 let staged: Update | null = null;
 
+/** Set by `restart` once it asks the core to suspend: until the relaunch no
+ *  core takes a spawn, so a suspended tab in front must not try to resume. */
+let updating = false;
+
+/** Whether a restart has suspended the sessions and is on its way out. */
+export function isUpdating(): boolean {
+	return updating;
+}
+
 /**
  * Auto-update against the GitHub release manifest (specs/05-features.md F14).
  *
@@ -169,9 +178,20 @@ export function restart(): void {
 	void (async () => {
 		const { relaunch } = await import('@tauri-apps/plugin-process');
 		// The terminals live in qursor-core, which a relaunch would leave holding
-		// its data folder (and its binary, for an installer): stop it first, as
-		// the confirmed quit does (ADR-0005).
-		await cmd.coreShutdown();
+		// its data folder (and its binary, for an installer): stop it first. The
+		// Claude sessions are suspended on the way, and the new version resumes
+		// each when its tab is back in front.
+		updating = true;
+		try {
+			await cmd.coreSuspendAll();
+		} catch (e) {
+			// The sessions may not be saved: neither install nor relaunch.
+			updating = false;
+			console.error('suspending the sessions failed', e);
+			const { state } = useUpdaterStore.getState();
+			reportFailure(formatError(e), true, state.phase === 'ready' ? state.version : null);
+			return;
+		}
 		// Windows only: the installer exits the app and relaunches it itself.
 		try {
 			await staged?.install();

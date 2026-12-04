@@ -3,8 +3,8 @@
 
 use tauri::{AppHandle, State};
 
-use crate::core_link::CoreEndpoint;
-use crate::error::AppResult;
+use crate::core_link::{CoreEndpoint, SuspendedAll};
+use crate::error::{AppError, AppResult};
 use crate::services::attention::AttentionNotice;
 use crate::state::AppState;
 
@@ -15,15 +15,15 @@ pub async fn core_endpoint(state: State<'_, AppState>) -> AppResult<CoreEndpoint
 	Ok(state.core.link().await?.endpoint())
 }
 
-/// Stop the core and every terminal in it before the updater relaunches the
-/// app (F14): `relaunch()` fires no `CloseRequested`, and an installer must not
-/// meet a running `qursor-core`. The renderer has asked the quit guard's
-/// question already (`RestartConfirm`).
+/// Suspend every Claude session and stop the core with every other terminal
+/// before the updater relaunches the app (F14): `relaunch()` fires no
+/// `CloseRequested`, and an installer must not meet a running `qursor-core`.
+/// The new version resumes each session when its tab is back in front. The
+/// renderer has asked the quit guard's question already (`RestartConfirm`).
 #[tauri::command]
-pub async fn core_shutdown(state: State<'_, AppState>) -> AppResult<()> {
+pub async fn core_suspend_all(state: State<'_, AppState>) -> AppResult<SuspendedAll> {
 	state.intelligence.cancel_all();
-	state.core.shutdown().await;
-	Ok(())
+	state.core.suspend_all().await.map_err(|error| AppError::Process(format!("{error:#}")))
 }
 
 /// A session wants you and no window is in front (F32): the core decided, the

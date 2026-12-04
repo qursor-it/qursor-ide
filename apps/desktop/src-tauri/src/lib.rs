@@ -388,7 +388,7 @@ pub fn run() {
 		.invoke_handler(tauri::generate_handler![
 			commands::core::core_endpoint,
 			commands::core::attention_show,
-			commands::core::core_shutdown,
+			commands::core::core_suspend_all,
 			commands::servers::create_server_folder,
 			commands::servers::rename_server_folder,
 			commands::servers::delete_server_folder,

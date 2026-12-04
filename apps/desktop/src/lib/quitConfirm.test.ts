@@ -3,6 +3,7 @@ import {
 	keepOrStopSentence,
 	needsQuitConfirm,
 	quitConfirmSentence,
+	restartSentence,
 	staleQuitSentence,
 } from './quitConfirm';
 
@@ -78,6 +79,27 @@ describe('keepOrStopSentence', () => {
 	it('says when qursor-core is not answering', () => {
 		expect(keepOrStopSentence(2, true)).toBe(
 			`qursor-core is not answering — 2 agent sessions may still be open. Leave them running in the background, or stop them all?${stopAll}`,
+		);
+	});
+});
+
+describe('restartSentence', () => {
+	const ready =
+		'Qursor IDE 0.2.0 is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.';
+
+	it('says what pauses and what stops when nothing is working', () => {
+		expect(restartSentence('0.2.0', 0)).toBe(ready);
+	});
+
+	it('adds what is interrupted when sessions are working', () => {
+		expect(restartSentence('0.2.0', 3)).toBe(
+			`${ready} 3 sessions are working and will be interrupted.`,
+		);
+	});
+
+	it('is singular for one working session', () => {
+		expect(restartSentence('0.2.0', 1)).toBe(
+			`${ready} 1 session is working and will be interrupted.`,
 		);
 	});
 });

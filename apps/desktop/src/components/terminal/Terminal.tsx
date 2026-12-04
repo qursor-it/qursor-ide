@@ -8,6 +8,7 @@ import { createFileLinkProvider } from '@components/terminal/fileLinkProvider';
 import { documentXtermTheme } from '@components/terminal/themes';
 import { activateFileLink, fileLinkContext } from '@components/terminal/fileLinkWiring';
 import { useFileLinks } from '@hooks/useFileLinks';
+import { isUpdating } from '@hooks/useUpdater';
 import type { AgentSessionStartEvent, RoutineFireEvent } from '@factorai/types';
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { coreClient } from '@lib/core/client';
@@ -17,7 +18,7 @@ import {
 	isWindowsPasteChord,
 } from '@lib/claudeImagePaste';
 import { formatDroppedPaths, toCssPoint } from '@lib/droppedPaths';
-import { formatError } from '@lib/errors';
+import { formatError, isAppError } from '@lib/errors';
 import { isPanelDragging, onPanelDragEnd } from '@lib/panelDrag';
 import { hotkeysOverTerminal, mergeKeymap } from '@lib/keymap';
 import { cmd, copyText, type DragDropEvent, events, openExternally } from '@lib/tauri';
@@ -954,9 +955,15 @@ export function attachStream(
 			}, unExit);
 		})
 		.catch((e) => {
-			if (entry.disposed) return;
+			if (entry.disposed || refusedForUpdate(e)) return;
 			term.write(`\r\n\x1b[31m${failLabel}: ${formatError(e)}\x1b[0m\r\n`);
 		});
+}
+
+/** A spawn the core refused because a restart is updating: the app is about to
+ *  relaunch, and the new version starts the session, so the tab says nothing. */
+function refusedForUpdate(e: unknown): boolean {
+	return isUpdating() && isAppError(e) && e.kind === 'Conflict';
 }
 
 /**
@@ -1350,7 +1357,9 @@ export function resumeSuspended(
 		disposeTerminal(sessionId);
 		old.terminalId = () => agentTerminalId(sessionId);
 		pool.set(sessionId, old);
-		old.term.write(`\r\n\x1b[31mCould not start the session: ${formatError(e)}\x1b[0m\r\n`);
+		if (!refusedForUpdate(e)) {
+			old.term.write(`\r\n\x1b[31mCould not start the session: ${formatError(e)}\x1b[0m\r\n`);
+		}
 		throw e;
 	});
 	attachStream(
@@ -1467,10 +1476,11 @@ export function Terminal({
 			// corrected size to the PTY.
 			fitToHost(entry);
 			// A suspended session spawns only in front, like its resume below: with
-			// the window away it waits there for focus.
+			// the window away it waits there for focus, and during an update for the
+			// new version.
 			if (
 				!useTerminalStore.getState().suspended[sessionId] ||
-				useAttentionStore.getState().windowFocused
+				(useAttentionStore.getState().windowFocused && !isUpdating())
 			) {
 				attachPty(entry, sessionId, projectId, projectCwd);
 			}
@@ -1549,10 +1559,12 @@ export function Terminal({
 	// terminal not built yet is left alone: its mount is a frame away, and the
 	// spawn that mount makes is the resume. One the mount built with the window
 	// away has no PTY and nothing on it to keep, so its spawn is the resume.
+	// Not while a restart is updating: the core suspended it to stop, and takes
+	// no spawn until the new version resumes it.
 	const suspended = useTerminalStore((s) => s.suspended[sessionId] === true);
 	const windowFocused = useAttentionStore((s) => s.windowFocused);
 	useEffect(() => {
-		if (!suspended || !windowFocused || !active || projectCwd === undefined) return;
+		if (!suspended || !windowFocused || !active || projectCwd === undefined || isUpdating()) return;
 		const entry = pool.get(sessionId);
 		if (!entry) return;
 		if (!entry.ptyAttached) {

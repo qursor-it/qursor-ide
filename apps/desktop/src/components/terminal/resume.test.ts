@@ -95,6 +95,8 @@ const { FakeTerm, core, outputs, terms } = vi.hoisted(() => {
 	return { FakeTerm, core, outputs, terms };
 });
 
+const updating = vi.hoisted(() => ({ on: false }));
+vi.mock('@hooks/useUpdater', () => ({ isUpdating: () => updating.on }));
 vi.mock('@xterm/xterm', () => ({ Terminal: FakeTerm }));
 vi.mock('@xterm/addon-search', () => ({ SearchAddon: class {} }));
 vi.mock('@xterm/addon-web-links', () => ({ WebLinksAddon: class {} }));
@@ -174,6 +176,7 @@ const resumedHost = (container: FakeEl) => container.children[1];
 
 beforeEach(() => {
 	useTerminalStore.setState({ bySession: {}, tabs: [], suspended: {}, resuming: {} });
+	updating.on = false;
 });
 
 describe('resumeSuspended (issue #10)', () => {
@@ -286,6 +289,21 @@ describe('resumeSuspended (issue #10)', () => {
 		expect(old.term.written.join('')).toContain('claude CLI not found');
 		expect(resumedHost(container).parentElement).toBeNull();
 		expect(cmd.terminalSpawn).toHaveBeenCalledTimes(1);
+	});
+
+	it('a_resume_the_core_refuses_for_an_update_writes_nothing', async () => {
+		vi.mocked(cmd.terminalSpawn).mockRejectedValue({
+			kind: 'Conflict',
+			message: 'qursor-core is stopping for an update',
+		});
+		updating.on = true;
+		const { old } = suspendedScreen('s4u');
+
+		await expect(resumeSuspended('s4u', 'p1', '/p')).rejects.toMatchObject({ kind: 'Conflict' });
+		await tick();
+
+		// The app is about to relaunch into a version that resumes it.
+		expect(old.term.written.join('')).not.toContain('stopping for an update');
 	});
 
 	it('keys_typed_after_the_new_screen_is_up_go_straight_through', async () => {

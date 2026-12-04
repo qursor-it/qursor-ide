@@ -632,9 +632,10 @@ export const cmd = {
 	appQuitConfirmed: () => invoke<void>('app_quit_confirmed'),
 	/** Quit and leave qursor-core running with its sessions (Windows). */
 	appQuitKeep: () => invoke<void>('app_quit_keep'),
-	/** Stop qursor-core and every terminal in it, for the updater's relaunch,
-	 *  which no quit guard sees. Ask `RestartConfirm`'s question first. */
-	coreShutdown: () => invoke<void>('core_shutdown'),
+	/** Suspend every Claude session, then stop qursor-core with the rest, for
+	 *  the updater's relaunch, which no quit guard sees. Ask `RestartConfirm`'s
+	 *  question first. Resolves once the sessions are saved for the next launch. */
+	coreSuspendAll: () => invoke<{ suspended: number; notSuspended: number }>('core_suspend_all'),
 	/** One sentence if this renderer is running because the last one crashed and
 	 *  was reloaded under the reader (F7, ADR-0059), and `null` otherwise — which
 	 *  is what almost every boot gets. Asked once on mount; the backend clears it
