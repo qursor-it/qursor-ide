@@ -247,15 +247,26 @@ fn shutdown_during_a_start_stops_the_core_started() {
 	runtime().block_on(async {
 		let tmp = tempfile::TempDir::new().unwrap();
 		let dir = data_dir(tmp.path());
+		// Holding the data folder's lock keeps `ensure` retrying: each core it
+		// starts exits 3 until the lock is let go.
+		let core_dir = record::core_dir(&dir).unwrap();
+		let lock = record::lock(&core_dir).unwrap().expect("the lock is free");
 		let cell = Arc::new(CoreCell::new(dir.clone(), "test".into(), core_binary(), None));
 		let linking = {
 			let cell = cell.clone();
 			tokio::spawn(async move { cell.link().await })
 		};
-		// Inside `ensure`, waiting on the core's ready line.
-		tokio::time::sleep(Duration::from_millis(50)).await;
+		// A core turned away logs it: `link` is inside `ensure`.
+		let log = core_dir.join("core.log");
+		until("a core turned away by the lock", || {
+			std::fs::read_to_string(&log).is_ok_and(|l| l.contains("another core already serves"))
+		})
+		.await;
 		cell.shutdown().await;
-		assert!(linking.await.unwrap().is_err(), "a link was kept after the quit");
+		drop(lock);
+		let error = linking.await.unwrap().err().expect("a link was kept after the quit");
+		// Linked, then stopped: not a start that failed.
+		assert!(error.to_string().contains("stopped for the quit"), "{error}");
 		assert!(cell.ready().is_none());
 		// A core removes its record on the way out.
 		let rec = dir.join("core").join("core.json");
