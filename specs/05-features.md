@@ -2828,11 +2828,11 @@ live PTY with it — but it never fires `CloseRequested`, so the quit guard
 (ADR-0005) never sees it, and a working Claude session would die without a
 word. So the badge runs the same confirmation on the same terms — literally the
 same terms, since 2026-08-21: `needsQuitConfirm` in `lib/quitConfirm.ts`
-decides for both doors (ADR-0020). Since ADR-0130 the sentence names no count:
-updating suspends the Claude sessions and stops the rest (see "Updates" in
+decides for both doors (ADR-0020). Since ADR-0130 the sentence names only the
+working sessions: their turn is what is lost. Updating suspends the Claude sessions and stops the rest (see "Updates" in
 ADR-0130). On Windows the
 background check only downloads; the install runs from the restart, after this
-dialog and the core's shutdown, because the installer exits the app at once. Since 2026-09-16 it is
+dialog and the core's suspend, because the installer exits the app at once. Since 2026-09-16 it is
 also literally the same dialog: `RestartConfirm` is one component driven by
 `updaterStore`, so the About row's restart cannot become the door that forgets
 to ask.

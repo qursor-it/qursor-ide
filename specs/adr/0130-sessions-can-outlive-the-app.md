@@ -103,6 +103,10 @@ installed and the core is handed back. If the install fails, the app calls
 `suspended.json`. A "Stop all" during an update is never undone (the stop reason
 is Running, Updating or Quit).
 
+With "Restore open tabs" off, the boot's `retainSuspended` forgets the
+suspended sessions, so after an update they come back as stopped tabs, not
+resuming ones.
+
 Not done: a copy of the core per version (so the installer can replace the app
 while a core runs), two cores per data directory with the old one draining, an
 adapter for the previous protocol and additive-only migrations. They are plan
@@ -111,8 +115,8 @@ adapter for the previous protocol and additive-only migrations. They are plan
 ## Consequences
 
 Supersedes ADR-0005 and Q10 where they say every quit kills every PTY: it now
-holds only for "Stop all", for an update and for macOS and Linux. Updating
-suspends the Claude sessions and costs the rest; a copy per version is plan 3b
+holds only for "Stop all" and for macOS and Linux. An update suspends the
+Claude sessions and stops the rest; a copy per version is plan 3b
 (issue #23). A slow client past 8 MiB is
 closed and gets a snapshot when it comes back.
 
