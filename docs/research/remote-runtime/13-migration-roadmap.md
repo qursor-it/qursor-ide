@@ -2,9 +2,8 @@
 
 Scopo: l'ordine dei lavori dalla situazione di oggi allo scenario MVP del brief
 (§13), con dipendenze, test di accettazione, stime, rischi e rollback. Strategia
-B ([07](07-build-vs-integrate.md)). **Nessun passo qui è avviato**: ogni passo
-parte con l'approvazione del proprietario, su un branch e una PR propri
-(ADR-0070).
+B ([07](07-build-vs-integrate.md)). Avviata il 2026-12-04 con l'approvazione
+del proprietario; lo stato è in fondo, § "Stato".
 
 ## Fasi
 
@@ -87,3 +86,21 @@ Windows.
 | Protocollo v1 | `hello` con versione sbagliata rifiutato; `events.since`; idempotenza di `session.start` | test esistenti del server del core |
 | App | Multi-host nel mock bridge; stato "host irraggiungibile" | `tests/smoke/` (`@smoke`) |
 | Manuale | Scenario MVP sul VPS, finestra reale (skill `manual-qa`) | P5 |
+
+## Stato (2026-12-05)
+
+Tutto sul branch `ccr-7e25a7f9-hmomgg` (PR #23, bozza, non unita).
+
+| Fase | Fatto | Prova | Manca |
+|---|---|---|---|
+| P0 | (a) build Linux; #25 corretto, 708/708 test del core su Linux (uno solo da utente normale); (b) `--service`; (c) il core migra da solo; (d) `--port`; (e) chiave del vault in `secrets.key` 0600; (f) `hello` controlla `protocolVersion`, `features` = `["service"]` | `core_ws.rs`, test del vault, M1 | — |
+| P1 | (a) client del protocollo a frame (`services/herdr.rs`); (b) `MasterPty`/`Child` su herdr; (c) label `qursor.project`, `.kind`, `.agent`, `.session`, `.key`, `.tools`; (d) riadozione all'avvio con 2000 righe di storia; (e) server MCP sulla stessa porta e token; (g) `tests/herdr_integration.rs`; `core.shutdown {keepTerminals}` su herdr | test d'integrazione, M2 | (e) bridge IDE di Claude dopo la riadozione; (f) è l'opzione `--herdr <bin>`, il pin è in P4 |
+| P2 | (b) `host.connect`: tunnel col pool `russh` del core locale, versione controllata; (c) `coreClient(serverId)`; (f) chiave dell'host già verificata dal pool | test con sshd reale | (a) UI per segnare un server come "host"; (d) host sulla tab; (e) stato "host irraggiungibile" nell'interfaccia (lo stato e il backoff ci sono nel client) |
+| P3 | — | — | tutto: progetto = `(host, percorso)`, scelta della cartella, sessioni sull'host, pannelli locali segnati "non disponibile" |
+| P4 | `scripts/server/install.sh`: pin di herdr con SHA-256, licenza, cartelle per versione, unità systemd con `KillMode=process`, `--status`, `--rollback` | M2 sul VPS simulato | un rilascio del binario Linux; prova con systemd vero e linger |
+| P5 | test 8 (aggiornamento con sessione viva) su VPS simulato, con una shell | M2 | VPS reale, agenti autenticati dall'utente, misure con RTT reale, test 1-7 e 9 |
+
+Perché P3 e il resto di P2 non sono fatti qui: cambiano il modello dei progetti
+e l'interfaccia, e la regola del progetto chiede di provarli nella finestra
+reale con screenshot. P5 richiede un VPS reale e i login di Claude e Codex fatti
+dall'utente: non sono disponibili in questo ambiente.
