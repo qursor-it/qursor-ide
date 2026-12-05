@@ -147,6 +147,68 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 		let after = herdr.call("terminal.get", json!({"terminal": address})).unwrap();
 		assert_eq!(after["state"], "live", "the shell ended with the core: {after}");
 
-		herdr.call("terminal.kill", json!({"terminal": address})).unwrap();
+		// A new core on the same folder adopts it: same program, screen intact.
+		let config = Config {
+			data_dir: data.path().to_path_buf(),
+			grace: LONG,
+			idle_exit: LONG,
+			parent_pid: None,
+			service: Some(Service { port: 0, herdr: Some(bin.clone()) }),
+		};
+		let server = server::start(config).await.expect("the second core starts");
+		let mut ws = client(&server).await;
+		let list = request(&mut ws, 3, "terminal.list", json!({})).await;
+		let list = list.as_array().unwrap();
+		assert_eq!(list.len(), 1, "{list:?}");
+		assert_eq!(
+			(list[0]["kind"].as_str(), list[0]["clientKey"].as_str()),
+			(Some("shell"), Some("shell:h"))
+		);
+		let id = list[0]["id"].as_str().unwrap().to_string();
+		let (slot, screen) = attach_with_snapshot(&mut ws, 4, &id).await;
+		assert!(screen.contains("HERDR-42"), "the adopted screen lost the output: {screen:?}");
+		let line = frame::encode(Op::Input, slot, b"echo AGAIN-$((6*7))\r");
+		ws.send(Message::Binary(line.into())).await.unwrap();
+		assert!(read_until(&mut ws, slot, "AGAIN-42").await, "the adopted shell does not answer");
+
+		// Killing it through the core ends the program in herdr.
+		request(&mut ws, 5, "terminal.kill", json!({"id": id})).await;
+		let deadline = Instant::now() + Duration::from_secs(10);
+		loop {
+			let t = herdr.call("terminal.get", json!({"terminal": address})).unwrap();
+			if t["state"] != "live" {
+				break;
+			}
+			assert!(Instant::now() < deadline, "still live after a kill: {t}");
+			tokio::time::sleep(Duration::from_millis(100)).await;
+		}
 	});
+}
+
+/// `terminal.attach` with a snapshot: the slot, and the snapshot and output text.
+async fn attach_with_snapshot(ws: &mut Ws, id: u64, terminal_id: &str) -> (u16, String) {
+	let params = json!({"terminalId": terminal_id, "snapshot": true});
+	let msg = json!({"type":"request","requestId":id,"method":"terminal.attach","params":params});
+	ws.send(Message::Text(msg.to_string().into())).await.unwrap();
+	let (mut slot, mut screen) = (None, String::new());
+	let deadline = Instant::now() + Duration::from_secs(10);
+	while Instant::now() < deadline && !(slot.is_some() && screen.contains("HERDR-42")) {
+		match tokio::time::timeout(Duration::from_secs(2), ws.next()).await {
+			Ok(Some(Ok(Message::Binary(b)))) => {
+				let (op, _, payload) = frame::decode(&b).unwrap();
+				if matches!(op, Op::SnapshotData | Op::Output) {
+					screen.push_str(&String::from_utf8_lossy(payload));
+				}
+			}
+			Ok(Some(Ok(Message::Text(t)))) => {
+				let v: Value = serde_json::from_str(&t).unwrap();
+				if v["requestId"] == id {
+					assert_eq!(v["type"], "response", "{v}");
+					slot = v["result"]["slot"].as_u64().map(|s| s as u16);
+				}
+			}
+			_ => {}
+		}
+	}
+	(slot.expect("no attach response"), screen)
 }

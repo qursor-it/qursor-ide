@@ -229,8 +229,14 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
   label `qursor.project` e, per un agente, `qursor.session`. L'ambiente viaggia
   nella richiesta; le variabili tolte dal core diventano `env -u NOME`
   nell'argv (solo nomi). `core.shutdown {keepTerminals: true}` è accettato solo
-  con herdr: il core lascia i terminali in vita e chiude solo le tab SSH. Il
-  riaggancio dei terminali lasciati, al riavvio del core, non c'è ancora.
+  con herdr: il core lascia i terminali in vita e chiude solo le tab SSH.
+- **Riadozione.** All'avvio con herdr, il core registra di nuovo ogni terminale
+  vivo con la label `qursor.project` (tipo, agente, sessione e chiave del
+  pannello vengono dalle label `qursor.kind`, `qursor.agent`, `qursor.session`,
+  `qursor.key`). Si riattacca con 2000 righe di storia: il primo paint di herdr
+  ricostruisce lo schermo del core. Limite: un agente riadottato non ha bridge
+  IDE né server MCP finché non riparte, perché le loro porte erano del core
+  precedente (roadmap P1(e)).
 - Le callback che oggi l'app passa a `TerminalManager` (in `lib.rs`: store delle
   routine, store dei canvas, percorso del progetto) diventano funzioni del core sul DB.
 - Il lockfile del bridge IDE (`~/.claude/ide/<port>.lock`) lo scrive il core: il

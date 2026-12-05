@@ -2603,10 +2603,15 @@ impl TerminalManager {
 			pixel_height: 0,
 		};
 		if let Some(herdr) = &self.herdr {
-			use crate::services::herdr::{PROJECT_LABEL, SESSION_LABEL};
-			// A shell has no session; herdr drops an empty label anyway.
-			let mut labels = vec![(PROJECT_LABEL, req.project_id.as_str())];
+			use crate::services::herdr::{
+				AGENT_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL,
+			};
+			let kind = if req.kind == TerminalKind::Agent { "agent" } else { "shell" };
+			// Absent rather than empty: herdr drops an empty label anyway.
+			let mut labels = vec![(PROJECT_LABEL, req.project_id.as_str()), (KIND_LABEL, kind)];
 			labels.extend(req.session_id.as_deref().map(|s| (SESSION_LABEL, s)));
+			labels.extend(req.agent.map(|a| (AGENT_LABEL, a.id)));
+			labels.extend(req.client_key.as_deref().map(|k| (KEY_LABEL, k)));
 			let (master, child) = herdr
 				.spawn(&cmd, size, &labels)
 				.map_err(|e| AppError::Process(format!("herdr: {e:#}")))?;
@@ -3091,6 +3096,79 @@ impl TerminalManager {
 	/// Kill every live terminal. Unix uses the child killer and a 500ms grace
 	/// period; Windows terminates each ConPTY's Job Object, which covers its
 	/// descendants. Dropping a Windows job is also a kill-on-close backstop.
+	/// Register again the terminals a previous core left running in herdr
+	/// (ADR-0131 §5): the labels say whose they are, the first paint rebuilds
+	/// the screen. An adopted agent has no IDE bridge or tool server until it
+	/// is restarted: their ports went with the old core. Returns how many.
+	pub fn adopt_herdr(&self) -> usize {
+		use crate::services::herdr::{
+			ADOPT_HISTORY, AGENT_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL,
+		};
+		let Some(herdr) = self.herdr.clone() else { return 0 };
+		let list = match herdr.call("terminal.list", serde_json::json!({})) {
+			Ok(list) => list,
+			Err(error) => {
+				warn!(%error, "could not list herdr's terminals");
+				return 0;
+			}
+		};
+		let mut adopted = 0;
+		for t in list["terminals"].as_array().into_iter().flatten() {
+			let labels = &t["labels"];
+			let (Some(address), Some(project_id)) =
+				(t["address"].as_str(), labels[PROJECT_LABEL].as_str())
+			else {
+				continue;
+			};
+			if t["state"] != "live" {
+				continue;
+			}
+			let text = |key: &str| labels[key].as_str().map(str::to_string);
+			let cols = t["cols"].as_u64().and_then(|c| u16::try_from(c).ok()).unwrap_or(80);
+			let rows = t["rows"].as_u64().and_then(|r| u16::try_from(r).ok()).unwrap_or(24);
+			let pid = t["pid"].as_u64().and_then(|p| u32::try_from(p).ok());
+			let size = PtySize { cols, rows, pixel_width: 0, pixel_height: 0 };
+			let req = PtyRequest {
+				session_id: text(SESSION_LABEL),
+				client_key: text(KEY_LABEL),
+				project_id: project_id.to_string(),
+				cwd: t["cwd"].as_str().map(str::to_string),
+				cols,
+				rows,
+				initial_prompt: None,
+				kind: if labels[KIND_LABEL] == "agent" {
+					TerminalKind::Agent
+				} else {
+					TerminalKind::Shell
+				},
+				agent: labels[AGENT_LABEL].as_str().and_then(agents::descriptor),
+			};
+			let cwd = PathBuf::from(req.cwd.clone().unwrap_or_default());
+			let attached =
+				herdr.open(address, pid, size, ADOPT_HISTORY).and_then(|(master, child)| {
+					self.attach(Attach {
+						opencode_signal: None,
+						req,
+						master,
+						child,
+						#[cfg(windows)]
+						process_job: None,
+						store_dir: self.claude_dir.clone(),
+						cwd,
+						ide: IdeSlot::None,
+						agent_tools: None,
+						hook_target: Arc::default(),
+					})
+					.map_err(anyhow::Error::from)
+				});
+			match attached {
+				Ok(_) => adopted += 1,
+				Err(error) => warn!(%address, error = %error, "could not adopt a herdr terminal"),
+			}
+		}
+		adopted
+	}
+
 	/// Whether herdr-core owns the processes (ADR-0131).
 	pub fn has_herdr(&self) -> bool {
 		self.herdr.is_some()

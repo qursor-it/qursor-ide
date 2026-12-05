@@ -277,6 +277,11 @@ pub fn build_manager(
 	// from firing, so every exit path calls `kill_all` first.
 	let context = terminals.clone();
 	let _ = notify.context.set(Box::new(move |id| context.alert_context(id)));
+	// Last, once every callback a terminal reports through is in place.
+	let adopted = terminals.adopt_herdr();
+	if adopted > 0 {
+		tracing::info!(adopted, "adopted the terminals herdr kept");
+	}
 	Ok(Core {
 		terminals,
 		db,

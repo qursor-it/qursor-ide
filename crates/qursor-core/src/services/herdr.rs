@@ -41,6 +41,13 @@ const NO_STATUS: u32 = 255;
 pub const SESSION_LABEL: &str = "qursor.session";
 /// Every terminal the core starts carries its project, a shell included.
 pub const PROJECT_LABEL: &str = "qursor.project";
+/// `agent` or `shell`, and for an agent which one; for a shell, the
+/// renderer's pane key. Enough to register the terminal again after a restart.
+pub const KIND_LABEL: &str = "qursor.kind";
+pub const AGENT_LABEL: &str = "qursor.agent";
+pub const KEY_LABEL: &str = "qursor.key";
+/// Scrollback painted first when a restarted core attaches again.
+pub const ADOPT_HISTORY: u32 = 2000;
 
 pub fn encode(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
 	let mut f = Vec::with_capacity(9 + payload.len());
