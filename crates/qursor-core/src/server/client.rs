@@ -14,6 +14,7 @@ use tokio_tungstenite::accept_hdr_async;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::header::ORIGIN;
 use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::protocol::frame::{coding::CloseCode, CloseFrame};
 use tokio_tungstenite::tungstenite::Message;
 use tracing::{debug, warn};
 
@@ -159,18 +160,29 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	else {
 		return debug!("a client sent no hello");
 	};
-	let Ok(ClientMsg::Hello { secret, client_type, .. }) = serde_json::from_str::<ClientMsg>(&text)
+	let Ok(ClientMsg::Hello { secret, client_type, protocol_version, .. }) =
+		serde_json::from_str::<ClientMsg>(&text)
 	else {
 		return warn!("a client's first frame was not a hello");
 	};
 	if !tokens_match(&secret, &shared.secret) {
 		return warn!("rejected a client with a wrong secret");
 	}
+	// After the secret, so a stranger learns nothing. The close says why: a
+	// remote core can lag or lead the app by a version (ADR-0131).
+	if protocol_version != PROTOCOL_VERSION {
+		warn!(protocol_version, "rejected a client speaking another protocol");
+		let reason =
+			format!("this core speaks protocol {PROTOCOL_VERSION}, not {protocol_version}");
+		let frame = CloseFrame { code: CloseCode::Protocol, reason: reason.into() };
+		let _ = sink.send(Message::Close(Some(frame))).await;
+		return;
+	}
 	let info = ServerMsg::ServerInfo {
 		host_id: shared.host_id.clone(),
 		version: env!("CARGO_PKG_VERSION").into(),
 		protocol_version: PROTOCOL_VERSION,
-		features: vec![],
+		features: if shared.service { vec!["service".into()] } else { vec![] },
 	};
 	let Ok(info) = serde_json::to_string(&info) else { return };
 	let (tx, mut rx) = mpsc::unbounded_channel();

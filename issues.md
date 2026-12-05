@@ -337,3 +337,14 @@ Plan 3 makes an update suspend the Claude sessions; their running turn is lost a
 `pnpm --filter @factorai/desktop test` fails 1-3 tests in `apps/desktop/src/lib/core/client.test.ts` on most full runs (seen: `held_output_past_the_cap_drops_that_slot_and_warns_once`, `output_after_a_detach_is_not_held`), always by timeout; the file alone passes 34/34. The tests wait on real timers and sockets, which a loaded machine slows past vitest's 5 s.
 
 - [ ] Find which waits are real time and drive them with fake timers, or give the file its own timeout with the reason.
+
+## #25 qursor-core tests fail on Linux
+
+**State:** open · **Labels:** `bug`, `test` · **Opened:** 2026-12-04 · **From:** the remote-runtime evaluation (`docs/research/remote-runtime/15-poc-results.md`)
+
+On Linux (x86_64, as root in a cloud sandbox, after `d178432` made the crate build there), `cargo test -p qursor-core --release` runs 708 tests: 699 pass, 9 fail. The path had never run on Linux (#7, #20).
+
+- [x] `services::terminal::tests::spawn_runs_and_streams_output`: `/bin/sh -c 'echo HELLO_PTY'` exits and the stream is empty. Deterministic. The 50 MB `baseline_throughput` passes, so a short-lived child's output is lost, not every output. Also failing: `write_input_reaches_child_process`, `a_child_runs_with_the_login_shell_path`, `the_ambient_profile_leaves_the_config_variable_unset`, `kill_all_drops_every_terminal`.
+  Fixed: on Unix the waiter now waits (up to 500 ms) for the reader to drain the last bytes before it reports the exit. `kill_all_drops_every_terminal` was a stale test: it spawned the same session three times, and a live session's second spawn returns the first terminal.
+- [x] SSH tests against a real sshd: `ssh::sftp::tests::list_write_and_conflicts_against_a_real_sshd`, `terminal::tests::an_agent_reads_and_edits_files_on_the_terminals_server`, `terminal::tests::a_persistent_tab_survives_its_channel_and_keeps_agent_markers`. Not the sandbox: `RemoteFiles` used the calling thread's Tokio runtime, which an MCP tool thread need not have; it now uses the SSH pool's runtime. The persistent-tab test called `ssh::pty::bridge` outside a runtime, which the server never does; the test now enters one.
+- [x] `files::tests::write_file_reports_an_unwritable_directory`: likely because the run was as root, which can write anywhere. Confirmed: it passes as a normal user. No code change; run the suite as a normal user.

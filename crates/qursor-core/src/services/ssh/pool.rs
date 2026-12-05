@@ -24,6 +24,11 @@ impl Pool {
 		Self { conns: DashMap::new(), connecting: DashMap::new(), known, rt }
 	}
 
+	/// The runtime the pool's connections live on, for callers on plain threads.
+	pub(super) fn rt(&self) -> &tokio::runtime::Handle {
+		&self.rt
+	}
+
 	pub fn is_connected(&self, server_id: &str) -> bool {
 		self.conns.get(server_id).is_some_and(|c| !c.is_closed())
 	}

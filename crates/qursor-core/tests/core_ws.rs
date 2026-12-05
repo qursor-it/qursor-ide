@@ -32,7 +32,8 @@ async fn start_with(
 	let dir = tempfile::TempDir::new().unwrap();
 	// The app creates and migrates the database; the core only opens it.
 	qursor_core::db::Db::open(dir.path()).unwrap();
-	let config = Config { data_dir: dir.path().to_path_buf(), grace, idle_exit, parent_pid };
+	let config =
+		Config { data_dir: dir.path().to_path_buf(), grace, idle_exit, parent_pid, service: None };
 	let server = server::start(config).await.expect("server starts");
 	(server, dir)
 }
@@ -588,6 +589,7 @@ fn core_suspend_all_saves_the_claude_sessions_then_stops() {
 			grace: NO_GRACE,
 			idle_exit: NO_GRACE,
 			parent_pid: None,
+			service: None,
 		};
 		let server = server::start(config).await.expect("server starts");
 		let mut ws = client(&server).await;
@@ -738,6 +740,7 @@ fn vault_relocks_when_the_last_app_leaves() {
 			grace: NO_GRACE,
 			idle_exit: NO_GRACE,
 			parent_pid: None,
+			service: None,
 		};
 		let server = server::start(config).await.expect("server starts");
 
@@ -775,6 +778,7 @@ fn vault_stays_unlocked_while_an_app_remains() {
 			grace: NO_GRACE,
 			idle_exit: NO_GRACE,
 			parent_pid: None,
+			service: None,
 		};
 		let server = server::start(config).await.expect("server starts");
 
@@ -829,8 +833,53 @@ fn refuses_a_data_folder_the_app_never_migrated() {
 			grace: NO_GRACE,
 			idle_exit: NO_GRACE,
 			parent_pid: None,
+			service: None,
 		};
 		let Err(error) = server::start(config).await else { panic!("the core started") };
 		assert!(error.downcast_ref::<qursor_core::db::NotReady>().is_some(), "{error:#}");
+	});
+}
+
+/// A server's core (ADR-0131): no app migrates for it, and no client is not a
+/// reason to leave.
+#[test]
+fn a_service_migrates_itself_and_outlives_its_clients() {
+	runtime().block_on(async {
+		let dir = tempfile::TempDir::new().unwrap();
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: Duration::from_millis(50),
+			idle_exit: Duration::from_millis(50),
+			parent_pid: None,
+			service: Some(qursor_core::server::Service::default()),
+		};
+		let mut server = server::start(config).await.expect("a service starts on an empty folder");
+		assert!(dir.path().join("factorai.db").is_file());
+		let mut ws = connect(server.port).await;
+		ws.send(hello(&server.secret)).await.unwrap();
+		let info = next_json(&mut ws).await;
+		assert_eq!(info["features"], json!(["service"]), "{info}");
+		ws.close(None).await.unwrap();
+		drop(ws);
+		tokio::time::sleep(Duration::from_millis(500)).await;
+		assert!(server.exited.try_recv().is_err(), "the service left with no client");
+		client(&server).await;
+	});
+}
+
+#[test]
+fn a_hello_in_another_protocol_is_closed_with_the_reason() {
+	runtime().block_on(async {
+		let (server, _dir) = start(NO_GRACE).await;
+		let mut ws = connect(server.port).await;
+		let hello = json!({"type":"hello","secret":server.secret,"clientId":"t","clientType":"cli",
+			"protocolVersion":2,"appVersion":"test","capabilities":[]});
+		ws.send(Message::Text(hello.to_string().into())).await.unwrap();
+		match tokio::time::timeout(Duration::from_secs(5), ws.next()).await {
+			Ok(Some(Ok(Message::Close(Some(f))))) => {
+				assert!(f.reason.contains("protocol 1, not 2"), "{}", f.reason)
+			}
+			other => panic!("expected a close with a reason: {other:?}"),
+		}
 	});
 }

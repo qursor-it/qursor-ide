@@ -1001,6 +1001,9 @@ pub struct TerminalManager {
 	usage_sink_dir: Option<PathBuf>,
 	/// Folder holding the OpenCode session-signal plugin and per-terminal files (ADR-0122).
 	opencode_signal_dir: Option<PathBuf>,
+	/// herdr-core owns new terminals' processes instead of a native PTY
+	/// (ADR-0131, on a server). `None` is the native backend.
+	herdr: Option<crate::services::herdr::Herdr>,
 	/// Whether the status-line injection is switched on, read at **spawn time**.
 	/// `None` — every test that does not wire it — means on.
 	usage_statusline_enabled: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
@@ -1137,6 +1140,7 @@ impl TerminalManager {
 			canvas_store: None,
 			usage_sink_dir: None,
 			opencode_signal_dir: None,
+			herdr: None,
 			usage_statusline_enabled: None,
 			on_worktree: Arc::new(|_| {}),
 			on_session_start: Arc::new(|_| {}),
@@ -1260,6 +1264,11 @@ impl TerminalManager {
 	/// in `lib.rs`.
 	pub fn with_opencode_signal_dir(mut self, dir: PathBuf) -> Self {
 		self.opencode_signal_dir = Some(dir);
+		self
+	}
+
+	pub fn with_herdr(mut self, herdr: crate::services::herdr::Herdr) -> Self {
+		self.herdr = Some(herdr);
 		self
 	}
 
@@ -1797,6 +1806,7 @@ impl TerminalManager {
 		agent: &str,
 		cwd: &Path,
 		hook_target: Arc<OnceLock<(TerminalId, Weak<TerminalHandle>)>>,
+		at: Option<(u16, String)>,
 	) -> AppResult<AgentToolsServer> {
 		let store = self.routine_store.clone();
 		let author = session_id.to_string();
@@ -1927,7 +1937,7 @@ impl TerminalManager {
 				on_hook(id, &handle, text, &on_adopted);
 			}
 		});
-		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)), Some(hooks))
+		AgentToolsServer::start_at(at, Arc::new(move |text| tools.handle(text)), Some(hooks))
 	}
 
 	/// Stand up this session's IDE bridge (F20).
@@ -2389,6 +2399,7 @@ impl TerminalManager {
 					env_agent.id,
 					&cwd_path,
 					hook_target.clone(),
+					None,
 				) {
 					Ok(server) => Some(server),
 					Err(e) => {
@@ -2587,15 +2598,45 @@ impl TerminalManager {
 			cmd.env_remove("CLAUDE_CODE_SSE_PORT");
 		}
 
+		let size = PtySize {
+			cols: req.cols.max(20),
+			rows: req.rows.max(5),
+			pixel_width: 0,
+			pixel_height: 0,
+		};
+		if let Some(herdr) = &self.herdr {
+			use crate::services::herdr::{
+				AGENT_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL, TOOLS_LABEL,
+			};
+			let tools = agent_tools.as_ref().map(|t| format!("{}:{}", t.port(), t.token()));
+			let kind = if req.kind == TerminalKind::Agent { "agent" } else { "shell" };
+			// Absent rather than empty: herdr drops an empty label anyway.
+			let mut labels = vec![(PROJECT_LABEL, req.project_id.as_str()), (KIND_LABEL, kind)];
+			labels.extend(req.session_id.as_deref().map(|s| (SESSION_LABEL, s)));
+			labels.extend(req.agent.map(|a| (AGENT_LABEL, a.id)));
+			labels.extend(req.client_key.as_deref().map(|k| (KEY_LABEL, k)));
+			labels.extend(tools.as_deref().map(|t| (TOOLS_LABEL, t)));
+			let (master, child) = herdr
+				.spawn(&cmd, size, &labels)
+				.map_err(|e| AppError::Process(format!("herdr: {e:#}")))?;
+			info!(binary = %argv[0], cwd = ?cwd_path, "spawning terminal in herdr");
+			return self.attach(Attach {
+				opencode_signal,
+				req,
+				master,
+				child,
+				#[cfg(windows)]
+				process_job: None,
+				store_dir: claude_dir,
+				cwd: cwd_path,
+				ide,
+				agent_tools,
+				hook_target,
+			});
+		}
 		let pty_system = native_pty_system();
-		let pair = pty_system
-			.openpty(PtySize {
-				cols: req.cols.max(20),
-				rows: req.rows.max(5),
-				pixel_width: 0,
-				pixel_height: 0,
-			})
-			.map_err(|e| AppError::Process(format!("openpty: {e}")))?;
+		let pair =
+			pty_system.openpty(size).map_err(|e| AppError::Process(format!("openpty: {e}")))?;
 		let spawned =
 			pair.slave.spawn_command(cmd).map_err(|e| AppError::Process(format!("spawn: {e}")))?;
 		// Only the Windows job-object path below waits on the child here.
@@ -2783,7 +2824,7 @@ impl TerminalManager {
 
 		// Reader thread: pump PTY bytes → on_data event, and derive status from
 		// the OSC 0 titles in that same stream (F10).
-		spawn_reader(
+		let drained = spawn_reader(
 			id.clone(),
 			reader,
 			handle.clone(),
@@ -2797,7 +2838,7 @@ impl TerminalManager {
 		// `kill()` from blocking — see `TerminalHandle::killer`.
 		spawn_waiter(
 			id.clone(),
-			child,
+			(child, drained),
 			handle.clone(),
 			self.on_status.clone(),
 			self.on_exit.clone(),
@@ -3059,6 +3100,117 @@ impl TerminalManager {
 	/// Kill every live terminal. Unix uses the child killer and a 500ms grace
 	/// period; Windows terminates each ConPTY's Job Object, which covers its
 	/// descendants. Dropping a Windows job is also a kill-on-close backstop.
+	/// Register again the terminals a previous core left running in herdr
+	/// (ADR-0131 §5): the labels say whose they are, the first paint rebuilds
+	/// the screen. An adopted agent has no IDE bridge or tool server until it
+	/// is restarted: their ports went with the old core. Returns how many.
+	pub fn adopt_herdr(&self) -> usize {
+		use crate::services::herdr::{
+			ADOPT_HISTORY, AGENT_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL,
+			TOOLS_LABEL,
+		};
+		let Some(herdr) = self.herdr.clone() else { return 0 };
+		let list = match herdr.call("terminal.list", serde_json::json!({})) {
+			Ok(list) => list,
+			Err(error) => {
+				warn!(%error, "could not list herdr's terminals");
+				return 0;
+			}
+		};
+		let mut adopted = 0;
+		for t in list["terminals"].as_array().into_iter().flatten() {
+			let labels = &t["labels"];
+			let (Some(address), Some(project_id)) =
+				(t["address"].as_str(), labels[PROJECT_LABEL].as_str())
+			else {
+				continue;
+			};
+			if t["state"] != "live" {
+				continue;
+			}
+			let text = |key: &str| labels[key].as_str().map(str::to_string);
+			let cols = t["cols"].as_u64().and_then(|c| u16::try_from(c).ok()).unwrap_or(80);
+			let rows = t["rows"].as_u64().and_then(|r| u16::try_from(r).ok()).unwrap_or(24);
+			let pid = t["pid"].as_u64().and_then(|p| u32::try_from(p).ok());
+			let size = PtySize { cols, rows, pixel_width: 0, pixel_height: 0 };
+			let req = PtyRequest {
+				session_id: text(SESSION_LABEL),
+				client_key: text(KEY_LABEL),
+				project_id: project_id.to_string(),
+				cwd: t["cwd"].as_str().map(str::to_string),
+				cols,
+				rows,
+				initial_prompt: None,
+				kind: if labels[KIND_LABEL] == "agent" {
+					TerminalKind::Agent
+				} else {
+					TerminalKind::Shell
+				},
+				agent: labels[AGENT_LABEL].as_str().and_then(agents::descriptor),
+			};
+			let cwd = PathBuf::from(req.cwd.clone().unwrap_or_default());
+			let hook_target: Arc<OnceLock<(TerminalId, Weak<TerminalHandle>)>> = Arc::default();
+			// The tool server where the agent already looks for it (P1(e)).
+			let at = labels[TOOLS_LABEL]
+				.as_str()
+				.and_then(|t| t.split_once(':'))
+				.and_then(|(port, token)| Some((port.parse().ok()?, token.to_string())));
+			let agent_tools = match (req.session_id.as_deref(), req.agent, at) {
+				(Some(session), Some(agent), Some(at)) => self
+					.start_agent_tools(
+						session,
+						&req.project_id,
+						agent.id,
+						&cwd,
+						hook_target.clone(),
+						Some(at),
+					)
+					.map_err(
+						|error| warn!(%address, %error, "an adopted agent keeps no tool server"),
+					)
+					.ok(),
+				_ => None,
+			};
+			let attached =
+				herdr.open(address, pid, size, ADOPT_HISTORY).and_then(|(master, child)| {
+					self.attach(Attach {
+						opencode_signal: None,
+						req,
+						master,
+						child,
+						#[cfg(windows)]
+						process_job: None,
+						store_dir: self.claude_dir.clone(),
+						cwd,
+						ide: IdeSlot::None,
+						agent_tools,
+						hook_target,
+					})
+					.map_err(anyhow::Error::from)
+				});
+			match attached {
+				Ok(_) => adopted += 1,
+				Err(error) => warn!(%address, error = %error, "could not adopt a herdr terminal"),
+			}
+		}
+		adopted
+	}
+
+	/// Whether herdr-core owns the processes (ADR-0131).
+	pub fn has_herdr(&self) -> bool {
+		self.herdr.is_some()
+	}
+
+	/// Stop owning the terminals without ending them: herdr-core keeps their
+	/// programs for the next core (ADR-0131). SSH tabs ride on this process's
+	/// connections, so they end as at any quit. Without herdr, `kill_all`.
+	pub fn release_all(&self) {
+		if self.herdr.is_some() {
+			self.terminals.retain(|_, h| h.kind == TerminalKind::Ssh);
+		}
+		self.kill_all();
+	}
+
 	pub fn kill_all(&self) {
 		let ids: Vec<TerminalId> = self.terminals.iter().map(|e| e.key().clone()).collect();
 		debug!(count = ids.len(), "kill_all");
@@ -3139,6 +3291,14 @@ fn flush_window(ui: &UiState, terminal_id: &str) -> Duration {
 	}
 }
 
+/// Set once the flusher has emitted the last byte after EOF.
+type Drained = Arc<(Mutex<bool>, parking_lot::Condvar)>;
+
+/// How long an exit waits for the output still in flight (#25). A grandchild
+/// that keeps the PTY open would hold EOF back forever, so this is a bound.
+#[cfg(unix)]
+const DRAIN_ON_EXIT: Duration = Duration::from_millis(500);
+
 fn spawn_reader(
 	id: TerminalId,
 	mut reader: Box<dyn Read + Send>,
@@ -3147,7 +3307,9 @@ fn spawn_reader(
 	on_status: StatusCb,
 	on_adopted: AdoptedCb,
 	ui: Arc<UiState>,
-) {
+) -> Drained {
+	let drained: Drained = Arc::default();
+	let drained_f = drained.clone();
 	let buffer: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::with_capacity(FLUSH_BYTES)));
 	let eof = Arc::new(AtomicBool::new(false));
 
@@ -3289,8 +3451,11 @@ fn spawn_reader(
 				screen.feed(&chunk);
 				emit_data(&id, &chunk, &on_data);
 			}
+			*drained_f.0.lock() = true;
+			drained_f.1.notify_all();
 		})
 		.expect("spawn term-flush thread");
+	drained
 }
 
 /// Record a status the title implied, and emit only on a real change.
@@ -3437,7 +3602,7 @@ fn emit_data(id: &TerminalId, bytes: &[u8], on_data: &DataCb) {
 
 fn spawn_waiter(
 	id: TerminalId,
-	mut child: Box<dyn Child + Send + Sync>,
+	(mut child, drained): (Box<dyn Child + Send + Sync>, Drained),
 	handle: Arc<TerminalHandle>,
 	on_status: StatusCb,
 	on_exit: ExitCb,
@@ -3450,6 +3615,19 @@ fn spawn_waiter(
 			// This thread exclusively owns `child`; nothing else can touch it,
 			// so blocking here for the process's whole life holds no shared lock.
 			let exit_code = child.wait().ok().and_then(|s| s.exit_code().try_into().ok());
+			// On Unix the child can exit before the flusher's next tick: announcing
+			// the exit first lost a short command's whole output (#25). ConPTY
+			// delivers output before the exit, and its EOF can lag, so Unix only.
+			#[cfg(unix)]
+			{
+				let (done, cv) = &*drained;
+				let mut done = done.lock();
+				if !*done {
+					cv.wait_for(&mut done, DRAIN_ON_EXIT);
+				}
+			}
+			#[cfg(not(unix))]
+			drop(drained);
 			{
 				let mut st = handle.status.lock();
 				*st = TerminalStatus::Stopped;
@@ -4133,6 +4311,8 @@ mod tests {
 				Some(&name),
 			))
 			.expect("shell");
+			// `bridge` spawns on the current runtime, as the server's caller does.
+			let _rt = crate::test_support::handle().enter();
 			let (m, c) = ssh::pty::bridge(ch, 100, 30);
 			let id = mgr.attach_ssh("server-1", "ssh:tab".into(), "/tmp", m, c).expect("attach");
 			mgr.set_tmux(&id, name.clone());
@@ -6159,9 +6339,11 @@ mod tests {
 	#[cfg(unix)]
 	fn kill_all_drops_every_terminal() {
 		let (mgr, _data, _exit) = make_manager();
-		for _ in 0..3 {
+		// One session each: a second spawn of a live session returns the first.
+		for n in 0..3 {
+			let session_id = format!("11111111-2222-3333-4444-55555555555{n}");
 			mgr.spawn_with_argv(
-				opts(80, 24),
+				SpawnOpts { session_id, ..opts(80, 24) },
 				Some(vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()]),
 			)
 			.unwrap();

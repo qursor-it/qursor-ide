@@ -20,6 +20,8 @@ use crate::error::{AppError, AppResult};
 
 struct Running {
 	server_id: String,
+	/// The local port it listens on, chosen by the OS when asked for 0.
+	port: u16,
 	task: tokio::task::JoinHandle<()>,
 }
 
@@ -38,8 +40,9 @@ impl Tunnels {
 		self.running.iter().any(|r| r.value().server_id == server_id)
 	}
 
-	/// Bind the local port, then forward every connection to it. `conn` is
-	/// asked for on each accepted connection, so a dropped login comes back.
+	/// Bind the local port (0: any), then forward every connection to it, and
+	/// return the port. `conn` is asked for on each accepted connection, so a
+	/// dropped login comes back.
 	pub async fn start<F, Fut>(
 		&self,
 		tunnel_id: &str,
@@ -48,17 +51,18 @@ impl Tunnels {
 		dest_host: String,
 		dest_port: u16,
 		conn: F,
-	) -> AppResult<()>
+	) -> AppResult<u16>
 	where
 		F: Fn() -> Fut + Send + Sync + 'static,
 		Fut: Future<Output = AppResult<Arc<Connection>>> + Send,
 	{
-		if self.is_running(tunnel_id) {
-			return Ok(());
+		if let Some(r) = self.running.get(tunnel_id) {
+			return Ok(r.port);
 		}
 		let listener = TcpListener::bind(("127.0.0.1", local_port))
 			.await
 			.map_err(|e| AppError::Io(format!("cannot listen on 127.0.0.1:{local_port}: {e}")))?;
+		let port = listener.local_addr().map_err(|e| AppError::Io(e.to_string()))?.port();
 		let conn = Arc::new(conn);
 		let (running, id) = (self.running.clone(), tunnel_id.to_string());
 		let task = tokio::spawn(async move {
@@ -88,9 +92,11 @@ impl Tunnels {
 			// The listener failed (out of descriptors): no longer running.
 			running.remove(&id);
 		});
-		self.running
-			.insert(tunnel_id.to_string(), Running { server_id: server_id.to_string(), task });
-		Ok(())
+		self.running.insert(
+			tunnel_id.to_string(),
+			Running { server_id: server_id.to_string(), port, task },
+		);
+		Ok(port)
 	}
 
 	pub fn stop(&self, tunnel_id: &str) {

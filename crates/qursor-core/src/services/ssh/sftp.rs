@@ -152,7 +152,7 @@ pub async fn write_atomic(
 }
 
 /// Run one short command, require exit 0, and return its standard output.
-async fn exec_output(conn: &Connection, command: &str) -> AppResult<String> {
+pub(crate) async fn exec_output(conn: &Connection, command: &str) -> AppResult<String> {
 	let mut ch = conn.channel_open_session().await.map_err(sftp_err)?;
 	ch.exec(true, command).await.map_err(sftp_err)?;
 	let (mut code, mut out) = (None, Vec::new());
@@ -223,24 +223,21 @@ impl RemoteFiles {
 
 	/// Read a text file for an agent, and remember what it looked like.
 	pub fn agent_read(&self, session: &str, server_id: &str, path: &str) -> AppResult<String> {
-		let (text, st) = tokio::runtime::Handle::current().block_on(self.with(
-			server_id,
-			|_, s| async move {
-				let st = stamp(&s, path)
-					.await?
-					.ok_or_else(|| AppError::NotFound(format!("{path} does not exist")))?;
-				if st.0 > MAX_TEXT {
-					return Err(AppError::InvalidInput(format!(
-						"{path} is {} bytes; read it with a command instead",
-						st.0
-					)));
-				}
-				let bytes = s.read(path).await.map_err(sftp_err)?;
-				let text = String::from_utf8(bytes)
-					.map_err(|_| AppError::InvalidInput(format!("{path} is not text")))?;
-				Ok((text, st))
-			},
-		))?;
+		let (text, st) = self.pool.rt().block_on(self.with(server_id, |_, s| async move {
+			let st = stamp(&s, path)
+				.await?
+				.ok_or_else(|| AppError::NotFound(format!("{path} does not exist")))?;
+			if st.0 > MAX_TEXT {
+				return Err(AppError::InvalidInput(format!(
+					"{path} is {} bytes; read it with a command instead",
+					st.0
+				)));
+			}
+			let bytes = s.read(path).await.map_err(sftp_err)?;
+			let text = String::from_utf8(bytes)
+				.map_err(|_| AppError::InvalidInput(format!("{path} is not text")))?;
+			Ok((text, st))
+		}))?;
 		self.reads.insert((session.into(), server_id.into(), path.into()), Some(st));
 		Ok(text)
 	}
@@ -256,7 +253,7 @@ impl RemoteFiles {
 	) -> AppResult<()> {
 		let key = (session.to_string(), server_id.to_string(), path.to_string());
 		let read = self.reads.get(&key).map(|r| *r);
-		tokio::runtime::Handle::current().block_on(self.with(server_id, |conn, s| async move {
+		self.pool.rt().block_on(self.with(server_id, |conn, s| async move {
 			let now = stamp(&s, path).await?;
 			match (now, read) {
 				(None, _) => {}
@@ -275,7 +272,9 @@ impl RemoteFiles {
 			write_atomic(&conn, &s, path, content.as_bytes()).await
 		}))?;
 		// The new content is what this session now knows.
-		let st = tokio::runtime::Handle::current()
+		let st = self
+			.pool
+			.rt()
 			.block_on(self.with(server_id, |_, s| async move { stamp(&s, path).await }))?;
 		self.reads.insert(key, st);
 		Ok(())
@@ -291,7 +290,7 @@ impl RemoteFiles {
 			"tmux display-message -p -t {} '#{{alternate_on}} #{{pane_current_command}}'",
 			quote(session)
 		);
-		let out = tokio::runtime::Handle::current().block_on(
+		let out = self.pool.rt().block_on(
 			self.with(server_id, |conn, _| async move { exec_output(&conn, &cmd).await }),
 		)?;
 		Ok(tmux_verdict(&out))
@@ -300,7 +299,8 @@ impl RemoteFiles {
 	/// A tmux session's text history, for reading a command's output back (F49).
 	pub fn tmux_capture(&self, server_id: &str, session: &str) -> AppResult<String> {
 		let cmd = format!("tmux capture-pane -p -J -S -3000 -t {}", quote(session));
-		tokio::runtime::Handle::current()
+		self.pool
+			.rt()
 			.block_on(self.with(server_id, |conn, _| async move { exec_output(&conn, &cmd).await }))
 	}
 
@@ -333,35 +333,32 @@ impl RemoteFiles {
 		let read = self.reads.get(&key).map(|r| *r).ok_or_else(|| {
 			AppError::InvalidInput(format!("read {path} with file_read before editing it"))
 		})?;
-		let (count, st) = tokio::runtime::Handle::current().block_on(self.with(
-			server_id,
-			|conn, s| async move {
-				if stamp(&s, path).await? != read {
+		let (count, st) = self.pool.rt().block_on(self.with(server_id, |conn, s| async move {
+			if stamp(&s, path).await? != read {
+				return Err(AppError::InvalidInput(format!(
+					"{path} changed since you read it (someone else edited it); read it again"
+				)));
+			}
+			let text = String::from_utf8(s.read(path).await.map_err(sftp_err)?)
+				.map_err(|_| AppError::InvalidInput(format!("{path} is not text")))?;
+			let count = text.matches(old).count();
+			match (count, all) {
+				(0, _) => {
 					return Err(AppError::InvalidInput(format!(
-						"{path} changed since you read it (someone else edited it); read it again"
-					)));
+						"old_string was not found in {path}"
+					)))
 				}
-				let text = String::from_utf8(s.read(path).await.map_err(sftp_err)?)
-					.map_err(|_| AppError::InvalidInput(format!("{path} is not text")))?;
-				let count = text.matches(old).count();
-				match (count, all) {
-					(0, _) => {
-						return Err(AppError::InvalidInput(format!(
-							"old_string was not found in {path}"
-						)))
-					}
-					(n, false) if n > 1 => {
-						return Err(AppError::InvalidInput(format!(
+				(n, false) if n > 1 => {
+					return Err(AppError::InvalidInput(format!(
 						"old_string occurs {n} times in {path}; give more context or set replace_all"
 					)))
-					}
-					_ => {}
 				}
-				let edited = if all { text.replace(old, new) } else { text.replacen(old, new, 1) };
-				write_atomic(&conn, &s, path, edited.as_bytes()).await?;
-				Ok((count, stamp(&s, path).await?))
-			},
-		))?;
+				_ => {}
+			}
+			let edited = if all { text.replace(old, new) } else { text.replacen(old, new, 1) };
+			write_atomic(&conn, &s, path, edited.as_bytes()).await?;
+			Ok((count, stamp(&s, path).await?))
+		}))?;
 		self.reads.insert(key, st);
 		Ok(count)
 	}
