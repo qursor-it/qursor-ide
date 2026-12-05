@@ -217,7 +217,9 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
   stesso controllo del registro, quindi rifiuta ancora un DB più nuovo di lui.
   Un servizio non esce senza client né per la morte di un genitore, e ascolta su
   `127.0.0.1:<--port>` (0 = porta qualsiasi). La sospensione per finestre resta
-  spenta sul server: oggi gira solo su Windows.
+  spenta sul server: oggi gira solo su Windows. Senza portachiavi del desktop, la
+  chiave del vault (ADR-0106) sta in `secrets.key`, permessi 0600, accanto a
+  `secrets.vault`; la master password resta possibile.
 - Le callback che oggi l'app passa a `TerminalManager` (in `lib.rs`: store delle
   routine, store dei canvas, percorso del progetto) diventano funzioni del core sul DB.
 - Il lockfile del bridge IDE (`~/.claude/ide/<port>.lock`) lo scrive il core: il

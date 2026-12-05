@@ -44,6 +44,36 @@ pub trait KeyStore: Send + Sync {
 
 pub struct OsKeychain;
 
+/// The key in a file only its owner can read, for a server with no desktop
+/// keychain (ADR-0131; the owner chose it over a password typed at every
+/// start). It guards the vault as well as the user's own `~/.ssh` keys are.
+pub struct FileKey(pub PathBuf);
+
+impl KeyStore for FileKey {
+	fn load(&self) -> Result<Option<Vec<u8>>, String> {
+		match std::fs::read(&self.0) {
+			Ok(k) => Ok(Some(k)),
+			Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+			Err(e) => Err(e.to_string()),
+		}
+	}
+	fn save(&self, key: &[u8]) -> Result<(), String> {
+		let dir = self.0.parent().ok_or("the key path has no folder")?;
+		let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+		// NamedTempFile is created 0600 on Unix, so the key is never readable by others.
+		std::io::Write::write_all(&mut tmp, key).map_err(|e| e.to_string())?;
+		tmp.as_file().sync_all().map_err(|e| e.to_string())?;
+		tmp.persist(&self.0).map_err(|e| e.to_string())?;
+		Ok(())
+	}
+	fn delete(&self) -> Result<(), String> {
+		match std::fs::remove_file(&self.0) {
+			Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+			_ => Ok(()),
+		}
+	}
+}
+
 impl OsKeychain {
 	fn entry() -> Result<keyring::Entry, String> {
 		keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_USER).map_err(|e| e.to_string())
@@ -300,8 +330,8 @@ impl Vault {
 /// Open the app's vault. An unreadable file is moved aside, never overwritten:
 /// the secrets in it may still be recoverable, and starting the app must not
 /// depend on them.
-pub fn open_or_set_aside(path: PathBuf) -> Vault {
-	match Vault::open(path.clone(), Box::new(OsKeychain)) {
+pub fn open_or_set_aside(path: PathBuf, store: impl Fn() -> Box<dyn KeyStore>) -> Vault {
+	match Vault::open(path.clone(), store()) {
 		Ok(v) => v,
 		Err(e) => {
 			let aside =
@@ -310,7 +340,7 @@ pub fn open_or_set_aside(path: PathBuf) -> Vault {
 			let _ = std::fs::rename(&path, &aside);
 			Vault {
 				path,
-				store: Box::new(OsKeychain),
+				store: store(),
 				inner: Mutex::new(Inner {
 					file: VaultFile::default(),
 					key: None,
@@ -437,6 +467,23 @@ mod tests {
 		// A fresh process finds the key in the keychain again.
 		let v2 = Vault::open(path, Box::new(store)).unwrap();
 		assert_eq!(&v2.get("server:1:password").unwrap().unwrap()[..], b"hunter2-very-secret");
+	}
+
+	#[test]
+	fn a_server_keeps_the_key_in_a_file_only_its_owner_reads() {
+		let dir = tempfile::tempdir().unwrap();
+		let (path, key) = (dir.path().join("secrets.vault"), dir.path().join("secrets.key"));
+		let v = Vault::open(path.clone(), Box::new(FileKey(key.clone()))).unwrap();
+		v.put("server:1:password", b"hunter2").unwrap();
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::PermissionsExt;
+			let mode = std::fs::metadata(&key).unwrap().permissions().mode() & 0o777;
+			assert_eq!(mode, 0o600);
+		}
+		// A restarted core opens it with no keychain and no password.
+		let v2 = Vault::open(path, Box::new(FileKey(key))).unwrap();
+		assert_eq!(&v2.get("server:1:password").unwrap().unwrap()[..], b"hunter2");
 	}
 
 	#[test]

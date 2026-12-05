@@ -67,7 +67,14 @@ pub fn build_manager(
 	let db = Db::open_existing(data_dir)?;
 	// Before anything spawns a child: `GoUsage` takes the Go key out of the
 	// environment so no child inherits it.
-	let vault = Arc::new(vault::open_or_set_aside(data_dir.join("secrets.vault")));
+	let key_file = data_dir.join("secrets.key");
+	let vault = Arc::new(vault::open_or_set_aside(data_dir.join("secrets.vault"), || {
+		if service {
+			Box::new(vault::FileKey(key_file.clone()))
+		} else {
+			Box::new(vault::OsKeychain)
+		}
+	}));
 	let go_usage = Arc::new(GoUsage::new(vault.clone()));
 	// The app's poller writes it; the core only reads it (§5b).
 	let usage = Arc::new(UsageStore::read_only(data_dir.join("usage.json")));
