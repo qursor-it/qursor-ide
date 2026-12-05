@@ -212,6 +212,12 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
   core controlla che il registro `migration:*` di `_meta` coincida con le
   migrazioni che conosce e, se no, rifiuta di partire e lo
   dice nel log (l'app ne avvia uno della sua versione, §6).
+- **Eccezione: il core come servizio di un server** (`--service`, ADR-0131). Non
+  c'è un'app che migri: il core crea e migra `factorai.db` da solo, poi fa lo
+  stesso controllo del registro, quindi rifiuta ancora un DB più nuovo di lui.
+  Un servizio non esce senza client né per la morte di un genitore, e ascolta su
+  `127.0.0.1:<--port>` (0 = porta qualsiasi). La sospensione per finestre resta
+  spenta sul server: oggi gira solo su Windows.
 - Le callback che oggi l'app passa a `TerminalManager` (in `lib.rs`: store delle
   routine, store dei canvas, percorso del progetto) diventano funzioni del core sul DB.
 - Il lockfile del bridge IDE (`~/.claude/ide/<port>.lock`) lo scrive il core: il

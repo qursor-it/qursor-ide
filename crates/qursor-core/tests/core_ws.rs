@@ -32,7 +32,8 @@ async fn start_with(
 	let dir = tempfile::TempDir::new().unwrap();
 	// The app creates and migrates the database; the core only opens it.
 	qursor_core::db::Db::open(dir.path()).unwrap();
-	let config = Config { data_dir: dir.path().to_path_buf(), grace, idle_exit, parent_pid };
+	let config =
+		Config { data_dir: dir.path().to_path_buf(), grace, idle_exit, parent_pid, service: None };
 	let server = server::start(config).await.expect("server starts");
 	(server, dir)
 }
@@ -588,6 +589,7 @@ fn core_suspend_all_saves_the_claude_sessions_then_stops() {
 			grace: NO_GRACE,
 			idle_exit: NO_GRACE,
 			parent_pid: None,
+			service: None,
 		};
 		let server = server::start(config).await.expect("server starts");
 		let mut ws = client(&server).await;
@@ -738,6 +740,7 @@ fn vault_relocks_when_the_last_app_leaves() {
 			grace: NO_GRACE,
 			idle_exit: NO_GRACE,
 			parent_pid: None,
+			service: None,
 		};
 		let server = server::start(config).await.expect("server starts");
 
@@ -775,6 +778,7 @@ fn vault_stays_unlocked_while_an_app_remains() {
 			grace: NO_GRACE,
 			idle_exit: NO_GRACE,
 			parent_pid: None,
+			service: None,
 		};
 		let server = server::start(config).await.expect("server starts");
 
@@ -829,8 +833,33 @@ fn refuses_a_data_folder_the_app_never_migrated() {
 			grace: NO_GRACE,
 			idle_exit: NO_GRACE,
 			parent_pid: None,
+			service: None,
 		};
 		let Err(error) = server::start(config).await else { panic!("the core started") };
 		assert!(error.downcast_ref::<qursor_core::db::NotReady>().is_some(), "{error:#}");
+	});
+}
+
+/// A server's core (ADR-0131): no app migrates for it, and no client is not a
+/// reason to leave.
+#[test]
+fn a_service_migrates_itself_and_outlives_its_clients() {
+	runtime().block_on(async {
+		let dir = tempfile::TempDir::new().unwrap();
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: Duration::from_millis(50),
+			idle_exit: Duration::from_millis(50),
+			parent_pid: None,
+			service: Some(0),
+		};
+		let mut server = server::start(config).await.expect("a service starts on an empty folder");
+		assert!(dir.path().join("factorai.db").is_file());
+		let mut ws = client(&server).await;
+		ws.close(None).await.unwrap();
+		drop(ws);
+		tokio::time::sleep(Duration::from_millis(500)).await;
+		assert!(server.exited.try_recv().is_err(), "the service left with no client");
+		client(&server).await;
 	});
 }

@@ -69,6 +69,10 @@ pub struct Config {
 	/// The process whose death ends the core, like the last client leaving.
 	/// Ignored with `KEEP_ALIVE`: the core outlives the app.
 	pub parent_pid: Option<u32>,
+	/// `Some(port)` runs the core as a server's service (ADR-0131): it migrates
+	/// the database itself, never leaves for idleness or a parent, and listens
+	/// on `port` on loopback (0 picks one). `None` is the app's child.
+	pub service: Option<u16>,
 }
 
 /// What a core with no client to show its terminals does.
@@ -115,6 +119,8 @@ pub(crate) struct Shared {
 	host_id: String,
 	grace: Duration,
 	idle_exit: Duration,
+	/// A service stays up with no client and no terminal.
+	service: bool,
 	/// Records a routine's fire when its session's PTY exists (ADR-0026 § 7).
 	routines: Arc<Runner>,
 	stop: watch::Sender<bool>,
@@ -192,11 +198,11 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 	let pty_exited = Arc::new(Notify::new());
 	let sink: Arc<dyn EventSink> =
 		Arc::new(WsSink { clients: clients.clone(), pty_exited: pty_exited.clone() });
-	let core = wiring::build_manager(&config.data_dir, sink.clone())?;
+	let core = wiring::build_manager(&config.data_dir, config.service.is_some(), sink.clone())?;
 	let live = core.terminals.clone();
 	let routines =
 		Arc::new(Runner::new(core.db.clone(), sink, Arc::new(move || live.live_session_ids())));
-	let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+	let listener = TcpListener::bind(("127.0.0.1", config.service.unwrap_or(0))).await?;
 	let port = listener.local_addr()?.port();
 	let (exited_tx, exited) = oneshot::channel();
 	let shared = Arc::new(Shared {
@@ -206,6 +212,7 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		host_id,
 		grace: config.grace,
 		idle_exit: config.idle_exit,
+		service: config.service.is_some(),
 		routines,
 		stop: watch::channel(false).0,
 		exited: Mutex::new(Some(exited_tx)),
@@ -218,11 +225,11 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		tray_dirty: Notify::new(),
 	});
 	tokio::spawn(accept(listener, shared.clone()));
-	// A core nobody ever connects to leaves too.
+	// A core nobody ever connects to leaves too; a service never does.
 	shared.arm_idle();
 	if KEEP_ALIVE {
 		tokio::spawn(idle_on_exits(pty_exited, shared.clone()));
-	} else if let Some(pid) = config.parent_pid {
+	} else if let (false, Some(pid)) = (shared.service, config.parent_pid) {
 		tokio::spawn(watch_parent(pid, shared.clone()));
 	}
 	tokio::spawn(reap_ssh(shared.clone()));
@@ -469,6 +476,9 @@ impl Shared {
 	/// and no client joined meanwhile. The look comes after the wait, not before:
 	/// a terminal may start or end during it.
 	fn arm_idle(self: &Arc<Self>) {
+		if self.service {
+			return;
+		}
 		let joins = self.joins.load(Ordering::SeqCst);
 		let wait = if KEEP_ALIVE { self.idle_exit } else { self.grace };
 		let me = self.clone();
@@ -989,6 +999,7 @@ mod tests {
 			grace: long,
 			idle_exit: long,
 			parent_pid: None,
+			service: None,
 		};
 		(start(config).await.unwrap(), dir)
 	}

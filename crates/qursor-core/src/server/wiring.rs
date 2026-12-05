@@ -53,8 +53,17 @@ pub struct Core {
 	pub usage: Arc<UsageStore>,
 }
 
-pub fn build_manager(data_dir: &Path, sink: Arc<dyn EventSink>) -> anyhow::Result<Core> {
-	// Only the app migrates (§5).
+pub fn build_manager(
+	data_dir: &Path,
+	service: bool,
+	sink: Arc<dyn EventSink>,
+) -> anyhow::Result<Core> {
+	// Beside the app, only the app migrates (§5). A service has no app: it
+	// migrates, then opens as the app's child would, so a database newer than
+	// this core is still refused.
+	if service {
+		Db::open(data_dir)?;
+	}
 	let db = Db::open_existing(data_dir)?;
 	// Before anything spawns a child: `GoUsage` takes the Go key out of the
 	// environment so no child inherits it.
