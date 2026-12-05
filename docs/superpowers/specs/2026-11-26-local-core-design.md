@@ -156,6 +156,10 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
 - **Handshake.** Il client manda `hello { secret, clientId, clientType, protocolVersion,
   appVersion, capabilities }`; il core risponde `server_info { hostId, version,
   protocolVersion, features }`. Qualsiasi altro primo frame chiude la connessione.
+  Con il segreto giusto ma un `protocolVersion` diverso, il core chiude con un
+  close frame (codice 1002) la cui ragione dice le due versioni; l'app la mostra.
+  `features` contiene `"service"` quando il core è il servizio di un server
+  (ADR-0131).
   Segreto confrontato in tempo costante (pattern già in `agent_tools/server.rs`).
   Header `Origin` ammesso solo per l'origine della webview Tauri e per client
   senza Origin (CLI, futuro).

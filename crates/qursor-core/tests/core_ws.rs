@@ -855,11 +855,31 @@ fn a_service_migrates_itself_and_outlives_its_clients() {
 		};
 		let mut server = server::start(config).await.expect("a service starts on an empty folder");
 		assert!(dir.path().join("factorai.db").is_file());
-		let mut ws = client(&server).await;
+		let mut ws = connect(server.port).await;
+		ws.send(hello(&server.secret)).await.unwrap();
+		let info = next_json(&mut ws).await;
+		assert_eq!(info["features"], json!(["service"]), "{info}");
 		ws.close(None).await.unwrap();
 		drop(ws);
 		tokio::time::sleep(Duration::from_millis(500)).await;
 		assert!(server.exited.try_recv().is_err(), "the service left with no client");
 		client(&server).await;
+	});
+}
+
+#[test]
+fn a_hello_in_another_protocol_is_closed_with_the_reason() {
+	runtime().block_on(async {
+		let (server, _dir) = start(NO_GRACE).await;
+		let mut ws = connect(server.port).await;
+		let hello = json!({"type":"hello","secret":server.secret,"clientId":"t","clientType":"cli",
+			"protocolVersion":2,"appVersion":"test","capabilities":[]});
+		ws.send(Message::Text(hello.to_string().into())).await.unwrap();
+		match tokio::time::timeout(Duration::from_secs(5), ws.next()).await {
+			Ok(Some(Ok(Message::Close(Some(f))))) => {
+				assert!(f.reason.contains("protocol 1, not 2"), "{}", f.reason)
+			}
+			other => panic!("expected a close with a reason: {other:?}"),
+		}
 	});
 }
