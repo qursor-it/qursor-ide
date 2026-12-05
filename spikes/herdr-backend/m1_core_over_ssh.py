@@ -101,4 +101,5 @@ async def main():
     sys.exit(0 if all(v for v in results.values() if isinstance(v, bool)) else 1)
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

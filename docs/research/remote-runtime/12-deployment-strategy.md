@@ -81,3 +81,14 @@ sessioni del server.
 | `qursor-core` locale (oggi) | Mai verificato (#7, #20) | — | Mai verificato | Verificato (ADR-0130) |
 | Backend Herdr in `qursor-core` | MVP | MVP | Dopo | Da valutare |
 | Client Qursor IDE verso host remoto | Sì | — | Sì | Sì (obiettivo MVP) |
+
+## Stato (2026-12-05)
+
+Implementato in `scripts/server/install.sh`: herdr-core 0.1.23 fissato con
+SHA-256 per x86_64 e aarch64 (scaricato senza la query string che conta i
+download), licenza e notice installati con il binario, core in
+`~/.local/lib/qursor/core/<sha12>/` con i link `current` e `previous`, unità
+`systemd --user` con `KillMode=process`, `--status` e `--rollback`. Lo script
+non abilita il linger (serve un amministratore): stampa il comando. Provato sul
+VPS simulato senza systemd ([15](15-poc-results.md) § M2). Manca ancora un
+rilascio del binario `qursor-core` per Linux: oggi lo si compila e lo si copia.

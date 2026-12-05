@@ -76,6 +76,27 @@ Herdr. Script: `spikes/herdr-backend/m1_core_over_ssh.py`.
 Non provato in M1: aggiornamento del core con le sessioni vive (richiede P1,
 Herdr) e RTT reale.
 
+## M2: aggiornamento del core con una sessione viva (2026-12-05)
+
+Dopo P1 (backend herdr, riadozione) e P4 (`scripts/server/install.sh`). Stesso
+"VPS"; core installato dallo script, avviato con `--herdr`. Script:
+`spikes/herdr-backend/m2_update_keeps_sessions.py`. È il test di accettazione 8
+dell'MVP ([13](13-migration-roadmap.md)), con una shell al posto di un agente.
+
+| Controllo | Esito |
+|---|---|
+| Installazione: herdr 0.1.23 verificato con SHA-256, licenza e notice copiati, cartella per versione, link `current` | PASS |
+| Uno SHA-256 sbagliato del core: niente installato, codice 1 | PASS |
+| M1 ripetuto con il backend herdr (hello 26 ms, riaggancio 46 ms) | PASS |
+| Una shell con un ciclo che stampa un tick ogni 0,5 s; `core.shutdown {keepTerminals}`; nuova versione installata; nuovo core avviato | la versione cambia: PASS |
+| Il nuovo core ritrova la shell (`terminal.list`) | PASS |
+| Lo schermo riadottato contiene i tick vecchi e quelli nuovi continuano; il ciclo non è ripartito | PASS |
+| Dall'inizio dell'aggiornamento al riaggancio del client | 2,8 s |
+| `install.sh --rollback` rimette la versione precedente | PASS |
+
+Non provato: systemd (il container non ne ha; lo script stampa il comando di
+avvio), `loginctl enable-linger`, un agente vero al posto della shell.
+
 ## Cosa non è stato provato
 
 - **Agenti autenticati.** Nessuna credenziale di Claude, Codex o OpenCode nella
