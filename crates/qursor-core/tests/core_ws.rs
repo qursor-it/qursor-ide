@@ -851,7 +851,7 @@ fn a_service_migrates_itself_and_outlives_its_clients() {
 			grace: Duration::from_millis(50),
 			idle_exit: Duration::from_millis(50),
 			parent_pid: None,
-			service: Some(0),
+			service: Some(qursor_core::server::Service::default()),
 		};
 		let mut server = server::start(config).await.expect("a service starts on an empty folder");
 		assert!(dir.path().join("factorai.db").is_file());

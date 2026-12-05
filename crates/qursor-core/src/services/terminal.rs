@@ -1001,6 +1001,9 @@ pub struct TerminalManager {
 	usage_sink_dir: Option<PathBuf>,
 	/// Folder holding the OpenCode session-signal plugin and per-terminal files (ADR-0122).
 	opencode_signal_dir: Option<PathBuf>,
+	/// herdr-core owns new terminals' processes instead of a native PTY
+	/// (ADR-0131, on a server). `None` is the native backend.
+	herdr: Option<crate::services::herdr::Herdr>,
 	/// Whether the status-line injection is switched on, read at **spawn time**.
 	/// `None` — every test that does not wire it — means on.
 	usage_statusline_enabled: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
@@ -1137,6 +1140,7 @@ impl TerminalManager {
 			canvas_store: None,
 			usage_sink_dir: None,
 			opencode_signal_dir: None,
+			herdr: None,
 			usage_statusline_enabled: None,
 			on_worktree: Arc::new(|_| {}),
 			on_session_start: Arc::new(|_| {}),
@@ -1260,6 +1264,11 @@ impl TerminalManager {
 	/// in `lib.rs`.
 	pub fn with_opencode_signal_dir(mut self, dir: PathBuf) -> Self {
 		self.opencode_signal_dir = Some(dir);
+		self
+	}
+
+	pub fn with_herdr(mut self, herdr: crate::services::herdr::Herdr) -> Self {
+		self.herdr = Some(herdr);
 		self
 	}
 
@@ -2587,15 +2596,38 @@ impl TerminalManager {
 			cmd.env_remove("CLAUDE_CODE_SSE_PORT");
 		}
 
+		let size = PtySize {
+			cols: req.cols.max(20),
+			rows: req.rows.max(5),
+			pixel_width: 0,
+			pixel_height: 0,
+		};
+		if let Some(herdr) = &self.herdr {
+			use crate::services::herdr::{PROJECT_LABEL, SESSION_LABEL};
+			// A shell has no session; herdr drops an empty label anyway.
+			let mut labels = vec![(PROJECT_LABEL, req.project_id.as_str())];
+			labels.extend(req.session_id.as_deref().map(|s| (SESSION_LABEL, s)));
+			let (master, child) = herdr
+				.spawn(&cmd, size, &labels)
+				.map_err(|e| AppError::Process(format!("herdr: {e:#}")))?;
+			info!(binary = %argv[0], cwd = ?cwd_path, "spawning terminal in herdr");
+			return self.attach(Attach {
+				opencode_signal,
+				req,
+				master,
+				child,
+				#[cfg(windows)]
+				process_job: None,
+				store_dir: claude_dir,
+				cwd: cwd_path,
+				ide,
+				agent_tools,
+				hook_target,
+			});
+		}
 		let pty_system = native_pty_system();
-		let pair = pty_system
-			.openpty(PtySize {
-				cols: req.cols.max(20),
-				rows: req.rows.max(5),
-				pixel_width: 0,
-				pixel_height: 0,
-			})
-			.map_err(|e| AppError::Process(format!("openpty: {e}")))?;
+		let pair =
+			pty_system.openpty(size).map_err(|e| AppError::Process(format!("openpty: {e}")))?;
 		let spawned =
 			pair.slave.spawn_command(cmd).map_err(|e| AppError::Process(format!("spawn: {e}")))?;
 		// Only the Windows job-object path below waits on the child here.
@@ -3059,6 +3091,21 @@ impl TerminalManager {
 	/// Kill every live terminal. Unix uses the child killer and a 500ms grace
 	/// period; Windows terminates each ConPTY's Job Object, which covers its
 	/// descendants. Dropping a Windows job is also a kill-on-close backstop.
+	/// Whether herdr-core owns the processes (ADR-0131).
+	pub fn has_herdr(&self) -> bool {
+		self.herdr.is_some()
+	}
+
+	/// Stop owning the terminals without ending them: herdr-core keeps their
+	/// programs for the next core (ADR-0131). SSH tabs ride on this process's
+	/// connections, so they end as at any quit. Without herdr, `kill_all`.
+	pub fn release_all(&self) {
+		if self.herdr.is_some() {
+			self.terminals.retain(|_, h| h.kind == TerminalKind::Ssh);
+		}
+		self.kill_all();
+	}
+
 	pub fn kill_all(&self) {
 		let ids: Vec<TerminalId> = self.terminals.iter().map(|e| e.key().clone()).collect();
 		debug!(count = ids.len(), "kill_all");

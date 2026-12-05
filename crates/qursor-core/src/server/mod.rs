@@ -69,10 +69,19 @@ pub struct Config {
 	/// The process whose death ends the core, like the last client leaving.
 	/// Ignored with `KEEP_ALIVE`: the core outlives the app.
 	pub parent_pid: Option<u32>,
-	/// `Some(port)` runs the core as a server's service (ADR-0131): it migrates
-	/// the database itself, never leaves for idleness or a parent, and listens
-	/// on `port` on loopback (0 picks one). `None` is the app's child.
-	pub service: Option<u16>,
+	/// `Some` runs the core as a server's service (ADR-0131): it migrates the
+	/// database itself and never leaves for idleness or a parent. `None` is
+	/// the app's child.
+	pub service: Option<Service>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Service {
+	/// The loopback port to listen on; 0 picks one.
+	pub port: u16,
+	/// The `herdr-core` binary that runs the terminals (ADR-0131); `None`
+	/// keeps the native PTY.
+	pub herdr: Option<PathBuf>,
 }
 
 /// What a core with no client to show its terminals does.
@@ -128,6 +137,8 @@ pub(crate) struct Shared {
 	/// Set before `kill_all`; written and read under the `clients` lock, so a
 	/// join and the grace's last look cannot interleave.
 	stopping: AtomicBool,
+	/// `core.shutdown {keepTerminals}` on herdr: release instead of kill.
+	keep_terminals: AtomicBool,
 	/// Bumped by every client that joins, so a grace timer knows it was overtaken.
 	joins: AtomicU64,
 	next_client: AtomicU64,
@@ -198,11 +209,12 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 	let pty_exited = Arc::new(Notify::new());
 	let sink: Arc<dyn EventSink> =
 		Arc::new(WsSink { clients: clients.clone(), pty_exited: pty_exited.clone() });
-	let core = wiring::build_manager(&config.data_dir, config.service.is_some(), sink.clone())?;
+	let core = wiring::build_manager(&config.data_dir, config.service.as_ref(), sink.clone())?;
 	let live = core.terminals.clone();
 	let routines =
 		Arc::new(Runner::new(core.db.clone(), sink, Arc::new(move || live.live_session_ids())));
-	let listener = TcpListener::bind(("127.0.0.1", config.service.unwrap_or(0))).await?;
+	let listener =
+		TcpListener::bind(("127.0.0.1", config.service.as_ref().map_or(0, |s| s.port))).await?;
 	let port = listener.local_addr()?.port();
 	let (exited_tx, exited) = oneshot::channel();
 	let shared = Arc::new(Shared {
@@ -217,6 +229,7 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		stop: watch::channel(false).0,
 		exited: Mutex::new(Some(exited_tx)),
 		stopping: AtomicBool::new(false),
+		keep_terminals: AtomicBool::new(false),
 		joins: AtomicU64::new(0),
 		next_client: AtomicU64::new(1),
 		#[cfg(all(windows, feature = "tray"))]
@@ -511,7 +524,9 @@ impl Shared {
 		let me = self.clone();
 		tokio::spawn(async move {
 			let terminals = me.core.terminals.clone();
-			if let Err(error) = tokio::task::spawn_blocking(move || terminals.kill_all()).await {
+			let keep = me.keep_terminals.load(Ordering::SeqCst);
+			let stop = move || if keep { terminals.release_all() } else { terminals.kill_all() };
+			if let Err(error) = tokio::task::spawn_blocking(stop).await {
 				warn!(%error, "kill_all failed");
 			}
 			#[cfg(all(windows, feature = "tray"))]
@@ -947,11 +962,13 @@ impl Shared {
 					keep_terminals: bool,
 				}
 				let P { keep_terminals } = parse(params)?;
-				if keep_terminals {
+				// Only herdr-core can keep a program without this process (ADR-0131).
+				if keep_terminals && !terminals.has_herdr() {
 					return Err(AppError::InvalidInput(
-						"keeping terminals is not supported yet".into(),
+						"keeping terminals needs the herdr backend".into(),
 					));
 				}
+				self.keep_terminals.store(keep_terminals, Ordering::SeqCst);
 				Ok(Value::Null)
 			}
 			// A restart to update: every Claude session is saved as suspended,

@@ -224,6 +224,13 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
   spenta sul server: oggi gira solo su Windows. Senza portachiavi del desktop, la
   chiave del vault (ADR-0106) sta in `secrets.key`, permessi 0600, accanto a
   `secrets.vault`; la master password resta possibile.
+- **Backend herdr** (`--service --herdr <herdr-core>`, ADR-0131, B1). I nuovi
+  terminali partono in herdr-core (`terminal.run`, poi `terminal.attach`), con le
+  label `qursor.project` e, per un agente, `qursor.session`. L'ambiente viaggia
+  nella richiesta; le variabili tolte dal core diventano `env -u NOME`
+  nell'argv (solo nomi). `core.shutdown {keepTerminals: true}` è accettato solo
+  con herdr: il core lascia i terminali in vita e chiude solo le tab SSH. Il
+  riaggancio dei terminali lasciati, al riavvio del core, non c'è ancora.
 - Le callback che oggi l'app passa a `TerminalManager` (in `lib.rs`: store delle
   routine, store dei canvas, percorso del progetto) diventano funzioni del core sul DB.
 - Il lockfile del bridge IDE (`~/.claude/ide/<port>.lock`) lo scrive il core: il

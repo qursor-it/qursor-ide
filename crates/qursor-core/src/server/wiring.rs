@@ -14,6 +14,7 @@ use crate::models::SettingKey;
 use crate::server::record;
 use crate::services::agent_policy::{self, Confirmations};
 use crate::services::event_sink::{CoreEvent, EventSink};
+use crate::services::herdr::Herdr;
 use crate::services::ide::ui_state::UiState;
 use crate::services::ssh::pool::Pool;
 use crate::services::ssh::sftp::RemoteFiles;
@@ -55,13 +56,13 @@ pub struct Core {
 
 pub fn build_manager(
 	data_dir: &Path,
-	service: bool,
+	service: Option<&super::Service>,
 	sink: Arc<dyn EventSink>,
 ) -> anyhow::Result<Core> {
 	// Beside the app, only the app migrates (§5). A service has no app: it
 	// migrates, then opens as the app's child would, so a database newer than
 	// this core is still refused.
-	if service {
+	if service.is_some() {
 		Db::open(data_dir)?;
 	}
 	let db = Db::open_existing(data_dir)?;
@@ -69,7 +70,7 @@ pub fn build_manager(
 	// environment so no child inherits it.
 	let key_file = data_dir.join("secrets.key");
 	let vault = Arc::new(vault::open_or_set_aside(data_dir.join("secrets.vault"), || {
-		if service {
+		if service.is_some() {
 			Box::new(vault::FileKey(key_file.clone()))
 		} else {
 			Box::new(vault::OsKeychain)
@@ -227,6 +228,12 @@ pub fn build_manager(
 			})
 		},
 	});
+	// On a server, herdr-core owns the processes (ADR-0131).
+	if let Some(bin) = service.and_then(|s| s.herdr.as_ref()) {
+		let mut connect = std::process::Command::new(bin);
+		connect.arg("connect");
+		terminals = terminals.with_herdr(Herdr::connect(connect)?);
+	}
 	// Every session a delegate runs under stays out of the lists for good (ADR-0126).
 	{
 		let db = db.clone();

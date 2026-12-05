@@ -8,6 +8,7 @@ pub mod event_sink;
 pub mod files;
 pub mod git;
 pub mod hash;
+pub mod herdr;
 pub mod ide;
 pub mod jsonl;
 pub mod mcp_wire;
