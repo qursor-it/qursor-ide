@@ -152,7 +152,7 @@ pub async fn write_atomic(
 }
 
 /// Run one short command, require exit 0, and return its standard output.
-async fn exec_output(conn: &Connection, command: &str) -> AppResult<String> {
+pub(crate) async fn exec_output(conn: &Connection, command: &str) -> AppResult<String> {
 	let mut ch = conn.channel_open_session().await.map_err(sftp_err)?;
 	ch.exec(true, command).await.map_err(sftp_err)?;
 	let (mut code, mut out) = (None, Vec::new());

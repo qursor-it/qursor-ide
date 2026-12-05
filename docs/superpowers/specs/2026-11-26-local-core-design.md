@@ -280,6 +280,19 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
 - **Strumento usage (`getUsageLimits`):** il core legge `usage.json` e riporta
   l'istante dell'ultimo aggiornamento; il polling resta nell'app.
 
+### 5c. Un core su un server (ADR-0131, fase 2)
+
+- Un host remoto è un server della rubrica (§5a) su cui gira
+  `qursor-core --service`. Il core locale espone `host.connect {serverId,
+  dataDir?}`: con il login del pool (chiave dell'host verificata, segreti nel
+  vault) legge `core.json` del servizio via SSH, controlla `protocolVersion`,
+  apre un tunnel `127.0.0.1:<porta libera>` → `127.0.0.1:<porta del servizio>`
+  sul server e restituisce `{url, secret, hostId}`, cioè un `CoreEndpoint`.
+- Nel renderer `coreClient(serverId)` usa questo endpoint; ogni riconnessione
+  lo chiede di nuovo, quindi un core remoto riavviato viene ritrovato.
+- Un login `system` (client ssh di sistema) non può aprire il tunnel: errore
+  esplicito.
+
 ### 6. Versioni e aggiornamenti (come Paseo)
 
 - L'app usa il core che trova se ha il suo stesso `protocolVersion`.

@@ -492,12 +492,19 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 
 const clients = new Map<string, CoreClient>();
 
-/** One client per host; only the local core exists today (design §6 adds more). */
+/** One client per host: `local`, or a saved server's id whose core runs as a
+ *  service (ADR-0131). The local core opens the SSH tunnel to a remote one and
+ *  hands back its endpoint; every reconnect asks again, so a restarted remote
+ *  core is found where it listens now. */
 export function coreClient(hostId = 'local'): CoreClient {
 	let client = clients.get(hostId);
 	if (!client) {
 		if (isTauri()) {
-			client = connectCore(() => invoke<CoreEndpoint>('core_endpoint'));
+			client = connectCore(() =>
+				hostId === 'local'
+					? invoke<CoreEndpoint>('core_endpoint')
+					: coreClient('local').request<CoreEndpoint>('host.connect', { serverId: hostId }),
+			);
 			// The core decides that a session wants you; only the app can show it (F32).
 			client.on('attention', (notice) => {
 				invoke('attention_show', { notice }).catch((e: unknown) =>

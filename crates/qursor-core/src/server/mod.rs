@@ -1210,4 +1210,81 @@ mod tests {
 			);
 		}
 	}
+
+	/// The app's local core reaches a server's core over SSH (ADR-0131, P2):
+	/// `host.connect` reads its record, forwards a loopback port, and the
+	/// endpoint it returns takes a `hello`.
+	#[cfg(unix)]
+	#[test]
+	fn host_connect_reaches_a_service_core_through_ssh() {
+		use crate::services::servers;
+		use crate::services::ssh::{connect, test_sshd, Auth, KnownHosts, SshError, Target};
+		let d = test_sshd::start();
+		runtime().block_on(async {
+			// The server's core, as `--service` runs it, with its record written.
+			let svc_dir = tempfile::TempDir::new().unwrap();
+			let long = Duration::from_secs(600);
+			let svc = start(Config {
+				data_dir: svc_dir.path().to_path_buf(),
+				grace: long,
+				idle_exit: long,
+				parent_pid: None,
+				service: Some(Service::default()),
+			})
+			.await
+			.unwrap();
+			let record = record::Record {
+				pid: std::process::id(),
+				protocol_version: crate::protocol::PROTOCOL_VERSION,
+				app_version: "test".into(),
+				port: svc.port,
+				secret: svc.secret.clone(),
+			};
+			record::write(&record::core_dir(svc_dir.path()).unwrap(), &record).unwrap();
+
+			// The app's core, with the server saved and its key trusted once.
+			let (local, dir) = core().await;
+			let target = Target {
+				host: "127.0.0.1".into(),
+				port: d.port,
+				user: d.user.clone(),
+				auth: Auth::KeyFile { path: d.key.clone(), passphrase: None },
+			};
+			let known = KnownHosts::for_user(servers::known_hosts_path(dir.path()));
+			if let Err(SshError::UnknownHost { fingerprint }) = connect(&target, &known, None).await
+			{
+				connect(&target, &known, Some(fingerprint)).await.expect("trust");
+			}
+			let input: crate::models::ServerInput = serde_json::from_value(json!({
+				"name": "vps", "host": "127.0.0.1", "port": d.port, "username": d.user,
+				"environment": "dev", "agentPolicy": "confirm", "auth": "keyFile",
+				"keyPath": d.key.to_string_lossy(),
+			}))
+			.unwrap();
+			let shared = &local.shared;
+			let saved =
+				shared.core.db.with(|c| servers::save(c, &shared.core.vault, &input, 0)).unwrap();
+
+			let ep = shared
+				.remote_rpc(
+					"host.connect",
+					json!({"serverId": saved.id, "dataDir": svc_dir.path()}),
+				)
+				.await
+				.expect("a remote method")
+				.expect("host.connect");
+			assert_eq!(ep["hostId"], saved.id.as_str());
+			let url = ep["url"].as_str().unwrap();
+			let port: u16 =
+				url.trim_start_matches("ws://127.0.0.1:").trim_end_matches('/').parse().unwrap();
+			assert_ne!(port, svc.port, "the client goes through the tunnel, not straight");
+			let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+			let (mut ws, _) = tokio_tungstenite::client_async(url, stream).await.unwrap();
+			let hello = json!({"type":"hello","secret":ep["secret"],"clientId":"t",
+				"clientType":"cli","protocolVersion":1,"appVersion":"test","capabilities":[]});
+			ws.send(Message::Text(hello.to_string().into())).await.unwrap();
+			let info = next_json(&mut ws).await;
+			assert_eq!(info["features"], json!(["service"]), "{info}");
+		});
+	}
 }
