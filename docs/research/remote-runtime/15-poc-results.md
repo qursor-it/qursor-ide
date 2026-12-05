@@ -58,6 +58,24 @@ del core.
 | Herdr dà agli agenti il socket di controllo? | **Sì**: `HC_TERMINAL_SOCKET`, `HC_TERMINAL_ID`, `HC_SCOPE` in ogni terminale. Passare `env` con valori vuoti non li toglie; dall'interno l'agente esegue `herdr-core ls` |
 | Build di Herdr da sorgente | Non riuscita qui: Zig 0.16 scarica pacchetti da host bloccati dal proxy (codeberg.org, deps.files.ghostty.org). `cargo check` dei crate Rust passa |
 
+## M1: `qursor-core` come servizio, via tunnel SSH (2026-12-05)
+
+Dopo P0 (`--service`, migrazione nel core, chiave del vault in file, controllo
+di `protocolVersion`). Stesso "VPS" dello spike (utente `hcvps`, sshd su
+loopback). Il core gira come servizio con il backend PTY nativo, non ancora con
+Herdr. Script: `spikes/herdr-backend/m1_core_over_ssh.py`.
+
+| Controllo | Esito |
+|---|---|
+| Il core parte su una cartella vuota, crea e migra il DB, ascolta solo su `127.0.0.1:47200` | PASS |
+| `core.json` (con il segreto) ha permessi 600; il segreto passa solo dentro SSH | PASS |
+| `hello` attraverso `ssh -L`: `server_info` in 56 ms, `features` = `["service"]` | PASS |
+| Una shell parte; il client esce; la shell continua; un nuovo client si riaggancia in 44 ms e lo snapshot contiene l'output prodotto mentre nessuno era connesso | PASS |
+| Un `hello` con `protocolVersion` 2 viene chiuso con la ragione "this core speaks protocol 1, not 2" | PASS |
+
+Non provato in M1: aggiornamento del core con le sessioni vive (richiede P1,
+Herdr) e RTT reale.
+
 ## Cosa non è stato provato
 
 - **Agenti autenticati.** Nessuna credenziale di Claude, Codex o OpenCode nella
