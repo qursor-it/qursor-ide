@@ -58,7 +58,21 @@ impl AgentToolsServer {
 	/// reach the caller rather than disappearing into a task nobody awaits. Port
 	/// 0 lets the OS choose, so nothing here collides with a second factorai.
 	pub fn start(handler: Handler, hooks: Option<HookHandler>) -> AppResult<Self> {
-		let std_listener = StdTcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+		Self::start_at(None, handler, hooks)
+	}
+
+	/// [`Self::start`] on a given port and token: an agent that outlived its
+	/// core (ADR-0131) still has them in its `--mcp-config` or environment.
+	pub fn start_at(
+		at: Option<(u16, String)>,
+		handler: Handler,
+		hooks: Option<HookHandler>,
+	) -> AppResult<Self> {
+		let (port, token) = match at {
+			Some((port, token)) => (port, Some(token)),
+			None => (0, None),
+		};
+		let std_listener = StdTcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
 			.map_err(|e| AppError::Io(format!("binding the agent tool server: {e}")))?;
 		std_listener
 			.set_nonblocking(true)
@@ -70,7 +84,7 @@ impl AgentToolsServer {
 		// The same shape of secret the bridge mints, and for the same reason it
 		// is not the real boundary: anything running as this user can read the
 		// argv we put it in. What holds is the scope baked into the tools.
-		let token = uuid::Uuid::new_v4().simple().to_string();
+		let token = token.unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
 		let accept_token = token.clone();
 
 		let task = tokio::spawn(async move {
@@ -613,5 +627,30 @@ mod tests {
 		let bearer = format!("Bearer {}", no_hooks.token());
 		let (status, _) = request_to(no_hooks.port(), "/hooks", Some(&bearer), "{}");
 		assert_eq!(status, 404, "no hook handler, no /hooks");
+	}
+
+	#[tokio::test(flavor = "multi_thread")]
+	async fn a_restarted_server_answers_on_the_old_port_and_token() {
+		let first = AgentToolsServer::start(Arc::new(|_: &str| None), None).expect("bind");
+		let (port, token) = (first.port(), first.token().to_string());
+		drop(first);
+		// The listener closes on the runtime: wait for the port to free up.
+		let mut again = None;
+		for _ in 0..50 {
+			match AgentToolsServer::start_at(Some((port, token.clone())), Arc::new(|_| None), None)
+			{
+				Ok(server) => {
+					again = Some(server);
+					break;
+				}
+				Err(_) => tokio::time::sleep(std::time::Duration::from_millis(20)).await,
+			}
+		}
+		let again = again.expect("the old port never freed up");
+		assert_eq!((again.port(), again.token()), (port, token.as_str()));
+		let bearer = format!("Bearer {token}");
+		// 404, not 401: the old token is accepted, and there is no such path.
+		let (status, _) = request_to(port, "/elsewhere", Some(&bearer), "{}");
+		assert_eq!(status, 404);
 	}
 }

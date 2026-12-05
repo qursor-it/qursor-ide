@@ -1806,6 +1806,7 @@ impl TerminalManager {
 		agent: &str,
 		cwd: &Path,
 		hook_target: Arc<OnceLock<(TerminalId, Weak<TerminalHandle>)>>,
+		at: Option<(u16, String)>,
 	) -> AppResult<AgentToolsServer> {
 		let store = self.routine_store.clone();
 		let author = session_id.to_string();
@@ -1936,7 +1937,7 @@ impl TerminalManager {
 				on_hook(id, &handle, text, &on_adopted);
 			}
 		});
-		AgentToolsServer::start(Arc::new(move |text| tools.handle(text)), Some(hooks))
+		AgentToolsServer::start_at(at, Arc::new(move |text| tools.handle(text)), Some(hooks))
 	}
 
 	/// Stand up this session's IDE bridge (F20).
@@ -2398,6 +2399,7 @@ impl TerminalManager {
 					env_agent.id,
 					&cwd_path,
 					hook_target.clone(),
+					None,
 				) {
 					Ok(server) => Some(server),
 					Err(e) => {
@@ -2604,14 +2606,16 @@ impl TerminalManager {
 		};
 		if let Some(herdr) = &self.herdr {
 			use crate::services::herdr::{
-				AGENT_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL,
+				AGENT_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL, TOOLS_LABEL,
 			};
+			let tools = agent_tools.as_ref().map(|t| format!("{}:{}", t.port(), t.token()));
 			let kind = if req.kind == TerminalKind::Agent { "agent" } else { "shell" };
 			// Absent rather than empty: herdr drops an empty label anyway.
 			let mut labels = vec![(PROJECT_LABEL, req.project_id.as_str()), (KIND_LABEL, kind)];
 			labels.extend(req.session_id.as_deref().map(|s| (SESSION_LABEL, s)));
 			labels.extend(req.agent.map(|a| (AGENT_LABEL, a.id)));
 			labels.extend(req.client_key.as_deref().map(|k| (KEY_LABEL, k)));
+			labels.extend(tools.as_deref().map(|t| (TOOLS_LABEL, t)));
 			let (master, child) = herdr
 				.spawn(&cmd, size, &labels)
 				.map_err(|e| AppError::Process(format!("herdr: {e:#}")))?;
@@ -3103,6 +3107,7 @@ impl TerminalManager {
 	pub fn adopt_herdr(&self) -> usize {
 		use crate::services::herdr::{
 			ADOPT_HISTORY, AGENT_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL,
+			TOOLS_LABEL,
 		};
 		let Some(herdr) = self.herdr.clone() else { return 0 };
 		let list = match herdr.call("terminal.list", serde_json::json!({})) {
@@ -3144,6 +3149,28 @@ impl TerminalManager {
 				agent: labels[AGENT_LABEL].as_str().and_then(agents::descriptor),
 			};
 			let cwd = PathBuf::from(req.cwd.clone().unwrap_or_default());
+			let hook_target: Arc<OnceLock<(TerminalId, Weak<TerminalHandle>)>> = Arc::default();
+			// The tool server where the agent already looks for it (P1(e)).
+			let at = labels[TOOLS_LABEL]
+				.as_str()
+				.and_then(|t| t.split_once(':'))
+				.and_then(|(port, token)| Some((port.parse().ok()?, token.to_string())));
+			let agent_tools = match (req.session_id.as_deref(), req.agent, at) {
+				(Some(session), Some(agent), Some(at)) => self
+					.start_agent_tools(
+						session,
+						&req.project_id,
+						agent.id,
+						&cwd,
+						hook_target.clone(),
+						Some(at),
+					)
+					.map_err(
+						|error| warn!(%address, %error, "an adopted agent keeps no tool server"),
+					)
+					.ok(),
+				_ => None,
+			};
 			let attached =
 				herdr.open(address, pid, size, ADOPT_HISTORY).and_then(|(master, child)| {
 					self.attach(Attach {
@@ -3156,8 +3183,8 @@ impl TerminalManager {
 						store_dir: self.claude_dir.clone(),
 						cwd,
 						ide: IdeSlot::None,
-						agent_tools: None,
-						hook_target: Arc::default(),
+						agent_tools,
+						hook_target,
 					})
 					.map_err(anyhow::Error::from)
 				});

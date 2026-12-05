@@ -46,6 +46,10 @@ pub const PROJECT_LABEL: &str = "qursor.project";
 pub const KIND_LABEL: &str = "qursor.kind";
 pub const AGENT_LABEL: &str = "qursor.agent";
 pub const KEY_LABEL: &str = "qursor.key";
+/// `<port>:<token>` of an agent's tool server, so a restarted core serves it
+/// where the agent's `--mcp-config` already points. No new exposure: the
+/// token is in the agent's argv or environment, readable by this user.
+pub const TOOLS_LABEL: &str = "qursor.tools";
 /// Scrollback painted first when a restarted core attaches again.
 pub const ADOPT_HISTORY: u32 = 2000;
 

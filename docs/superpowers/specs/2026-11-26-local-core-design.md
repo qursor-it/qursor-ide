@@ -234,9 +234,11 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
   vivo con la label `qursor.project` (tipo, agente, sessione e chiave del
   pannello vengono dalle label `qursor.kind`, `qursor.agent`, `qursor.session`,
   `qursor.key`). Si riattacca con 2000 righe di storia: il primo paint di herdr
-  ricostruisce lo schermo del core. Limite: un agente riadottato non ha bridge
-  IDE né server MCP finché non riparte, perché le loro porte erano del core
-  precedente (roadmap P1(e)).
+  ricostruisce lo schermo del core. Il server MCP di un agente riparte sulla
+  stessa porta e con lo stesso token (label `qursor.tools` = `porta:token`; il
+  token era già nell'argv o nell'ambiente dell'agente, leggibili dallo stesso
+  utente). Limite: il bridge IDE di Claude non riparte finché l'agente non
+  riparte.
 - Le callback che oggi l'app passa a `TerminalManager` (in `lib.rs`: store delle
   routine, store dei canvas, percorso del progetto) diventano funzioni del core sul DB.
 - Il lockfile del bridge IDE (`~/.claude/ide/<port>.lock`) lo scrive il core: il
