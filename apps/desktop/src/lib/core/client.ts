@@ -30,7 +30,9 @@ export interface CoreClient {
 	 *  new one; read it at each `write`/`resize` rather than keeping a copy.
 	 *  `snapshot` asks the core for what the terminal shows now, delivered to
 	 *  `onOutput` ahead of its output: for an xterm that has never had a byte.
-	 *  A slot a spawn handed back needs none, and a re-attach never asks again. */
+	 *  A slot a spawn handed back needs none. A re-attach asks for one too,
+	 *  preceded by a full reset, so output written while disconnected is shown
+	 *  (F51). */
 	attach(
 		terminalId: string,
 		onOutput: (bytes: Uint8Array) => void,
@@ -55,6 +57,8 @@ const MAX_REFUSALS = 3;
 /** Output held for slots not bound yet, all slots together. A snapshot is not
  *  counted: the core caps it already, and it is the screen the pane reopens to. */
 const EARLY_MAX = 1024 * 1024;
+/** RIS: a full reset, scrollback included, ahead of a re-attach's snapshot. */
+const RESET = new Uint8Array([0x1b, 0x63]);
 
 interface Attachment {
 	terminalId: string;
@@ -244,15 +248,31 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 		if (slot !== undefined) release(terminalId, slot);
 	};
 
-	const reattach = (att: Attachment) => {
+	/** `snapshot` for the first pane of each terminal only: the core refuses a
+	 *  second one on a slot it already streams. */
+	const reattach = (att: Attachment, snapshot: boolean): Promise<void> => {
 		attachStarted(att.terminalId);
-		send<{ slot: number }>('terminal.attach', { terminalId: att.terminalId }).then(
+		return send<{ slot: number }>('terminal.attach', {
+			terminalId: att.terminalId,
+			snapshot: snapshot || undefined,
+		}).then(
 			({ slot }) => {
 				attachEnded(att.terminalId);
-				// Detached while the answer was on its way: give the slot back.
-				if (!attachments.has(att)) return release(att.terminalId, slot);
-				att.slot = slot;
-				bind(att);
+				// Detached while the answer was on its way: give the slot back, or,
+				// when it brought the snapshot, to another pane of the terminal, which
+				// must have the snapshot and its reset or it shows the history twice.
+				const heir = attachments.has(att)
+					? att
+					: snapshot
+						? [...attachments].find((a) => a.terminalId === att.terminalId)
+						: undefined;
+				if (!heir) return release(att.terminalId, slot);
+				heir.slot = slot;
+				// The snapshot is drawn for an empty terminal; this one still shows
+				// the screen from before the drop, so it is reset first, in order
+				// with what is held for the slot.
+				if (snapshot) heir.onOutput(RESET);
+				bind(heir);
 			},
 			(e: unknown) => {
 				attachEnded(att.terminalId);
@@ -281,7 +301,25 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 			if (Date.now() - lastHeard >= SILENCE_MS) lost(ws, 'the core stopped answering');
 			else sendJson({ type: 'ping' });
 		}, PING_MS);
-		for (const att of attachments) reattach(att);
+		// One at a time: each snapshot is queued whole on the core, and several at
+		// once could pass what it queues for a client and drop this connection.
+		const sock = ws;
+		const seen = new Set<string>();
+		void [...attachments].reduce<Promise<void>>(
+			(prev, att) =>
+				prev.then(() => {
+					if (ws !== sock || !attachments.has(att)) return;
+					// Decided at send time: a new pane's attach may have reached the core
+					// first, and a snapshot on a slot it streams is refused.
+					const streaming =
+						attaching.has(att.terminalId) ||
+						[...bySlot.values()].some((a) => a.terminalId === att.terminalId);
+					const snapshot = !seen.has(att.terminalId) && !streaming;
+					seen.add(att.terminalId);
+					return reattach(att, snapshot);
+				}),
+			Promise.resolve(),
+		);
 		for (const terminalId of shown) {
 			void send('terminal.visibility', { terminalId, visible: true }).catch(
 				unlessLost('terminal.visibility'),
@@ -421,8 +459,8 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 			if (typeof e.data === 'string') return onText(JSON.parse(e.data) as ServerMsg);
 			// The view goes straight to xterm: no copy, no base64 (§4).
 			const frame = decodeFrame(e.data as ArrayBuffer);
-			// The snapshot's bytes are output like any other, since only an xterm that
-			// has never had a byte asks for one. Its begin, first on a slot not bound
+			// The snapshot's bytes are output like any other: an xterm that has never
+			// had a byte asks for one, and a re-attach resets its xterm first. Its begin, first on a slot not bound
 			// yet, only marks what is held from then on as one attach's answer.
 			const fresh = !bySlot.has(frame.slot) && !early.has(frame.slot) && !unwanted.has(frame.slot);
 			if (frame.op === Op.SnapshotBegin && fresh) snapshots.add(frame.slot);
