@@ -132,6 +132,7 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 			json!({"clientKey":"shell:h","projectId":"p","cwd":data.path(),"cols":100,"rows":30});
 		let r = request(&mut ws, 1, "shell.spawn", opts).await;
 		let slot = r["slot"].as_u64().unwrap() as u16;
+		let first_id = r["id"].as_str().unwrap().to_string();
 		// Typed, then computed by the shell: the echo of the line alone cannot match.
 		let line = frame::encode(Op::Input, slot, b"echo HERDR-$((40+2))\r");
 		ws.send(Message::Binary(line.into())).await.unwrap();
@@ -165,6 +166,8 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 			(Some("shell"), Some("shell:h"))
 		);
 		let id = list[0]["id"].as_str().unwrap().to_string();
+		// A client that was attached re-attaches by id after the restart (F51).
+		assert_eq!(id, first_id, "the adopted terminal changed its id");
 		let (slot, screen) = attach_with_snapshot(&mut ws, 4, &id).await;
 		assert!(screen.contains("HERDR-42"), "the adopted screen lost the output: {screen:?}");
 		let line = frame::encode(Op::Input, slot, b"echo AGAIN-$((6*7))\r");

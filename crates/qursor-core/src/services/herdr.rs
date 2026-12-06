@@ -50,6 +50,9 @@ pub const KEY_LABEL: &str = "qursor.key";
 /// where the agent's `--mcp-config` already points. No new exposure: the
 /// token is in the agent's argv or environment, readable by this user.
 pub const TOOLS_LABEL: &str = "qursor.tools";
+/// The terminal's id in Qursor, kept by a restarted core so a client that
+/// re-attaches by id finds it again (F51).
+pub const ID_LABEL: &str = "qursor.id";
 /// Scrollback painted first when a restarted core attaches again.
 pub const ADOPT_HISTORY: u32 = 2000;
 

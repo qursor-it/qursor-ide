@@ -793,6 +793,9 @@ struct Attach {
 	/// Set to the handle once it is registered; what the tools server's hook
 	/// handler resolves its terminal through.
 	hook_target: Arc<OnceLock<(TerminalId, Weak<TerminalHandle>)>>,
+	/// The id to register it under: a herdr terminal's own, from its label;
+	/// `None` mints one.
+	id: Option<TerminalId>,
 }
 
 impl TerminalHandle {
@@ -2621,12 +2624,18 @@ impl TerminalManager {
 		};
 		if let Some(herdr) = &self.herdr {
 			use crate::services::herdr::{
-				AGENT_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL, TOOLS_LABEL,
+				AGENT_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL,
+				TOOLS_LABEL,
 			};
+			let id = Uuid::new_v4().to_string();
 			let tools = agent_tools.as_ref().map(|t| format!("{}:{}", t.port(), t.token()));
 			let kind = if req.kind == TerminalKind::Agent { "agent" } else { "shell" };
 			// Absent rather than empty: herdr drops an empty label anyway.
-			let mut labels = vec![(PROJECT_LABEL, req.project_id.as_str()), (KIND_LABEL, kind)];
+			let mut labels = vec![
+				(PROJECT_LABEL, req.project_id.as_str()),
+				(KIND_LABEL, kind),
+				(ID_LABEL, id.as_str()),
+			];
 			labels.extend(req.session_id.as_deref().map(|s| (SESSION_LABEL, s)));
 			labels.extend(req.agent.map(|a| (AGENT_LABEL, a.id)));
 			labels.extend(req.client_key.as_deref().map(|k| (KEY_LABEL, k)));
@@ -2647,6 +2656,7 @@ impl TerminalManager {
 				ide,
 				agent_tools,
 				hook_target,
+				id: Some(id),
 			});
 		}
 		let pty_system = native_pty_system();
@@ -2705,6 +2715,7 @@ impl TerminalManager {
 			ide,
 			agent_tools,
 			hook_target,
+			id: None,
 		})
 	}
 
@@ -2726,6 +2737,7 @@ impl TerminalManager {
 			ide,
 			agent_tools,
 			hook_target,
+			id,
 		} = a;
 		let kind = req.kind;
 		let killer = child.clone_killer();
@@ -2735,7 +2747,7 @@ impl TerminalManager {
 			.try_clone_reader()
 			.map_err(|e| AppError::Process(format!("clone_reader: {e}")))?;
 
-		let id = Uuid::new_v4().to_string();
+		let id = id.unwrap_or_else(|| Uuid::new_v4().to_string());
 		info!(%id, cwd = ?cwd_path, "spawned terminal");
 
 		// Ends when the handle (the only sender) is dropped, or when a write
@@ -2901,6 +2913,7 @@ impl TerminalManager {
 			ide: IdeSlot::None,
 			agent_tools: None,
 			hook_target: Arc::default(),
+			id: None,
 		})
 	}
 
@@ -3121,8 +3134,8 @@ impl TerminalManager {
 	/// is restarted: their ports went with the old core. Returns how many.
 	pub fn adopt_herdr(&self) -> usize {
 		use crate::services::herdr::{
-			ADOPT_HISTORY, AGENT_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL,
-			TOOLS_LABEL,
+			ADOPT_HISTORY, AGENT_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL,
+			SESSION_LABEL, TOOLS_LABEL,
 		};
 		let Some(herdr) = self.herdr.clone() else { return 0 };
 		let list = match herdr.call("terminal.list", serde_json::json!({})) {
@@ -3200,6 +3213,7 @@ impl TerminalManager {
 						ide: IdeSlot::None,
 						agent_tools,
 						hook_target,
+						id: labels[ID_LABEL].as_str().map(str::to_string),
 					})
 					.map_err(anyhow::Error::from)
 				});
