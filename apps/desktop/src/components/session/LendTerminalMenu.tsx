@@ -38,7 +38,8 @@ export function LendTerminalMenu({
 	const label = (t: (typeof tabs)[number]) =>
 		`${nameOf(t.serverId)} ${tabLabel(tabs, t, '')}`.trim();
 	const lent = tabs.filter((t) => t.agent?.sessionId === sessionId);
-	const free = tabs.filter((t) => t.terminalId && !t.dead && !t.agent);
+	// A core tab's terminal is on the server's core, which this session cannot reach (F51).
+	const free = tabs.filter((t) => t.terminalId && !t.dead && !t.agent && t.via !== 'core');
 	const lend = (t: (typeof tabs)[number]) =>
 		lendTerminal(t, { sessionId, projectId, agent }).catch((e) =>
 			toast.error(`Could not lend ${label(t)}: ${formatError(e)}`),

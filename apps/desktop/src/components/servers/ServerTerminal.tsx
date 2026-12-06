@@ -8,6 +8,7 @@ import {
 	type PooledTerm,
 	showOnly,
 } from '@components/terminal/Terminal';
+import { coreClient } from '@lib/core/client';
 import { formatError, isAppError } from '@lib/errors';
 import { cmd } from '@lib/tauri';
 import { type ServerTab, useServerStore } from '@store/serverStore';
@@ -62,16 +63,47 @@ async function ensureShell(
 }
 
 /**
+ * A core tab's shell on the server's own qursor-core (F51): the one already
+ * running under this tab's key if there is one, as after a restart of the app,
+ * else a new one in the server's start folder or the login directory.
+ */
+async function ensureCoreShell(
+	tabKey: string,
+	serverId: string,
+	startDir: string | null,
+	cols: number,
+	rows: number,
+): Promise<string> {
+	const live = useServerStore.getState().tabs.find((t) => t.key === tabKey)?.terminalId;
+	if (live) return live;
+	const host = coreClient(serverId);
+	const running = await host.request<{ id: string; clientKey?: string | null }[]>('terminal.list');
+	let id = running.find((t) => t.clientKey === tabKey)?.id;
+	if (!id) {
+		({ id } = await host.request<{ id: string }>('shell.spawn', {
+			clientKey: tabKey,
+			projectId: `host:${serverId}`,
+			cwd: startDir ?? '',
+			cols,
+			rows,
+		}));
+	}
+	useServerStore.getState().attach(tabKey, id);
+	return id;
+}
+
+/**
  * The active SSH session's terminal, filling the work card (F45).
  *
  * The same pooled xterm and byte stream as every other terminal: switching
  * tabs only shows another pooled host, so a session's scrollback survives it,
  * and a dead tab's terminal is thrown away and logs in again when revived.
  */
-export function ServerTerminal({ tab }: { tab: ServerTab }) {
+export function ServerTerminal({ tab, startDir }: { tab: ServerTab; startDir: string | null }) {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const entryRef = useRef<PooledTerm | null>(null);
-	const { key, dead, serverId } = tab;
+	const { key, dead, serverId, via } = tab;
+	const onCore = via === 'core';
 
 	useEffect(() => {
 		const container = containerRef.current;
@@ -80,6 +112,7 @@ export function ServerTerminal({ tab }: { tab: ServerTab }) {
 			key,
 			container,
 			() => useServerStore.getState().tabs.find((t) => t.key === key)?.terminalId ?? undefined,
+			onCore ? serverId : undefined,
 		);
 		entryRef.current = entry;
 		if (entry.host.parentElement !== container) container.appendChild(entry.host);
@@ -89,12 +122,15 @@ export function ServerTerminal({ tab }: { tab: ServerTab }) {
 		attachStream(
 			entry,
 			(cols, rows) =>
-				ensureShell(key, serverId, cols, rows).catch((e: unknown) => {
+				(onCore
+					? ensureCoreShell(key, serverId, startDir, cols, rows)
+					: ensureShell(key, serverId, cols, rows)
+				).catch((e: unknown) => {
 					// A tab that never got a shell is dead, with Reconnect and the reason.
 					useServerStore.getState().fail(key, formatError(e));
 					throw e;
 				}),
-			'Could not open the SSH session',
+			onCore ? "Could not open a shell on the server's core" : 'Could not open the SSH session',
 			() => {
 				const id = useServerStore.getState().tabs.find((t) => t.key === key)?.terminalId;
 				if (id) useServerStore.getState().markDead(id);
@@ -105,7 +141,7 @@ export function ServerTerminal({ tab }: { tab: ServerTab }) {
 		ro.observe(container);
 		return () => ro.disconnect();
 		// Keyed on primitives: the tab object changes on every attach.
-	}, [key, dead, serverId]);
+	}, [key, dead, serverId, onCore, startDir]);
 
 	return (
 		<div className="relative h-full w-full bg-terminal p-2">

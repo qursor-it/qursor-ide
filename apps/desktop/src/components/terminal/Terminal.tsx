@@ -9,7 +9,7 @@ import { documentXtermTheme } from '@components/terminal/themes';
 import { activateFileLink, fileLinkContext } from '@components/terminal/fileLinkWiring';
 import { useFileLinks } from '@hooks/useFileLinks';
 import { isUpdating } from '@hooks/useUpdater';
-import type { AgentSessionStartEvent, RoutineFireEvent } from '@factorai/types';
+import type { AgentSessionStartEvent, RoutineFireEvent, TerminalExitEvent } from '@factorai/types';
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { coreClient } from '@lib/core/client';
 import {
@@ -260,6 +260,9 @@ export interface PooledTerm {
 	/** Whether this terminal should be on the GPU right now. Read when the
 	 *  addon's chunk lands, which can be after the terminal was hidden again. */
 	wantsGpu?: boolean;
+	/** The core this terminal lives on: absent is the local one, else a saved
+	 *  server's id whose own core runs it (F51). */
+	hostId?: string;
 	/** Keys typed into this screen while its session resumes behind it (issue
 	 *  #10), sent once the resumed agent is ready (`resumeSuspended`). Absent
 	 *  on every terminal that is not an old screen waiting for its successor. */
@@ -417,7 +420,7 @@ function pushSize(entry: PooledTerm, cols: number, rows: number): void {
 		heldSizes.set(entry, { cols, rows });
 		return;
 	}
-	coreClient().resize(entry.stream.slot, cols, rows);
+	coreClient(entry.hostId).resize(entry.stream.slot, cols, rows);
 }
 
 const encoder = new TextEncoder();
@@ -439,7 +442,7 @@ export function syncVisible(entry: PooledTerm): void {
 	if (!id) return;
 	const shown =
 		entry.host.style.visibility !== 'hidden' && entry.host.parentElement !== routinePane;
-	coreClient().setVisible(id, shown);
+	coreClient(entry.hostId).setVisible(id, shown);
 }
 
 /** The PTY a session's agent is running in, or `undefined` between a restart's
@@ -663,6 +666,7 @@ export function getOrCreateTerm(
 	key: string,
 	container: HTMLElement,
 	terminalId: () => string | undefined,
+	hostId?: string,
 ): PooledTerm {
 	const existing = pool.get(key);
 	if (existing) return existing;
@@ -792,6 +796,7 @@ export function getOrCreateTerm(
 		ptyAttached: false,
 		disposed: false,
 		terminalId,
+		hostId,
 	};
 	pool.set(key, entry);
 
@@ -803,7 +808,7 @@ export function getOrCreateTerm(
 		if (entry.held !== undefined) {
 			if (d !== '\x1b[I' && d !== '\x1b[O') entry.held += d;
 		} else if (entry.stream && entry.terminalId()) {
-			coreClient().write(entry.stream.slot, encoder.encode(d));
+			coreClient(entry.hostId).write(entry.stream.slot, encoder.encode(d));
 		}
 	});
 	entry.cleanup.push(() => dataSub.dispose());
@@ -912,7 +917,7 @@ export function attachStream(
 			// This runs once per pooled xterm, before anything is written into it,
 			// so the terminal's screen is asked for: a live one adopted after a
 			// restart or a reload shows what it showed. A spawn's own slot skips it.
-			const stream = await coreClient().attach(
+			const stream = await coreClient(entry.hostId).attach(
 				id,
 				(bytes) => {
 					if (!entry.disposed) term.write(bytes);
@@ -931,7 +936,7 @@ export function attachStream(
 			// was a slot for `onResize` to push to.
 			pushSize(entry, term.cols, term.rows);
 			syncVisible(entry);
-			const unExit = await events.onTerminalExit((ev) => {
+			const onExitEvent = (ev: TerminalExitEvent) => {
 				if (!entry.disposed && ev.id === id) {
 					// A suspended session keeps its last screen untouched until it resumes.
 					if (!ev.suspended) {
@@ -941,7 +946,12 @@ export function attachStream(
 					}
 					onExit?.(ev.code);
 				}
-			});
+			};
+			// A host's terminal ends on the host's core, whose events only its own
+			// connection hears (F51).
+			const unExit = entry.hostId
+				? coreClient(entry.hostId).on('terminalExit', onExitEvent)
+				: await events.onTerminalExit(onExitEvent);
 			// Registering a listener is itself awaited, so check once more before
 			// handing it to a cleanup list nothing will run — otherwise a disposed
 			// terminal leaves two live subscriptions behind.

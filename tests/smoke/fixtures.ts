@@ -120,6 +120,9 @@ export interface TestFixture {
 	 *  gets the same PTY, so only a one-pane spec should — what it buys is a
 	 *  known id to fire `terminal:data` at. Unpinned, the mock counts spawns. */
 	shellSpawnId?: TerminalId;
+	/** A server's core as a host (F51), by server id: absent is connected. A
+	 *  `failed` host rejects every request with `{kind, message: error}`. */
+	coreHosts?: Record<string, { state: 'connecting' | 'failed'; error?: string; kind?: string }>;
 	/** The address book `list_servers` answers with (F45). */
 	serverBook?: ServerBook;
 	/** When set, `server_open_shell` rejects with this host-key fingerprint until

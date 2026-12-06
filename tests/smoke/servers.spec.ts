@@ -31,6 +31,7 @@ function server(over: Partial<Server>): Server {
 		auth: 'agent',
 		keyPath: null,
 		persistent: false,
+		coreHost: false,
 		hasPassword: false,
 		hasPrivateKey: false,
 		hasPassphrase: false,
@@ -586,5 +587,93 @@ test.describe('servers', () => {
 		await page.getByRole('menuitem', { name: 'No folder' }).click();
 		await expect.poll(async () => (await saves()).length).toBe(2);
 		expect((await saves())[1].input).toMatchObject({ id: 's2', folderId: null });
+	});
+	// F51: a server whose tabs run on its own qursor-core.
+	const hostBook: ServerBook = {
+		folders: book.folders,
+		servers: [server({ coreHost: true }), book.servers[1]],
+		problems: [],
+	};
+
+	test('@smoke the form marks a server as a host, which turns tmux off', async ({ page }) => {
+		await installMockBridge(page, { serverBook: book });
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await page.getByTestId('new-server').click();
+		const d = page.getByTestId('server-dialog');
+		await d.getByLabel('Name').fill('box');
+		await d.getByPlaceholder('web01.example.com').fill('box.example.com');
+		await d.getByLabel('User').fill('ops');
+		await d.getByTestId('server-persistent').click();
+		await d.getByTestId('server-core-host').click();
+		await expect(d.getByTestId('server-persistent')).toBeDisabled();
+		await d.getByTestId('server-save').click();
+		await expect(d).toHaveCount(0);
+		const [saved] = await calls(page, 'save_server');
+		expect((saved.args as { input: Record<string, unknown> }).input).toMatchObject({
+			coreHost: true,
+			persistent: false,
+		});
+	});
+
+	test('@smoke a host opens its tabs on its core; the menu still offers SSH', async ({ page }) => {
+		await installMockBridge(page, { serverBook: hostBook });
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		const row = page.getByTestId('server-row-web01');
+		await expect(row.getByTestId('core-badge')).toBeVisible();
+		await expect(page.getByTestId('server-row-db01').getByTestId('core-badge')).toHaveCount(0);
+		await row.dblclick();
+		const tabs = page.getByTestId('server-tab');
+		await expect(tabs.nth(0).getByTestId('core-mark')).toBeVisible();
+		await expect(page.getByTestId('server-terminal')).toBeVisible();
+		await expect.poll(async () => (await calls(page, 'shell_spawn')).length).toBe(1);
+		const [spawn] = await calls(page, 'shell_spawn');
+		expect(spawn.args).toMatchObject({ hostId: 's1', opts: { cwd: '/var/www' } });
+		expect(await calls(page, 'server_open_shell')).toHaveLength(0);
+
+		await row.hover();
+		await row.getByRole('button', { name: 'web01 actions' }).click();
+		await page.getByRole('menuitem', { name: 'New SSH tab' }).click();
+		await expect(tabs).toHaveCount(2);
+		await expect(tabs.nth(1).getByTestId('core-mark')).toHaveCount(0);
+		await expect.poll(async () => (await calls(page, 'server_open_shell')).length).toBe(1);
+
+		await tabs.nth(0).getByRole('button', { name: 'Close web01' }).click();
+		await expect.poll(async () => (await calls(page, 'terminal_kill')).length).toBe(1);
+		const [kill] = await calls(page, 'terminal_kill');
+		expect(kill.args).toMatchObject({ hostId: 's1' });
+	});
+
+	test('@smoke a host with no core says how to install it, and offers SSH', async ({ page }) => {
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			coreHosts: {
+				s1: { state: 'failed', kind: 'NotFound', error: 'no Qursor core runs on web01' },
+			},
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await page.getByTestId('server-row-web01').dblclick();
+		const card = page.getByTestId('server-mode');
+		await expect(card.getByText('no Qursor core runs on web01')).toBeVisible();
+		await expect(card.getByText('scripts/server/install.sh')).toBeVisible();
+		await expect(page.getByTestId('server-reconnect')).toBeVisible();
+		await card.getByRole('button', { name: 'New SSH tab' }).click();
+		await expect(page.getByTestId('server-tab')).toHaveCount(2);
+	});
+
+	test('@smoke a host that drops shows a banner while it retries', async ({ page }) => {
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			coreHosts: { s1: { state: 'connecting', error: 'the connection to the core closed' } },
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await page.getByTestId('server-row-web01').dblclick();
+		const banner = page.getByTestId('host-status');
+		await expect(banner).toHaveAttribute('data-state', 'connecting');
+		await expect(banner).toContainText('Your shell keeps running on the server');
+		await expect(banner.getByTestId('host-reconnect')).toBeVisible();
 	});
 });
