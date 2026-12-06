@@ -69,6 +69,8 @@ struct FileDoc {
 	#[serde(default)]
 	persistent: bool,
 	#[serde(default)]
+	core_host: bool,
+	#[serde(default)]
 	tunnels: Vec<FileTunnel>,
 }
 
@@ -166,6 +168,7 @@ fn parse(
 		// Kept as written (`~/…`); the login site expands it.
 		key_path: doc.key_path,
 		persistent: doc.persistent,
+		core_host: doc.core_host,
 		password: None,
 		private_key: None,
 		passphrase: None,
@@ -218,6 +221,7 @@ fn parse(
 		auth: input.auth,
 		key_path: input.key_path,
 		persistent: input.persistent,
+		core_host: input.core_host,
 		has_password: false,
 		has_private_key: false,
 		has_passphrase: false,
@@ -394,6 +398,7 @@ pub fn to_json(raw: &Map<String, Value>, s: &Server, tunnels: &[Tunnel]) -> Stri
 	set("login", Some(json!(s.auth)));
 	set("keyPath", s.key_path.as_deref().map(|k| json!(tilde(k))));
 	set("persistent", Some(json!(s.persistent)));
+	set("coreHost", Some(json!(s.core_host)));
 	let old = raw.get("tunnels").and_then(Value::as_array);
 	let ts = tunnels.iter().map(|t| {
 		let local = split_tunnel_id(&t.id).map_or(t.id.as_str(), |(_, l)| l);
@@ -464,6 +469,7 @@ mod tests {
   "login": "keyFile",
   "keyPath": "~/.ssh/id_ed25519",
   "persistent": true,
+  "coreHost": true,
   "x-note": "keep",
   "tunnels": [
     { "id": "c1d2", "label": "db", "localPort": 5433, "destHost": "localhost", "destPort": 5432 }
@@ -496,7 +502,7 @@ mod tests {
 		let f = &s.servers[0];
 		assert_eq!(f.server.host, "staging.example.com");
 		assert_eq!(f.server.port, 22);
-		assert!(f.server.persistent);
+		assert!(f.server.persistent && f.server.core_host);
 		assert_eq!(f.server.folder_id, None);
 		assert_eq!(f.rel_path, "servers/staging.server");
 		assert_eq!(f.tunnels.len(), 1);
@@ -511,7 +517,7 @@ mod tests {
 		assert_eq!(f.server.port, 22);
 		assert_eq!(f.server.environment, "dev");
 		assert_eq!(f.server.agent_policy, "free");
-		assert!(!f.server.persistent && f.tunnels.is_empty());
+		assert!(!f.server.persistent && !f.server.core_host && f.tunnels.is_empty());
 	}
 
 	#[test]

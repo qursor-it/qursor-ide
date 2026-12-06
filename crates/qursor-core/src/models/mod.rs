@@ -1557,6 +1557,8 @@ pub struct Server {
 	pub key_path: Option<String>,
 	/// Tabs live in tmux sessions on the server, when it has tmux (F49).
 	pub persistent: bool,
+	/// Tabs run on the server's own qursor-core, through `host.connect` (F51).
+	pub core_host: bool,
 	pub has_password: bool,
 	pub has_private_key: bool,
 	pub has_passphrase: bool,
@@ -1615,6 +1617,8 @@ pub struct ServerInput {
 	pub key_path: Option<String>,
 	#[serde(default)]
 	pub persistent: bool,
+	#[serde(default)]
+	pub core_host: bool,
 	pub password: Option<String>,
 	pub private_key: Option<String>,
 	pub passphrase: Option<String>,

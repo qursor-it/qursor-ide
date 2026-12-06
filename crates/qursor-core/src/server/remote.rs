@@ -9,7 +9,14 @@ use serde_json::Value;
 use super::{parse, to_value, Shared};
 use crate::error::{AppError, AppResult};
 use crate::models::{Server, ServerBook, ServerInput, ServerSource, Tunnel};
-use crate::services::servers;
+use crate::services::{servers, ssh};
+
+/// What `host.connect` reads back when the server has no core record.
+const NO_CORE: &str = "QURSOR_NO_CORE";
+
+type ConnFuture = std::pin::Pin<
+	Box<dyn std::future::Future<Output = AppResult<std::sync::Arc<ssh::Connection>>> + Send>,
+>;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,6 +58,7 @@ impl Shared {
 				Ok(p) => self.start_tunnel(p.id).await,
 				Err(e) => Err(e),
 			},
+			"host.connect" => self.connect_host(params).await,
 			"tunnel.stop" => parse::<IdParams>(params).map(|p| {
 				self.core.tunnels.stop(&p.id);
 				Value::Null
@@ -88,7 +96,10 @@ impl Shared {
 		}
 		// New credentials or a new address take effect on the next login; an idle
 		// connection is dropped so that login happens now, an open tab keeps its own.
-		if !self.core.terminals.has_ssh_for(&saved.id) {
+		// A host's core tabs (F51) ride the `host:` tunnel, not a terminal here.
+		if !self.core.terminals.has_ssh_for(&saved.id)
+			&& !self.core.tunnels.is_running(&format!("host:{}", saved.id))
+		{
 			self.core.ssh.disconnect(&saved.id);
 		}
 		to_value(self.flagged(saved))
@@ -135,13 +146,25 @@ impl Shared {
 				"tunnels need a library login, not the system ssh client".into(),
 			));
 		}
+		let conn = self.connection_to(&server.id);
+		conn().await?;
+		self.core
+			.tunnels
+			.start(&t.id, &t.server_id, t.local_port, t.dest_host, t.dest_port, conn)
+			.await?;
+		Ok(Value::Null)
+	}
+
+	/// A pooled login to `server_id`, asked for again on each use so a dropped
+	/// one comes back. The pool checks the host key; the vault holds the secret.
+	fn connection_to(&self, server_id: &str) -> impl Fn() -> ConnFuture + Send + Sync + 'static {
 		let (pool, db, vault) =
 			(self.core.ssh.clone(), self.core.db.clone(), self.core.vault.clone());
-		let server_id = server.id.clone();
-		let conn = move || {
+		let server_id = server_id.to_string();
+		move || {
 			let (pool, db, vault, server_id) =
 				(pool.clone(), db.clone(), vault.clone(), server_id.clone());
-			async move {
+			Box::pin(async move {
 				let id = server_id.clone();
 				pool.connection(
 					&server_id,
@@ -152,14 +175,81 @@ impl Shared {
 					None,
 				)
 				.await
+			})
+		}
+	}
+
+	/// A Qursor core running as a service on a saved server (ADR-0131): read
+	/// its `core.json` over SSH, forward a loopback port to it, and hand back
+	/// the endpoint a client connects to. Nothing listens beyond loopback on
+	/// either side, and the secret travels only inside SSH and this socket.
+	async fn connect_host(&self, params: Value) -> AppResult<Value> {
+		#[derive(Deserialize)]
+		#[serde(rename_all = "camelCase")]
+		struct P {
+			server_id: String,
+			/// The service's `--data-dir`, absolute; default `~/.local/share/qursor`.
+			#[serde(default)]
+			data_dir: Option<String>,
+		}
+		let P { server_id, data_dir } = parse(params)?;
+		let server = self.core.db.with(|c| servers::get(c, &server_id))?;
+		if server.auth == "system" {
+			return Err(AppError::InvalidInput(
+				"a remote core needs a library login, not the system ssh client".into(),
+			));
+		}
+		let record = match data_dir.as_deref() {
+			None => "\"$HOME/.local/share/qursor/core/core.json\"".to_string(),
+			Some(d) if d.starts_with('/') && !d.contains('\'') => format!("'{d}/core/core.json'"),
+			Some(_) => {
+				return Err(AppError::InvalidInput(
+					"dataDir must be an absolute path without quotes".into(),
+				))
 			}
 		};
-		conn().await?;
-		self.core
+		let conn = self.connection_to(&server_id);
+		let c = conn().await?;
+		// Exit 0 either way, so only a missing record says "no core": a channel
+		// that failed is a lost connection, which the client retries (ADR-0132).
+		let text = ssh::sftp::exec_output(
+			&c,
+			&format!("if [ -r {record} ]; then cat {record}; else echo {NO_CORE}; fi"),
+		)
+		.await?;
+		if text.trim() == NO_CORE {
+			return Err(AppError::NotFound(format!("no Qursor core runs on {}", server.name)));
+		}
+		#[derive(Deserialize)]
+		#[serde(rename_all = "camelCase")]
+		struct Record {
+			port: u16,
+			secret: String,
+			protocol_version: u32,
+		}
+		let r: Record = serde_json::from_str(&text)
+			.map_err(|e| AppError::Remote(format!("the remote core.json is unreadable: {e}")))?;
+		if r.protocol_version != crate::protocol::PROTOCOL_VERSION {
+			return Err(AppError::Conflict(format!(
+				"the core on {} speaks protocol {}, this one {}",
+				server.name,
+				r.protocol_version,
+				crate::protocol::PROTOCOL_VERSION
+			)));
+		}
+		// A restarted remote core may listen elsewhere: forward afresh each time.
+		let tunnel_id = format!("host:{server_id}");
+		self.core.tunnels.stop(&tunnel_id);
+		let port = self
+			.core
 			.tunnels
-			.start(&t.id, &t.server_id, t.local_port, t.dest_host, t.dest_port, conn)
+			.start(&tunnel_id, &server_id, 0, "127.0.0.1".into(), r.port, conn)
 			.await?;
-		Ok(Value::Null)
+		Ok(serde_json::json!({
+			"url": format!("ws://127.0.0.1:{port}/"),
+			"secret": r.secret,
+			"hostId": server_id,
+		}))
 	}
 
 	/// The SFTP browser (F47), on the same pooled login as the server's tabs.

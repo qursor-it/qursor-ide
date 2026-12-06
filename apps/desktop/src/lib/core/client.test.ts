@@ -651,4 +651,43 @@ describe('core client', () => {
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(FakeWebSocket.all).toHaveLength(1);
 	});
+	it('an_endpoint_error_no_retry_changes_fails_without_retrying', async () => {
+		let asked = 0;
+		const client = connectCore(async () => {
+			asked += 1;
+			throw { kind: 'NotFound', message: 'no Qursor core runs on box' } satisfies AppError;
+		});
+		await expect(client.request('core.counts')).rejects.toMatchObject({ kind: 'NotFound' });
+		expect(client.status()).toMatchObject({ state: 'failed', error: 'no Qursor core runs on box' });
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(asked).toBe(1);
+	});
+
+	it('an_unknown_host_key_says_what_to_do', async () => {
+		const client = connectCore(async () => {
+			throw { kind: 'HostKey', message: 'SHA256:abc' } satisfies AppError;
+		});
+		await flush();
+		expect(client.status().error).toContain('open an SSH tab once to trust it');
+	});
+
+	it('a_lost_endpoint_keeps_retrying', async () => {
+		let asked = 0;
+		connectCore(async () => {
+			asked += 1;
+			throw { kind: 'Disconnected', message: 'tunnel dropped' } satisfies AppError;
+		});
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(asked).toBeGreaterThan(2);
+	});
+
+	it('close_stops_retrying_and_fails_requests', async () => {
+		const { client, ws } = await connected();
+		client.close();
+		expect(ws.closed).toBe(true);
+		await expect(client.request('core.counts')).rejects.toMatchObject({ kind: 'Process' });
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(FakeWebSocket.all).toHaveLength(1);
+		expect(client.status().state).toBe('failed');
+	});
 });

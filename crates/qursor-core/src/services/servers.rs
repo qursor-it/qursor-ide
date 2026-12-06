@@ -57,6 +57,7 @@ fn row_to_server(r: &rusqlite::Row<'_>) -> rusqlite::Result<Server> {
 		auth: r.get(9)?,
 		key_path: r.get(10)?,
 		persistent: r.get(11)?,
+		core_host: r.get(12)?,
 		has_password: false,
 		has_private_key: false,
 		has_passphrase: false,
@@ -65,7 +66,7 @@ fn row_to_server(r: &rusqlite::Row<'_>) -> rusqlite::Result<Server> {
 	})
 }
 
-const COLUMNS: &str = "id, name, host, port, username, start_dir, folder_id, environment, agent_policy, auth, key_path, persistent";
+const COLUMNS: &str = "id, name, host, port, username, start_dir, folder_id, environment, agent_policy, auth, key_path, persistent, core_host";
 
 /// The last scan of the projects' `.server` files.
 #[derive(Default)]
@@ -273,6 +274,7 @@ fn from_input(id: &str, input: &ServerInput) -> Server {
 		auth: input.auth.clone(),
 		key_path: if input.auth == "keyFile" { trimmed(&input.key_path) } else { None },
 		persistent: input.persistent,
+		core_host: input.core_host,
 		has_password: false,
 		has_private_key: false,
 		has_passphrase: false,
@@ -284,7 +286,7 @@ fn from_input(id: &str, input: &ServerInput) -> Server {
 fn insert_row(conn: &Connection, s: &Server, now_ms: i64) -> AppResult<()> {
 	conn.execute(
 		"INSERT INTO servers (id, name, host, port, username, start_dir, folder_id, environment,
-		 agent_policy, auth, key_path, created_at, persistent) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+		 agent_policy, auth, key_path, created_at, persistent, core_host) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
 		params![
 			s.id,
 			s.name,
@@ -298,7 +300,8 @@ fn insert_row(conn: &Connection, s: &Server, now_ms: i64) -> AppResult<()> {
 			s.auth,
 			s.key_path,
 			now_ms,
-			s.persistent
+			s.persistent,
+			s.core_host
 		],
 	)?;
 	Ok(())
@@ -420,7 +423,7 @@ pub fn save(
 		(Some(None), None) => {
 			let n = conn.execute(
 				"UPDATE servers SET name=?2, host=?3, port=?4, username=?5, start_dir=?6, folder_id=?7,
-				 environment=?8, agent_policy=?9, auth=?10, key_path=?11, persistent=?12 WHERE id=?1",
+				 environment=?8, agent_policy=?9, auth=?10, key_path=?11, persistent=?12, core_host=?13 WHERE id=?1",
 				params![
 					s.id,
 					s.name,
@@ -433,7 +436,8 @@ pub fn save(
 					s.agent_policy,
 					s.auth,
 					s.key_path,
-					s.persistent
+					s.persistent,
+					s.core_host
 				],
 			)?;
 			if n == 0 {
@@ -885,6 +889,7 @@ mod tests {
 			auth: "system".into(),
 			key_path: None,
 			persistent: false,
+			core_host: false,
 			has_password: false,
 			has_private_key: false,
 			has_passphrase: false,
@@ -927,6 +932,7 @@ mod tests {
 			auth: "agent".into(),
 			key_path: None,
 			persistent: false,
+			core_host: false,
 			password: None,
 			private_key: None,
 			passphrase: None,
@@ -1057,6 +1063,7 @@ mod tests {
 			auth: "agent".into(),
 			key_path: None,
 			persistent: false,
+			core_host: false,
 			password: None,
 			private_key: None,
 			passphrase: None,
@@ -1077,6 +1084,19 @@ mod tests {
 			}
 			ServerSource::Local => Default::default(),
 		}
+	}
+
+	#[test]
+	fn the_core_host_flag_is_saved_and_changed() {
+		let e = env();
+		let mut i = input(None, "box", None);
+		i.core_host = true;
+		let s = e.save(&i).unwrap();
+		assert!(e.list().iter().any(|x| x.id == s.id && x.core_host));
+		i.id = Some(s.id.clone());
+		i.core_host = false;
+		e.save(&i).unwrap();
+		assert!(e.list().iter().any(|x| x.id == s.id && !x.core_host));
 	}
 
 	#[test]

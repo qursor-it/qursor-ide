@@ -66,6 +66,7 @@ interface Draft {
 	auth: ServerAuth;
 	keyPath: string;
 	persistent: boolean;
+	coreHost: boolean;
 	password: string;
 	privateKey: string;
 	passphrase: string;
@@ -92,6 +93,7 @@ function draftFrom(s: Server | null, folderId: string | null, folders: ServerFol
 		auth: s?.auth ?? 'agent',
 		keyPath: s?.keyPath ?? '',
 		persistent: s?.persistent ?? false,
+		coreHost: s?.coreHost ?? false,
 		password: '',
 		privateKey: '',
 		passphrase: '',
@@ -115,7 +117,9 @@ function toInput(d: Draft, id?: string): ServerInput {
 		agentPolicy: d.agentPolicy,
 		auth: d.auth,
 		keyPath: d.auth === 'keyFile' ? d.keyPath : null,
-		persistent: d.auth !== 'system' && d.persistent,
+		// The core keeps the shells itself, so tmux would only nest them (F51).
+		persistent: d.auth !== 'system' && !d.coreHost && d.persistent,
+		coreHost: d.auth !== 'system' && d.coreHost,
 	};
 	if (d.auth === 'password' && d.password) input.password = d.password;
 	if (d.auth === 'key' && d.privateKey) input.privateKey = d.privateKey;
@@ -381,16 +385,30 @@ export function ServerDialog({
 					{d.auth !== 'system' &&
 						field(
 							'Sessions',
-							<div className="flex items-center gap-2 text-sm">
-								<Checkbox
-									id="srv-persistent"
-									data-testid="server-persistent"
-									checked={d.persistent}
-									onCheckedChange={(v) => set('persistent', v === true)}
-								/>
-								<Label htmlFor="srv-persistent" className="font-normal">
-									Keep running in tmux when the connection drops or the app quits
-								</Label>
+							<div className="flex flex-col gap-2 text-sm">
+								<div className="flex items-center gap-2">
+									<Checkbox
+										id="srv-persistent"
+										data-testid="server-persistent"
+										checked={d.persistent && !d.coreHost}
+										disabled={d.coreHost}
+										onCheckedChange={(v) => set('persistent', v === true)}
+									/>
+									<Label htmlFor="srv-persistent" className="font-normal">
+										Keep running in tmux when the connection drops or the app quits
+									</Label>
+								</div>
+								<div className="flex items-center gap-2">
+									<Checkbox
+										id="srv-core-host"
+										data-testid="server-core-host"
+										checked={d.coreHost}
+										onCheckedChange={(v) => set('coreHost', v === true)}
+									/>
+									<Label htmlFor="srv-core-host" className="font-normal">
+										Run tabs on the server's Qursor core (installed with scripts/server/install.sh)
+									</Label>
+								</div>
 							</div>,
 							'srv-persistent',
 						)}

@@ -2105,6 +2105,8 @@ export interface Server {
 	keyPath: string | null;
 	/** Tabs live in tmux sessions on the server, when it has tmux (F49). */
 	persistent: boolean;
+	/** Tabs run on the server's own qursor-core, through `host.connect` (F51). */
+	coreHost: boolean;
 	hasPassword: boolean;
 	hasPrivateKey: boolean;
 	hasPassphrase: boolean;
@@ -2133,6 +2135,7 @@ export interface ServerInput {
 	auth: ServerAuth;
 	keyPath?: string | null;
 	persistent?: boolean;
+	coreHost?: boolean;
 	password?: string;
 	privateKey?: string;
 	passphrase?: string;

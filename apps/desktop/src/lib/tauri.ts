@@ -1108,6 +1108,9 @@ interface TestFixture {
 	/** The id `shell_spawn` hands back in the browser lane (F23). Distinct from
 	 *  `terminalSpawnId` so a test can tell a shell's PTY from its agent's. */
 	shellSpawnId?: TerminalId;
+	/** A server's core as a host (F51), by server id: absent is connected. A
+	 *  `failed` host rejects every request with `{kind, message: error}`. */
+	coreHosts?: Record<string, { state: 'connecting' | 'failed'; error?: string; kind?: string }>;
 	/** The address book `list_servers` answers with (F45). */
 	serverBook?: ServerBook;
 	serverHostKey?: string;

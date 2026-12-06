@@ -61,7 +61,9 @@ vi.mock('@tauri-apps/plugin-process', () => ({
 async function updater() {
 	vi.resetModules();
 	const { useUpdaterStore } = await import('@store/updaterStore');
-	return { ...(await import('./useUpdater')), store: useUpdaterStore };
+	// Named, not spread: knip cannot follow a spread of a dynamic import.
+	const { check, restart, isUpdating } = await import('./useUpdater');
+	return { check, restart, isUpdating, store: useUpdaterStore };
 }
 
 describe('updater', () => {

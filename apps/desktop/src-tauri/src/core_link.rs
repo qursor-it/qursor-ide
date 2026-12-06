@@ -412,8 +412,13 @@ async fn handshake(port: u16, secret: &str, app_version: &str) -> anyhow::Result
 			"capabilities": [],
 		});
 		ws.send(Message::Text(hello.to_string().into())).await?;
-		let Some(Ok(Message::Text(text))) = ws.next().await else {
-			bail!("closed before server_info (wrong secret?)");
+		let text = match ws.next().await {
+			Some(Ok(Message::Text(text))) => text,
+			// A core of another protocol says so in its close (ADR-0131).
+			Some(Ok(Message::Close(Some(frame)))) if !frame.reason.is_empty() => {
+				bail!("the core refused the connection: {}", frame.reason)
+			}
+			_ => bail!("closed before server_info (wrong secret?)"),
 		};
 		let info: Value = serde_json::from_str(&text)?;
 		if info["type"] != "server_info" {

@@ -1,43 +1,60 @@
-//! `qursor-core --data-dir <path> [--parent-pid <pid>]`: the headless process
-//! that owns every terminal (docs/superpowers/specs/2026-11-26-local-core-design.md §1).
+//! `qursor-core --data-dir <path> [--parent-pid <pid>] [--service [--port <n>] [--herdr <bin>]]`:
+//! the headless process that owns every terminal
+//! (docs/superpowers/specs/2026-11-26-local-core-design.md §1). `--service` runs
+//! it on a server with no app (ADR-0131): it migrates the database itself, stays
+//! up with no client, and listens on loopback port `<n>` (default: any).
+//! `--herdr` runs new terminals in herdr-core, so they outlive the core.
 //!
 //! Prints one line, `{"ready":true,"port":N}`, once it listens, then nothing.
 //! Exit codes: 2 bad arguments; 3 another core holds the data folder's lock;
-//! 4 the database is missing or not migrated to this core's schema (only the
-//! app migrates, design §5); 1 anything else.
+//! 4 the database is missing or not migrated to this core's schema (beside an
+//! app, only the app migrates, design §5); 1 anything else.
 
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use qursor_core::protocol::PROTOCOL_VERSION;
-use qursor_core::server::{self, record, Config, GRACE, IDLE_EXIT};
+use qursor_core::server::{self, record, Config, Service, GRACE, IDLE_EXIT};
 
 struct Args {
 	data_dir: PathBuf,
 	parent_pid: Option<u32>,
+	service: Option<Service>,
 }
+
+const USAGE: &str =
+	"usage: qursor-core --data-dir <path> [--parent-pid <pid>] [--service [--port <n>] [--herdr <bin>]]";
 
 fn args() -> Option<Args> {
 	let mut data_dir = None;
 	let mut parent_pid = None;
+	let (mut service, mut port, mut herdr) = (false, None, None);
 	let mut it = std::env::args_os().skip(1);
 	while let Some(arg) = it.next() {
 		match arg.to_str()? {
 			"--data-dir" => data_dir = Some(PathBuf::from(it.next()?)),
 			"--parent-pid" => parent_pid = Some(it.next()?.to_str()?.parse().ok()?),
+			"--service" => service = true,
+			"--port" => port = Some(it.next()?.to_str()?.parse().ok()?),
+			"--herdr" => herdr = Some(PathBuf::from(it.next()?)),
 			_ => return None,
 		}
 	}
-	Some(Args { data_dir: data_dir?, parent_pid })
+	// Service options without `--service` would be silently ignored: refuse them.
+	if (port.is_some() || herdr.is_some()) && !service {
+		return None;
+	}
+	let service = service.then(|| Service { port: port.unwrap_or(0), herdr });
+	Some(Args { data_dir: data_dir?, parent_pid, service })
 }
 
 fn main() -> ExitCode {
-	let Some(Args { data_dir, parent_pid }) = args() else {
-		eprintln!("usage: qursor-core --data-dir <path> [--parent-pid <pid>]");
+	let Some(Args { data_dir, parent_pid, service }) = args() else {
+		eprintln!("{USAGE}");
 		return ExitCode::from(2);
 	};
-	match run(data_dir, parent_pid) {
+	match run(data_dir, parent_pid, service) {
 		Ok(code) => code,
 		Err(error) => {
 			tracing::error!("{error:#}");
@@ -92,7 +109,11 @@ fn stdout_to_null() -> std::io::Result<()> {
 	Ok(())
 }
 
-fn run(data_dir: PathBuf, parent_pid: Option<u32>) -> anyhow::Result<ExitCode> {
+fn run(
+	data_dir: PathBuf,
+	parent_pid: Option<u32>,
+	service: Option<Service>,
+) -> anyhow::Result<ExitCode> {
 	let dir = record::core_dir(&data_dir)?;
 	init_log(&dir)?;
 	// Held until the process ends.
@@ -103,9 +124,14 @@ fn run(data_dir: PathBuf, parent_pid: Option<u32>) -> anyhow::Result<ExitCode> {
 	};
 	let runtime = tokio::runtime::Runtime::new()?;
 	let result = runtime.block_on(async {
-		let server =
-			server::start(Config { data_dir, grace: GRACE, idle_exit: IDLE_EXIT, parent_pid })
-				.await?;
+		let server = server::start(Config {
+			data_dir,
+			grace: GRACE,
+			idle_exit: IDLE_EXIT,
+			parent_pid,
+			service,
+		})
+		.await?;
 		record::write(
 			&dir,
 			&record::Record {

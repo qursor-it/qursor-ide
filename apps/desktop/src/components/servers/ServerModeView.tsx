@@ -45,6 +45,7 @@ import {
 	FolderPlus,
 	MoreHorizontal,
 	Server as ServerIcon,
+	ServerCog,
 	ShieldAlert,
 	TerminalSquare,
 	TriangleAlert,
@@ -67,10 +68,12 @@ import {
 import { agentName } from '@lib/agents';
 import { answerHostKey, reconnectTab, ServerTerminal } from '@components/servers/ServerTerminal';
 import { disposeTerminal } from '@components/terminal/Terminal';
+import { useHostStatus } from '@hooks/useCoreStatus';
+import { coreClient, dropCoreClient, peekCoreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
-import { tabLabel, useServerStore } from '@store/serverStore';
+import { type ServerTab, tabLabel, useServerStore } from '@store/serverStore';
 
 const POLL_MS = 3_000;
 
@@ -94,14 +97,115 @@ function ProdBadge() {
 	);
 }
 
+/** End a core tab's shell on the server (F51), on the connection this window
+ *  already has: closing a tab never logs in. A tab restored after a restart
+ *  has no id yet, so the shell is found by the tab's key. */
+async function killOnCore(tab: ServerTab): Promise<void> {
+	const host = peekCoreClient(tab.serverId);
+	if (host?.status().state !== 'connected') return;
+	let id = tab.terminalId;
+	if (!id) {
+		const running =
+			await host.request<{ id: string; clientKey?: string | null }[]>('terminal.list');
+		id = running.find((t) => t.clientKey === tab.key)?.id ?? null;
+	}
+	if (id) await host.request('terminal.kill', { id });
+}
+
 /** Close a tab: its shell is hung up and its terminal thrown away. */
 function closeServerTab(key: string, persistent = false) {
 	const tab = useServerStore.getState().tabs.find((t) => t.key === key);
-	if (tab?.terminalId) cmd.terminalKill(tab.terminalId).catch(() => {});
-	// Closing a persistent tab is the gesture that ends its tmux session (F49).
-	if (tab && persistent) cmd.serverEndTab(tab.serverId, key).catch(() => {});
+	// shortcut: a core tab closed while its host is unreachable, or before this
+	// window reconnected to it, leaves the shell running there; a host-wide list
+	// of shells (P3) would let the human end it later.
+	if (tab?.via === 'core') {
+		const last = !useServerStore
+			.getState()
+			.tabs.some((t) => t.key !== key && t.serverId === tab.serverId && t.via === 'core');
+		killOnCore(tab)
+			.catch(() => {})
+			.finally(() => last && dropCoreClient(tab.serverId));
+	} else if (tab?.terminalId) cmd.terminalKill(tab.terminalId).catch(() => {});
+	// Closing a persistent tab is the gesture that ends its tmux session (F49);
+	// a core tab has none, whatever the server's flags say.
+	if (tab && persistent && tab.via !== 'core') cmd.serverEndTab(tab.serverId, key).catch(() => {});
 	disposeTerminal(key);
 	useServerStore.getState().close(key);
+}
+
+/** Log a tab in again (the human's act). A core tab gets a new connection
+ *  unless the one it has is up, made here so its status shows at once, and
+ *  forgets its terminal id, so the shell is looked up again on that
+ *  connection rather than attached on one that may never come back (F51). */
+function reconnectServerTab(tab: ServerTab) {
+	if (tab.via === 'core') {
+		if (peekCoreClient(tab.serverId)?.status().state !== 'connected') {
+			dropCoreClient(tab.serverId);
+		}
+		coreClient(tab.serverId);
+		useServerStore.getState().fail(tab.key, '');
+	}
+	reconnectTab(tab.key);
+}
+
+/** What to do about a core that cannot be reached, after its own words. */
+function coreHint(error: string | undefined): string {
+	return error?.includes('no Qursor core runs')
+		? ' Install it with scripts/server/install.sh, or open an SSH tab.'
+		: '';
+}
+
+/** The server's core as a host (F51), coloured by the connection to it. */
+function CoreMark({ server }: { server: Server }) {
+	const status = useHostStatus(server.id);
+	const tone =
+		status?.state === 'failed'
+			? 'text-destructive'
+			: status?.state === 'connected'
+				? 'text-status-working'
+				: 'text-muted-foreground';
+	return (
+		<span
+			data-testid="core-mark"
+			data-state={status?.state ?? 'idle'}
+			title={`On ${server.name}'s Qursor core`}
+			className="flex shrink-0"
+		>
+			<ServerCog className={`size-3.5 ${tone}`} />
+		</span>
+	);
+}
+
+/** Above a live core tab while its host cannot be reached (F51): the shell keeps
+ *  running on the server, only this window lost it. */
+function HostStatusBanner({ server, onReconnect }: { server: Server; onReconnect: () => void }) {
+	const status = useHostStatus(server.id);
+	const open = useServerStore((s) => s.open);
+	if (!status || status.state === 'connected' || !status.error) return null;
+	const failed = status.state === 'failed';
+	return (
+		<div
+			role="status"
+			data-testid="host-status"
+			data-state={status.state}
+			className="flex shrink-0 items-center gap-2 border-border border-b bg-secondary/40 px-4 py-2 text-xs"
+		>
+			<TriangleAlert
+				className={`size-3.5 shrink-0 ${failed ? 'text-destructive' : 'text-muted-foreground'}`}
+			/>
+			<span className="min-w-0 flex-1">
+				{failed
+					? `Cannot reach ${server.name}'s core: ${status.error}.${coreHint(status.error)}`
+					: `${server.name} is unreachable, retrying. Your shell keeps running on the server; typing is paused.`}
+			</span>
+			<Button size="sm" variant="outline" data-testid="host-reconnect" onClick={onReconnect}>
+				Reconnect
+			</Button>
+			<Button size="sm" variant="ghost" onClick={() => open(server.id)}>
+				New SSH tab
+			</Button>
+		</div>
+	);
 }
 
 /**
@@ -115,7 +219,10 @@ export function ServerModeView() {
 	const attach = useServerStore((s) => s.attach);
 	const tab = tabs.find((t) => t.key === active) ?? null;
 	const [filesOpen, setFilesOpen] = useState(false);
+	/** Bumped by a core tab's Reconnect while it is live: a new terminal mounts. */
+	const [epoch, setEpoch] = useState(0);
 	const servers = book.data?.servers ?? [];
+	const open = useServerStore((s) => s.open);
 	const server = tab ? servers.find((s) => s.id === tab.serverId) : undefined;
 
 	// A renderer reload keeps every PTY running: give each tab its live one back
@@ -140,6 +247,7 @@ export function ServerModeView() {
 						<header className="flex h-12 shrink-0 items-center gap-2 border-border border-b px-4">
 							<ServerIcon className="size-4 text-muted-foreground" />
 							<span className="truncate text-sm font-semibold">{server.name}</span>
+							{tab.via === 'core' && <CoreMark server={server} />}
 							<span className="truncate font-mono text-xs text-muted-foreground">
 								{server.username}@{server.host}
 								{server.startDir ? `:${server.startDir}` : ''}
@@ -147,11 +255,12 @@ export function ServerModeView() {
 							{server.environment === 'prod' && <ProdBadge />}
 							<div className="flex-1" />
 							{tab.dead ? (
-								<Button size="sm" variant="outline" onClick={() => reconnectTab(tab.key)}>
+								<Button size="sm" variant="outline" onClick={() => reconnectServerTab(tab)}>
 									Reconnect
 								</Button>
 							) : (
-								<AgentMenu tab={tab} server={server} />
+								// shortcut: agents on a host's terminals come with sessions on hosts (P3).
+								tab.via !== 'core' && <AgentMenu tab={tab} server={server} />
 							)}
 							{server.auth !== 'system' && <TunnelsMenu server={server} />}
 							{server.auth !== 'system' && (
@@ -167,22 +276,43 @@ export function ServerModeView() {
 							)}
 						</header>
 						<ConfirmBanner tab={tab} />
+						{tab.via === 'core' && !tab.dead && (
+							<HostStatusBanner
+								server={server}
+								onReconnect={() => {
+									reconnectServerTab(tab);
+									setEpoch((n) => n + 1);
+								}}
+							/>
+						)}
 						<div className="min-h-0 flex-1">
 							{tab.dead ? (
 								<div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
 									{tab.error ?? 'The session ended.'}
-									<Button
-										size="sm"
-										data-testid="server-reconnect"
-										onClick={() => reconnectTab(tab.key)}
-									>
-										Reconnect to {server.name}
-									</Button>
+									{tab.via === 'core' && coreHint(tab.error ?? undefined)}
+									<div className="flex gap-2">
+										<Button
+											size="sm"
+											data-testid="server-reconnect"
+											onClick={() => reconnectServerTab(tab)}
+										>
+											Reconnect to {server.name}
+										</Button>
+										{tab.via === 'core' && (
+											<Button size="sm" variant="outline" onClick={() => open(server.id)}>
+												New SSH tab
+											</Button>
+										)}
+									</div>
 								</div>
 							) : (
 								<div className="flex h-full min-w-0">
 									<div className="relative min-w-0 flex-1">
-										<ServerTerminal key={tab.key} tab={tab} />
+										<ServerTerminal
+											key={`${tab.key}:${epoch}`}
+											tab={tab}
+											startDir={server.startDir}
+										/>
 										<RunningChip tab={tab} />
 									</div>
 									{tab.agent && !tab.agent.borrowed && (
@@ -240,6 +370,8 @@ export function ServerBook() {
 		null,
 	);
 	const refresh = () => qc.invalidateQueries({ queryKey: queryKeys.servers() });
+	/** A host's row opens on its core; the menu still offers a plain SSH tab. */
+	const openRow = (s: Server) => open(s.id, undefined, s.coreHost ? 'core' : undefined);
 
 	const createFolder = useMutation({
 		mutationFn: (f: { projectId: string | null; name: string }) =>
@@ -320,9 +452,9 @@ export function ServerBook() {
 					tabIndex={0}
 					data-testid={`server-row-${s.name}`}
 					title={`${s.username}@${s.host}:${s.port} · double-click to open a session`}
-					onDoubleClick={() => open(s.id)}
+					onDoubleClick={() => openRow(s)}
 					onKeyDown={(e) => {
-						if (e.key === 'Enter') open(s.id);
+						if (e.key === 'Enter') openRow(s);
 					}}
 					className={`group flex h-7 items-center gap-2 rounded-md pr-1 text-sm hover:bg-secondary/60 ${
 						indent ? 'pl-7' : 'pl-2'
@@ -332,6 +464,15 @@ export function ServerBook() {
 						className={`size-1.5 shrink-0 rounded-full ${s.connected ? 'bg-status-working' : 'border border-muted-foreground'}`}
 					/>
 					<span className="min-w-0 flex-1 truncate">{s.name}</span>
+					{s.coreHost && (
+						<span
+							data-testid="core-badge"
+							title="Tabs run on this server's Qursor core"
+							className="rounded px-1 text-[10px] font-semibold leading-4 tracking-wide text-muted-foreground bg-secondary"
+						>
+							CORE
+						</span>
+					)}
 					{s.environment === 'prod' && <ProdBadge />}
 					{sessions > 0 && (
 						<span className="text-xs text-muted-foreground tabular-nums">{sessions}</span>
@@ -346,8 +487,13 @@ export function ServerBook() {
 							</IconButton>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
+							{s.coreHost && (
+								<DropdownMenuItem onSelect={() => openRow(s)}>
+									<ServerCog /> Open on the server's core
+								</DropdownMenuItem>
+							)}
 							<DropdownMenuItem onSelect={() => open(s.id)}>
-								<TerminalSquare /> Open SSH session
+								<TerminalSquare /> {s.coreHost ? 'New SSH tab' : 'Open SSH session'}
 							</DropdownMenuItem>
 							<DropdownMenuItem onSelect={() => setEditing({ server: s, folderId: s.folderId })}>
 								Edit…
@@ -357,6 +503,8 @@ export function ServerBook() {
 									onSelect={() =>
 										cmd
 											.serverDisconnect(s.id)
+											// Its core tabs lose their tunnel too: no login again on its own.
+											.then(() => dropCoreClient(s.id))
 											.then(refresh)
 											.catch(() => {})
 									}
@@ -670,6 +818,7 @@ function moveInput(s: Server, folderId: string | null): ServerInput {
 		auth: s.auth,
 		keyPath: s.keyPath,
 		persistent: s.persistent,
+		coreHost: s.coreHost,
 	};
 }
 
@@ -707,14 +856,26 @@ function DeleteServerDialog({ server, onClose }: { server: Server | null; onClos
 		mutationFn: async (id: string) => {
 			// A deleted server's persistent tabs end with it, while it can still be reached.
 			if (server?.persistent) {
-				const tabs = useServerStore.getState().tabs.filter((t) => t.serverId === id);
+				const tabs = useServerStore
+					.getState()
+					.tabs.filter((t) => t.serverId === id && t.via !== 'core');
 				await Promise.allSettled(tabs.map((t) => cmd.serverEndTab(id, t.key)));
 			}
+			// Its core tabs' shells end with it too, while its core can still be reached.
+			const onCore = useServerStore
+				.getState()
+				.tabs.filter((t) => t.serverId === id && t.via === 'core');
+			await Promise.allSettled(onCore.map(killOnCore));
 			await cmd.deleteServer(id);
+			dropCoreClient(id);
 		},
 		onSuccess: (_v, id) => {
 			for (const t of useServerStore.getState().tabs.filter((t) => t.serverId === id)) {
-				closeServerTab(t.key);
+				// A core tab's shell was ended above; another kill would log in again.
+				if (t.via === 'core') {
+					disposeTerminal(t.key);
+					useServerStore.getState().close(t.key);
+				} else closeServerTab(t.key);
 			}
 			qc.invalidateQueries({ queryKey: queryKeys.servers() });
 			onClose();
@@ -824,6 +985,7 @@ export function ServerTabs() {
 						<span
 							className={`size-1.5 rounded-full ${t.dead || !t.terminalId ? 'border border-muted-foreground' : 'bg-status-working'}`}
 						/>
+						{t.via === 'core' && s && <CoreMark server={s} />}
 						<span className="max-w-48 truncate">{tabLabel(tabs, t, name)}</span>
 						{s?.environment === 'prod' && <ProdBadge />}
 						{t.agent && (

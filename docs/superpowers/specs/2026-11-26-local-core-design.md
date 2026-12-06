@@ -156,6 +156,10 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
 - **Handshake.** Il client manda `hello { secret, clientId, clientType, protocolVersion,
   appVersion, capabilities }`; il core risponde `server_info { hostId, version,
   protocolVersion, features }`. Qualsiasi altro primo frame chiude la connessione.
+  Con il segreto giusto ma un `protocolVersion` diverso, il core chiude con un
+  close frame (codice 1002) la cui ragione dice le due versioni; l'app la mostra.
+  `features` contiene `"service"` quando il core è il servizio di un server
+  (ADR-0131).
   Segreto confrontato in tempo costante (pattern già in `agent_tools/server.rs`).
   Header `Origin` ammesso solo per l'origine della webview Tauri e per client
   senza Origin (CLI, futuro).
@@ -212,6 +216,29 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
   core controlla che il registro `migration:*` di `_meta` coincida con le
   migrazioni che conosce e, se no, rifiuta di partire e lo
   dice nel log (l'app ne avvia uno della sua versione, §6).
+- **Eccezione: il core come servizio di un server** (`--service`, ADR-0131). Non
+  c'è un'app che migri: il core crea e migra `factorai.db` da solo, poi fa lo
+  stesso controllo del registro, quindi rifiuta ancora un DB più nuovo di lui.
+  Un servizio non esce senza client né per la morte di un genitore, e ascolta su
+  `127.0.0.1:<--port>` (0 = porta qualsiasi). La sospensione per finestre resta
+  spenta sul server: oggi gira solo su Windows. Senza portachiavi del desktop, la
+  chiave del vault (ADR-0106) sta in `secrets.key`, permessi 0600, accanto a
+  `secrets.vault`; la master password resta possibile.
+- **Backend herdr** (`--service --herdr <herdr-core>`, ADR-0131, B1). I nuovi
+  terminali partono in herdr-core (`terminal.run`, poi `terminal.attach`), con le
+  label `qursor.project` e, per un agente, `qursor.session`. L'ambiente viaggia
+  nella richiesta; le variabili tolte dal core diventano `env -u NOME`
+  nell'argv (solo nomi). `core.shutdown {keepTerminals: true}` è accettato solo
+  con herdr: il core lascia i terminali in vita e chiude solo le tab SSH.
+- **Riadozione.** All'avvio con herdr, il core registra di nuovo ogni terminale
+  vivo con la label `qursor.project` (tipo, agente, sessione e chiave del
+  pannello vengono dalle label `qursor.kind`, `qursor.agent`, `qursor.session`,
+  `qursor.key`). Si riattacca con 2000 righe di storia: il primo paint di herdr
+  ricostruisce lo schermo del core. Il server MCP di un agente riparte sulla
+  stessa porta e con lo stesso token (label `qursor.tools` = `porta:token`; il
+  token era già nell'argv o nell'ambiente dell'agente, leggibili dallo stesso
+  utente). Limite: il bridge IDE di Claude non riparte finché l'agente non
+  riparte.
 - Le callback che oggi l'app passa a `TerminalManager` (in `lib.rs`: store delle
   routine, store dei canvas, percorso del progetto) diventano funzioni del core sul DB.
 - Il lockfile del bridge IDE (`~/.claude/ide/<port>.lock`) lo scrive il core: il
@@ -252,6 +279,25 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
   presupporre il disco condiviso, non di nominare percorsi dell'host.
 - **Strumento usage (`getUsageLimits`):** il core legge `usage.json` e riporta
   l'istante dell'ultimo aggiornamento; il polling resta nell'app.
+
+### 5c. Un core su un server (ADR-0131, fase 2)
+
+- Un host remoto è un server della rubrica (§5a) su cui gira
+  `qursor-core --service`. Il core locale espone `host.connect {serverId,
+  dataDir?}`: con il login del pool (chiave dell'host verificata, segreti nel
+  vault) legge `core.json` del servizio via SSH, controlla `protocolVersion`,
+  apre un tunnel `127.0.0.1:<porta libera>` → `127.0.0.1:<porta del servizio>`
+  sul server e restituisce `{url, secret, hostId}`, cioè un `CoreEndpoint`.
+- Nel renderer `coreClient(serverId)` usa questo endpoint; ogni riconnessione
+  lo chiede di nuovo, quindi un core remoto riavviato viene ritrovato.
+- Un login `system` (client ssh di sistema) non può aprire il tunnel: errore
+  esplicito.
+- Il server diventa un host solo per scelta dell'utente (`coreHost`, F51,
+  ADR-0132): l'app non fa mai un login per scoprirlo.
+- Nel client, un errore di `host.connect` che un nuovo tentativo non cambia
+  (`NotFound`, `HostKey`, `Unauthenticated`, `InvalidInput`, `Conflict`) porta lo
+  stato a `failed`, senza nuovi tentativi. Una connessione persa riprova con
+  backoff. Riconnetti crea un client nuovo.
 
 ### 6. Versioni e aggiornamenti (come Paseo)
 

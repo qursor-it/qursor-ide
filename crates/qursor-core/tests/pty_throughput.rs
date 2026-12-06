@@ -66,6 +66,7 @@ impl Shell {
 			grace: Duration::from_secs(600),
 			idle_exit: Duration::from_secs(600),
 			parent_pid: None,
+			service: None,
 		};
 		let server = server::start(config).await.expect("server starts");
 		let stream = TcpStream::connect(("127.0.0.1", server.port)).await.unwrap();

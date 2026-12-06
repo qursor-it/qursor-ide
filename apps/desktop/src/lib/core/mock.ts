@@ -60,7 +60,10 @@ const EVENTS: Record<CoreEvent['event'], string> = {
 	attention: 'attention',
 };
 
-export function mockCore(): CoreClient {
+export function mockCore(hostId = 'local'): CoreClient {
+	const host = hostId === 'local' ? undefined : window.__FACTORAI_TEST__?.coreHosts?.[hostId];
+	/** A host's calls carry its id, so a spec can tell them from the local core's. */
+	const tag = (args?: Record<string, unknown>) => (hostId === 'local' ? args : { ...args, hostId });
 	const slots = new Map<string, number>();
 	const outputs = new Map<string, (bytes: Uint8Array) => void>();
 	const decoder = new TextDecoder();
@@ -83,6 +86,8 @@ export function mockCore(): CoreClient {
 	const terminalOf = (slot: number) => [...slots].find(([, s]) => s === slot)?.[0];
 
 	const request = async (method: string, params?: unknown): Promise<unknown> => {
+		if (host?.state === 'failed')
+			throw { kind: host.kind ?? 'NotFound', message: host.error ?? '' };
 		const args = params as Record<string, unknown> | undefined;
 		switch (method) {
 			// The core takes the options bare; the commands took them as `opts`.
@@ -92,7 +97,7 @@ export function mockCore(): CoreClient {
 				return { ...result, slot: slotOf(result.id) };
 			}
 			case 'shell.spawn': {
-				const id = await mockInvoke<string>('shell_spawn', { opts: params });
+				const id = await mockInvoke<string>('shell_spawn', tag({ opts: params }));
 				spawned.add(id);
 				return { id, slot: slotOf(id) };
 			}
@@ -112,7 +117,7 @@ export function mockCore(): CoreClient {
 		}
 		const command = COMMANDS[method];
 		if (!command) throw new Error(`mockCore: unknown method "${method}"`);
-		return mockInvoke(command, args);
+		return mockInvoke(command, tag(args));
 	};
 
 	void mockListen<TerminalDataEvent>('terminal:data', (e) => {
@@ -122,7 +127,11 @@ export function mockCore(): CoreClient {
 		else unattached.set(e.id, [...(unattached.get(e.id) ?? []), bytes]);
 	});
 
-	const status: CoreStatus = { state: 'connected', since: Date.now() };
+	const status: CoreStatus = {
+		state: host?.state ?? 'connected',
+		error: host?.error,
+		since: Date.now(),
+	};
 
 	return {
 		status: () => status,
@@ -154,5 +163,6 @@ export function mockCore(): CoreClient {
 			void mockInvoke('terminal_resize', { id: terminalOf(slot), cols, rows });
 		},
 		setVisible() {},
+		close() {},
 	};
 }

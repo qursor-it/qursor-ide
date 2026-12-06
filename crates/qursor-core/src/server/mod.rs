@@ -69,6 +69,19 @@ pub struct Config {
 	/// The process whose death ends the core, like the last client leaving.
 	/// Ignored with `KEEP_ALIVE`: the core outlives the app.
 	pub parent_pid: Option<u32>,
+	/// `Some` runs the core as a server's service (ADR-0131): it migrates the
+	/// database itself and never leaves for idleness or a parent. `None` is
+	/// the app's child.
+	pub service: Option<Service>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Service {
+	/// The loopback port to listen on; 0 picks one.
+	pub port: u16,
+	/// The `herdr-core` binary that runs the terminals (ADR-0131); `None`
+	/// keeps the native PTY.
+	pub herdr: Option<PathBuf>,
 }
 
 /// What a core with no client to show its terminals does.
@@ -115,6 +128,8 @@ pub(crate) struct Shared {
 	host_id: String,
 	grace: Duration,
 	idle_exit: Duration,
+	/// A service stays up with no client and no terminal.
+	service: bool,
 	/// Records a routine's fire when its session's PTY exists (ADR-0026 § 7).
 	routines: Arc<Runner>,
 	stop: watch::Sender<bool>,
@@ -122,6 +137,8 @@ pub(crate) struct Shared {
 	/// Set before `kill_all`; written and read under the `clients` lock, so a
 	/// join and the grace's last look cannot interleave.
 	stopping: AtomicBool,
+	/// `core.shutdown {keepTerminals}` on herdr: release instead of kill.
+	keep_terminals: AtomicBool,
 	/// Bumped by every client that joins, so a grace timer knows it was overtaken.
 	joins: AtomicU64,
 	next_client: AtomicU64,
@@ -192,11 +209,12 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 	let pty_exited = Arc::new(Notify::new());
 	let sink: Arc<dyn EventSink> =
 		Arc::new(WsSink { clients: clients.clone(), pty_exited: pty_exited.clone() });
-	let core = wiring::build_manager(&config.data_dir, sink.clone())?;
+	let core = wiring::build_manager(&config.data_dir, config.service.as_ref(), sink.clone())?;
 	let live = core.terminals.clone();
 	let routines =
 		Arc::new(Runner::new(core.db.clone(), sink, Arc::new(move || live.live_session_ids())));
-	let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+	let listener =
+		TcpListener::bind(("127.0.0.1", config.service.as_ref().map_or(0, |s| s.port))).await?;
 	let port = listener.local_addr()?.port();
 	let (exited_tx, exited) = oneshot::channel();
 	let shared = Arc::new(Shared {
@@ -206,10 +224,12 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		host_id,
 		grace: config.grace,
 		idle_exit: config.idle_exit,
+		service: config.service.is_some(),
 		routines,
 		stop: watch::channel(false).0,
 		exited: Mutex::new(Some(exited_tx)),
 		stopping: AtomicBool::new(false),
+		keep_terminals: AtomicBool::new(false),
 		joins: AtomicU64::new(0),
 		next_client: AtomicU64::new(1),
 		#[cfg(all(windows, feature = "tray"))]
@@ -218,11 +238,11 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		tray_dirty: Notify::new(),
 	});
 	tokio::spawn(accept(listener, shared.clone()));
-	// A core nobody ever connects to leaves too.
+	// A core nobody ever connects to leaves too; a service never does.
 	shared.arm_idle();
 	if KEEP_ALIVE {
 		tokio::spawn(idle_on_exits(pty_exited, shared.clone()));
-	} else if let Some(pid) = config.parent_pid {
+	} else if let (false, Some(pid)) = (shared.service, config.parent_pid) {
 		tokio::spawn(watch_parent(pid, shared.clone()));
 	}
 	tokio::spawn(reap_ssh(shared.clone()));
@@ -469,6 +489,9 @@ impl Shared {
 	/// and no client joined meanwhile. The look comes after the wait, not before:
 	/// a terminal may start or end during it.
 	fn arm_idle(self: &Arc<Self>) {
+		if self.service {
+			return;
+		}
 		let joins = self.joins.load(Ordering::SeqCst);
 		let wait = if KEEP_ALIVE { self.idle_exit } else { self.grace };
 		let me = self.clone();
@@ -501,7 +524,9 @@ impl Shared {
 		let me = self.clone();
 		tokio::spawn(async move {
 			let terminals = me.core.terminals.clone();
-			if let Err(error) = tokio::task::spawn_blocking(move || terminals.kill_all()).await {
+			let keep = me.keep_terminals.load(Ordering::SeqCst);
+			let stop = move || if keep { terminals.release_all() } else { terminals.kill_all() };
+			if let Err(error) = tokio::task::spawn_blocking(stop).await {
 				warn!(%error, "kill_all failed");
 			}
 			#[cfg(all(windows, feature = "tray"))]
@@ -937,11 +962,13 @@ impl Shared {
 					keep_terminals: bool,
 				}
 				let P { keep_terminals } = parse(params)?;
-				if keep_terminals {
+				// Only herdr-core can keep a program without this process (ADR-0131).
+				if keep_terminals && !terminals.has_herdr() {
 					return Err(AppError::InvalidInput(
-						"keeping terminals is not supported yet".into(),
+						"keeping terminals needs the herdr backend".into(),
 					));
 				}
+				self.keep_terminals.store(keep_terminals, Ordering::SeqCst);
 				Ok(Value::Null)
 			}
 			// A restart to update: every Claude session is saved as suspended,
@@ -989,6 +1016,7 @@ mod tests {
 			grace: long,
 			idle_exit: long,
 			parent_pid: None,
+			service: None,
 		};
 		(start(config).await.unwrap(), dir)
 	}
@@ -1181,5 +1209,92 @@ mod tests {
 				"{live} {clients} {keep_alive}"
 			);
 		}
+	}
+
+	/// The app's local core reaches a server's core over SSH (ADR-0131, P2):
+	/// `host.connect` reads its record, forwards a loopback port, and the
+	/// endpoint it returns takes a `hello`.
+	#[cfg(unix)]
+	#[test]
+	fn host_connect_reaches_a_service_core_through_ssh() {
+		use crate::services::servers;
+		use crate::services::ssh::{connect, test_sshd, Auth, KnownHosts, SshError, Target};
+		let d = test_sshd::start();
+		runtime().block_on(async {
+			// The server's core, as `--service` runs it, with its record written.
+			let svc_dir = tempfile::TempDir::new().unwrap();
+			let long = Duration::from_secs(600);
+			let svc = start(Config {
+				data_dir: svc_dir.path().to_path_buf(),
+				grace: long,
+				idle_exit: long,
+				parent_pid: None,
+				service: Some(Service::default()),
+			})
+			.await
+			.unwrap();
+			let record = record::Record {
+				pid: std::process::id(),
+				protocol_version: crate::protocol::PROTOCOL_VERSION,
+				app_version: "test".into(),
+				port: svc.port,
+				secret: svc.secret.clone(),
+			};
+			record::write(&record::core_dir(svc_dir.path()).unwrap(), &record).unwrap();
+
+			// The app's core, with the server saved and its key trusted once.
+			let (local, dir) = core().await;
+			let target = Target {
+				host: "127.0.0.1".into(),
+				port: d.port,
+				user: d.user.clone(),
+				auth: Auth::KeyFile { path: d.key.clone(), passphrase: None },
+			};
+			let known = KnownHosts::for_user(servers::known_hosts_path(dir.path()));
+			if let Err(SshError::UnknownHost { fingerprint }) = connect(&target, &known, None).await
+			{
+				connect(&target, &known, Some(fingerprint)).await.expect("trust");
+			}
+			let input: crate::models::ServerInput = serde_json::from_value(json!({
+				"name": "vps", "host": "127.0.0.1", "port": d.port, "username": d.user,
+				"environment": "dev", "agentPolicy": "confirm", "auth": "keyFile",
+				"keyPath": d.key.to_string_lossy(),
+			}))
+			.unwrap();
+			let shared = &local.shared;
+			let saved =
+				shared.core.db.with(|c| servers::save(c, &shared.core.vault, &input, 0)).unwrap();
+
+			let ep = shared
+				.remote_rpc(
+					"host.connect",
+					json!({"serverId": saved.id, "dataDir": svc_dir.path()}),
+				)
+				.await
+				.expect("a remote method")
+				.expect("host.connect");
+			assert_eq!(ep["hostId"], saved.id.as_str());
+			let url = ep["url"].as_str().unwrap();
+			let port: u16 =
+				url.trim_start_matches("ws://127.0.0.1:").trim_end_matches('/').parse().unwrap();
+			assert_ne!(port, svc.port, "the client goes through the tunnel, not straight");
+			let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+			let (mut ws, _) = tokio_tungstenite::client_async(url, stream).await.unwrap();
+			let hello = json!({"type":"hello","secret":ep["secret"],"clientId":"t",
+				"clientType":"cli","protocolVersion":1,"appVersion":"test","capabilities":[]});
+			ws.send(Message::Text(hello.to_string().into())).await.unwrap();
+			let info = next_json(&mut ws).await;
+			assert_eq!(info["features"], json!(["service"]), "{info}");
+
+			// No record there: "no core", which the client does not retry (ADR-0132).
+			let missing = shared
+				.remote_rpc(
+					"host.connect",
+					json!({"serverId": saved.id, "dataDir": "/nonexistent-qursor"}),
+				)
+				.await
+				.expect("a remote method");
+			assert!(matches!(missing, Err(crate::error::AppError::NotFound(_))), "{missing:?}");
+		});
 	}
 }

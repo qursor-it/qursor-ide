@@ -39,6 +39,8 @@ export interface CoreClient {
 	write(slot: number, bytes: Uint8Array): void;
 	resize(slot: number, cols: number, rows: number): void;
 	setVisible(terminalId: string, visible: boolean): void;
+	/** Drop the connection for good: no retry, every request fails from now on. */
+	close(): void;
 }
 
 const PROTOCOL_VERSION = 1;
@@ -70,6 +72,17 @@ const unlessLost = (what: string) => (e: unknown) => {
 	if (!isAppError(e) || e.kind !== 'Disconnected') console.error(`${what} failed`, e);
 };
 
+/** Endpoint errors no retry changes (F51): a host with no core, a host key the
+ *  human has not trusted, a refused login. Retrying them would log in to the
+ *  server every two seconds for as long as the tab is open. */
+const FINAL_ENDPOINT_ERRORS = new Set<AppError['kind']>([
+	'NotFound',
+	'InvalidInput',
+	'Conflict',
+	'HostKey',
+	'Unauthenticated',
+]);
+
 /** The methods that answer with a slot already attached for the caller. */
 const SPAWNS = new Set(['terminal.spawn', 'shell.spawn', 'server.openShell']);
 
@@ -83,6 +96,7 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	 *  fails with it from then on. */
 	let failed: AppError | undefined;
 	let refusals = 0;
+	let closed = false;
 	let backoff = BACKOFF_MIN_MS;
 	let lastHeard = 0;
 	let pinger: ReturnType<typeof setInterval> | undefined;
@@ -331,7 +345,10 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 
 	/** Drop this socket and stop: no retry would succeed. */
 	const fail = (sock: WebSocket | undefined, error: AppError) => {
-		if (!teardown(sock, error)) return;
+		if (teardown(sock, error)) stop(error);
+	};
+
+	const stop = (error: AppError) => {
 		failed = error;
 		setStatus('failed', { error: error.message });
 		console.error(`qursor-core: ${error.message}`);
@@ -357,12 +374,26 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 	};
 
 	async function open() {
+		if (closed) return;
 		let ep: CoreEndpoint;
 		try {
 			ep = await endpoint();
 		} catch (e) {
+			if (closed) return;
+			if (isAppError(e) && FINAL_ENDPOINT_ERRORS.has(e.kind)) {
+				// The fingerprint alone says nothing here: no prompt can be shown for it.
+				return stop(
+					e.kind === 'HostKey'
+						? {
+								kind: 'HostKey',
+								message: `the server's host key ${e.message} is not trusted yet: open an SSH tab once to trust it`,
+							}
+						: e,
+				);
+			}
 			return retry(`the core is not reachable: ${formatError(e)}`);
 		}
+		if (closed) return;
 		setStatus(status.state, { url: ep.url });
 		let sock: WebSocket;
 		try {
@@ -487,17 +518,31 @@ export function connectCore(endpoint: () => Promise<CoreEndpoint>): CoreClient {
 				);
 			}
 		},
+		close() {
+			if (closed) return;
+			closed = true;
+			const error = refusedError('the connection to this core was closed');
+			teardown(ws, error);
+			stop(error);
+		},
 	};
 }
 
 const clients = new Map<string, CoreClient>();
 
-/** One client per host; only the local core exists today (design §6 adds more). */
+/** One client per host: `local`, or a saved server's id whose core runs as a
+ *  service (ADR-0131). The local core opens the SSH tunnel to a remote one and
+ *  hands back its endpoint; every reconnect asks again, so a restarted remote
+ *  core is found where it listens now. */
 export function coreClient(hostId = 'local'): CoreClient {
 	let client = clients.get(hostId);
 	if (!client) {
 		if (isTauri()) {
-			client = connectCore(() => invoke<CoreEndpoint>('core_endpoint'));
+			client = connectCore(() =>
+				hostId === 'local'
+					? invoke<CoreEndpoint>('core_endpoint')
+					: coreClient('local').request<CoreEndpoint>('host.connect', { serverId: hostId }),
+			);
 			// The core decides that a session wants you; only the app can show it (F32).
 			client.on('attention', (notice) => {
 				invoke('attention_show', { notice }).catch((e: unknown) =>
@@ -505,9 +550,23 @@ export function coreClient(hostId = 'local'): CoreClient {
 				);
 			});
 		} else {
-			client = mockCore();
+			client = mockCore(hostId);
 		}
 		clients.set(hostId, client);
 	}
 	return client;
+}
+
+/** A host's client if one exists, without connecting: a status may be read
+ *  without logging in to the server (F45 logs in only on the human's act). */
+export function peekCoreClient(hostId: string): CoreClient | undefined {
+	return clients.get(hostId);
+}
+
+/** Close a host's client and forget it: the next `coreClient(hostId)` connects
+ *  afresh. For Reconnect after a failure, and for a deleted host (F51). */
+export function dropCoreClient(hostId: string): void {
+	if (hostId === 'local') return;
+	clients.get(hostId)?.close();
+	clients.delete(hostId);
 }
