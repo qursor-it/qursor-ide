@@ -364,3 +364,13 @@ Tried: 512-character lines in the test, as the Windows branch does. It passed 3 
 
 - [ ] Decide a cap or a drop policy for the reader's backlog (a design decision; an ADR if it drops output).
 - [ ] Then make the test deterministic on a slow CPU, or build vt100 with `opt-level = 3` in the dev profile (changes every dev build).
+
+## #27 Killing a herdr terminal leaves its foreground job running
+
+**State:** open · **Labels:** `bug` · **Opened:** 2026-12-06 · **From:** phase 2 QA, remote runtime (ADR-0131)
+
+Found in real-window QA of F51 core tabs on the simulated server. A core tab running `sleep 8888` was closed while connected: its shell (`/bin/bash`) ended, but `sleep 8888` was left running, reparented to PID 1, in its own process group. The same happened with a kill run later from a pending kill (ADR-0133's companion fix in F51). `terminal.kill` on the herdr backend (`services/herdr.rs`, `Killer::kill`) asks herdr to kill the terminal, and that ends the shell only. A closed tab running `npm run dev` would leave the server process running.
+
+- [ ] Check what herdr's `terminal.kill` signals, and to which process (the shell, or its process group or session).
+- [ ] End the terminal's whole session (SIGHUP to the process group of the foreground job, then SIGKILL after a grace period), as closing a local terminal does; compare with the native backend.
+- [ ] A test in `tests/herdr_integration.rs`: a child started from the shell is gone after the kill.
