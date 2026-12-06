@@ -174,6 +174,23 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 		ws.send(Message::Binary(line.into())).await.unwrap();
 		assert!(read_until(&mut ws, slot, "AGAIN-42").await, "the adopted shell does not answer");
 
+		// A job that ignores SIGHUP, as one started under nohup does: herdr's own
+		// kill stops at the shell, and the core ends the rest of its session (#27).
+		// The pid is read after `-42`, which the echoed command line does not hold.
+		let job = frame::encode(
+			Op::Input,
+			slot,
+			b"(trap '' HUP; exec sleep 8888) & echo JOB-$!-$((6*7))\r",
+		);
+		ws.send(Message::Binary(job.into())).await.unwrap();
+		let out = read_text(&mut ws, slot, "-42").await;
+		let job: i32 = out
+			.rsplit("JOB-")
+			.next()
+			.and_then(|s| s.split("-42").next())
+			.and_then(|s| s.trim().parse().ok())
+			.unwrap_or_else(|| panic!("no job pid in {out:?}"));
+
 		// Killing it through the core ends the program in herdr.
 		request(&mut ws, 5, "terminal.kill", json!({"id": id})).await;
 		let deadline = Instant::now() + Duration::from_secs(10);
@@ -185,7 +202,32 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 			assert!(Instant::now() < deadline, "still live after a kill: {t}");
 			tokio::time::sleep(Duration::from_millis(100)).await;
 		}
+		// The session sweep is Linux only, where herdr serves (ADR-0131).
+		#[cfg(target_os = "linux")]
+		// SAFETY: signal 0 only checks that the pid exists.
+		while unsafe { libc::kill(job, 0) } == 0 {
+			assert!(Instant::now() < deadline, "the job {job} outlived its terminal");
+			tokio::time::sleep(Duration::from_millis(100)).await;
+		}
+		#[cfg(not(target_os = "linux"))]
+		let _ = job;
 	});
+}
+
+/// The slot's output until `needle`, as text.
+async fn read_text(ws: &mut Ws, slot: u16, needle: &str) -> String {
+	let deadline = Instant::now() + Duration::from_secs(10);
+	let mut seen = String::new();
+	while Instant::now() < deadline && !seen.contains(needle) {
+		let left = deadline - Instant::now();
+		if let Ok(Some(Ok(Message::Binary(b)))) = tokio::time::timeout(left, ws.next()).await {
+			let (op, s, payload) = frame::decode(&b).unwrap();
+			if op == Op::Output && s == slot {
+				seen.push_str(&String::from_utf8_lossy(payload));
+			}
+		}
+	}
+	seen
 }
 
 /// `terminal.attach` with a snapshot: the slot, and the snapshot and output text.
