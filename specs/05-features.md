@@ -9461,6 +9461,9 @@ repair the core). A core tab shows the core icon, coloured by the connection.
 - After a restart of the app the tab comes back disconnected, as every tab does
   (F45). Reconnect finds the same shell on the server by the tab's key.
 - Closing the tab, or deleting the server, ends its shell on the server.
+- A restart of the server's core keeps the shell and its id: herdr keeps the
+  process, and the core adopts it again from its `qursor.id` label. The tab
+  re-attaches by itself. Output written while it was detached is not replayed.
 - Agents are not offered on core tabs yet (P3).
 
 What the human sees when the host cannot be reached:
