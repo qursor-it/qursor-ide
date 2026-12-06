@@ -39,12 +39,25 @@ interface PendingHostKey {
 	fingerprint: string;
 }
 
+/** A core tab's shell, by its client key, left to end on its host. */
+interface PendingKill {
+	serverId: string;
+	key: string;
+}
+
 interface ServerState {
 	tabs: ServerTab[];
 	active: string | null;
 	/** Address-book folders the user closed. */
 	collapsed: string[];
 	pendingHostKey: PendingHostKey | null;
+	/** Core tabs closed while their host was not connected: their shells are
+	 *  ended on the next connection the human makes to it (F51). Persisted, as a
+	 *  tab restored after a restart is the usual case. */
+	pendingKills: PendingKill[];
+	addPendingKill: (serverId: string, key: string) => void;
+	/** Forget the given keys, or every one of the server's when none are given. */
+	clearPendingKills: (serverId: string, keys?: readonly string[]) => void;
 	/** Open a new SSH session on a server and activate it; returns its key. An
 	 *  `agent` makes it that agent's own session (F46); `via` puts it on the
 	 *  server's core (F51). */
@@ -87,6 +100,15 @@ export const useServerStore = create<ServerState>()(
 			active: null,
 			collapsed: [],
 			pendingHostKey: null,
+			pendingKills: [],
+			addPendingKill: (serverId, key) =>
+				set((s) => ({ pendingKills: [...s.pendingKills, { serverId, key }] })),
+			clearPendingKills: (serverId, keys) =>
+				set((s) => ({
+					pendingKills: s.pendingKills.filter(
+						(p) => p.serverId !== serverId || (keys !== undefined && !keys.includes(p.key)),
+					),
+				})),
 			open: (serverId, agent, via) => {
 				const key = `ssh:${crypto.randomUUID()}`;
 				const tab: ServerTab = {
@@ -160,6 +182,7 @@ export const useServerStore = create<ServerState>()(
 				tabs: s.tabs.map((t) => ({ ...t, terminalId: null, dead: false, error: null })),
 				active: s.active,
 				collapsed: s.collapsed,
+				pendingKills: s.pendingKills,
 			}),
 			// sessionStorage outlives a renderer reload, which re-adopts the live
 			// PTYs, but not a restart of the app, whose PTYs are gone.

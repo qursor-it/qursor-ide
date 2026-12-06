@@ -114,7 +114,7 @@ test.describe('sidebar: In progress and the filter row', () => {
 		await expect(page.getByTestId('sidebar-live')).toHaveCount(0);
 	});
 
-	test('@smoke a server with SSH sessions open is in progress; the filter narrows the book', async ({
+	test('@smoke a server with tabs open is in progress; the filter narrows the book', async ({
 		page,
 	}) => {
 		await installMockBridge(page, {
@@ -127,7 +127,7 @@ test.describe('sidebar: In progress and the filter row', () => {
 		await page.goto('/');
 		await page.getByTestId('mode-servers').click();
 		await page.getByTestId('server-row-web01').dblclick();
-		await expect(page.getByTestId('live-server')).toContainText('web01 · 1 SSH session');
+		await expect(page.getByTestId('live-server')).toContainText('web01 · 1 SSH tab');
 
 		await page.getByTestId('sidebar').getByRole('searchbox').fill('db');
 		await expect(page.getByTestId('server-row-web01')).toHaveCount(0);

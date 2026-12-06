@@ -69,6 +69,7 @@ const SERVER_INFO: ServerMsg = {
 	features: [],
 };
 
+const RESET = new Uint8Array([0x1b, 0x63]);
 const flush = () => vi.advanceTimersByTimeAsync(0);
 const latest = () => FakeWebSocket.all[FakeWebSocket.all.length - 1];
 
@@ -162,13 +163,13 @@ describe('core client', () => {
 		expect(next.json()[1]).toMatchObject({
 			type: 'request',
 			method: 'terminal.attach',
-			params: { terminalId: 't1' },
+			params: { terminalId: 't1', snapshot: true },
 		});
 		next.answer('terminal.attach', { slot: 7 });
 		await flush();
 		expect(handle.slot).toBe(7);
 		next.receiveBinary(encodeFrame(Op.Output, 7, new Uint8Array([1, 2, 3])));
-		expect(out).toEqual([new Uint8Array([1, 2, 3])]);
+		expect(out).toEqual([RESET, new Uint8Array([1, 2, 3])]);
 	});
 
 	it('fails_in_flight_requests_on_close', async () => {
@@ -233,7 +234,7 @@ describe('core client', () => {
 		await flush();
 		expect(handle.slot).toBe(2);
 		third.receiveBinary(encodeFrame(Op.Output, 2, new Uint8Array([9])));
-		expect(out).toEqual([new Uint8Array([9])]);
+		expect(out).toEqual([RESET, new Uint8Array([9])]);
 	});
 
 	it('reattach_not_found_drops_the_terminal', async () => {
@@ -318,7 +319,7 @@ describe('core client', () => {
 		next.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([2])));
 		next.answer('terminal.attach', { slot: 1 });
 		await flush();
-		expect(out).toEqual([[1], [2]].map((b) => new Uint8Array(b)));
+		expect(out).toEqual([new Uint8Array([1]), RESET, new Uint8Array([2])]);
 	});
 
 	it('held_output_does_not_outlive_its_connection', async () => {
@@ -418,15 +419,87 @@ describe('core client', () => {
 		warn.mockRestore();
 	});
 
-	it('reconnect_does_not_request_a_snapshot', async () => {
+	it('a_reattach_resets_the_screen_then_draws_the_snapshot_then_output', async () => {
 		const { client, ws } = await connected();
-		const pending = client.attach('t1', () => undefined, { snapshot: true });
-		await flush();
-		ws.answer('terminal.attach', { slot: 1 });
-		await pending;
+		const { out } = await attach(client, ws, 't1', 1);
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([1])));
 		const next = await reconnect(ws);
-		expect(next.requests('terminal.attach')).toMatchObject([{ params: { terminalId: 't1' } }]);
-		expect(next.requests('terminal.attach')[0]).not.toHaveProperty('params.snapshot');
+		expect(next.requests('terminal.attach')).toMatchObject([
+			{ params: { terminalId: 't1', snapshot: true } },
+		]);
+		next.receiveBinary(encodeFrame(Op.SnapshotBegin, 2, new Uint8Array()));
+		next.receiveBinary(encodeFrame(Op.SnapshotData, 2, new Uint8Array([2])));
+		next.receiveBinary(encodeFrame(Op.SnapshotEnd, 2, new Uint8Array()));
+		next.receiveBinary(encodeFrame(Op.Output, 2, new Uint8Array([3])));
+		next.answer('terminal.attach', { slot: 2 });
+		await flush();
+		next.receiveBinary(encodeFrame(Op.Output, 2, new Uint8Array([4])));
+		expect(out).toEqual([[1], [0x1b, 0x63], [2], [3], [4]].map((b) => new Uint8Array(b)));
+	});
+
+	it('reattaches_run_one_at_a_time_and_snapshot_each_terminal_once', async () => {
+		const { client, ws } = await connected();
+		await attach(client, ws, 't1', 1);
+		await attach(client, ws, 't1', 1);
+		await attach(client, ws, 't2', 2);
+		const next = await reconnect(ws);
+		const params = () => next.requests('terminal.attach').map((r) => r.params);
+		expect(params()).toEqual([{ terminalId: 't1', snapshot: true }]);
+		next.answer('terminal.attach', { slot: 1 });
+		await flush();
+		expect(params()).toHaveLength(2);
+		expect(params()[1]).toEqual({ terminalId: 't1' });
+		next.answer('terminal.attach', { slot: 1 });
+		await flush();
+		next.fail('terminal.attach', { kind: 'NotFound', message: 'gone' });
+		await flush();
+		expect(params()).toHaveLength(3);
+		expect(params()[2]).toEqual({ terminalId: 't2', snapshot: true });
+	});
+
+	it('a_reattach_does_not_ask_a_snapshot_of_a_terminal_a_new_pane_is_attaching', async () => {
+		const { client, ws } = await connected();
+		await attach(client, ws, 't1', 1);
+		await attach(client, ws, 't2', 2);
+		const next = await reconnect(ws);
+		// A new pane of t2 asks while t1's re-attach is still on its way.
+		void client.attach('t2', () => undefined, { snapshot: true });
+		await flush();
+		const params = () => next.requests('terminal.attach').map((r) => r.params);
+		expect(params()).toEqual([{ terminalId: 't1', snapshot: true }, { terminalId: 't2' }]);
+		next.answer('terminal.attach', { slot: 2 });
+		const [first] = next.requests('terminal.attach');
+		next.receive({ type: 'response', requestId: first.requestId, result: { slot: 1 } });
+		await flush();
+		expect(params()[2]).toEqual({ terminalId: 't2' });
+	});
+
+	it('a_snapshot_whose_pane_left_goes_to_the_other_pane_with_its_reset', async () => {
+		const { client, ws } = await connected();
+		const one = await attach(client, ws, 't1', 1);
+		const two = await attach(client, ws, 't1', 1);
+		const next = await reconnect(ws);
+		one.handle.detach();
+		next.receiveBinary(encodeFrame(Op.SnapshotBegin, 3, new Uint8Array()));
+		next.receiveBinary(encodeFrame(Op.SnapshotData, 3, new Uint8Array([7])));
+		next.receiveBinary(encodeFrame(Op.SnapshotEnd, 3, new Uint8Array()));
+		next.answer('terminal.attach', { slot: 3 });
+		await flush();
+		expect(two.handle.slot).toBe(3);
+		expect(two.out).toEqual([RESET, new Uint8Array([7])]);
+		expect(next.requests('terminal.detach')).toEqual([]);
+	});
+
+	it('a_drop_during_the_reattaches_stops_the_old_chain', async () => {
+		const { client, ws } = await connected();
+		await attach(client, ws, 't1', 1);
+		await attach(client, ws, 't2', 2);
+		const second = await reconnect(ws);
+		expect(second.requests('terminal.attach')).toHaveLength(1);
+		const third = await reconnect(second);
+		await flush();
+		expect(second.requests('terminal.attach')).toHaveLength(1);
+		expect(third.requests('terminal.attach')).toHaveLength(1);
 	});
 
 	it('a_second_attach_on_one_connection_moves_the_stream_without_a_snapshot', async () => {
@@ -491,17 +564,20 @@ describe('core client', () => {
 		const one = await attach(client, ws, 't1', 1);
 		const two = await attach(client, ws, 't1', 1);
 		const next = await reconnect(ws);
-		const [req1, req2] = next.requests('terminal.attach');
+		const [req1] = next.requests('terminal.attach');
 		one.handle.detach();
 		next.receive({ type: 'response', requestId: req1.requestId, result: { slot: 3 } });
 		await flush();
 		next.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([1])));
+		// One at a time: the other pane's re-attach goes once the first is answered.
+		const req2 = next.requests('terminal.attach')[1];
 		next.receive({ type: 'response', requestId: req2.requestId, result: { slot: 3 } });
 		await flush();
 		next.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([2])));
 		expect(next.requests('terminal.detach')).toEqual([]);
 		expect(two.handle.slot).toBe(3);
-		expect(two.out).toEqual([[1], [2]].map((b) => new Uint8Array(b)));
+		// The first pane's re-attach brought the snapshot: the other pane has it.
+		expect(two.out).toEqual([RESET, new Uint8Array([1]), new Uint8Array([2])]);
 	});
 
 	it('a_bound_pane_disposed_while_the_other_reattaches_leaves_it_the_slot', async () => {
@@ -509,9 +585,10 @@ describe('core client', () => {
 		const one = await attach(client, ws, 't1', 1);
 		const two = await attach(client, ws, 't1', 1);
 		const next = await reconnect(ws);
-		const [req1, req2] = next.requests('terminal.attach');
+		const [req1] = next.requests('terminal.attach');
 		next.receive({ type: 'response', requestId: req1.requestId, result: { slot: 3 } });
 		await flush();
+		const req2 = next.requests('terminal.attach')[1];
 		one.handle.detach();
 		next.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([1])));
 		next.receive({ type: 'response', requestId: req2.requestId, result: { slot: 3 } });

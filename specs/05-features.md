@@ -16,7 +16,7 @@ fills its body. Collapsed, only the app rail remains.
 the mode's primary `+`: New session, New branch, New canvas, New server), then
 **In progress** while something is happening (sessions needing you or
 working, conflicts or an unfinished merge/rebase, unsaved canvases, server
-commands waiting for confirmation and servers with SSH sessions open), at most
+commands waiting for confirmation and servers with tabs open), at most
 five rows plus `N more…`, then the mode's sections under one uppercase
 heading. What follows describes the Sessions content.
 
@@ -9460,10 +9460,17 @@ repair the core). A core tab shows the core icon, coloured by the connection.
 - The shell starts in the server's start folder, or the login directory.
 - After a restart of the app the tab comes back disconnected, as every tab does
   (F45). Reconnect finds the same shell on the server by the tab's key.
-- Closing the tab, or deleting the server, ends its shell on the server.
+- Closing the tab, or deleting the server, ends its shell on the server. A
+  server deleted while not connected keeps its shells running (until P3 lists
+  a host's shells).
 - A restart of the server's core keeps the shell and its id: herdr keeps the
   process, and the core adopts it again from its `qursor.id` label. The tab
-  re-attaches by itself. Output written while it was detached is not replayed.
+  re-attaches by itself.
+- After a dropped connection the terminal is redrawn from the core's snapshot,
+  so output written while it was detached is shown (ADR-0133).
+- A core tab closed while its server is not connected leaves its shell to end
+  the next time you connect to that server; closing never logs in by itself.
+  The pending kill is remembered across restarts.
 - Agents are not offered on core tabs yet (P3).
 
 What the human sees when the host cannot be reached:
