@@ -151,9 +151,7 @@ pub fn run() {
 			// Read by the re-link callback below, which must not ask the window:
 			// that waits for the main thread, and the quit guard can hold it.
 			let window_focused = Arc::new(AtomicBool::new(
-				app.get_webview_window("main")
-					.and_then(|w| w.is_focused().ok())
-					.unwrap_or(false),
+				app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false),
 			));
 			{
 				let (core, focused) = (core.clone(), window_focused.clone());
