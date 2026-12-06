@@ -325,7 +325,7 @@ impl Herdr {
 				self.0.deliver(channel, kind, payload);
 			}
 		}
-		let killer = Killer { herdr: self.clone(), address: address.to_string() };
+		let killer = Killer { herdr: self.clone(), address: address.to_string(), pid };
 		let master = HerdrMaster {
 			herdr: self.clone(),
 			channel,
@@ -415,11 +415,16 @@ impl Write for ChanWriter {
 	}
 }
 
-/// Ends the program: herdr signals its process group, HUP then TERM then KILL.
+/// Ends the program and its whole session. herdr signals the shell's process
+/// group and the foreground one, HUP then TERM then KILL, but stops as soon as
+/// the shell has exited: a job that ignores HUP (started under `nohup`, or
+/// from a core that was) outlives it, reparented to PID 1 (#27).
 #[derive(Clone)]
 struct Killer {
 	herdr: Herdr,
 	address: String,
+	/// The shell's pid, which is also its session id: herdr `setsid`s it.
+	pid: Option<u32>,
 }
 
 impl std::fmt::Debug for Killer {
@@ -433,12 +438,68 @@ impl ChildKiller for Killer {
 		self.herdr
 			.call("terminal.kill", json!({ "terminal": self.address }))
 			.map(drop)
-			.map_err(|e| std::io::Error::other(format!("{e:#}")))
+			.map_err(|e| std::io::Error::other(format!("{e:#}")))?;
+		if let Some(sid) = self.pid {
+			end_session(sid);
+		}
+		Ok(())
 	}
 
 	fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
 		Box::new(self.clone())
 	}
+}
+
+/// What is left of session `sid`: TERM (and CONT, for a stopped job), then
+/// KILL after half a second. A session id is not reused while any member is
+/// alive, so only that terminal's processes match; one that ran `setsid`
+/// itself has left the session and is not touched, as with a local terminal.
+#[cfg(target_os = "linux")]
+fn end_session(sid: u32) {
+	let left = || session_members(sid);
+	let signal = |pids: &[i32], sig| {
+		for &pid in pids {
+			// SAFETY: plain kill(2) on a pid read from /proc; a stale one fails.
+			unsafe { libc::kill(pid, sig) };
+		}
+	};
+	let pids = left();
+	// herdr has ended the shell, the session's leader: a live process with its
+	// pid leads a new session that reused it, and nothing here is ours.
+	if pids.is_empty() || pids.contains(&(sid as i32)) {
+		return;
+	}
+	signal(&pids, libc::SIGTERM);
+	signal(&pids, libc::SIGCONT);
+	let deadline = std::time::Instant::now() + Duration::from_millis(500);
+	while std::time::Instant::now() < deadline {
+		if left().is_empty() {
+			return;
+		}
+		std::thread::sleep(Duration::from_millis(25));
+	}
+	signal(&left(), libc::SIGKILL);
+}
+
+/// shortcut: other platforms keep herdr's own kill only; herdr serves Linux
+/// servers (ADR-0131), so port this if a macOS host becomes a target.
+#[cfg(not(target_os = "linux"))]
+fn end_session(_sid: u32) {}
+
+/// Pids whose session (field 6 of `/proc/<pid>/stat`) is `sid`.
+#[cfg(target_os = "linux")]
+fn session_members(sid: u32) -> Vec<i32> {
+	let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+	dir.filter_map(|e| e.ok()?.file_name().to_str()?.parse::<i32>().ok())
+		.filter(|pid| {
+			let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
+				return false;
+			};
+			// The command name may hold spaces and parentheses: fields follow the last ')'.
+			let rest = stat.rsplit_once(')').map_or("", |(_, r)| r);
+			rest.split_whitespace().nth(3).and_then(|f| f.parse::<u32>().ok()) == Some(sid)
+		})
+		.collect()
 }
 
 struct HerdrChild {
