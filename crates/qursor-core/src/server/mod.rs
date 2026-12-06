@@ -712,7 +712,9 @@ impl Shared {
 					id: String,
 				}
 				let P { id } = parse(params)?;
-				terminals.kill(&id)?;
+				// A herdr kill waits for the program, and then its session, to end.
+				let terminals = terminals.clone();
+				blocking(move || terminals.kill(&id)).await?;
 				Ok(Value::Null)
 			}
 			"terminal.list" => to_value(terminals.list()),
@@ -746,7 +748,12 @@ impl Shared {
 			}
 			"shell.killForProject" => {
 				let ProjectParams { project_id } = parse(params)?;
-				terminals.kill_shells_for_project(&project_id);
+				let terminals = terminals.clone();
+				blocking(move || {
+					terminals.kill_shells_for_project(&project_id);
+					Ok(())
+				})
+				.await?;
 				Ok(Value::Null)
 			}
 			"session.start" => {

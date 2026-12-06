@@ -176,14 +176,18 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 
 		// A job that ignores SIGHUP, as one started under nohup does: herdr's own
 		// kill stops at the shell, and the core ends the rest of its session (#27).
-		let job =
-			frame::encode(Op::Input, slot, b"(trap '' HUP; exec sleep 8888) & echo JOB-$!-END\r");
+		// The pid is read after `-42`, which the echoed command line does not hold.
+		let job = frame::encode(
+			Op::Input,
+			slot,
+			b"(trap '' HUP; exec sleep 8888) & echo JOB-$!-$((6*7))\r",
+		);
 		ws.send(Message::Binary(job.into())).await.unwrap();
-		let out = read_text(&mut ws, slot, "-END").await;
+		let out = read_text(&mut ws, slot, "-42").await;
 		let job: i32 = out
 			.rsplit("JOB-")
 			.next()
-			.and_then(|s| s.split("-END").next())
+			.and_then(|s| s.split("-42").next())
 			.and_then(|s| s.trim().parse().ok())
 			.unwrap_or_else(|| panic!("no job pid in {out:?}"));
 
@@ -198,11 +202,15 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 			assert!(Instant::now() < deadline, "still live after a kill: {t}");
 			tokio::time::sleep(Duration::from_millis(100)).await;
 		}
+		// The session sweep is Linux only, where herdr serves (ADR-0131).
+		#[cfg(target_os = "linux")]
 		// SAFETY: signal 0 only checks that the pid exists.
 		while unsafe { libc::kill(job, 0) } == 0 {
 			assert!(Instant::now() < deadline, "the job {job} outlived its terminal");
 			tokio::time::sleep(Duration::from_millis(100)).await;
 		}
+		#[cfg(not(target_os = "linux"))]
+		let _ = job;
 	});
 }
 

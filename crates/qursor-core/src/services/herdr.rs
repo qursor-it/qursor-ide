@@ -435,11 +435,19 @@ impl std::fmt::Debug for Killer {
 
 impl ChildKiller for Killer {
 	fn kill(&mut self) -> std::io::Result<()> {
+		// Read now, not at open: herdr may have replaced a kept terminal's
+		// program since, under a new pid and so a new session.
+		let pid = self
+			.herdr
+			.call("terminal.get", json!({ "terminal": self.address }))
+			.ok()
+			.and_then(|t| t["pid"].as_u64().and_then(|p| u32::try_from(p).ok()))
+			.or(self.pid);
 		self.herdr
 			.call("terminal.kill", json!({ "terminal": self.address }))
 			.map(drop)
 			.map_err(|e| std::io::Error::other(format!("{e:#}")))?;
-		if let Some(sid) = self.pid {
+		if let Some(sid) = pid {
 			end_session(sid);
 		}
 		Ok(())
