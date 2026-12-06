@@ -292,6 +292,12 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
   lo chiede di nuovo, quindi un core remoto riavviato viene ritrovato.
 - Un login `system` (client ssh di sistema) non può aprire il tunnel: errore
   esplicito.
+- Il server diventa un host solo per scelta dell'utente (`coreHost`, F51,
+  ADR-0132): l'app non fa mai un login per scoprirlo.
+- Nel client, un errore di `host.connect` che un nuovo tentativo non cambia
+  (`NotFound`, `HostKey`, `Unauthenticated`, `InvalidInput`, `Conflict`) porta lo
+  stato a `failed`, senza nuovi tentativi. Una connessione persa riprova con
+  backoff. Riconnetti crea un client nuovo.
 
 ### 6. Versioni e aggiornamenti (come Paseo)
 

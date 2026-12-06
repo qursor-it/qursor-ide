@@ -9370,6 +9370,7 @@ for the pane and wraps the markers, and the "is it at rest" check asks tmux
 (`#{alternate_on} #{pane_current_command}`) over an exec channel.
 
 **Commands.** `server_end_tab`. Column `servers.persistent` (migration 9006).
+A server that is a host (F51) does not use tmux.
 
 ## F50 — An agent hands work off to a new session
 
@@ -9440,3 +9441,38 @@ After a restart the parent delegates again.
 
 **Command.** `list_delegations(projectId)` → `{ active, retired }`: the live
 delegations, and the child sessions retired this run.
+
+## F51 — A server as a host
+
+**Decision.** ADR-0132 (after ADR-0131).
+
+A server's form has a second **Sessions** box: **Run tabs on the server's Qursor
+core (installed with scripts/server/install.sh)**, for library logins only. It
+turns the tmux box off: the core keeps the shells itself. The flag is
+`servers.core_host` (migration 9009) and `coreHost` in a `.server` file.
+
+A host's row in the address book shows a **CORE** badge. Double-click or Enter
+opens a **core tab**: its shell runs on the server's core, reached through
+`host.connect` and an SSH tunnel (local-core spec §5c). The row's menu has
+**Open on the server's core** and **New SSH tab**, a plain login (to install or
+repair the core). A core tab shows the core icon, coloured by the connection.
+
+- The shell starts in the server's start folder, or the login directory.
+- After a restart of the app the tab comes back disconnected, as every tab does
+  (F45). Reconnect finds the same shell on the server by the tab's key.
+- Closing the tab, or deleting the server, ends its shell on the server.
+- Agents are not offered on core tabs yet (P3).
+
+What the human sees when the host cannot be reached:
+
+| Connection | Shown |
+|---|---|
+| connecting, after a drop | a banner above the terminal: "{server} is unreachable, retrying. Your shell keeps running on the server; typing is paused." · Reconnect · New SSH tab |
+| failed | the error; for a server with no core, "Install it with scripts/server/install.sh, or open an SSH tab"; for an untrusted host key, "open an SSH tab once to trust it" · Reconnect · New SSH tab |
+
+A failed connection is not retried: no core, an untrusted host key, a refused
+login or another protocol would fail the same way, and each try is an SSH login.
+A dropped connection is retried with backoff.
+
+**Methods.** On the host's core: `terminal.list`, `shell.spawn` (an empty `cwd`
+is the login directory), `terminal.kill`. On the local core: `host.connect`.
