@@ -12,6 +12,7 @@ import { coreClient } from '@lib/core/client';
 import { formatError, isAppError } from '@lib/errors';
 import { cmd } from '@lib/tauri';
 import { type ServerTab, useServerStore } from '@store/serverStore';
+import { flushPendingKills, type RunningShell } from '@components/servers/pendingKills';
 
 /** Answers to host-key prompts, keyed by tab: `true` trusts the fingerprint. */
 const hostKeyAnswers = new Map<string, (trust: boolean) => void>();
@@ -67,6 +68,8 @@ async function ensureShell(
  * running under this tab's key if there is one, as after a restart of the app,
  * else a new one in the server's start folder or the login directory.
  */
+const isOpen = (key: string) => useServerStore.getState().tabs.some((t) => t.key === key);
+
 async function ensureCoreShell(
 	tabKey: string,
 	serverId: string,
@@ -77,7 +80,10 @@ async function ensureCoreShell(
 	const live = useServerStore.getState().tabs.find((t) => t.key === tabKey)?.terminalId;
 	if (live) return live;
 	const host = coreClient(serverId);
-	const running = await host.request<{ id: string; clientKey?: string | null }[]>('terminal.list');
+	const running = await host.request<RunningShell[]>('terminal.list');
+	void flushPendingKills(host, serverId, running);
+	// Closed while connecting: its kill was left for later, so nothing may start.
+	if (!isOpen(tabKey)) throw new Error('the tab was closed');
 	let id = running.find((t) => t.clientKey === tabKey)?.id;
 	if (!id) {
 		({ id } = await host.request<{ id: string }>('shell.spawn', {
@@ -87,6 +93,10 @@ async function ensureCoreShell(
 			cols,
 			rows,
 		}));
+		if (!isOpen(tabKey)) {
+			await host.request('terminal.kill', { id }).catch(() => {});
+			throw new Error('the tab was closed');
+		}
 	}
 	useServerStore.getState().attach(tabKey, id);
 	return id;

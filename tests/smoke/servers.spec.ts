@@ -638,11 +638,53 @@ test.describe('servers', () => {
 		await expect(tabs).toHaveCount(2);
 		await expect(tabs.nth(1).getByTestId('core-mark')).toHaveCount(0);
 		await expect.poll(async () => (await calls(page, 'server_open_shell')).length).toBe(1);
+		await expect(page.getByTestId('live-server')).toContainText('1 SSH tab · 1 core tab');
 
 		await tabs.nth(0).getByRole('button', { name: 'Close web01' }).click();
 		await expect.poll(async () => (await calls(page, 'terminal_kill')).length).toBe(1);
 		const [kill] = await calls(page, 'terminal_kill');
 		expect(kill.args).toMatchObject({ hostId: 's1' });
+	});
+
+	test('@smoke a core tab closed while not connected ends its shell on the next connection', async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			const tab = { key: 'ssh:old', serverId: 's1', terminalId: null, dead: false, via: 'core' };
+			localStorage.setItem(
+				'qursor.servers',
+				JSON.stringify({ state: { tabs: [tab], active: 'ssh:old', collapsed: [] }, version: 0 }),
+			);
+		});
+		const shell = {
+			id: 'host-shell',
+			sessionId: null,
+			projectId: 'host:s1',
+			status: 'running',
+			lastActivity: 0,
+			kind: 'shell',
+			clientKey: 'ssh:old',
+			cwd: '/var/www',
+		};
+		await installMockBridge(page, { serverBook: hostBook, liveTerminals: [shell] });
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await expect(page.getByText('Not connected since Qursor was restarted.')).toBeVisible();
+		// Closing does not log in to end it: that is the human's act (F45).
+		await page.getByRole('button', { name: 'Close web01' }).click();
+		await expect(page.getByTestId('server-tab')).toHaveCount(0);
+		const pending = () =>
+			page.evaluate(
+				() => JSON.parse(localStorage.getItem('qursor.servers') ?? '{}').state?.pendingKills,
+			);
+		await expect.poll(pending).toEqual([{ serverId: 's1', key: 'ssh:old' }]);
+		expect(await calls(page, 'terminal_kill')).toHaveLength(0);
+
+		await page.getByTestId('server-row-web01').dblclick();
+		await expect.poll(async () => (await calls(page, 'terminal_kill')).length).toBe(1);
+		const [kill] = await calls(page, 'terminal_kill');
+		expect(kill.args).toMatchObject({ hostId: 's1', id: 'host-shell' });
+		await expect.poll(pending).toEqual([]);
 	});
 
 	test('@smoke a host with no core says how to install it, and offers SSH', async ({ page }) => {

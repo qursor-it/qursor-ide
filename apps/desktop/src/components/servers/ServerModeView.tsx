@@ -67,9 +67,10 @@ import {
 } from '@components/layout/SidebarParts';
 import { agentName } from '@lib/agents';
 import { answerHostKey, reconnectTab, ServerTerminal } from '@components/servers/ServerTerminal';
+import { flushPendingKills, type RunningShell } from '@components/servers/pendingKills';
 import { disposeTerminal } from '@components/terminal/Terminal';
 import { useHostStatus } from '@hooks/useCoreStatus';
-import { coreClient, dropCoreClient, peekCoreClient } from '@lib/core/client';
+import { type CoreClient, coreClient, dropCoreClient, peekCoreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
@@ -100,9 +101,11 @@ function ProdBadge() {
 /** End a core tab's shell on the server (F51), on the connection this window
  *  already has: closing a tab never logs in. A tab restored after a restart
  *  has no id yet, so the shell is found by the tab's key. */
-async function killOnCore(tab: ServerTab): Promise<void> {
+/** End a core tab's shell on its host; false when the host is not connected,
+ *  which this never changes: connecting is the human's act (F45). */
+async function killOnCore(tab: ServerTab): Promise<boolean> {
 	const host = peekCoreClient(tab.serverId);
-	if (host?.status().state !== 'connected') return;
+	if (host?.status().state !== 'connected') return false;
 	let id = tab.terminalId;
 	if (!id) {
 		const running =
@@ -110,20 +113,41 @@ async function killOnCore(tab: ServerTab): Promise<void> {
 		id = running.find((t) => t.clientKey === tab.key)?.id ?? null;
 	}
 	if (id) await host.request('terminal.kill', { id });
+	return true;
+}
+
+/** Run the server's pending kills when `host` next connects; never connects. */
+function whenConnected(host: CoreClient, serverId: string) {
+	const off = host.onStatus((s) => {
+		if (s.state === 'connecting') return;
+		off();
+		if (s.state !== 'connected') return;
+		host
+			.request<RunningShell[]>('terminal.list')
+			.then((running) => flushPendingKills(host, serverId, running))
+			.catch(() => {});
+	});
 }
 
 /** Close a tab: its shell is hung up and its terminal thrown away. */
 function closeServerTab(key: string, persistent = false) {
 	const tab = useServerStore.getState().tabs.find((t) => t.key === key);
-	// shortcut: a core tab closed while its host is unreachable, or before this
-	// window reconnected to it, leaves the shell running there; a host-wide list
-	// of shells (P3) would let the human end it later.
+	// A core tab closed while its host is not connected leaves its shell to end
+	// on the next connection the human makes (F51).
+	// shortcut: a server deleted before it is connected again keeps that shell;
+	// a host-wide list of shells (P3) would let the human end it.
 	if (tab?.via === 'core') {
 		const last = !useServerStore
 			.getState()
 			.tabs.some((t) => t.key !== key && t.serverId === tab.serverId && t.via === 'core');
+		const later = () => {
+			useServerStore.getState().addPendingKill(tab.serverId, key);
+			// A connection already retrying is the human's: end it once it is back.
+			const host = peekCoreClient(tab.serverId);
+			if (!last && host) whenConnected(host, tab.serverId);
+		};
 		killOnCore(tab)
-			.catch(() => {})
+			.then((ended) => ended || later(), later)
 			.finally(() => last && dropCoreClient(tab.serverId));
 	} else if (tab?.terminalId) cmd.terminalKill(tab.terminalId).catch(() => {});
 	// Closing a persistent tab is the gesture that ends its tmux session (F49);
@@ -610,7 +634,7 @@ export function ServerBook() {
 	const projects = flatProjects(sidebar.data ?? []);
 
 	// In progress (ADR-0117): agent commands waiting for your yes or no first
-	// (ADR-0110), then each server with SSH sessions open.
+	// (ADR-0110), then each server with tabs open.
 	const nameOf = new Map(servers.map((s) => [s.id, s]));
 	const openOn = [...new Set(tabs.filter((t) => !t.dead).map((t) => t.serverId))];
 	const live = [
@@ -630,6 +654,9 @@ export function ServerBook() {
 		)),
 		...openOn.map((id) => {
 			const open = tabs.filter((t) => t.serverId === id && !t.dead);
+			const core = open.filter((t) => t.via === 'core').length;
+			const count = (n: number, kind: string) =>
+				n ? [`${n} ${kind} tab${n === 1 ? '' : 's'}`] : [];
 			const s = nameOf.get(id);
 			return (
 				<LiveRow
@@ -641,7 +668,7 @@ export function ServerBook() {
 						/>
 					}
 					label={s?.name ?? id}
-					detail={`${open.length} SSH session${open.length === 1 ? '' : 's'}`}
+					detail={[...count(open.length - core, 'SSH'), ...count(core, 'core')].join(' · ')}
 					onClick={() => open[0] && activate(open[0].key)}
 				/>
 			);
@@ -866,7 +893,15 @@ function DeleteServerDialog({ server, onClose }: { server: Server | null; onClos
 				.getState()
 				.tabs.filter((t) => t.serverId === id && t.via === 'core');
 			await Promise.allSettled(onCore.map(killOnCore));
+			const host = peekCoreClient(id);
+			if (host?.status().state === 'connected') {
+				await host
+					.request<RunningShell[]>('terminal.list')
+					.then((running) => flushPendingKills(host, id, running))
+					.catch(() => {});
+			}
 			await cmd.deleteServer(id);
+			useServerStore.getState().clearPendingKills(id);
 			dropCoreClient(id);
 		},
 		onSuccess: (_v, id) => {
@@ -944,7 +979,7 @@ function HostKeyDialog({ servers }: { servers: Server[] }) {
 	);
 }
 
-/** The Server mode's row of the top bar: one tab per SSH session. */
+/** The Server mode's row of the top bar: one tab per SSH or core tab. */
 export function ServerTabs() {
 	const book = useServerBook();
 	const tabs = useServerStore((s) => s.tabs);
@@ -956,7 +991,7 @@ export function ServerTabs() {
 	return (
 		<div
 			role="tablist"
-			aria-label="SSH sessions"
+			aria-label="Server tabs"
 			className="scrollbar-hairline flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
 			onWheel={wheelScrollsX}
 		>
