@@ -1285,6 +1285,16 @@ mod tests {
 			ws.send(Message::Text(hello.to_string().into())).await.unwrap();
 			let info = next_json(&mut ws).await;
 			assert_eq!(info["features"], json!(["service"]), "{info}");
+
+			// No record there: "no core", which the client does not retry (ADR-0132).
+			let missing = shared
+				.remote_rpc(
+					"host.connect",
+					json!({"serverId": saved.id, "dataDir": "/nonexistent-qursor"}),
+				)
+				.await
+				.expect("a remote method");
+			assert!(matches!(missing, Err(crate::error::AppError::NotFound(_))), "{missing:?}");
 		});
 	}
 }

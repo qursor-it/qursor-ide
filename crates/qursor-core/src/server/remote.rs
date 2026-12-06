@@ -11,6 +11,9 @@ use crate::error::{AppError, AppResult};
 use crate::models::{Server, ServerBook, ServerInput, ServerSource, Tunnel};
 use crate::services::{servers, ssh};
 
+/// What `host.connect` reads back when the server has no core record.
+const NO_CORE: &str = "QURSOR_NO_CORE";
+
 type ConnFuture = std::pin::Pin<
 	Box<dyn std::future::Future<Output = AppResult<std::sync::Arc<ssh::Connection>>> + Send>,
 >;
@@ -93,7 +96,10 @@ impl Shared {
 		}
 		// New credentials or a new address take effect on the next login; an idle
 		// connection is dropped so that login happens now, an open tab keeps its own.
-		if !self.core.terminals.has_ssh_for(&saved.id) {
+		// A host's core tabs (F51) ride the `host:` tunnel, not a terminal here.
+		if !self.core.terminals.has_ssh_for(&saved.id)
+			&& !self.core.tunnels.is_running(&format!("host:{}", saved.id))
+		{
 			self.core.ssh.disconnect(&saved.id);
 		}
 		to_value(self.flagged(saved))
@@ -204,9 +210,16 @@ impl Shared {
 		};
 		let conn = self.connection_to(&server_id);
 		let c = conn().await?;
-		let text = ssh::sftp::exec_output(&c, &format!("cat {record}"))
-			.await
-			.map_err(|_| AppError::NotFound(format!("no Qursor core runs on {}", server.name)))?;
+		// Exit 0 either way, so only a missing record says "no core": a channel
+		// that failed is a lost connection, which the client retries (ADR-0132).
+		let text = ssh::sftp::exec_output(
+			&c,
+			&format!("if [ -r {record} ]; then cat {record}; else echo {NO_CORE}; fi"),
+		)
+		.await?;
+		if text.trim() == NO_CORE {
+			return Err(AppError::NotFound(format!("no Qursor core runs on {}", server.name)));
+		}
 		#[derive(Deserialize)]
 		#[serde(rename_all = "camelCase")]
 		struct Record {

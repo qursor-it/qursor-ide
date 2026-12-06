@@ -112,6 +112,8 @@ const MIGRATIONS: &[(&str, &str)] = &[
 	("9007_server_persistent", include_str!("migrations/9007_server_persistent.sql")),
 	// Delegates are disposable (F50, ADR-0126): their sessions stay out of every list.
 	("9008_delegate_sessions", include_str!("migrations/9008_delegate_sessions.sql")),
+	// Servers whose tabs run on their own qursor-core (F51). Fork-only.
+	("9009_server_core_host", include_str!("migrations/9009_server_core_host.sql")),
 ];
 
 /// Migrations that need the connection to themselves, with foreign keys off.

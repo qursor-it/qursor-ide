@@ -190,6 +190,21 @@ pub struct ShellSpawnOpts {
 	pub rows: u16,
 }
 
+/// A shell's folder as a server's start folder writes it (F51): empty is the
+/// login directory, and `~` is the home folder, which a plain SSH tab's shell
+/// expands itself but a spawn would take literally.
+fn shell_cwd(cwd: String) -> Option<String> {
+	let home = || dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
+	match cwd.as_str() {
+		"" => None,
+		"~" => home(),
+		c => match c.strip_prefix("~/") {
+			Some(rest) => home().map(|h| format!("{h}/{rest}")),
+			None => Some(cwd),
+		},
+	}
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalStatusDto {
@@ -2133,7 +2148,7 @@ impl TerminalManager {
 				session_id: None,
 				client_key: Some(opts.client_key),
 				project_id: opts.project_id,
-				cwd: Some(opts.cwd),
+				cwd: shell_cwd(opts.cwd),
 				cols: opts.cols,
 				rows: opts.rows,
 				initial_prompt: None,
@@ -3754,6 +3769,15 @@ fn now_ms() -> i64 {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn a_shell_folder_of_empty_or_tilde_is_the_home_folder() {
+		let home = dirs::home_dir().unwrap().to_string_lossy().into_owned();
+		assert_eq!(super::shell_cwd(String::new()), None);
+		assert_eq!(super::shell_cwd("~".into()), Some(home.clone()));
+		assert_eq!(super::shell_cwd("~/app".into()), Some(format!("{home}/app")));
+		assert_eq!(super::shell_cwd("/srv".into()), Some("/srv".into()));
+	}
+
 	use super::*;
 	use std::sync::{Arc, Mutex as StdMutex};
 
