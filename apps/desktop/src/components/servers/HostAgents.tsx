@@ -23,6 +23,7 @@ import { agentName } from '@lib/agents';
 import { coreClient, dropCoreClient, peekCoreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
 import { queryKeys } from '@lib/queryKeys';
+import { useGitModeStore } from '@store/gitModeStore';
 import { type ServerTab, useServerStore } from '@store/serverStore';
 
 /** The agents a host can run in this slice (ADR-0136). */
@@ -72,6 +73,8 @@ export function NewHostAgentDialog({
 				cwd: project.realPath,
 			});
 			allowStart(key);
+			// The agent spawns when its tab mounts, and tabs mount only in Server mode.
+			useGitModeStore.getState().setMode('servers');
 			void qc.invalidateQueries({ queryKey: queryKeys.hostProjects(s.id) });
 		},
 		onSuccess: close,

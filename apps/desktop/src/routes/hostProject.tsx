@@ -28,7 +28,7 @@ function HostProjectView() {
 	const tabs = useServerStore((s) => s.tabs);
 	const [starting, setStarting] = useState(false);
 	const agents = useQuery({
-		queryKey: ['host-sessions', serverId],
+		queryKey: queryKeys.hostAgents(serverId),
 		enabled: status?.state === 'connected',
 		refetchInterval: 3_000,
 		queryFn: async () => {

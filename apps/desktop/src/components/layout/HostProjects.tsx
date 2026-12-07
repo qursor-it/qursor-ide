@@ -28,10 +28,12 @@ export function useHostProjects(serverId: string) {
 }
 
 function HostSection({ server, term }: { server: Server; term: string }) {
+	const status = useHostStatus(server.id);
 	const projects = useHostProjects(server.id);
 	const q = term.trim().toLowerCase();
 	const shown = (projects.data ?? []).filter((p) => !q || p.displayName.toLowerCase().includes(q));
-	if (!projects.data || shown.length === 0) return null;
+	// A disabled query keeps its cache: the status, not the data, says connected.
+	if (status?.state !== 'connected' || shown.length === 0) return null;
 	return (
 		<section data-testid="host-projects" data-server={server.name} className="mt-3">
 			<SidebarSectionHeader title={server.name} />

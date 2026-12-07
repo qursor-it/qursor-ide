@@ -889,5 +889,14 @@ test.describe('servers', () => {
 		await view.getByTestId('host-project-agent').click();
 		await expect(page.getByTestId('server-mode')).toBeVisible();
 		await expect(page.getByTestId('server-tab').filter({ hasText: 'web01 · app' })).toHaveCount(1);
+
+		// Start from the page: the agent spawns only when its tab mounts, in Server mode.
+		await page.getByTestId('mode-sessions').click();
+		await section.getByTestId('host-project').click();
+		await view.getByRole('button', { name: 'New agent session' }).click();
+		await expect(page.getByTestId('host-agent-path')).toHaveValue('/srv/app');
+		await page.getByRole('button', { name: 'Start' }).click();
+		await expect(page.getByTestId('server-mode')).toBeVisible();
+		await expect(page.getByTestId('server-tab').filter({ hasText: 'web01 · app' })).toHaveCount(2);
 	});
 });
