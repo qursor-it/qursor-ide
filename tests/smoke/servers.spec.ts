@@ -790,6 +790,9 @@ test.describe('servers', () => {
 		await d.getByTestId('host-agent-browse').click();
 		const folder = d.getByTestId('host-agent-folder');
 		await expect(folder).toHaveText(['app', 'data']);
+		// Browse on the same folder asks again: it is the retry after an error.
+		await d.getByTestId('host-agent-browse').click();
+		await expect.poll(async () => (await calls(page, 'sftp_list')).length).toBe(2);
 		await expect(d.getByText('notes.txt')).toHaveCount(0);
 		await folder.first().focus();
 		await page.keyboard.press('Enter');

@@ -139,7 +139,12 @@ export function NewHostAgentDialog({
 						type="button"
 						variant="outline"
 						data-testid="host-agent-browse"
-						onClick={() => setBrowsing(path.trim() || server?.startDir || '')}
+						onClick={() => {
+							const dir = path.trim() || server?.startDir || '';
+							// The same folder again asks again: after an error, Browse is the retry.
+							if (dir === browsing) void listing.refetch();
+							else setBrowsing(dir);
+						}}
 					>
 						Browse
 					</Button>
