@@ -9501,6 +9501,14 @@ A host's menu also has **New agent session…** and **Sessions on this server…
   close those tabs to leave the agents running.
 - Resume is offered with Reconnect on every ended agent tab; on an agent that is
   still running it only attaches.
+- **A host's projects in the Workspace sidebar** (ADR-0137). While a host has a
+  core tab in this window, the sidebar shows a section with the server's name
+  and the host's projects (`project.list`), filtered by the sidebar's search.
+  A row opens the project's page: its folder on the server, its live agents (a
+  click opens or shows the agent's tab in Server mode) and **New agent
+  session** in that folder. The side panel says "Not available on a remote
+  host." in every tab. With no core tab, there is no section and nothing asks
+  the host.
 
 What the human sees when the host cannot be reached:
 
@@ -9514,5 +9522,5 @@ login or another protocol would fail the same way, and each try is an SSH login.
 A dropped connection is retried with backoff.
 
 **Methods.** On the host's core: `terminal.list`, `shell.spawn` (an empty `cwd`
-is the login directory), `terminal.kill`, `project.add`, `session.start`,
+is the login directory), `terminal.kill`, `project.add`, `project.list`, `session.start`,
 `terminal.spawn`. On the local core: `host.connect`.

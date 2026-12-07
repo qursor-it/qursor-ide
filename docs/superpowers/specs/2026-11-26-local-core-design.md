@@ -306,7 +306,9 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
   esiste sul server, idempotente; stessa regola di `add_project` dell'app), poi
   `session.start` e `terminal.spawn` come in locale. `terminal.spawn` accetta
   `clientKey`, salvato come label `qursor.key`: la scheda ritrova il suo agente
-  in `terminal.list` dopo un riavvio dell'app o del core.
+  in `terminal.list` dopo un riavvio dell'app o del core. `project.list`
+  restituisce i progetti dell'host; l'app lo chiede solo su una connessione
+  che una scheda core ha già (ADR-0137).
 
 ### 6. Versioni e aggiornamenti (come Paseo)
 
