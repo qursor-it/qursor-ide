@@ -24,7 +24,7 @@ export interface ServerTab {
 }
 
 /** An agent session on a host's core, in that core's project (ADR-0136). */
-export interface HostSession {
+interface HostSession {
 	sessionId: string;
 	projectId: string;
 	agent: AgentId;

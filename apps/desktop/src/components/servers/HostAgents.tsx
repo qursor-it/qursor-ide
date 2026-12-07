@@ -20,12 +20,21 @@ import { AgentMark } from '@components/layout/AgentMark';
 import { allowStart } from '@components/servers/ServerTerminal';
 import { disposeTerminal } from '@components/terminal/Terminal';
 import { agentName } from '@lib/agents';
-import { coreClient, peekCoreClient } from '@lib/core/client';
+import { coreClient, dropCoreClient, peekCoreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
 import { type ServerTab, useServerStore } from '@store/serverStore';
 
 /** The agents a host can run in this slice (ADR-0136). */
 const HOST_AGENTS: AgentId[] = ['claude', 'codex'];
+
+/** A dialog's connection is dropped unless a core tab of the server uses it. */
+function releaseUnused(serverId: string | undefined): void {
+	if (!serverId) return;
+	const used = useServerStore
+		.getState()
+		.tabs.some((t) => t.serverId === serverId && t.via === 'core');
+	if (!used) dropCoreClient(serverId);
+}
 
 const folderName = (path: string) => path.split('/').filter(Boolean).pop() ?? path;
 
@@ -40,6 +49,10 @@ export function NewHostAgentDialog({
 }) {
 	const [agent, setAgent] = useState<AgentId>('claude');
 	const [path, setPath] = useState('');
+	const close = () => {
+		releaseUnused(server?.id);
+		onClose();
+	};
 	const start = useMutation({
 		mutationFn: async (s: Server) => {
 			const host = coreClient(s.id);
@@ -56,7 +69,7 @@ export function NewHostAgentDialog({
 			});
 			allowStart(key);
 		},
-		onSuccess: onClose,
+		onSuccess: close,
 	});
 	return (
 		<Dialog
@@ -64,7 +77,7 @@ export function NewHostAgentDialog({
 			onOpenChange={(o) => {
 				if (o) return;
 				start.reset();
-				onClose();
+				close();
 			}}
 		>
 			<DialogContent data-testid="host-agent-dialog">
@@ -104,7 +117,7 @@ export function NewHostAgentDialog({
 					/>
 					{start.error && <p className="text-sm text-destructive">{formatError(start.error)}</p>}
 					<DialogFooter>
-						<Button type="button" variant="outline" onClick={onClose}>
+						<Button type="button" variant="outline" onClick={close}>
 							Cancel
 						</Button>
 						<Button type="submit" disabled={!path.trim() || start.isPending}>
@@ -126,6 +139,10 @@ export function HostSessionsDialog({
 	onClose: () => void;
 }) {
 	const tabs = useServerStore((s) => s.tabs);
+	const close = () => {
+		releaseUnused(server?.id);
+		onClose();
+	};
 	const list = useQuery({
 		queryKey: ['host-sessions', server?.id],
 		enabled: server !== null,
@@ -149,10 +166,10 @@ export function HostSessionsDialog({
 			agent: t.agent ?? 'claude',
 			cwd: t.cwd,
 		});
-		onClose();
+		close();
 	};
 	return (
-		<Dialog open={server !== null} onOpenChange={(o) => !o && onClose()}>
+		<Dialog open={server !== null} onOpenChange={(o) => !o && close()}>
 			<DialogContent data-testid="host-sessions-dialog">
 				<DialogHeader>
 					<DialogTitle>Sessions on {server?.name}</DialogTitle>

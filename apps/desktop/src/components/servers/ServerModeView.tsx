@@ -122,8 +122,16 @@ async function killOnCore(tab: ServerTab): Promise<boolean> {
 	let id = tab.terminalId;
 	if (!id) {
 		const running =
-			await host.request<{ id: string; clientKey?: string | null }[]>('terminal.list');
-		id = running.find((t) => t.clientKey === tab.key)?.id ?? null;
+			await host.request<{ id: string; clientKey?: string | null; sessionId?: string | null }[]>(
+				'terminal.list',
+			);
+		// A host agent opened from the host's list keeps the key of the tab that started it.
+		id =
+			running.find(
+				(t) =>
+					t.clientKey === tab.key ||
+					(tab.hostSession !== undefined && t.sessionId === tab.hostSession.sessionId),
+			)?.id ?? null;
 	}
 	if (id) await host.request('terminal.kill', { id });
 	return true;
@@ -350,7 +358,7 @@ export function ServerModeView() {
 									{tab.error ?? (tab.hostSession ? HOST_SESSION_ENDED : 'The session ended.')}
 									{tab.via === 'core' && coreHint(tab.error ?? undefined)}
 									<div className="flex gap-2">
-										{tab.hostSession && (!tab.error || tab.error === HOST_SESSION_ENDED) && (
+										{tab.hostSession && (
 											<Button
 												size="sm"
 												data-testid="host-resume"
@@ -851,7 +859,11 @@ export function ServerBook() {
 				projects={projects}
 			/>
 			<DeleteServerDialog server={deleting} onClose={() => setDeleting(null)} />
-			<NewHostAgentDialog server={startingAgent} onClose={() => setStartingAgent(null)} />
+			<NewHostAgentDialog
+				key={startingAgent?.id ?? 'none'}
+				server={startingAgent}
+				onClose={() => setStartingAgent(null)}
+			/>
 			<HostSessionsDialog server={listing} onClose={() => setListing(null)} />
 		</div>
 	);
@@ -957,6 +969,12 @@ function DeleteServerDialog({ server, onClose }: { server: Server | null; onClos
 					.getState()
 					.tabs.filter((t) => t.serverId === id && t.via !== 'core');
 				await Promise.allSettled(tabs.map((t) => cmd.serverEndTab(id, t.key)));
+			}
+			// Its agents must end with it, and only a connected core can end them.
+			if (agentTabs.length > 0 && peekCoreClient(id)?.status().state !== 'connected') {
+				throw new Error(
+					`Connect to ${server?.name ?? 'the server'} first to end its agent sessions, or close their tabs to leave them running.`,
+				);
 			}
 			// Its core tabs' shells end with it too, while its core can still be reached.
 			const onCore = useServerStore
