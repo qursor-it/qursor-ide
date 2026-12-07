@@ -28,6 +28,7 @@ supportare per l'MVP.
 
 ```bash
 # sul VPS, come utente normale
+curl -fsSLO https://raw.githubusercontent.com/qursor-it/qursor-ide/v<X.Y.Z>/scripts/server/install.sh
 sh install.sh --version <X.Y.Z>   # scarica core (dal rilascio) + herdr fissato, controlla SHA-256
 qursor-core install      # unità systemd --user, linger, prima migrazione del DB
 qursor-core status       # servizio, versione, versione Herdr, sessioni vive, spazio
