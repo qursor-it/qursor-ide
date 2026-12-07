@@ -9484,6 +9484,9 @@ A host's menu also has **New agent session…** and **Sessions on this server…
   (`session.start`) and starts the agent in a core tab (`terminal.spawn` with
   the tab's key as `clientKey`). The tab shows the agent's mark and
   "{server} · {folder}". The local projects do not change.
+- **Browse** in that dialog lists the folders on the server over SFTP, with the
+  login F47 already uses (ADR-0138). Nothing is listed until it is pressed. A
+  folder row puts its path in the field and lists it; `..` goes up.
 - The agent uses its normal folder on the server (`~/.claude`, `~/.codex`). The
   first time, the human logs in inside the terminal with the agent's own
   prompt; Qursor never reads or copies those files. A missing CLI is the
@@ -9523,4 +9526,4 @@ A dropped connection is retried with backoff.
 
 **Methods.** On the host's core: `terminal.list`, `shell.spawn` (an empty `cwd`
 is the login directory), `terminal.kill`, `project.add`, `project.list`, `session.start`,
-`terminal.spawn`. On the local core: `host.connect`.
+`terminal.spawn`. On the local core: `host.connect`, `sftp.list`.
