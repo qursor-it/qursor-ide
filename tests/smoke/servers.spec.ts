@@ -757,6 +757,47 @@ test.describe('servers', () => {
 		expect(await calls(page, 'terminal_kill')).toHaveLength(0);
 	});
 
+	test('@smoke Browse lists the host folders only when pressed', async ({ page }) => {
+		const entry = (name: string, isDir: boolean) => ({
+			name,
+			isDir,
+			isSymlink: false,
+			size: 0,
+			mtime: null,
+		});
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			remoteDirs: {
+				'/srv': {
+					path: '/srv',
+					entries: [entry('app', true), entry('notes.txt', false)],
+					truncated: false,
+				},
+				'/srv/app': { path: '/srv/app', entries: [], truncated: false },
+			},
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-new-agent');
+		const d = page.getByTestId('host-agent-dialog');
+		await d.getByTestId('host-agent-path').fill('/srv');
+		expect(await calls(page, 'sftp_list')).toHaveLength(0);
+
+		await d.getByTestId('host-agent-browse').click();
+		const folder = d.getByTestId('host-agent-folder');
+		await expect(folder).toHaveText('app');
+		await expect(d.getByText('notes.txt')).toHaveCount(0);
+		await folder.focus();
+		await page.keyboard.press('Enter');
+		await expect(d.getByTestId('host-agent-path')).toHaveValue('/srv/app');
+		await expect(d).toBeVisible();
+
+		await d.getByRole('button', { name: 'Start' }).click();
+		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(1);
+		const [spawn] = await calls(page, 'terminal_spawn');
+		expect(spawn.args).toMatchObject({ opts: { cwd: '/srv/app' } });
+	});
+
 	test('@smoke the host lists its agents without a tab, and ending one asks first', async ({
 		page,
 	}) => {

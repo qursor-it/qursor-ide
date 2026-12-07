@@ -22,8 +22,8 @@ import { useState } from 'react';
 import { formatError } from '@lib/errors';
 import { cmd, pickFile, pickSavePath } from '@lib/tauri';
 
-const join = (dir: string, name: string) => `${dir.replace(/\/+$/, '')}/${name}`;
-const parent = (dir: string) => dir.replace(/\/[^/]+\/?$/, '') || '/';
+export const join = (dir: string, name: string) => `${dir.replace(/\/+$/, '')}/${name}`;
+export const parent = (dir: string) => dir.replace(/\/[^/]+\/?$/, '') || '/';
 
 function size(n: number): string {
 	if (n < 1024) return `${n} B`;

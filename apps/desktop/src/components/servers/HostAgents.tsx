@@ -15,14 +15,17 @@ import {
 	SelectValue,
 } from '@factorai/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowUp, Folder } from 'lucide-react';
 import { useState } from 'react';
 import { AgentMark } from '@components/layout/AgentMark';
 import { allowStart } from '@components/servers/ServerTerminal';
+import { join, parent } from '@components/servers/SftpPanel';
 import { disposeTerminal } from '@components/terminal/Terminal';
 import { agentName } from '@lib/agents';
 import { coreClient, dropCoreClient, peekCoreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
 import { queryKeys } from '@lib/queryKeys';
+import { cmd } from '@lib/tauri';
 import { useGitModeStore } from '@store/gitModeStore';
 import { type ServerTab, useServerStore } from '@store/serverStore';
 
@@ -54,6 +57,17 @@ export function NewHostAgentDialog({
 	const qc = useQueryClient();
 	const [agent, setAgent] = useState<AgentId>('claude');
 	const [path, setPath] = useState(initialPath);
+	// The folder being browsed; null until the human presses Browse (ADR-0138).
+	const [browsing, setBrowsing] = useState<string | null>(null);
+	const listing = useQuery({
+		queryKey: ['sftp', server?.id, browsing],
+		enabled: server !== null && browsing !== null,
+		queryFn: () => cmd.sftpList(server?.id ?? '', browsing ?? ''),
+	});
+	const go = (dir: string) => {
+		setPath(dir);
+		setBrowsing(dir);
+	};
 	const close = () => {
 		releaseUnused(server?.id);
 		onClose();
@@ -111,6 +125,58 @@ export function NewHostAgentDialog({
 						onChange={(e) => setPath(e.target.value)}
 						autoFocus
 					/>
+					<Button
+						type="button"
+						variant="outline"
+						data-testid="host-agent-browse"
+						onClick={() => setBrowsing(path.trim() || server?.startDir || '')}
+					>
+						Browse
+					</Button>
+					{browsing !== null &&
+						(listing.error ? (
+							<p className="text-sm text-destructive">{formatError(listing.error)}</p>
+						) : !listing.data ? (
+							<p className="text-sm text-muted-foreground">Asking the server…</p>
+						) : (
+							<ul
+								className="flex max-h-48 flex-col overflow-y-auto"
+								data-testid="host-agent-folders"
+							>
+								<li>
+									<Button
+										type="button"
+										variant="ghost"
+										className="w-full justify-start gap-2"
+										onClick={() => listing.data && go(parent(listing.data.path))}
+									>
+										<ArrowUp className="size-3.5" />
+										..
+									</Button>
+								</li>
+								{listing.data.entries
+									.filter((e) => e.isDir)
+									.map((e) => (
+										<li key={e.name}>
+											<Button
+												type="button"
+												variant="ghost"
+												className="w-full justify-start gap-2"
+												data-testid="host-agent-folder"
+												onClick={() => listing.data && go(join(listing.data.path, e.name))}
+											>
+												<Folder className="size-3.5" />
+												<span className="truncate">{e.name}</span>
+											</Button>
+										</li>
+									))}
+								{listing.data.truncated && (
+									<li className="px-3 py-1 text-xs text-muted-foreground">
+										Only the first entries are shown.
+									</li>
+								)}
+							</ul>
+						))}
 					<Select value={agent} onValueChange={(v) => setAgent(v as AgentId)}>
 						<SelectTrigger aria-label="Agent" data-testid="host-agent-select">
 							<SelectValue />
