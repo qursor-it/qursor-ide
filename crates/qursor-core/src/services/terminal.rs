@@ -57,6 +57,7 @@ use crate::services::ide::scope;
 use crate::services::ide::server::IdeServer;
 use crate::services::ide::ui_state::UiState;
 use crate::services::osc_title::TitleScanner;
+use crate::services::proc_session;
 use crate::services::screen::Screen;
 use crate::services::suspend;
 use crate::services::usage::statusline;
@@ -796,6 +797,9 @@ struct Attach {
 	/// The id to register it under: a herdr terminal's own, from its label;
 	/// `None` mints one.
 	id: Option<TerminalId>,
+	/// The child is this process's own (portable-pty), whose session the core
+	/// ends after a kill (#27). herdr ends its own; an SSH channel has none.
+	own_session: bool,
 }
 
 impl TerminalHandle {
@@ -892,6 +896,12 @@ struct TerminalHandle {
 	/// Set by [`TerminalManager::kill`] before it signals, and read by the
 	/// waiter when it reports the exit. See `TerminalExitEvent::killed`.
 	killed: AtomicBool,
+	/// A native shell's pid, which is its session id: what is left of the
+	/// session is ended after a kill (#27). `None` for herdr and SSH.
+	pid: Option<u32>,
+	/// Set by the waiter once the shell is reaped: its pid may be reused from
+	/// then on, so the shell's session is no longer this process's to end.
+	reaped: AtomicBool,
 	/// Set by [`TerminalManager::suspend_idle`] before it signals.
 	suspended: AtomicBool,
 	last_activity: AtomicI64,
@@ -2657,6 +2667,7 @@ impl TerminalManager {
 				agent_tools,
 				hook_target,
 				id: Some(id),
+				own_session: false,
 			});
 		}
 		let pty_system = native_pty_system();
@@ -2716,6 +2727,7 @@ impl TerminalManager {
 			agent_tools,
 			hook_target,
 			id: None,
+			own_session: true,
 		})
 	}
 
@@ -2738,6 +2750,7 @@ impl TerminalManager {
 			agent_tools,
 			hook_target,
 			id,
+			own_session,
 		} = a;
 		let kind = req.kind;
 		let killer = child.clone_killer();
@@ -2801,6 +2814,8 @@ impl TerminalManager {
 			hooks: Mutex::new(suspend::HookState::default()),
 			topic: Mutex::new(None),
 			killed: AtomicBool::new(false),
+			pid: own_session.then(|| child.process_id()).flatten(),
+			reaped: AtomicBool::new(false),
 			suspended: AtomicBool::new(false),
 			last_activity: AtomicI64::new(now_ms()),
 			cwd: cwd_path.clone(),
@@ -2914,6 +2929,7 @@ impl TerminalManager {
 			agent_tools: None,
 			hook_target: Arc::default(),
 			id: None,
+			own_session: false,
 		})
 	}
 
@@ -3214,6 +3230,7 @@ impl TerminalManager {
 						agent_tools,
 						hook_target,
 						id: labels[ID_LABEL].as_str().map(str::to_string),
+						own_session: false,
 					})
 					.map_err(anyhow::Error::from)
 				});
@@ -3262,6 +3279,14 @@ impl TerminalManager {
 			if let Some(entry) = self.terminals.remove(id) {
 				let (_, handle) = entry;
 				handle.kill_process_tree();
+				// The app is quitting and may not wait for the waiters: the rest of
+				// the session, a shell that ignored the hangup included, ends here.
+				// shortcut: one terminal at a time, up to 500 ms each when a member
+				// ignores TERM; run them in parallel if quits get slow.
+				// Reaped already: the waiter sweeps it, and the pid is not ours.
+				if let (false, Some(sid)) = (handle.reaped.load(Ordering::Acquire), handle.pid) {
+					proc_session::end_session(sid, true);
+				}
 			}
 		}
 	}
@@ -3320,6 +3345,15 @@ fn flush_window(ui: &UiState, terminal_id: &str) -> Duration {
 	}
 }
 
+/// The most output a terminal holds ahead of its parser (ADR-0134). Past it
+/// the reader stops reading, the kernel's PTY buffer fills and the program
+/// blocks in `write`, as on any terminal: a flood is slowed, never buffered
+/// without bound and never dropped (#26).
+const BACKLOG_MAX: usize = 8 * FLUSH_BYTES;
+
+/// Output read but not yet parsed, and the reader's wait for room in it.
+type Backlog = Arc<(Mutex<Vec<u8>>, parking_lot::Condvar)>;
+
 /// Set once the flusher has emitted the last byte after EOF.
 type Drained = Arc<(Mutex<bool>, parking_lot::Condvar)>;
 
@@ -3339,11 +3373,12 @@ fn spawn_reader(
 ) -> Drained {
 	let drained: Drained = Arc::default();
 	let drained_f = drained.clone();
-	let buffer: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::with_capacity(FLUSH_BYTES)));
+	let backlog: Backlog =
+		Arc::new((Mutex::new(Vec::with_capacity(FLUSH_BYTES)), parking_lot::Condvar::new()));
 	let eof = Arc::new(AtomicBool::new(false));
 
 	// Reader thread: blocking PTY reads → push into shared buffer.
-	let buf_r = buffer.clone();
+	let buf_r = backlog.clone();
 	let eof_r = eof.clone();
 	let handle_r = handle.clone();
 	// The flusher asks this which session it is serving, per tick. It also
@@ -3396,7 +3431,12 @@ fn spawn_reader(
 						if let Some(cap) = &handle_r.capture {
 							cap.feed(&tmp[..n]);
 						}
-						buf_r.lock().extend_from_slice(&tmp[..n]);
+						let (lock, room) = &*buf_r;
+						let mut buf = lock.lock();
+						while buf.len() >= BACKLOG_MAX {
+							room.wait(&mut buf);
+						}
+						buf.extend_from_slice(&tmp[..n]);
 					}
 					Err(e) => {
 						warn!(id = %id_r, error = %e, "terminal read error");
@@ -3413,12 +3453,18 @@ fn spawn_reader(
 		.name(format!("term-flush-{id}"))
 		.spawn(move || {
 			let mut adoption_checked = false;
+			let (buffer, room) = &*backlog;
+			// A full backlog is drained again at once: the cap must not also cap
+			// throughput at one backlog per window (ADR-0134).
+			let mut full = false;
 			loop {
 				// Re-read per tick rather than per spawn: which terminals are on
 				// screen changes while the PTY runs, and a terminal that was in the
 				// background when it started is the common case for the one you
 				// switch to (PERF-14).
-				std::thread::sleep(flush_window(&ui, &id));
+				if !full {
+					std::thread::sleep(flush_window(&ui, &id));
+				}
 				if let Some(signal) = handle_f
 					.opencode_signal
 					.as_ref()
@@ -3463,10 +3509,13 @@ fn spawn_reader(
 						if eof.load(Ordering::Acquire) {
 							break;
 						}
+						full = false;
 						continue;
 					}
+					full = buf.len() >= BACKLOG_MAX;
 					std::mem::take(&mut *buf)
 				};
+				room.notify_one();
 				// Held across the emit, so the screen is never ahead of what
 				// clients were sent (see `TerminalHandle::screen`).
 				let mut screen = handle_f.screen.lock();
@@ -3644,6 +3693,12 @@ fn spawn_waiter(
 			// This thread exclusively owns `child`; nothing else can touch it,
 			// so blocking here for the process's whole life holds no shared lock.
 			let exit_code = child.wait().ok().and_then(|s| s.exit_code().try_into().ok());
+			handle.reaped.store(true, Ordering::Release);
+			// Killed: a job that ignored the hangup outlives the shell (#27). The
+			// shell is reaped, so its pid may be reused: not ours any more.
+			if let (true, Some(sid)) = (handle.killed.load(Ordering::Relaxed), handle.pid) {
+				proc_session::end_session(sid, false);
+			}
 			// On Unix the child can exit before the flusher's next tick: announcing
 			// the exit first lost a short command's whole output (#25). ConPTY
 			// delivers output before the exit, and its EOF can lag, so Unix only.
@@ -4600,6 +4655,85 @@ mod tests {
 		mgr.write(&shell, b"printf 'CFG[%s]' \"$CLAUDE_CONFIG_DIR\"; exit\n").expect("write");
 		let seen = read_back(&shell);
 		assert!(seen.contains(&expected), "expected {expected} in the shell, got: {seen}");
+	}
+
+	/// A killed shell takes its jobs with it, one that ignores the hangup
+	/// included (#27), on a tab close and on quit alike.
+	#[cfg(unix)]
+	#[test]
+	fn a_killed_shell_takes_its_hup_ignoring_job() {
+		for quit in [false, true] {
+			let (mgr, data, _exit) = make_manager();
+			let cwd = tempfile::TempDir::new().unwrap();
+			let id = mgr
+				.spawn_shell(ShellSpawnOpts {
+					client_key: "shell:job".into(),
+					project_id: "11111111-aaaa-4bbb-8ccc-dddddddddddd".into(),
+					cwd: cwd.path().to_string_lossy().into_owned(),
+					cols: 80,
+					rows: 24,
+				})
+				.expect("spawn the shell");
+			std::thread::sleep(Duration::from_millis(200));
+			// `-42` is not in the echoed command line, only in the output.
+			mgr.write(&id, b"(trap '' HUP; exec sleep 7777) & echo JOB-$!-$((6*7))\n").unwrap();
+			let mut job = None;
+			for _ in 0..100 {
+				let seen: String = data
+					.lock()
+					.unwrap()
+					.iter()
+					.filter(|e| e.id == id)
+					.map(|e| String::from_utf8_lossy(&e.bytes).into_owned())
+					.collect();
+				job = seen
+					.rsplit("JOB-")
+					.next()
+					.filter(|_| seen.contains("-42"))
+					.and_then(|s| s.split("-42").next())
+					.and_then(|s| s.trim().parse::<i32>().ok());
+				if job.is_some() {
+					break;
+				}
+				std::thread::sleep(Duration::from_millis(50));
+			}
+			let job = job.expect("the job's pid");
+			if quit {
+				mgr.kill_all();
+			} else {
+				mgr.kill(&id).unwrap();
+			}
+			let deadline = Instant::now() + Duration::from_secs(5);
+			// SAFETY: signal 0 only checks that the pid exists.
+			while unsafe { libc::kill(job, 0) } == 0 {
+				assert!(Instant::now() < deadline, "the job outlived its shell (quit: {quit})");
+				std::thread::sleep(Duration::from_millis(50));
+			}
+		}
+	}
+
+	/// A flooding program is slowed, not buffered (ADR-0134, #26): with `yes`
+	/// writing as fast as it can and the parser far slower, memory stays flat.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn a_flooding_terminal_does_not_grow_memory() {
+		fn rss_kib() -> u64 {
+			let status = std::fs::read_to_string("/proc/self/status").unwrap();
+			let line = status.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
+			line.split_whitespace().nth(1).unwrap().parse().unwrap()
+		}
+		let (mgr, _data, _exit) = make_manager();
+		let id = mgr
+			.spawn_with_argv(opts(80, 24), Some(vec!["sh".into(), "-c".into(), "yes".into()]))
+			.expect("spawn yes");
+		// Past the screen's own growth: its history is capped too.
+		std::thread::sleep(Duration::from_secs(2));
+		let before = rss_kib();
+		std::thread::sleep(Duration::from_secs(3));
+		let grown = rss_kib().saturating_sub(before);
+		mgr.kill(&id).unwrap();
+		// Unbounded, `yes` outruns the parser by tens of MB a second.
+		assert!(grown < 16 * 1024, "the core grew {grown} KiB in 3 s of yes");
 	}
 
 	/// **The default profile means no variable at all** (F25, ADR-0036), and

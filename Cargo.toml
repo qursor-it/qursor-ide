@@ -33,3 +33,9 @@ lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# The terminal parser runs on every PTY byte, and unoptimised it parses about
+# 0.4 MB/s: a dev build and the tests then see floods far slower than users do
+# (ADR-0134). Only this crate is optimised, so dev builds stay fast to compile.
+[profile.dev.package.vt100]
+opt-level = 3
