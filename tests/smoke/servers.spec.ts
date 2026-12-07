@@ -770,7 +770,11 @@ test.describe('servers', () => {
 			remoteDirs: {
 				'/srv': {
 					path: '/srv',
-					entries: [entry('app', true), entry('notes.txt', false)],
+					entries: [
+						entry('app', true),
+						entry('notes.txt', false),
+						{ ...entry('data', false), isSymlink: true },
+					],
 					truncated: false,
 				},
 				'/srv/app': { path: '/srv/app', entries: [], truncated: false },
@@ -785,11 +789,13 @@ test.describe('servers', () => {
 
 		await d.getByTestId('host-agent-browse').click();
 		const folder = d.getByTestId('host-agent-folder');
-		await expect(folder).toHaveText('app');
+		await expect(folder).toHaveText(['app', 'data']);
 		await expect(d.getByText('notes.txt')).toHaveCount(0);
-		await folder.focus();
+		await folder.first().focus();
 		await page.keyboard.press('Enter');
 		await expect(d.getByTestId('host-agent-path')).toHaveValue('/srv/app');
+		// The keyboard stays in the list after a step.
+		await expect(d.getByRole('button', { name: '..' })).toBeFocused();
 		await expect(d).toBeVisible();
 
 		await d.getByRole('button', { name: 'Start' }).click();

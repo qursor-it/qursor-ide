@@ -16,7 +16,7 @@ import {
 } from '@factorai/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Folder } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AgentMark } from '@components/layout/AgentMark';
 import { allowStart } from '@components/servers/ServerTerminal';
 import { join, parent } from '@components/servers/SftpPanel';
@@ -63,8 +63,18 @@ export function NewHostAgentDialog({
 		queryKey: ['sftp', server?.id, browsing],
 		enabled: server !== null && browsing !== null,
 		queryFn: () => cmd.sftpList(server?.id ?? '', browsing ?? ''),
+		// A typo should say so at once, not after three retries.
+		retry: false,
 	});
+	const list = useRef<HTMLUListElement>(null);
+	const stepped = useRef(false);
+	const shownPath = listing.data?.path;
+	// Each step replaces the rows, and the focus with them: keep it in the list.
+	useEffect(() => {
+		if (shownPath !== undefined && stepped.current) list.current?.querySelector('button')?.focus();
+	}, [shownPath]);
 	const go = (dir: string) => {
+		stepped.current = true;
 		setPath(dir);
 		setBrowsing(dir);
 	};
@@ -140,22 +150,26 @@ export function NewHostAgentDialog({
 							<p className="text-sm text-muted-foreground">Asking the server…</p>
 						) : (
 							<ul
+								ref={list}
 								className="flex max-h-48 flex-col overflow-y-auto"
 								data-testid="host-agent-folders"
 							>
-								<li>
-									<Button
-										type="button"
-										variant="ghost"
-										className="w-full justify-start gap-2"
-										onClick={() => listing.data && go(parent(listing.data.path))}
-									>
-										<ArrowUp className="size-3.5" />
-										..
-									</Button>
-								</li>
+								{listing.data.path !== '/' && (
+									<li>
+										<Button
+											type="button"
+											variant="ghost"
+											className="w-full justify-start gap-2"
+											onClick={() => listing.data && go(parent(listing.data.path))}
+										>
+											<ArrowUp className="size-3.5" />
+											..
+										</Button>
+									</li>
+								)}
 								{listing.data.entries
-									.filter((e) => e.isDir)
+									// A link to a folder reads as a link; one to a file fails to list, which says so.
+									.filter((e) => e.isDir || e.isSymlink)
 									.map((e) => (
 										<li key={e.name}>
 											<Button
