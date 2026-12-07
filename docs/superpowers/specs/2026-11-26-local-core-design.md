@@ -301,6 +301,12 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
   (`NotFound`, `HostKey`, `Unauthenticated`, `InvalidInput`, `Conflict`) porta lo
   stato a `failed`, senza nuovi tentativi. Una connessione persa riprova con
   backoff. Riconnetti crea un client nuovo.
+- Un progetto di un host vive nel database del core del server (ADR-0136):
+  `project.add {path}` lo aggiunge (percorso assoluto di una cartella che
+  esiste sul server, idempotente; stessa regola di `add_project` dell'app), poi
+  `session.start` e `terminal.spawn` come in locale. `terminal.spawn` accetta
+  `clientKey`, salvato come label `qursor.key`: la scheda ritrova il suo agente
+  in `terminal.list` dopo un riavvio dell'app o del core.
 
 ### 6. Versioni e aggiornamenti (come Paseo)
 

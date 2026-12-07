@@ -490,6 +490,7 @@ mod tests {
 			initial_prompt: Some(launch.prompt.clone()),
 			cols: 80,
 			rows: 24,
+			client_key: None,
 		}
 	}
 

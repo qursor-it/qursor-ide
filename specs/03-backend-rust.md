@@ -404,7 +404,7 @@ list_skills(project_id: String) -> Vec<SkillInfo>
 
 // terminal: `terminal_*` and `shell_spawn` moved to the core protocol (ADR-0127)
 start_session(project_id: String, agent: Option<AgentId>, fresh: Option<bool>) -> SessionId  // see "Session ids" below
-terminal_spawn(opts: SpawnOpts) -> Spawned              // session_id, project_id, cwd?, cols, rows, initial_prompt?, agent? → { id, agent } (F30)
+terminal_spawn(opts: SpawnOpts) -> Spawned              // session_id, project_id, cwd?, cols, rows, initial_prompt?, agent?, client_key? → { id, agent } (F30; client_key: a host's tab, ADR-0136)
 terminal_write(id: TerminalId, data: String) -> ()
 terminal_resize(id: TerminalId, cols: u16, rows: u16) -> ()
 terminal_kill(id: TerminalId) -> ()

@@ -611,6 +611,70 @@ fn core_suspend_all_saves_the_claude_sessions_then_stops() {
 	});
 }
 
+/// A host's agent session (ADR-0136): its project is added on the host, and
+/// the tab's key comes back from `terminal.list` to find it after a restart.
+#[cfg(unix)]
+#[test]
+fn a_host_project_runs_an_agent_found_again_by_its_key() {
+	use qursor_core::models::SettingKey;
+	use qursor_core::services::{profiles, settings};
+	use std::os::unix::fs::PermissionsExt;
+	let _spawn = spawn_lock();
+	runtime().block_on(async {
+		let dir = tempfile::TempDir::new().unwrap();
+		let claude = dir.path().join("claude");
+		std::fs::write(&claude, "#!/bin/sh\nsleep 30\n").unwrap();
+		std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+		let db = qursor_core::db::Db::open(dir.path()).unwrap();
+		let claude = claude.to_string_lossy().into_owned();
+		db.with(|c| settings::set(c, SettingKey::ClaudeBinaryPath, Some(&claude))).unwrap();
+		profiles::ensure_default(&db, &dir.path().join("claude-store")).unwrap();
+		let project_dir = dir.path().join("repo");
+		std::fs::create_dir(&project_dir).unwrap();
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: NO_GRACE,
+			idle_exit: NO_GRACE,
+			parent_pid: None,
+			service: None,
+		};
+		let server = server::start(config).await.expect("server starts");
+		let mut ws = client(&server).await;
+
+		for (n, bad) in ["repo", claude.as_str()].into_iter().enumerate() {
+			let v = reply(&mut ws, 1 + n as u64, "project.add", json!({"path": bad})).await;
+			assert_eq!(v["type"], "rpc_error", "{bad}: {v}");
+		}
+		let project = request(&mut ws, 3, "project.add", json!({"path": project_dir})).await;
+		let again = request(&mut ws, 4, "project.add", json!({"path": project_dir})).await;
+		assert_eq!(project["id"], again["id"]);
+
+		let project_id = project["id"].as_str().unwrap();
+		let session = request(
+			&mut ws,
+			5,
+			"session.start",
+			json!({"projectId": project_id, "agent": "claude"}),
+		)
+		.await;
+		let opts = json!({"sessionId": session, "projectId": project_id, "cwd": project_dir,
+			"cols": 80, "rows": 24, "agent": "claude", "clientKey": "host-tab:1"});
+		let spawned = request(&mut ws, 6, "terminal.spawn", opts).await;
+		let list = request(&mut ws, 7, "terminal.list", json!({})).await;
+		let found = list
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|t| t["clientKey"] == "host-tab:1")
+			.unwrap_or_else(|| panic!("no terminal with the key: {list}"));
+		assert_eq!(found["id"], spawned["id"]);
+		assert_eq!(found["projectId"], project_id);
+		assert_eq!(found["sessionId"], session);
+		assert_eq!(found["kind"], "agent");
+		shutdown(&mut ws, server).await;
+	});
+}
+
 /// With nothing to kill the core stops at once: the reply must still come first.
 #[test]
 fn the_reply_to_a_stopping_request_always_arrives() {

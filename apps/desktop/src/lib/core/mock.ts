@@ -11,6 +11,7 @@ import type { CoreClient, CoreStatus } from './client';
 /** Methods whose params are the command's arguments unchanged. */
 const COMMANDS: Record<string, string> = {
 	'session.start': 'start_session',
+	'project.add': 'core_project_add',
 	'terminal.kill': 'terminal_kill',
 	'terminal.list': 'terminal_list',
 	'terminal.suspended': 'terminal_suspended',
@@ -92,7 +93,10 @@ export function mockCore(hostId = 'local'): CoreClient {
 		switch (method) {
 			// The core takes the options bare; the commands took them as `opts`.
 			case 'terminal.spawn': {
-				const result = await mockInvoke<Omit<Spawned, 'slot'>>('terminal_spawn', { opts: params });
+				const result = await mockInvoke<Omit<Spawned, 'slot'>>(
+					'terminal_spawn',
+					tag({ opts: params }),
+				);
 				spawned.add(result.id);
 				return { ...result, slot: slotOf(result.id) };
 			}

@@ -18,6 +18,17 @@ export interface ServerTab {
 	/** `core`: the shell runs on the server's own qursor-core (F51); absent is a
 	 *  plain SSH session, which is what every tab saved before F51 is. */
 	via?: 'core';
+	/** An agent session running on the host's own core (ADR-0136). Closing the
+	 *  tab leaves it running there; absent for every other tab. */
+	hostSession?: HostSession;
+}
+
+/** An agent session on a host's core, in that core's project (ADR-0136). */
+interface HostSession {
+	sessionId: string;
+	projectId: string;
+	agent: AgentId;
+	cwd: string;
 }
 
 /** An agent session using a tab's terminal (F46). */
@@ -61,7 +72,7 @@ interface ServerState {
 	/** Open a new SSH session on a server and activate it; returns its key. An
 	 *  `agent` makes it that agent's own session (F46); `via` puts it on the
 	 *  server's core (F51). */
-	open: (serverId: string, agent?: TabAgent, via?: 'core') => string;
+	open: (serverId: string, agent?: TabAgent, via?: 'core', hostSession?: HostSession) => string;
 	setAgent: (key: string, agent: TabAgent | null) => void;
 	/** Commands agents are running, by terminal id (F46). Memory only. */
 	running: Record<string, string>;
@@ -109,7 +120,7 @@ export const useServerStore = create<ServerState>()(
 						(p) => p.serverId !== serverId || (keys !== undefined && !keys.includes(p.key)),
 					),
 				})),
-			open: (serverId, agent, via) => {
+			open: (serverId, agent, via, hostSession) => {
 				const key = `ssh:${crypto.randomUUID()}`;
 				const tab: ServerTab = {
 					key,
@@ -119,6 +130,7 @@ export const useServerStore = create<ServerState>()(
 					agent: agent ?? null,
 				};
 				if (via) tab.via = via;
+				if (hostSession) tab.hostSession = hostSession;
 				set((s) => ({
 					tabs: [...s.tabs, tab],
 					active: key,
