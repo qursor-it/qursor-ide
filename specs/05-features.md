@@ -9471,7 +9471,32 @@ repair the core). A core tab shows the core icon, coloured by the connection.
 - A core tab closed while its server is not connected leaves its shell to end
   the next time you connect to that server; closing never logs in by itself.
   The pending kill is remembered across restarts.
-- Agents are not offered on core tabs yet (P3).
+- A local agent cannot borrow a core tab's shell (F46 is SSH tabs only).
+
+### Agent sessions on a host (ADR-0136)
+
+A host's menu also has **New agent session…** and **Sessions on this server…**.
+
+- **New agent session…** asks for the agent (Claude Code or Codex) and a folder
+  on the server. The host's core adds the folder to its own projects
+  (`project.add`: an absolute path to an existing folder), names the session
+  (`session.start`) and starts the agent in a core tab (`terminal.spawn` with
+  the tab's key as `clientKey`). The tab shows the agent's mark and
+  "{server} · {folder}". The local projects do not change.
+- The agent uses its normal folder on the server (`~/.claude`, `~/.codex`). The
+  first time, the human logs in inside the terminal with the agent's own
+  prompt; Qursor never reads or copies those files. A missing CLI is the
+  spawn's error, shown in the tab.
+- **Closing an agent tab leaves the agent running on the server.** **End
+  session** in the tab's header stops it, after a confirmation.
+- **Sessions on this server…** lists the host's agents that have no tab here;
+  a click opens a tab on it. A tab finds its agent by its key or its session id.
+- After a restart of the app, Reconnect finds the agent. An agent that is no
+  longer running (it exited, the server rebooted, idle suspension) shows "The
+  session ended on the server." with **Resume {agent}**, which starts the same
+  session again. Nothing restarts by itself.
+- Deleting the server ends the agents that have tabs, and its confirmation names
+  them.
 
 What the human sees when the host cannot be reached:
 
@@ -9485,4 +9510,5 @@ login or another protocol would fail the same way, and each try is an SSH login.
 A dropped connection is retried with backoff.
 
 **Methods.** On the host's core: `terminal.list`, `shell.spawn` (an empty `cwd`
-is the login directory), `terminal.kill`. On the local core: `host.connect`.
+is the login directory), `terminal.kill`, `project.add`, `session.start`,
+`terminal.spawn`. On the local core: `host.connect`.
