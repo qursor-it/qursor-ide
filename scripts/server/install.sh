@@ -38,7 +38,7 @@ has_systemd() { command -v systemctl >/dev/null 2>&1 && systemctl --user show-en
 case "$(uname -m)" in
 	x86_64) target=linux-x86_64 ;;
 	aarch64 | arm64) target=linux-aarch64 ;;
-	*) fail "no build for $(uname -m)" ;;
+	*) target='' ;;
 esac
 
 status() {
@@ -72,6 +72,7 @@ exec_line() {
 }
 
 install_herdr() {
+	[ -n "$target" ] || fail "no herdr-core build for $(uname -m)"
 	case "$target" in
 		linux-x86_64) want=$HERDR_SHA_X86_64 ;;
 		*) want=$HERDR_SHA_AARCH64 ;;
@@ -145,14 +146,17 @@ while [ $# -gt 0 ]; do
 	esac
 done
 if [ -n "$VERSION" ]; then
+	[ -n "$target" ] || fail "no qursor-core build for $(uname -m)"
 	command -v curl >/dev/null 2>&1 || fail "curl is needed to download qursor-core"
 	dl=$(mktemp -d)
+	trap 'rm -rf "$dl"' EXIT
 	url="https://github.com/qursor-it/qursor-ide/releases/download/v$VERSION"
 	curl -fsSL --proto '=https' "$url/SHA256SUMS" -o "$dl/SHA256SUMS" &&
 		curl -fsSL --proto '=https' "$url/qursor-core-$target" -o "$dl/qursor-core" ||
 		fail "could not download qursor-core $VERSION from $url"
 	CORE="$dl/qursor-core"
 	[ -n "$WANT" ] || WANT=$(awk -v n="qursor-core-$target" '$2==n{print $1}' "$dl/SHA256SUMS")
+	[ -n "$WANT" ] || fail "no qursor-core-$target in the release's SHA256SUMS"
 fi
 [ -n "$CORE" ] && [ -f "$CORE" ] || fail "--version <X.Y.Z>, or --core <path to the qursor-core binary> is required"
 [ -n "$WANT" ] || fail "--sha256 <the binary's SHA-256> is required"
@@ -163,7 +167,6 @@ ver=$(echo "$WANT" | cut -c1-12)
 mkdir -p "$LIB/core/$ver"
 cp "$CORE" "$LIB/core/$ver/qursor-core"
 chmod 755 "$LIB/core/$ver/qursor-core"
-[ -z "$VERSION" ] || rm -rf "$dl"
 cur=$(readlink "$LIB/core/current" 2>/dev/null || true)
 if [ -n "$cur" ] && [ "$cur" != "$LIB/core/$ver" ]; then
 	ln -sfn "$cur" "$LIB/core/previous"
