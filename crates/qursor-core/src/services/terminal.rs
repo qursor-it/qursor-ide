@@ -2641,10 +2641,11 @@ impl TerminalManager {
 		};
 		if let Some(herdr) = &self.herdr {
 			use crate::services::herdr::{
-				AGENT_LABEL, IDE_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL,
+				AGENT_LABEL, DIR_LABEL, IDE_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL,
 				SESSION_LABEL, TOOLS_LABEL,
 			};
 			let id = Uuid::new_v4().to_string();
+			let dir = claude_dir.to_string_lossy();
 			let tools = agent_tools.as_ref().map(|t| format!("{}:{}", t.port(), t.token()));
 			let bridge = ide.server().map(|b| format!("{}:{}", b.port(), b.token()));
 			let kind = if req.kind == TerminalKind::Agent { "agent" } else { "shell" };
@@ -2659,6 +2660,7 @@ impl TerminalManager {
 			labels.extend(req.client_key.as_deref().map(|k| (KEY_LABEL, k)));
 			labels.extend(tools.as_deref().map(|t| (TOOLS_LABEL, t)));
 			labels.extend(bridge.as_deref().map(|b| (IDE_LABEL, b)));
+			labels.push((DIR_LABEL, &dir));
 			let (master, child) = herdr
 				.spawn(&cmd, size, &labels)
 				.map_err(|e| AppError::Process(format!("herdr: {e:#}")))?;
@@ -3159,8 +3161,8 @@ impl TerminalManager {
 	/// the ports its labels name. Returns how many.
 	pub fn adopt_herdr(&self) -> usize {
 		use crate::services::herdr::{
-			ADOPT_HISTORY, AGENT_LABEL, IDE_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL,
-			SESSION_LABEL, TOOLS_LABEL,
+			ADOPT_HISTORY, AGENT_LABEL, DIR_LABEL, IDE_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL,
+			PROJECT_LABEL, SESSION_LABEL, TOOLS_LABEL,
 		};
 		let Some(herdr) = self.herdr.clone() else { return 0 };
 		let list = match herdr.call("terminal.list", serde_json::json!({})) {
@@ -3229,10 +3231,15 @@ impl TerminalManager {
 			};
 			// The IDE bridge where Claude retries it: the same port and token, and
 			// the lockfile written again in the session's config directory (P1(e)).
-			let ide = match (req.session_id.as_deref(), req.agent, port_token(IDE_LABEL)) {
-				(Some(session), Some(agent), Some(at)) => {
-					let claude_dir = self.config_dir_for(agent, &req.project_id, Some(session));
-					match self.start_bridge(session, &cwd, &claude_dir, Some(at)) {
+			// The directory it was spawned with; a terminal from before the label
+			// had it falls back to the default.
+			let store_dir = labels[DIR_LABEL]
+				.as_str()
+				.map(PathBuf::from)
+				.unwrap_or_else(|| self.claude_dir.clone());
+			let ide = match (req.session_id.as_deref(), port_token(IDE_LABEL)) {
+				(Some(session), Some(at)) => {
+					match self.start_bridge(session, &cwd, &store_dir, Some(at)) {
 						Ok(server) => IdeSlot::Running(server),
 						Err(error) => {
 							warn!(%address, %error, "an adopted agent keeps no IDE bridge");
@@ -3251,7 +3258,7 @@ impl TerminalManager {
 						child,
 						#[cfg(windows)]
 						process_job: None,
-						store_dir: self.claude_dir.clone(),
+						store_dir,
 						cwd,
 						ide,
 						agent_tools,

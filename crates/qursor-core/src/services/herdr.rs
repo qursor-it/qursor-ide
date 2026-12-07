@@ -53,6 +53,10 @@ pub const TOOLS_LABEL: &str = "qursor.tools";
 /// `<port>:<token>` of a Claude session's IDE bridge, for the same reason: the
 /// port is in its environment and the token in a lockfile this user reads.
 pub const IDE_LABEL: &str = "qursor.ide";
+/// The config directory the terminal was spawned with. Worked out again after
+/// a restart, it could differ (a profile reassigned meanwhile), and Claude
+/// reads its lockfile and transcripts only in the one it started with.
+pub const DIR_LABEL: &str = "qursor.dir";
 /// The terminal's id in Qursor, kept by a restarted core so a client that
 /// re-attaches by id finds it again (F51).
 pub const ID_LABEL: &str = "qursor.id";

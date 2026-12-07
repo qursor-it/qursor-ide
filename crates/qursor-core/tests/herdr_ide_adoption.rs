@@ -127,7 +127,8 @@ fn an_adopted_claude_finds_its_ide_bridge_where_it_was() {
 	}
 	let rt = tokio::runtime::Runtime::new().unwrap();
 	rt.block_on(async {
-		let mut first = start_core(data.path(), &bin);
+		// Kept in `stop` at once, so a failure below leaves no core behind.
+		stop.1.push(start_core(data.path(), &bin));
 		let mut ws = client(data.path()).await;
 		let project = request(&mut ws, 1, "project.add", json!({"path": data.path()})).await;
 		let project_id = project["id"].as_str().unwrap().to_string();
@@ -159,13 +160,14 @@ fn an_adopted_claude_finds_its_ide_bridge_where_it_was() {
 
 		request(&mut ws, 4, "core.shutdown", json!({"keepTerminals": true})).await;
 		drop(ws);
-		assert!(first.wait().unwrap().success());
-		// The first core left; its lockfile names a dead pid, which the sweep removes.
+		assert!(stop.1[0].wait().unwrap().success());
+		// Gone as after a crash or the desktop's startup sweep: only adoption brings it back.
 		let _ = std::fs::remove_file(&lock);
 		assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err(), "port still held");
 
 		stop.1.push(start_core(data.path(), &bin));
 		let again = find_file(data.path(), &lock_name).expect("the lockfile is written again");
+		assert_eq!(again, lock, "in another config directory than Claude's");
 		assert!(std::fs::read_to_string(&again).unwrap().contains(token), "another token");
 		assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(), "nothing on {port}");
 	});
