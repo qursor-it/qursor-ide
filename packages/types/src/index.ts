@@ -323,7 +323,8 @@ export interface TerminalStatusDto {
 	kind: TerminalKind;
 	/** The renderer's own pane key for a shell, handed straight back so a
 	 *  reloaded renderer can re-bind this PTY to the pane it belongs to
-	 *  (ADR-0032). Null for an agent, which is found by its session id. */
+	 *  (ADR-0032). Null for a local agent, which is found by its session id;
+	 *  a host's agent tab sets its own key (ADR-0136). */
 	clientKey: string | null;
 	/** Where this terminal is running. A shell chip that outlives its process
 	 *  respawns here (F23). */

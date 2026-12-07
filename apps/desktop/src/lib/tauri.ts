@@ -2568,6 +2568,22 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 				opts?.agent ?? AGENTS.find((a) => a.id === fx?.settings?.agentDefault)?.id ?? 'claude';
 			return { id: fx?.terminalSpawnId ?? 'mock-terminal-id', agent } as unknown as T;
 		}
+		case 'core_project_add': {
+			// A host's `project.add` (ADR-0136): the host checks the folder.
+			const path = String(args?.path ?? '');
+			if (!path.startsWith('/')) {
+				throw { kind: 'InvalidInput', message: `not an absolute path: ${path}` };
+			}
+			const name = path.split('/').filter(Boolean).pop() ?? path;
+			return {
+				id: `host-project:${path}`,
+				realPath: path,
+				displayName: name,
+				lastSessionAt: null,
+				sessionCount: 0,
+				missing: false,
+			} as unknown as T;
+		}
 		case 'shell_spawn':
 			// Distinct per spawn unless a fixture pins one: two panes of one chip
 			// (F24) each have a PTY, and a store keyed by terminal id would fold

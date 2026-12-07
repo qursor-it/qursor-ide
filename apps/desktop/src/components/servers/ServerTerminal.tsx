@@ -70,6 +70,20 @@ async function ensureShell(
  */
 const isOpen = (key: string) => useServerStore.getState().tabs.some((t) => t.key === key);
 
+/** What a host agent tab says when its agent is no longer running there. */
+export const HOST_SESSION_ENDED = 'The session ended on the server.';
+
+/** Host agent tabs allowed to start their agent on their next connection: a
+ *  new session, or one the human resumed. A tab that is only reconnected never
+ *  starts one, so an agent that ended stays ended (ADR-0136). */
+const mayStart = new Set<string>();
+
+export function allowStart(tabKey: string): void {
+	mayStart.add(tabKey);
+}
+
+type RunningTerminal = RunningShell & { sessionId?: string | null; kind?: string };
+
 async function ensureCoreShell(
 	tabKey: string,
 	serverId: string,
@@ -80,12 +94,34 @@ async function ensureCoreShell(
 	const live = useServerStore.getState().tabs.find((t) => t.key === tabKey)?.terminalId;
 	if (live) return live;
 	const host = coreClient(serverId);
-	const running = await host.request<RunningShell[]>('terminal.list');
+	const running = await host.request<RunningTerminal[]>('terminal.list');
 	void flushPendingKills(host, serverId, running);
 	// Closed while connecting: its kill was left for later, so nothing may start.
 	if (!isOpen(tabKey)) throw new Error('the tab was closed');
-	let id = running.find((t) => t.clientKey === tabKey)?.id;
-	if (!id) {
+	const session = useServerStore.getState().tabs.find((t) => t.key === tabKey)?.hostSession;
+	let id = running.find(
+		(t) =>
+			t.clientKey === tabKey ||
+			(session !== undefined && t.kind === 'agent' && t.sessionId === session.sessionId),
+	)?.id;
+	// Found or started, a permission to start is used up either way.
+	const allowed = mayStart.delete(tabKey);
+	if (!id && session) {
+		if (!allowed) throw new Error(HOST_SESSION_ENDED);
+		({ id } = await host.request<{ id: string }>('terminal.spawn', {
+			sessionId: session.sessionId,
+			projectId: session.projectId,
+			cwd: session.cwd,
+			agent: session.agent,
+			clientKey: tabKey,
+			cols,
+			rows,
+		}));
+		if (!isOpen(tabKey)) {
+			await host.request('terminal.kill', { id }).catch(() => {});
+			throw new Error('the tab was closed');
+		}
+	} else if (!id) {
 		({ id } = await host.request<{ id: string }>('shell.spawn', {
 			clientKey: tabKey,
 			projectId: `host:${serverId}`,

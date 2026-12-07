@@ -718,4 +718,115 @@ test.describe('servers', () => {
 		await expect(banner).toContainText('Your shell keeps running on the server');
 		await expect(banner.getByTestId('host-reconnect')).toBeVisible();
 	});
+
+	const hostMenu = async (page: import('@playwright/test').Page, item: string) => {
+		const row = page.getByTestId('server-row-web01');
+		await row.hover();
+		await row.getByRole('button', { name: 'web01 actions' }).click();
+		await page.getByTestId(item).click();
+	};
+
+	test('@smoke a new agent session runs on the host, and closing its tab leaves it running', async ({
+		page,
+	}) => {
+		await installMockBridge(page, { serverBook: hostBook });
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-new-agent');
+		const d = page.getByTestId('host-agent-dialog');
+		await d.getByTestId('host-agent-path').fill('app');
+		await d.getByRole('button', { name: 'Start' }).click();
+		await expect(d.getByText('not an absolute path: app')).toBeVisible();
+		expect(await calls(page, 'terminal_spawn')).toHaveLength(0);
+
+		await d.getByTestId('host-agent-path').fill('/srv/app');
+		await d.getByRole('button', { name: 'Start' }).click();
+		await expect(d).toHaveCount(0);
+		const tab = page.getByTestId('server-tab');
+		await expect(tab).toContainText('web01 · app');
+		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(1);
+		const [spawn] = await calls(page, 'terminal_spawn');
+		expect(spawn.args).toMatchObject({
+			hostId: 's1',
+			opts: { projectId: 'host-project:/srv/app', cwd: '/srv/app', agent: 'claude' },
+		});
+		expect((spawn.args as { opts: { clientKey: string } }).opts.clientKey).toMatch(/^ssh:/);
+
+		await tab.getByRole('button', { name: 'Close web01' }).click();
+		await expect(tab).toHaveCount(0);
+		expect(await calls(page, 'terminal_kill')).toHaveLength(0);
+	});
+
+	test('@smoke the host lists its agents without a tab, and ending one asks first', async ({
+		page,
+	}) => {
+		const agent = {
+			id: 'host-agent',
+			sessionId: 'sess-api',
+			projectId: 'host-project:/srv/api',
+			status: 'idle',
+			lastActivity: 0,
+			kind: 'agent',
+			clientKey: null,
+			cwd: '/srv/api',
+			agent: 'codex',
+		};
+		await installMockBridge(page, { serverBook: hostBook, liveTerminals: [agent] });
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-sessions');
+		const d = page.getByTestId('host-sessions-dialog');
+		await d.getByTestId('host-session').filter({ hasText: '/srv/api' }).click();
+		await expect(d).toHaveCount(0);
+		await expect(page.getByTestId('server-tab')).toContainText('web01 · api');
+		await expect(page.getByTestId('server-terminal')).toBeVisible();
+		// Found by its session id: nothing new starts.
+		expect(await calls(page, 'terminal_spawn')).toHaveLength(0);
+
+		await page.getByTestId('host-end-session').click();
+		const end = page.getByTestId('end-host-session-dialog');
+		await expect(end).toContainText('Codex stops on the server');
+		expect(await calls(page, 'terminal_kill')).toHaveLength(0);
+		await end.getByTestId('end-host-session').click();
+		await expect.poll(async () => (await calls(page, 'terminal_kill')).length).toBe(1);
+		const [kill] = await calls(page, 'terminal_kill');
+		expect(kill.args).toMatchObject({ hostId: 's1', id: 'host-agent' });
+		await expect(page.getByTestId('server-tab')).toHaveCount(0);
+	});
+
+	test('@smoke a host agent that ended is resumed only by the human', async ({ page }) => {
+		await page.addInitScript(() => {
+			const tab = {
+				key: 'ssh:agent',
+				serverId: 's1',
+				terminalId: null,
+				dead: false,
+				via: 'core',
+				hostSession: {
+					sessionId: 'sess-gone',
+					projectId: 'host-project:/srv/app',
+					agent: 'claude',
+					cwd: '/srv/app',
+				},
+			};
+			localStorage.setItem(
+				'qursor.servers',
+				JSON.stringify({ state: { tabs: [tab], active: 'ssh:agent', collapsed: [] }, version: 0 }),
+			);
+		});
+		await installMockBridge(page, { serverBook: hostBook });
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await page.getByTestId('server-reconnect').click();
+		await expect(page.getByText('The session ended on the server.')).toBeVisible();
+		expect(await calls(page, 'terminal_spawn')).toHaveLength(0);
+
+		await page.getByTestId('host-resume').click();
+		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(1);
+		const [spawn] = await calls(page, 'terminal_spawn');
+		expect(spawn.args).toMatchObject({
+			hostId: 's1',
+			opts: { sessionId: 'sess-gone', clientKey: 'ssh:agent', cwd: '/srv/app' },
+		});
+	});
 });

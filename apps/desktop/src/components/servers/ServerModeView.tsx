@@ -39,10 +39,12 @@ import {
 } from '@dnd-kit/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+	Bot,
 	ChevronDown,
 	ChevronRight,
 	Folder,
 	FolderPlus,
+	ListTree,
 	MoreHorizontal,
 	Server as ServerIcon,
 	ServerCog,
@@ -53,6 +55,11 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { AgentMenu, AgentPane, ConfirmBanner, RunningChip } from '@components/servers/AgentPane';
+import {
+	EndHostSessionDialog,
+	HostSessionsDialog,
+	NewHostAgentDialog,
+} from '@components/servers/HostAgents';
 import { ServerDialog } from '@components/servers/ServerDialog';
 import { SftpPanel } from '@components/servers/SftpPanel';
 import { TunnelsMenu } from '@components/servers/TunnelsMenu';
@@ -66,7 +73,13 @@ import {
 	SidebarToolbar,
 } from '@components/layout/SidebarParts';
 import { agentName } from '@lib/agents';
-import { answerHostKey, reconnectTab, ServerTerminal } from '@components/servers/ServerTerminal';
+import {
+	allowStart,
+	answerHostKey,
+	HOST_SESSION_ENDED,
+	reconnectTab,
+	ServerTerminal,
+} from '@components/servers/ServerTerminal';
 import { flushPendingKills, type RunningShell } from '@components/servers/pendingKills';
 import { disposeTerminal } from '@components/terminal/Terminal';
 import { useHostStatus } from '@hooks/useCoreStatus';
@@ -136,6 +149,17 @@ function closeServerTab(key: string, persistent = false) {
 	// on the next connection the human makes (F51).
 	// shortcut: a server deleted before it is connected again keeps that shell;
 	// a host-wide list of shells (P3) would let the human end it.
+	if (tab?.hostSession) {
+		// An agent's tab only detaches: the session keeps running on the host
+		// and is listed in "Sessions on this server" (ADR-0136).
+		const last = !useServerStore
+			.getState()
+			.tabs.some((t) => t.key !== key && t.serverId === tab.serverId && t.via === 'core');
+		disposeTerminal(key);
+		useServerStore.getState().close(key);
+		if (last) dropCoreClient(tab.serverId);
+		return;
+	}
 	if (tab?.via === 'core') {
 		const last = !useServerStore
 			.getState()
@@ -245,6 +269,7 @@ export function ServerModeView() {
 	const [filesOpen, setFilesOpen] = useState(false);
 	/** Bumped by a core tab's Reconnect while it is live: a new terminal mounts. */
 	const [epoch, setEpoch] = useState(0);
+	const [ending, setEnding] = useState<ServerTab | null>(null);
 	const servers = book.data?.servers ?? [];
 	const open = useServerStore((s) => s.open);
 	const server = tab ? servers.find((s) => s.id === tab.serverId) : undefined;
@@ -283,8 +308,18 @@ export function ServerModeView() {
 									Reconnect
 								</Button>
 							) : (
-								// shortcut: agents on a host's terminals come with sessions on hosts (P3).
+								// shortcut: lending a host's shell to a local agent is not offered (F46 is SSH only).
 								tab.via !== 'core' && <AgentMenu tab={tab} server={server} />
+							)}
+							{tab.hostSession && (
+								<Button
+									size="sm"
+									variant="ghost"
+									data-testid="host-end-session"
+									onClick={() => setEnding(tab)}
+								>
+									End session
+								</Button>
 							)}
 							{server.auth !== 'system' && <TunnelsMenu server={server} />}
 							{server.auth !== 'system' && (
@@ -312,10 +347,23 @@ export function ServerModeView() {
 						<div className="min-h-0 flex-1">
 							{tab.dead ? (
 								<div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-									{tab.error ?? 'The session ended.'}
+									{tab.error ?? (tab.hostSession ? HOST_SESSION_ENDED : 'The session ended.')}
 									{tab.via === 'core' && coreHint(tab.error ?? undefined)}
 									<div className="flex gap-2">
+										{tab.hostSession && (!tab.error || tab.error === HOST_SESSION_ENDED) && (
+											<Button
+												size="sm"
+												data-testid="host-resume"
+												onClick={() => {
+													allowStart(tab.key);
+													reconnectServerTab(tab);
+												}}
+											>
+												Resume {agentName(tab.hostSession.agent)}
+											</Button>
+										)}
 										<Button
+											variant={tab.hostSession ? 'outline' : 'default'}
 											size="sm"
 											data-testid="server-reconnect"
 											onClick={() => reconnectServerTab(tab)}
@@ -359,6 +407,11 @@ export function ServerModeView() {
 				)}
 			</section>
 			<HostKeyDialog servers={servers} />
+			<EndHostSessionDialog
+				tab={ending}
+				serverName={server?.name ?? 'the server'}
+				onClose={() => setEnding(null)}
+			/>
 		</div>
 	);
 }
@@ -390,6 +443,8 @@ export function ServerBook() {
 		null,
 	);
 	const [deleting, setDeleting] = useState<Server | null>(null);
+	const [startingAgent, setStartingAgent] = useState<Server | null>(null);
+	const [listing, setListing] = useState<Server | null>(null);
 	const [newFolder, setNewFolder] = useState<{ projectId: string | null; name: string } | null>(
 		null,
 	);
@@ -514,6 +569,16 @@ export function ServerBook() {
 							{s.coreHost && (
 								<DropdownMenuItem onSelect={() => openRow(s)}>
 									<ServerCog /> Open on the server's core
+								</DropdownMenuItem>
+							)}
+							{s.coreHost && (
+								<DropdownMenuItem data-testid="host-new-agent" onSelect={() => setStartingAgent(s)}>
+									<Bot /> New agent session…
+								</DropdownMenuItem>
+							)}
+							{s.coreHost && (
+								<DropdownMenuItem data-testid="host-sessions" onSelect={() => setListing(s)}>
+									<ListTree /> Sessions on this server…
 								</DropdownMenuItem>
 							)}
 							<DropdownMenuItem onSelect={() => open(s.id)}>
@@ -786,6 +851,8 @@ export function ServerBook() {
 				projects={projects}
 			/>
 			<DeleteServerDialog server={deleting} onClose={() => setDeleting(null)} />
+			<NewHostAgentDialog server={startingAgent} onClose={() => setStartingAgent(null)} />
+			<HostSessionsDialog server={listing} onClose={() => setListing(null)} />
 		</div>
 	);
 }
@@ -879,6 +946,9 @@ function Drop({ id, data, children }: { id: string; data: DropData; children: Re
 
 function DeleteServerDialog({ server, onClose }: { server: Server | null; onClose: () => void }) {
 	const qc = useQueryClient();
+	const agentTabs = useServerStore((s) => s.tabs).filter(
+		(t) => t.serverId === server?.id && t.hostSession,
+	);
 	const del = useMutation({
 		mutationFn: async (id: string) => {
 			// A deleted server's persistent tabs end with it, while it can still be reached.
@@ -924,6 +994,10 @@ function DeleteServerDialog({ server, onClose }: { server: Server | null; onClos
 					<DialogDescription>
 						Its open sessions are closed and its saved password and keys are removed from the vault.
 						This cannot be undone.
+						{agentTabs.length > 0 &&
+							` Its agent sessions on the server end too: ${agentTabs
+								.map((t) => `${agentName(t.hostSession?.agent)} in ${t.hostSession?.cwd}`)
+								.join(', ')}.`}
 					</DialogDescription>
 				</DialogHeader>
 				{del.error && <p className="text-sm text-destructive">{formatError(del.error)}</p>}
@@ -1021,7 +1095,12 @@ export function ServerTabs() {
 							className={`size-1.5 rounded-full ${t.dead || !t.terminalId ? 'border border-muted-foreground' : 'bg-status-working'}`}
 						/>
 						{t.via === 'core' && s && <CoreMark server={s} />}
-						<span className="max-w-48 truncate">{tabLabel(tabs, t, name)}</span>
+						{t.hostSession && <AgentMark agent={t.hostSession.agent} className="size-3" />}
+						<span className="max-w-48 truncate">
+							{t.hostSession
+								? `${name} · ${t.hostSession.cwd.split('/').filter(Boolean).pop() ?? t.hostSession.cwd}`
+								: tabLabel(tabs, t, name)}
+						</span>
 						{s?.environment === 'prod' && <ProdBadge />}
 						{t.agent && (
 							<span
