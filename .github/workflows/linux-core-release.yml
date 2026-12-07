@@ -1,0 +1,76 @@
+# A `v*` tag push builds qursor-core for Linux servers, statically against musl,
+# and adds the binaries with a SHA256SUMS file to the release the Windows
+# workflow creates (ADR-0135). scripts/server/install.sh --version downloads them.
+name: Linux core release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: qursor-core (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      TRIPLE: ${{ matrix.arch }}-unknown-linux-musl
+      # cc-rs would otherwise build sqlite, libgit2 and ring against glibc headers.
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ env.TRIPLE }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-musl-${{ matrix.arch }}
+      - name: Build
+        run: cargo build --release --locked -p qursor-core --bin qursor-core --target "$TRIPLE"
+      - name: Check the binary is static
+        run: |
+          bin="target/$TRIPLE/release/qursor-core"
+          file "$bin" | tee /dev/stderr | grep -q 'static'
+          cp "$bin" "qursor-core-linux-${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qursor-core-linux-${{ matrix.arch }}
+          path: qursor-core-linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  publish:
+    name: Upload to the release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qursor-core-linux-*
+          merge-multiple: true
+      - run: sha256sum qursor-core-linux-* > SHA256SUMS && cat SHA256SUMS
+      # tauri-action creates the release; creating it here as well would race it
+      # (ADR-0014). Wait for it instead. No release means the Windows job failed.
+      - name: Wait for the release
+        run: |
+          for _ in $(seq 120); do
+            gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && exit 0
+            sleep 30
+          done
+          echo "::error::no release $GITHUB_REF_NAME after 60 minutes"
+          exit 1
+      - run: gh release upload "$GITHUB_REF_NAME" qursor-core-linux-* SHA256SUMS --clobber -R "$GITHUB_REPOSITORY"

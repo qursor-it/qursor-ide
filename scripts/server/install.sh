@@ -2,6 +2,7 @@
 # Install qursor-core as a service on a Linux server, with herdr-core running
 # its terminals (ADR-0131; docs/research/remote-runtime/12-deployment-strategy.md).
 #
+#   install.sh --version <X.Y.Z> [--port 47200]   download from the GitHub release
 #   install.sh --core <path to qursor-core> --sha256 <hex> [--port 47200]
 #   install.sh --status
 #   install.sh --rollback
@@ -15,6 +16,8 @@
 #   ~/.config/systemd/user/qursor-core.service     the unit
 # The core listens on 127.0.0.1 only; reach it through SSH (`host.connect`).
 # Nothing here enables linger or touches system files: it says what to run.
+# --version checks the binary against the release's SHA256SUMS: that catches a
+# broken download, not a tampered release (both come from the same place, ADR-0135).
 set -eu
 
 HERDR_VERSION=0.1.23
@@ -32,6 +35,11 @@ has_systemd() { command -v systemctl >/dev/null 2>&1 && systemctl --user show-en
 
 [ "$(id -u)" -ne 0 ] || fail "run this as the user who owns the sessions, not root"
 [ "$(uname -s)" = Linux ] || fail "Linux only"
+case "$(uname -m)" in
+	x86_64) target=linux-x86_64 ;;
+	aarch64 | arm64) target=linux-aarch64 ;;
+	*) fail "no build for $(uname -m)" ;;
+esac
 
 status() {
 	echo "core:     $(readlink "$LIB/core/current" 2>/dev/null || echo 'not installed')"
@@ -64,10 +72,9 @@ exec_line() {
 }
 
 install_herdr() {
-	case "$(uname -m)" in
-		x86_64) target=linux-x86_64 want=$HERDR_SHA_X86_64 ;;
-		aarch64 | arm64) target=linux-aarch64 want=$HERDR_SHA_AARCH64 ;;
-		*) fail "no herdr-core build for $(uname -m)" ;;
+	case "$target" in
+		linux-x86_64) want=$HERDR_SHA_X86_64 ;;
+		*) want=$HERDR_SHA_AARCH64 ;;
 	esac
 	dest="$LIB/herdr/$HERDR_VERSION"
 	[ -x "$dest/herdr-core" ] && return 0
@@ -114,7 +121,7 @@ EOF
 }
 
 PORT=47200
-CORE='' WANT=''
+CORE='' WANT='' VERSION=''
 case "${1:-}" in
 	--status) status; exit 0 ;;
 	--rollback)
@@ -132,11 +139,22 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 		--core) CORE=$2; shift 2 ;;
 		--sha256) WANT=$2; shift 2 ;;
+		--version) VERSION=${2#v}; shift 2 ;;
 		--port) PORT=$2; shift 2 ;;
 		*) fail "unknown argument $1" ;;
 	esac
 done
-[ -n "$CORE" ] && [ -f "$CORE" ] || fail "--core <path to the qursor-core binary> is required"
+if [ -n "$VERSION" ]; then
+	command -v curl >/dev/null 2>&1 || fail "curl is needed to download qursor-core"
+	dl=$(mktemp -d)
+	url="https://github.com/qursor-it/qursor-ide/releases/download/v$VERSION"
+	curl -fsSL --proto '=https' "$url/SHA256SUMS" -o "$dl/SHA256SUMS" &&
+		curl -fsSL --proto '=https' "$url/qursor-core-$target" -o "$dl/qursor-core" ||
+		fail "could not download qursor-core $VERSION from $url"
+	CORE="$dl/qursor-core"
+	[ -n "$WANT" ] || WANT=$(awk -v n="qursor-core-$target" '$2==n{print $1}' "$dl/SHA256SUMS")
+fi
+[ -n "$CORE" ] && [ -f "$CORE" ] || fail "--version <X.Y.Z>, or --core <path to the qursor-core binary> is required"
 [ -n "$WANT" ] || fail "--sha256 <the binary's SHA-256> is required"
 [ "$(sha256 "$CORE")" = "$WANT" ] || fail "qursor-core checksum mismatch: not installed"
 
@@ -145,6 +163,7 @@ ver=$(echo "$WANT" | cut -c1-12)
 mkdir -p "$LIB/core/$ver"
 cp "$CORE" "$LIB/core/$ver/qursor-core"
 chmod 755 "$LIB/core/$ver/qursor-core"
+[ -z "$VERSION" ] || rm -rf "$dl"
 cur=$(readlink "$LIB/core/current" 2>/dev/null || true)
 if [ -n "$cur" ] && [ "$cur" != "$LIB/core/$ver" ]; then
 	ln -sfn "$cur" "$LIB/core/previous"
