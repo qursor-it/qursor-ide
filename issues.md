@@ -353,7 +353,7 @@ On Linux (x86_64, as root in a cloud sandbox, after `d178432` made the crate bui
 
 ## #26 A flooding PTY grows the core's memory without limit; `slow_client_closed_over_8mib` fails on slow CPUs
 
-**State:** open · **Labels:** `bug`, `test` · **Opened:** 2026-12-06 · **From:** phase 2, remote runtime (ADR-0131)
+**State:** closed (2026-12-07, ADR-0134) · **Labels:** `bug`, `test` · **Opened:** 2026-12-06 · **From:** phase 2, remote runtime (ADR-0131)
 
 `core_ws::slow_client_closed_over_8mib` fails every run on the cloud container used for phase 2, and on d178432 too, so it predates that work. An independent diagnosis found:
 
@@ -362,8 +362,8 @@ On Linux (x86_64, as root in a cloud sandbox, after `d178432` made the crate bui
 
 Tried: 512-character lines in the test, as the Windows branch does. It passed 3 of 8 runs, so it is not a fix and was not committed.
 
-- [ ] Decide a cap or a drop policy for the reader's backlog (a design decision; an ADR if it drops output).
-- [ ] Then make the test deterministic on a slow CPU, or build vt100 with `opt-level = 3` in the dev profile (changes every dev build).
+- [x] Decided: backpressure, a 256 KiB backlog per terminal, nothing dropped (ADR-0134).
+- [x] vt100 is built with `opt-level = 3` in the dev profile (that crate only): the test passed 5 of 5 runs in about 4.4 s, well inside its 15 s.
 
 ## #27 Killing a herdr terminal leaves its foreground job running
 
@@ -374,4 +374,4 @@ Found in real-window QA of F51 core tabs on the simulated server. A core tab run
 - [x] Check what herdr's `terminal.kill` signals: HUP, TERM, KILL to the shell's process group and the foreground one, but it stops as soon as the shell exits. A job that ignores HUP (here inherited from `nohup`) survives.
 - [x] The core ends what is left of the shell's session (session id = the shell's pid, read with `terminal.get` at kill time): TERM and CONT, then KILL after 500 ms. Linux only, where herdr serves.
 - [x] A test in `tests/herdr_integration.rs`: a job with HUP ignored is gone after the kill.
-- [ ] Follow-up: the native backend (portable-pty) sends HUP to the shell and then KILLs the shell only, so it has the same hole for a job that ignores HUP. The same sweep would close it.
+- [x] Follow-up: the native backend had the same hole. The sweep is now shared (`services/proc_session.rs`, Linux and macOS) and runs after every native kill and at quit.

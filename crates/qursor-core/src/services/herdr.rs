@@ -448,7 +448,8 @@ impl ChildKiller for Killer {
 			.map(drop)
 			.map_err(|e| std::io::Error::other(format!("{e:#}")))?;
 		if let Some(sid) = pid {
-			end_session(sid);
+			// herdr has ended the shell, so the leader is gone (#27).
+			crate::services::proc_session::end_session(sid, false);
 		}
 		Ok(())
 	}
@@ -456,58 +457,6 @@ impl ChildKiller for Killer {
 	fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
 		Box::new(self.clone())
 	}
-}
-
-/// What is left of session `sid`: TERM (and CONT, for a stopped job), then
-/// KILL after half a second. A session id is not reused while any member is
-/// alive, so only that terminal's processes match; one that ran `setsid`
-/// itself has left the session and is not touched, as with a local terminal.
-#[cfg(target_os = "linux")]
-fn end_session(sid: u32) {
-	let left = || session_members(sid);
-	let signal = |pids: &[i32], sig| {
-		for &pid in pids {
-			// SAFETY: plain kill(2) on a pid read from /proc; a stale one fails.
-			unsafe { libc::kill(pid, sig) };
-		}
-	};
-	let pids = left();
-	// herdr has ended the shell, the session's leader: a live process with its
-	// pid leads a new session that reused it, and nothing here is ours.
-	if pids.is_empty() || pids.contains(&(sid as i32)) {
-		return;
-	}
-	signal(&pids, libc::SIGTERM);
-	signal(&pids, libc::SIGCONT);
-	let deadline = std::time::Instant::now() + Duration::from_millis(500);
-	while std::time::Instant::now() < deadline {
-		if left().is_empty() {
-			return;
-		}
-		std::thread::sleep(Duration::from_millis(25));
-	}
-	signal(&left(), libc::SIGKILL);
-}
-
-/// shortcut: other platforms keep herdr's own kill only; herdr serves Linux
-/// servers (ADR-0131), so port this if a macOS host becomes a target.
-#[cfg(not(target_os = "linux"))]
-fn end_session(_sid: u32) {}
-
-/// Pids whose session (field 6 of `/proc/<pid>/stat`) is `sid`.
-#[cfg(target_os = "linux")]
-fn session_members(sid: u32) -> Vec<i32> {
-	let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
-	dir.filter_map(|e| e.ok()?.file_name().to_str()?.parse::<i32>().ok())
-		.filter(|pid| {
-			let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
-				return false;
-			};
-			// The command name may hold spaces and parentheses: fields follow the last ')'.
-			let rest = stat.rsplit_once(')').map_or("", |(_, r)| r);
-			rest.split_whitespace().nth(3).and_then(|f| f.parse::<u32>().ok()) == Some(sid)
-		})
-		.collect()
 }
 
 struct HerdrChild {
