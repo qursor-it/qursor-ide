@@ -95,6 +95,14 @@ export function NewHostAgentDialog({
 						if (server && path.trim()) start.mutate(server);
 					}}
 				>
+					<Input
+						aria-label="Folder on the server"
+						data-testid="host-agent-path"
+						placeholder={server?.startDir ?? '/home/you/project'}
+						value={path}
+						onChange={(e) => setPath(e.target.value)}
+						autoFocus
+					/>
 					<Select value={agent} onValueChange={(v) => setAgent(v as AgentId)}>
 						<SelectTrigger aria-label="Agent" data-testid="host-agent-select">
 							<SelectValue />
@@ -107,14 +115,6 @@ export function NewHostAgentDialog({
 							))}
 						</SelectContent>
 					</Select>
-					<Input
-						aria-label="Folder on the server"
-						data-testid="host-agent-path"
-						placeholder={server?.startDir ?? '/home/you/project'}
-						value={path}
-						onChange={(e) => setPath(e.target.value)}
-						autoFocus
-					/>
 					{start.error && <p className="text-sm text-destructive">{formatError(start.error)}</p>}
 					<DialogFooter>
 						<Button type="button" variant="outline" onClick={close}>

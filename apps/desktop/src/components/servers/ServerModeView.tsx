@@ -319,7 +319,7 @@ export function ServerModeView() {
 								// shortcut: lending a host's shell to a local agent is not offered (F46 is SSH only).
 								tab.via !== 'core' && <AgentMenu tab={tab} server={server} />
 							)}
-							{tab.hostSession && (
+							{tab.hostSession && !tab.dead && (
 								<Button
 									size="sm"
 									variant="ghost"
