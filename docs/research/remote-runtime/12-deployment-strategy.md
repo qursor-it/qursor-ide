@@ -7,7 +7,7 @@ runtime su un VPS. Niente Docker né Kubernetes obbligatori.
 
 | Elemento | Forma | Dove |
 |---|---|---|
-| `qursor-core` | Binario per `x86_64` e `aarch64`. Oggi dinamico su glibc + libz (verificato con `ldd`); obiettivo: musl statico come Herdr | `~/.local/share/qursor/core/bin/<versione>-<hash>/` (copia per versione, design fase 1 §1) |
+| `qursor-core` | Binario per `x86_64` e `aarch64`. musl statico come Herdr, pubblicato su ogni tag `v*` con `SHA256SUMS` ([ADR-0135](../../../specs/adr/0135-the-server-core-ships-as-a-static-musl-binary-on-the-release.md)) | `~/.local/share/qursor/core/bin/<versione>-<hash>/` (copia per versione, design fase 1 §1) |
 | `herdr-core` | Binario statico musl ufficiale, **versione fissata da Qursor**, SHA-256 controllato | `~/.local/share/qursor/herdr/<versione>/herdr-core` |
 | Servizio | Unità `systemd --user` `qursor-core.service`, `Restart=on-failure`, slice con limiti | `~/.config/systemd/user/` |
 | Dati | `factorai.db`, `core/`, log | `~/.local/share/qursor/` |
@@ -28,7 +28,7 @@ supportare per l'MVP.
 
 ```bash
 # sul VPS, come utente normale
-curl -fsSL https://<release-qursor>/core/install.sh | sh   # scarica core + herdr fissato, controlla SHA-256
+sh install.sh --version <X.Y.Z>   # scarica core (dal rilascio) + herdr fissato, controlla SHA-256
 qursor-core install      # unità systemd --user, linger, prima migrazione del DB
 qursor-core status       # servizio, versione, versione Herdr, sessioni vive, spazio
 qursor-core logs         # journalctl --user -u qursor-core
@@ -90,5 +90,7 @@ download), licenza e notice installati con il binario, core in
 `~/.local/lib/qursor/core/<sha12>/` con i link `current` e `previous`, unità
 `systemd --user` con `KillMode=process`, `--status` e `--rollback`. Lo script
 non abilita il linger (serve un amministratore): stampa il comando. Provato sul
-VPS simulato senza systemd ([15](15-poc-results.md) § M2). Manca ancora un
-rilascio del binario `qursor-core` per Linux: oggi lo si compila e lo si copia.
+VPS simulato senza systemd ([15](15-poc-results.md) § M2). Il binario
+`qursor-core` per Linux è sul rilascio di ogni tag `v*` (x86_64 e aarch64, musl
+statico, `SHA256SUMS`): `install.sh --version <X.Y.Z>` lo scarica e lo controlla
+(ADR-0135). `--core <percorso> --sha256 <hex>` resta per un server senza rete.
