@@ -161,6 +161,11 @@ pub struct SpawnOpts {
 	/// then the project's, then `agent.default`, then Claude.
 	#[serde(default)]
 	pub agent: Option<String>,
+	/// The caller's own key for this terminal, kept as the `qursor.key` label so
+	/// a host's tab finds its agent again after a restart (ADR-0136). `None`
+	/// for every local caller.
+	#[serde(default)]
+	pub client_key: Option<String>,
 }
 
 /// What the footer needs to open a shell (F23).
@@ -2320,7 +2325,7 @@ impl TerminalManager {
 		let id = self.spawn_inner(
 			PtyRequest {
 				session_id: Some(opts.session_id),
-				client_key: None,
+				client_key: opts.client_key,
 				project_id: opts.project_id,
 				cwd: opts.cwd,
 				cols: opts.cols,
@@ -4002,6 +4007,7 @@ mod tests {
 			rows,
 			initial_prompt: None,
 			agent: None,
+			client_key: None,
 		}
 	}
 

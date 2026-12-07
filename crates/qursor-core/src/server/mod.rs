@@ -779,6 +779,19 @@ impl Shared {
 				.await?;
 				Ok(Value::String(id))
 			}
+			// A host's project: the folder must exist on this machine (ADR-0136).
+			"project.add" => {
+				#[derive(Deserialize)]
+				struct P {
+					path: String,
+				}
+				let P { path } = parse(params)?;
+				let db = self.core.db.clone();
+				to_value(
+					blocking(move || crate::services::workspace::add_project_in(&db, &path))
+						.await?,
+				)
+			}
 			"delegations.list" => {
 				let ProjectParams { project_id } = parse(params)?;
 				to_value(terminals.delegations.list(&project_id))
@@ -1071,6 +1084,7 @@ mod tests {
 						rows: 24,
 						initial_prompt: None,
 						agent: None,
+						client_key: None,
 					},
 					Some(argv),
 				)

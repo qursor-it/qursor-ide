@@ -380,6 +380,9 @@ export interface SpawnOpts {
 	 *  project's. Absent for every other caller; Rust then resolves the
 	 *  session's profile, the project's, `agent.default`, Claude — in that order. */
 	agent?: AgentId;
+	/** The caller's key for this terminal, so a host's tab finds its agent
+	 *  again after a restart (ADR-0136). Absent for every local caller. */
+	clientKey?: string;
 }
 
 export interface ClaudeCliStatus {
