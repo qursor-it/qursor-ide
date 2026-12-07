@@ -192,6 +192,9 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
 - **Il PTY non aspetta mai un client lento.** Coda per client: oltre 4 MiB si
   smette di mandargli output dal vivo per quel terminale e lo si rimette in pari con
   uno snapshot; oltre 8 MiB la connessione si chiude (soglie Paseo).
+- **Il PTY aspetta il parser del core.** Al massimo 256 KiB di output per
+  terminale attendono il parser; oltre, il core smette di leggere e il programma
+  si blocca in `write`. Niente output scartato (ADR-0134).
 - **Stato dello schermo nel core.** Ogni PTY alimenta un emulatore senza schermo
   che tiene schermo + 10.000 righe di storia, per mandare lo snapshot a chi si
   aggancia (Paseo usa xterm headless + serialize). In Rust la scelta tra

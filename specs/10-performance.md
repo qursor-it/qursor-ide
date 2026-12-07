@@ -1288,6 +1288,11 @@ The core feeds every PTY's output into a headless `vt100` screen
 (`services/screen.rs`), so a client that attaches late can be sent a snapshot.
 The flusher feeds it the chunk it emits, under the screen's lock.
 
+**Backlog.** On top of its screen, a terminal holds at most 256 KiB of output
+ahead of the parser, however fast its program writes (ADR-0134).
+`a_flooding_terminal_does_not_grow_memory` in `services/terminal.rs` checks it
+with `yes`.
+
 **Memory.** `screen_memory_with_full_history` in
 `crates/qursor-core/tests/screen_memory.rs` counts the bytes the allocator holds
 for one 50×200 screen with its history full of 200-column lines:
