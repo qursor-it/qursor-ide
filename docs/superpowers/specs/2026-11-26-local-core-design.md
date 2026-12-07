@@ -240,8 +240,9 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
   ricostruisce lo schermo del core. Il server MCP di un agente riparte sulla
   stessa porta e con lo stesso token (label `qursor.tools` = `porta:token`; il
   token era già nell'argv o nell'ambiente dell'agente, leggibili dallo stesso
-  utente). Limite: il bridge IDE di Claude non riparte finché l'agente non
-  riparte.
+  utente). Il bridge IDE di Claude riparte allo stesso modo (label
+  `qursor.ide` = `porta:token`): stessa porta, stesso token, e il lockfile
+  scritto di nuovo nella cartella di configurazione della sessione.
 - Le callback che oggi l'app passa a `TerminalManager` (in `lib.rs`: store delle
   routine, store dei canvas, percorso del progetto) diventano funzioni del core sul DB.
 - Il lockfile del bridge IDE (`~/.claude/ide/<port>.lock`) lo scrive il core: il
