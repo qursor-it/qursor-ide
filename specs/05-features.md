@@ -9479,7 +9479,8 @@ A host's menu also has **New agent session…** and **Sessions on this server…
 
 - **New agent session…** asks for the agent (Claude Code or Codex) and a folder
   on the server. The host's core adds the folder to its own projects
-  (`project.add`: an absolute path to an existing folder), names the session
+  (`project.add`: an absolute path to an existing folder, or a gone one the
+  host's agents have history for, the app's own rule), names the session
   (`session.start`) and starts the agent in a core tab (`terminal.spawn` with
   the tab's key as `clientKey`). The tab shows the agent's mark and
   "{server} · {folder}". The local projects do not change.
@@ -9496,7 +9497,10 @@ A host's menu also has **New agent session…** and **Sessions on this server…
   session ended on the server." with **Resume {agent}**, which starts the same
   session again. Nothing restarts by itself.
 - Deleting the server ends the agents that have tabs, and its confirmation names
-  them.
+  them. It needs the host connected: otherwise it says to connect first, or to
+  close those tabs to leave the agents running.
+- Resume is offered with Reconnect on every ended agent tab; on an agent that is
+  still running it only attaches.
 
 What the human sees when the host cannot be reached:
 
