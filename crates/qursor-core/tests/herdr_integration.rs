@@ -82,6 +82,20 @@ async fn read_until(ws: &mut Ws, slot: u16, needle: &str) -> bool {
 	false
 }
 
+fn find_file(dir: &std::path::Path, name: &str) -> Option<PathBuf> {
+	for entry in std::fs::read_dir(dir).ok()?.flatten() {
+		let path = entry.path();
+		if path.is_dir() {
+			if let Some(found) = find_file(&path, name) {
+				return Some(found);
+			}
+		} else if entry.file_name() == name {
+			return Some(path);
+		}
+	}
+	None
+}
+
 fn live_with_label(herdr: &Herdr) -> Vec<Value> {
 	let list = herdr.call("terminal.list", json!({})).unwrap();
 	list["terminals"]
@@ -171,6 +185,19 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 		let live = live_with_label(&herdr);
 		assert_eq!(live.len(), 1, "one terminal labelled with the shell's project: {live:?}");
 		let address = live[0]["address"].as_str().unwrap().to_string();
+		// The agent's IDE bridge, named in its label: the lockfile Claude read.
+		let list = herdr.call("terminal.list", json!({})).unwrap();
+		let bridge = list["terminals"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find_map(|t| t["labels"]["qursor.ide"].as_str())
+			.expect("the agent has an IDE bridge label")
+			.to_string();
+		let (port, token) = bridge.split_once(':').unwrap();
+		let lock_name = format!("{port}.lock");
+		let lock = find_file(data.path(), &lock_name).expect("the bridge's lockfile");
+		assert!(std::fs::read_to_string(&lock).unwrap().contains(token));
 
 		request(&mut ws, 2, "core.shutdown", json!({"keepTerminals": true})).await;
 		tokio::time::timeout(Duration::from_secs(5), server.exited).await.unwrap().unwrap();

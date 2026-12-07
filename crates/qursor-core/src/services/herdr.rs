@@ -50,6 +50,9 @@ pub const KEY_LABEL: &str = "qursor.key";
 /// where the agent's `--mcp-config` already points. No new exposure: the
 /// token is in the agent's argv or environment, readable by this user.
 pub const TOOLS_LABEL: &str = "qursor.tools";
+/// `<port>:<token>` of a Claude session's IDE bridge, for the same reason: the
+/// port is in its environment and the token in a lockfile this user reads.
+pub const IDE_LABEL: &str = "qursor.ide";
 /// The terminal's id in Qursor, kept by a restarted core so a client that
 /// re-attaches by id finds it again (F51).
 pub const ID_LABEL: &str = "qursor.id";

@@ -109,7 +109,24 @@ impl IdeServer {
 		handler: Handler,
 		on_client: OnClient,
 	) -> AppResult<Self> {
-		let std_listener = StdTcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+		Self::start_at(None, claude_dir, workspace_root, handler, on_client)
+	}
+
+	/// [`Self::start`] on a given port and token: a Claude that outlived its
+	/// core (ADR-0131) still has the port in `CLAUDE_CODE_SSE_PORT` and retries
+	/// the token it read from the lockfile.
+	pub fn start_at(
+		at: Option<(u16, String)>,
+		claude_dir: &Path,
+		workspace_root: &str,
+		handler: Handler,
+		on_client: OnClient,
+	) -> AppResult<Self> {
+		let (port, token) = match at {
+			Some((port, token)) => (port, Some(token)),
+			None => (0, None),
+		};
+		let std_listener = StdTcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
 			.map_err(|e| AppError::Io(format!("binding the ide bridge: {e}")))?;
 		std_listener
 			.set_nonblocking(true)
@@ -119,7 +136,10 @@ impl IdeServer {
 			.map_err(|e| AppError::Io(format!("ide bridge socket: {e}")))?;
 		let port = addr.port();
 
-		let lock = Lockfile::new(workspace_root);
+		let mut lock = Lockfile::new(workspace_root);
+		if let Some(token) = token {
+			lock.auth_token = token;
+		}
 		let token = lock.auth_token.clone();
 		lockfile::write(claude_dir, port, &lock)?;
 
@@ -373,5 +393,32 @@ mod tests {
 		// the lengths are compared first.
 		assert!(!tokens_match("ab", "abc"));
 		assert!(!tokens_match("abcd", "abc"));
+	}
+
+	#[tokio::test(flavor = "multi_thread")]
+	async fn a_restarted_bridge_answers_on_the_old_port_and_token() {
+		let dir = tempfile::tempdir().expect("tempdir");
+		let start = |at| {
+			IdeServer::start_at(at, dir.path(), "/p", Arc::new(|_: &str| None), Arc::new(|_| {}))
+		};
+		let first = start(None).expect("bind");
+		let (port, token) = (first.port(), first.token().to_string());
+		drop(first);
+		assert!(lockfile::read(&lockfile::path_for(dir.path(), port)).is_none());
+		// The listener closes on the runtime: wait for the port to free up.
+		let mut again = None;
+		for _ in 0..50 {
+			match start(Some((port, token.clone()))) {
+				Ok(server) => {
+					again = Some(server);
+					break;
+				}
+				Err(_) => tokio::time::sleep(std::time::Duration::from_millis(20)).await,
+			}
+		}
+		let again = again.expect("the old port never freed up");
+		assert_eq!((again.port(), again.token()), (port, token.as_str()));
+		let lock = lockfile::read(&lockfile::path_for(dir.path(), port)).expect("lockfile again");
+		assert_eq!(lock.auth_token, token);
 	}
 }
