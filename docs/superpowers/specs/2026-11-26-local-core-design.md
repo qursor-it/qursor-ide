@@ -240,8 +240,9 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
   ricostruisce lo schermo del core. Il server MCP di un agente riparte sulla
   stessa porta e con lo stesso token (label `qursor.tools` = `porta:token`; il
   token era già nell'argv o nell'ambiente dell'agente, leggibili dallo stesso
-  utente). Limite: il bridge IDE di Claude non riparte finché l'agente non
-  riparte.
+  utente). Il bridge IDE di Claude riparte allo stesso modo (label
+  `qursor.ide` = `porta:token`): stessa porta, stesso token, e il lockfile
+  scritto di nuovo nella cartella di configurazione della sessione.
 - Le callback che oggi l'app passa a `TerminalManager` (in `lib.rs`: store delle
   routine, store dei canvas, percorso del progetto) diventano funzioni del core sul DB.
 - Il lockfile del bridge IDE (`~/.claude/ide/<port>.lock`) lo scrive il core: il
@@ -306,7 +307,9 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
   esiste sul server, idempotente; stessa regola di `add_project` dell'app), poi
   `session.start` e `terminal.spawn` come in locale. `terminal.spawn` accetta
   `clientKey`, salvato come label `qursor.key`: la scheda ritrova il suo agente
-  in `terminal.list` dopo un riavvio dell'app o del core.
+  in `terminal.list` dopo un riavvio dell'app o del core. `project.list`
+  restituisce i progetti dell'host; l'app lo chiede solo su una connessione
+  che una scheda core ha già (ADR-0137).
 
 ### 6. Versioni e aggiornamenti (come Paseo)
 

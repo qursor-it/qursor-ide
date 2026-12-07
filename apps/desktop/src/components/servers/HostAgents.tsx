@@ -14,14 +14,19 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@factorai/ui';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowUp, Folder } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { AgentMark } from '@components/layout/AgentMark';
 import { allowStart } from '@components/servers/ServerTerminal';
+import { join, parent } from '@components/servers/SftpPanel';
 import { disposeTerminal } from '@components/terminal/Terminal';
 import { agentName } from '@lib/agents';
 import { coreClient, dropCoreClient, peekCoreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
+import { queryKeys } from '@lib/queryKeys';
+import { cmd } from '@lib/tauri';
+import { useGitModeStore } from '@store/gitModeStore';
 import { type ServerTab, useServerStore } from '@store/serverStore';
 
 /** The agents a host can run in this slice (ADR-0136). */
@@ -42,13 +47,37 @@ const folderName = (path: string) => path.split('/').filter(Boolean).pop() ?? pa
  *  host's own projects, then the agent starts in a tab on the host's core. */
 export function NewHostAgentDialog({
 	server,
+	initialPath = '',
 	onClose,
 }: {
 	server: Server | null;
+	initialPath?: string;
 	onClose: () => void;
 }) {
+	const qc = useQueryClient();
 	const [agent, setAgent] = useState<AgentId>('claude');
-	const [path, setPath] = useState('');
+	const [path, setPath] = useState(initialPath);
+	// The folder being browsed; null until the human presses Browse (ADR-0138).
+	const [browsing, setBrowsing] = useState<string | null>(null);
+	const listing = useQuery({
+		queryKey: ['sftp', server?.id, browsing],
+		enabled: server !== null && browsing !== null,
+		queryFn: () => cmd.sftpList(server?.id ?? '', browsing ?? ''),
+		// A typo should say so at once, not after three retries.
+		retry: false,
+	});
+	const list = useRef<HTMLUListElement>(null);
+	const stepped = useRef(false);
+	const shownPath = listing.data?.path;
+	// Each step replaces the rows, and the focus with them: keep it in the list.
+	useEffect(() => {
+		if (shownPath !== undefined && stepped.current) list.current?.querySelector('button')?.focus();
+	}, [shownPath]);
+	const go = (dir: string) => {
+		stepped.current = true;
+		setPath(dir);
+		setBrowsing(dir);
+	};
 	const close = () => {
 		releaseUnused(server?.id);
 		onClose();
@@ -68,6 +97,9 @@ export function NewHostAgentDialog({
 				cwd: project.realPath,
 			});
 			allowStart(key);
+			// The agent spawns when its tab mounts, and tabs mount only in Server mode.
+			useGitModeStore.getState().setMode('servers');
+			void qc.invalidateQueries({ queryKey: queryKeys.hostProjects(s.id) });
 		},
 		onSuccess: close,
 	});
@@ -103,6 +135,67 @@ export function NewHostAgentDialog({
 						onChange={(e) => setPath(e.target.value)}
 						autoFocus
 					/>
+					<Button
+						type="button"
+						variant="outline"
+						data-testid="host-agent-browse"
+						onClick={() => {
+							const dir = path.trim() || server?.startDir || '';
+							// The same folder again asks again: after an error, Browse is the retry.
+							if (dir === browsing) void listing.refetch();
+							else setBrowsing(dir);
+						}}
+					>
+						Browse
+					</Button>
+					{browsing !== null &&
+						(listing.error ? (
+							<p className="text-sm text-destructive">{formatError(listing.error)}</p>
+						) : !listing.data ? (
+							<p className="text-sm text-muted-foreground">Asking the server…</p>
+						) : (
+							<ul
+								ref={list}
+								className="flex max-h-48 flex-col overflow-y-auto"
+								data-testid="host-agent-folders"
+							>
+								{listing.data.path !== '/' && (
+									<li>
+										<Button
+											type="button"
+											variant="ghost"
+											className="w-full justify-start gap-2"
+											onClick={() => listing.data && go(parent(listing.data.path))}
+										>
+											<ArrowUp className="size-3.5" />
+											..
+										</Button>
+									</li>
+								)}
+								{listing.data.entries
+									// A link to a folder reads as a link; one to a file fails to list, which says so.
+									.filter((e) => e.isDir || e.isSymlink)
+									.map((e) => (
+										<li key={e.name}>
+											<Button
+												type="button"
+												variant="ghost"
+												className="w-full justify-start gap-2"
+												data-testid="host-agent-folder"
+												onClick={() => listing.data && go(join(listing.data.path, e.name))}
+											>
+												<Folder className="size-3.5" />
+												<span className="truncate">{e.name}</span>
+											</Button>
+										</li>
+									))}
+								{listing.data.truncated && (
+									<li className="px-3 py-1 text-xs text-muted-foreground">
+										Only the first entries are shown.
+									</li>
+								)}
+							</ul>
+						))}
 					<Select value={agent} onValueChange={(v) => setAgent(v as AgentId)}>
 						<SelectTrigger aria-label="Agent" data-testid="host-agent-select">
 							<SelectValue />

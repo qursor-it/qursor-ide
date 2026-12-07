@@ -5,6 +5,7 @@ import { revealWindow } from '@lib/windowReveal';
 import { useEffect } from 'react';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { reviewRoute } from './routes/review';
+import { hostProjectRoute } from './routes/hostProject';
 import { indexRoute } from './routes/index';
 import { projectRoute } from './routes/project';
 import { pullRequestRoute } from './routes/pullRequest';
@@ -15,6 +16,7 @@ import { sessionRoute } from './routes/session';
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	projectRoute,
+	hostProjectRoute,
 	sessionRoute,
 	pullRequestRoute,
 	searchRoute,

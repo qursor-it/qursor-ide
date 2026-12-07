@@ -1098,6 +1098,8 @@ interface TestFixture {
 	/** What `terminal_list` answers: terminals the core already runs, adopted at
 	 *  boot as after an app restart or a reload. */
 	liveTerminals?: TerminalStatusDto[];
+	/** What a host's `project.list` answers (ADR-0136). */
+	hostProjects?: Project[];
 	/** What `terminal.suspended` answers: sessions the core suspended before a
 	 *  reload (issue #10). */
 	suspendedSessions?: SuspendedSession[];
@@ -2568,6 +2570,8 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 				opts?.agent ?? AGENTS.find((a) => a.id === fx?.settings?.agentDefault)?.id ?? 'claude';
 			return { id: fx?.terminalSpawnId ?? 'mock-terminal-id', agent } as unknown as T;
 		}
+		case 'core_project_list':
+			return (fx?.hostProjects ?? []) as unknown as T;
 		case 'core_project_add': {
 			// A host's `project.add` (ADR-0136): the host checks the folder.
 			const path = String(args?.path ?? '');

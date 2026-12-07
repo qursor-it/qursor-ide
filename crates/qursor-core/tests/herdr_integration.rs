@@ -82,6 +82,20 @@ async fn read_until(ws: &mut Ws, slot: u16, needle: &str) -> bool {
 	false
 }
 
+fn find_file(dir: &std::path::Path, name: &str) -> Option<PathBuf> {
+	for entry in std::fs::read_dir(dir).ok()?.flatten() {
+		let path = entry.path();
+		if path.is_dir() {
+			if let Some(found) = find_file(&path, name) {
+				return Some(found);
+			}
+		} else if entry.file_name() == name {
+			return Some(path);
+		}
+	}
+	None
+}
+
 fn live_with_label(herdr: &Herdr) -> Vec<Value> {
 	let list = herdr.call("terminal.list", json!({})).unwrap();
 	list["terminals"]
@@ -117,6 +131,20 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 	}
 	let _stop = StopHerdr(bin.clone());
 	let data = tempfile::TempDir::new().unwrap();
+	// A `claude` that echoes, for a host's agent tab (ADR-0136): the binary is not under test.
+	let claude = data.path().join("claude");
+	{
+		use qursor_core::models::SettingKey;
+		use qursor_core::services::{profiles, settings};
+		use std::os::unix::fs::PermissionsExt;
+		std::fs::write(&claude, "#!/bin/sh\nwhile read -r l; do echo \"AGENT-$l\"; done\n")
+			.unwrap();
+		std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+		let db = qursor_core::db::Db::open(data.path()).unwrap();
+		let path = claude.to_string_lossy().into_owned();
+		db.with(|c| settings::set(c, SettingKey::ClaudeBinaryPath, Some(&path))).unwrap();
+		profiles::ensure_default(&db, &data.path().join("claude-store")).unwrap();
+	}
 	let rt = tokio::runtime::Runtime::new().unwrap();
 	rt.block_on(async {
 		let config = Config {
@@ -138,10 +166,38 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 		ws.send(Message::Binary(line.into())).await.unwrap();
 		assert!(read_until(&mut ws, slot, "HERDR-42").await, "no output through herdr");
 
+		// A host's agent tab: started with the tab's key, found by it after the restart.
+		let project = request(&mut ws, 10, "project.add", json!({"path": data.path()})).await;
+		let project_id = project["id"].as_str().unwrap().to_string();
+		let session = request(
+			&mut ws,
+			11,
+			"session.start",
+			json!({"projectId": project_id, "agent": "claude"}),
+		)
+		.await;
+		let opts = json!({"sessionId": session, "projectId": project_id, "cwd": data.path(),
+			"cols": 80, "rows": 24, "agent": "claude", "clientKey": "host-tab:h"});
+		let agent = request(&mut ws, 12, "terminal.spawn", opts).await;
+		let agent_id = agent["id"].as_str().unwrap().to_string();
+
 		let herdr = Herdr::connect(connect_cmd(&bin)).unwrap();
 		let live = live_with_label(&herdr);
-		assert_eq!(live.len(), 1, "one labelled terminal: {live:?}");
+		assert_eq!(live.len(), 1, "one terminal labelled with the shell's project: {live:?}");
 		let address = live[0]["address"].as_str().unwrap().to_string();
+		// The agent's IDE bridge, named in its label: the lockfile Claude read.
+		let list = herdr.call("terminal.list", json!({})).unwrap();
+		let bridge = list["terminals"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find_map(|t| t["labels"]["qursor.ide"].as_str())
+			.expect("the agent has an IDE bridge label")
+			.to_string();
+		let (port, token) = bridge.split_once(':').unwrap();
+		let lock_name = format!("{port}.lock");
+		let lock = find_file(data.path(), &lock_name).expect("the bridge's lockfile");
+		assert!(std::fs::read_to_string(&lock).unwrap().contains(token));
 
 		request(&mut ws, 2, "core.shutdown", json!({"keepTerminals": true})).await;
 		tokio::time::timeout(Duration::from_secs(5), server.exited).await.unwrap().unwrap();
@@ -160,12 +216,16 @@ fn a_herdr_terminal_streams_and_outlives_a_kept_shutdown() {
 		let mut ws = client(&server).await;
 		let list = request(&mut ws, 3, "terminal.list", json!({})).await;
 		let list = list.as_array().unwrap();
-		assert_eq!(list.len(), 1, "{list:?}");
+		assert_eq!(list.len(), 2, "{list:?}");
+		let adopted = list.iter().find(|t| t["kind"] == "agent").expect("the agent was adopted");
 		assert_eq!(
-			(list[0]["kind"].as_str(), list[0]["clientKey"].as_str()),
-			(Some("shell"), Some("shell:h"))
+			(adopted["clientKey"].as_str(), adopted["sessionId"].as_str(), adopted["id"].as_str()),
+			(Some("host-tab:h"), session.as_str(), Some(agent_id.as_str())),
+			"{adopted}"
 		);
-		let id = list[0]["id"].as_str().unwrap().to_string();
+		let shell = list.iter().find(|t| t["kind"] == "shell").expect("the shell was adopted");
+		assert_eq!(shell["clientKey"].as_str(), Some("shell:h"));
+		let id = shell["id"].as_str().unwrap().to_string();
 		// A client that was attached re-attaches by id after the restart (F51).
 		assert_eq!(id, first_id, "the adopted terminal changed its id");
 		let (slot, screen) = attach_with_snapshot(&mut ws, 4, &id).await;

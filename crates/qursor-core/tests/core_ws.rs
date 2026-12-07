@@ -648,6 +648,9 @@ fn a_host_project_runs_an_agent_found_again_by_its_key() {
 		let project = request(&mut ws, 3, "project.add", json!({"path": project_dir})).await;
 		let again = request(&mut ws, 4, "project.add", json!({"path": project_dir})).await;
 		assert_eq!(project["id"], again["id"]);
+		let listed = request(&mut ws, 8, "project.list", json!({})).await;
+		assert_eq!(listed.as_array().map(|l| l.len()), Some(1), "{listed}");
+		assert_eq!(listed[0]["id"], project["id"]);
 
 		let project_id = project["id"].as_str().unwrap();
 		let session = request(

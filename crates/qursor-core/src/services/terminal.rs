@@ -1985,6 +1985,7 @@ impl TerminalManager {
 		session_id: &str,
 		cwd: &Path,
 		claude_dir: &Path,
+		at: Option<(u16, String)>,
 	) -> AppResult<IdeServer> {
 		let ui_for_open = self.ui.clone();
 		let ui_for_editors = self.ui.clone();
@@ -2058,7 +2059,8 @@ impl TerminalManager {
 		let status_session = session_id.to_string();
 
 		let _rt = self.runtime.enter();
-		IdeServer::start(
+		IdeServer::start_at(
+			at,
 			claude_dir,
 			&cwd.to_string_lossy(),
 			Arc::new(move |text| mcp.handle(text)),
@@ -2558,7 +2560,7 @@ impl TerminalManager {
 			// Claude's protocol, not an industry one (ADR-0017, ADR-0060): a Codex
 			// session gets no lockfile and no `CLAUDE_CODE_SSE_PORT`.
 			Some(_) if req.agent.map(|a| a.id) != Some(agents::CLAUDE) => IdeSlot::None,
-			Some(session_id) => match self.start_bridge(session_id, &cwd_path, &claude_dir) {
+			Some(session_id) => match self.start_bridge(session_id, &cwd_path, &claude_dir, None) {
 				Ok(server) => {
 					cmd.env("CLAUDE_CODE_SSE_PORT", server.port().to_string());
 					IdeSlot::Running(server)
@@ -2639,11 +2641,13 @@ impl TerminalManager {
 		};
 		if let Some(herdr) = &self.herdr {
 			use crate::services::herdr::{
-				AGENT_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL, SESSION_LABEL,
-				TOOLS_LABEL,
+				AGENT_LABEL, DIR_LABEL, IDE_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL,
+				SESSION_LABEL, TOOLS_LABEL,
 			};
 			let id = Uuid::new_v4().to_string();
+			let dir = claude_dir.to_string_lossy();
 			let tools = agent_tools.as_ref().map(|t| format!("{}:{}", t.port(), t.token()));
+			let bridge = ide.server().map(|b| format!("{}:{}", b.port(), b.token()));
 			let kind = if req.kind == TerminalKind::Agent { "agent" } else { "shell" };
 			// Absent rather than empty: herdr drops an empty label anyway.
 			let mut labels = vec![
@@ -2655,6 +2659,8 @@ impl TerminalManager {
 			labels.extend(req.agent.map(|a| (AGENT_LABEL, a.id)));
 			labels.extend(req.client_key.as_deref().map(|k| (KEY_LABEL, k)));
 			labels.extend(tools.as_deref().map(|t| (TOOLS_LABEL, t)));
+			labels.extend(bridge.as_deref().map(|b| (IDE_LABEL, b)));
+			labels.push((DIR_LABEL, &dir));
 			let (master, child) = herdr
 				.spawn(&cmd, size, &labels)
 				.map_err(|e| AppError::Process(format!("herdr: {e:#}")))?;
@@ -3151,12 +3157,12 @@ impl TerminalManager {
 	/// descendants. Dropping a Windows job is also a kill-on-close backstop.
 	/// Register again the terminals a previous core left running in herdr
 	/// (ADR-0131 §5): the labels say whose they are, the first paint rebuilds
-	/// the screen. An adopted agent has no IDE bridge or tool server until it
-	/// is restarted: their ports went with the old core. Returns how many.
+	/// the screen. An adopted agent gets its tool server and IDE bridge back on
+	/// the ports its labels name. Returns how many.
 	pub fn adopt_herdr(&self) -> usize {
 		use crate::services::herdr::{
-			ADOPT_HISTORY, AGENT_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL, PROJECT_LABEL,
-			SESSION_LABEL, TOOLS_LABEL,
+			ADOPT_HISTORY, AGENT_LABEL, DIR_LABEL, IDE_LABEL, ID_LABEL, KEY_LABEL, KIND_LABEL,
+			PROJECT_LABEL, SESSION_LABEL, TOOLS_LABEL,
 		};
 		let Some(herdr) = self.herdr.clone() else { return 0 };
 		let list = match herdr.call("terminal.list", serde_json::json!({})) {
@@ -3200,10 +3206,13 @@ impl TerminalManager {
 			let cwd = PathBuf::from(req.cwd.clone().unwrap_or_default());
 			let hook_target: Arc<OnceLock<(TerminalId, Weak<TerminalHandle>)>> = Arc::default();
 			// The tool server where the agent already looks for it (P1(e)).
-			let at = labels[TOOLS_LABEL]
-				.as_str()
-				.and_then(|t| t.split_once(':'))
-				.and_then(|(port, token)| Some((port.parse().ok()?, token.to_string())));
+			let port_token = |key: &str| {
+				labels[key]
+					.as_str()
+					.and_then(|t| t.split_once(':'))
+					.and_then(|(port, token)| Some((port.parse::<u16>().ok()?, token.to_string())))
+			};
+			let at = port_token(TOOLS_LABEL);
 			let agent_tools = match (req.session_id.as_deref(), req.agent, at) {
 				(Some(session), Some(agent), Some(at)) => self
 					.start_agent_tools(
@@ -3220,6 +3229,26 @@ impl TerminalManager {
 					.ok(),
 				_ => None,
 			};
+			// The IDE bridge where Claude retries it: the same port and token, and
+			// the lockfile written again in the session's config directory (P1(e)).
+			// The directory it was spawned with; a terminal from before the label
+			// had it falls back to the default.
+			let store_dir = labels[DIR_LABEL]
+				.as_str()
+				.map(PathBuf::from)
+				.unwrap_or_else(|| self.claude_dir.clone());
+			let ide = match (req.session_id.as_deref(), port_token(IDE_LABEL)) {
+				(Some(session), Some(at)) => {
+					match self.start_bridge(session, &cwd, &store_dir, Some(at)) {
+						Ok(server) => IdeSlot::Running(server),
+						Err(error) => {
+							warn!(%address, %error, "an adopted agent keeps no IDE bridge");
+							IdeSlot::Failed(error.to_string())
+						}
+					}
+				}
+				_ => IdeSlot::None,
+			};
 			let attached =
 				herdr.open(address, pid, size, ADOPT_HISTORY).and_then(|(master, child)| {
 					self.attach(Attach {
@@ -3229,9 +3258,9 @@ impl TerminalManager {
 						child,
 						#[cfg(windows)]
 						process_job: None,
-						store_dir: self.claude_dir.clone(),
+						store_dir,
 						cwd,
-						ide: IdeSlot::None,
+						ide,
 						agent_tools,
 						hook_target,
 						id: labels[ID_LABEL].as_str().map(str::to_string),

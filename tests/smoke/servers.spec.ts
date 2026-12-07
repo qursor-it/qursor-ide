@@ -757,6 +757,56 @@ test.describe('servers', () => {
 		expect(await calls(page, 'terminal_kill')).toHaveLength(0);
 	});
 
+	test('@smoke Browse lists the host folders only when pressed', async ({ page }) => {
+		const entry = (name: string, isDir: boolean) => ({
+			name,
+			isDir,
+			isSymlink: false,
+			size: 0,
+			mtime: null,
+		});
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			remoteDirs: {
+				'/srv': {
+					path: '/srv',
+					entries: [
+						entry('app', true),
+						entry('notes.txt', false),
+						{ ...entry('data', false), isSymlink: true },
+					],
+					truncated: false,
+				},
+				'/srv/app': { path: '/srv/app', entries: [], truncated: false },
+			},
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-new-agent');
+		const d = page.getByTestId('host-agent-dialog');
+		await d.getByTestId('host-agent-path').fill('/srv');
+		expect(await calls(page, 'sftp_list')).toHaveLength(0);
+
+		await d.getByTestId('host-agent-browse').click();
+		const folder = d.getByTestId('host-agent-folder');
+		await expect(folder).toHaveText(['app', 'data']);
+		// Browse on the same folder asks again: it is the retry after an error.
+		await d.getByTestId('host-agent-browse').click();
+		await expect.poll(async () => (await calls(page, 'sftp_list')).length).toBe(2);
+		await expect(d.getByText('notes.txt')).toHaveCount(0);
+		await folder.first().focus();
+		await page.keyboard.press('Enter');
+		await expect(d.getByTestId('host-agent-path')).toHaveValue('/srv/app');
+		// The keyboard stays in the list after a step.
+		await expect(d.getByRole('button', { name: '..' })).toBeFocused();
+		await expect(d).toBeVisible();
+
+		await d.getByRole('button', { name: 'Start' }).click();
+		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(1);
+		const [spawn] = await calls(page, 'terminal_spawn');
+		expect(spawn.args).toMatchObject({ opts: { cwd: '/srv/app' } });
+	});
+
 	test('@smoke the host lists its agents without a tab, and ending one asks first', async ({
 		page,
 	}) => {
@@ -828,5 +878,75 @@ test.describe('servers', () => {
 			hostId: 's1',
 			opts: { sessionId: 'sess-gone', clientKey: 'ssh:agent', cwd: '/srv/app' },
 		});
+	});
+
+	const hostProject = {
+		id: 'hp1',
+		realPath: '/srv/app',
+		displayName: 'app',
+		lastSessionAt: null,
+		sessionCount: 0,
+		missing: false,
+	} as unknown as NonNullable<TestFixture['hostProjects']>[number];
+
+	test('@smoke a connected host lists its projects, whose panels read no local disk', async ({
+		page,
+	}) => {
+		const agent = {
+			id: 'host-agent',
+			sessionId: 'sess-app',
+			projectId: 'hp1',
+			status: 'idle',
+			lastActivity: 0,
+			kind: 'agent',
+			clientKey: null,
+			cwd: '/srv/app',
+			agent: 'claude',
+		};
+		await installMockBridge(page, {
+			...fixtureOneProjectOneSession,
+			serverBook: hostBook,
+			hostProjects: [hostProject],
+			liveTerminals: [agent],
+		});
+		await page.goto('/');
+		// No core tab: no section, and nothing asked the host.
+		await expect(page.getByTestId('mode-servers')).toBeVisible();
+		await expect(page.getByTestId('host-projects')).toHaveCount(0);
+		expect(await calls(page, 'core_project_list')).toHaveLength(0);
+
+		await page.getByTestId('mode-servers').click();
+		await page.getByTestId('server-row-web01').dblclick();
+		await expect(page.getByTestId('server-terminal')).toBeVisible();
+		await page.getByTestId('mode-sessions').click();
+		const section = page.getByTestId('host-projects');
+		await expect(section).toHaveAttribute('data-server', 'web01');
+		await section.getByTestId('host-project').click();
+		const view = page.getByTestId('host-project-view');
+		await expect(view).toContainText('web01 · /srv/app');
+
+		await page.getByRole('button', { name: 'Toggle file tree' }).click();
+		await expect(page.getByText('Not available on a remote host.')).toBeVisible();
+		const local = await page.evaluate(() =>
+			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) =>
+				(JSON.stringify(c.args) ?? '').includes('hp1'),
+			),
+		);
+		expect(
+			local.map((c) => c.name).filter((n) => !n.startsWith('core_') && n !== 'terminal_list'),
+		).toEqual([]);
+
+		await view.getByTestId('host-project-agent').click();
+		await expect(page.getByTestId('server-mode')).toBeVisible();
+		await expect(page.getByTestId('server-tab').filter({ hasText: 'web01 · app' })).toHaveCount(1);
+
+		// Start from the page: the agent spawns only when its tab mounts, in Server mode.
+		await page.getByTestId('mode-sessions').click();
+		await section.getByTestId('host-project').click();
+		await view.getByRole('button', { name: 'New agent session' }).click();
+		await expect(page.getByTestId('host-agent-path')).toHaveValue('/srv/app');
+		await page.getByRole('button', { name: 'Start' }).click();
+		await expect(page.getByTestId('server-mode')).toBeVisible();
+		await expect(page.getByTestId('server-tab').filter({ hasText: 'web01 · app' })).toHaveCount(2);
 	});
 });
