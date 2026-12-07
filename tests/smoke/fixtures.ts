@@ -100,6 +100,8 @@ export interface TestFixture {
 	/** What `terminal_list` answers: terminals the core already runs, adopted at
 	 *  boot as after an app restart or a reload. */
 	liveTerminals?: TerminalStatusDto[];
+	/** What a host's `project.list` answers (ADR-0136). */
+	hostProjects?: Project[];
 	/** What `terminal.suspended` answers: sessions the core suspended before a
 	 *  reload (issue #10). */
 	suspendedSessions?: SuspendedSession[];

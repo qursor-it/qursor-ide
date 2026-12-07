@@ -14,7 +14,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from '@factorai/ui';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { AgentMark } from '@components/layout/AgentMark';
 import { allowStart } from '@components/servers/ServerTerminal';
@@ -22,6 +22,7 @@ import { disposeTerminal } from '@components/terminal/Terminal';
 import { agentName } from '@lib/agents';
 import { coreClient, dropCoreClient, peekCoreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
+import { queryKeys } from '@lib/queryKeys';
 import { type ServerTab, useServerStore } from '@store/serverStore';
 
 /** The agents a host can run in this slice (ADR-0136). */
@@ -42,13 +43,16 @@ const folderName = (path: string) => path.split('/').filter(Boolean).pop() ?? pa
  *  host's own projects, then the agent starts in a tab on the host's core. */
 export function NewHostAgentDialog({
 	server,
+	initialPath = '',
 	onClose,
 }: {
 	server: Server | null;
+	initialPath?: string;
 	onClose: () => void;
 }) {
+	const qc = useQueryClient();
 	const [agent, setAgent] = useState<AgentId>('claude');
-	const [path, setPath] = useState('');
+	const [path, setPath] = useState(initialPath);
 	const close = () => {
 		releaseUnused(server?.id);
 		onClose();
@@ -68,6 +72,7 @@ export function NewHostAgentDialog({
 				cwd: project.realPath,
 			});
 			allowStart(key);
+			void qc.invalidateQueries({ queryKey: queryKeys.hostProjects(s.id) });
 		},
 		onSuccess: close,
 	});

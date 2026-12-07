@@ -1,4 +1,5 @@
 import { DragChip } from '@components/layout/DragChip';
+import { HostProjects } from '@components/layout/HostProjects';
 import { ImportMenuItems } from '@components/layout/ImportMenuItems';
 import { SidebarGroup } from '@components/layout/SidebarGroup';
 import { SessionsLive } from '@components/layout/SessionsLive';
@@ -755,6 +756,7 @@ export const Sidebar = memo(function Sidebar() {
 						{activeRow && <DragChip row={activeRow} />}
 					</DragOverlay>
 				</DndContext>
+				<HostProjects term={term} />
 			</nav>
 
 			{/* Only reached with projects inside. An empty group goes on the click:

@@ -4,6 +4,8 @@ export const queryKeys = {
 	projects: () => ['projects'] as const,
 	/** The saved-server address book and its folders (F45). */
 	servers: () => ['servers'] as const,
+	/** A connected host's own projects (ADR-0136). */
+	hostProjects: (serverId: string) => ['host-projects', serverId] as const,
 	/** Whether the SSH vault is locked, and how it is keyed (ADR-0106). */
 	vault: () => ['vault'] as const,
 	openCodeGoKey: () => ['open-code-go-key'] as const,

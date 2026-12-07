@@ -129,7 +129,10 @@ function PanelBody() {
 	// used to be called by every `FileTreeNode`, which put five query observers
 	// and a per-row ancestor walk behind a directory that can hold two thousand
 	// entries. See `fileTreeContext.ts`.
-	const { sessionId: activeSessionId } = useParams({ strict: false }) as { sessionId?: string };
+	const { sessionId: activeSessionId, hostProjectId } = useParams({ strict: false }) as {
+		sessionId?: string;
+		hostProjectId?: string;
+	};
 	const { open: openViewer } = useFileViewer();
 	const decorations = useGitDecorations();
 	const treeContext = useMemo(
@@ -202,7 +205,12 @@ function PanelBody() {
 			    inside it — a pane docked to the bottom of a scroll container scrolls
 			    away with the content. The PRs tab sits out here too (F31): its list
 			    and its detail each scroll on their own under a fixed header. */}
-			{tab === 'review' ? (
+			{hostProjectId ? (
+				// A host's project (ADR-0136): every tab here reads this computer's disk.
+				<div className="py-1">
+					<Empty>Not available on a remote host.</Empty>
+				</div>
+			) : tab === 'review' ? (
 				<ReviewView />
 			) : tab === 'graph' ? (
 				<GitPanel />

@@ -12,6 +12,7 @@ import type { CoreClient, CoreStatus } from './client';
 const COMMANDS: Record<string, string> = {
 	'session.start': 'start_session',
 	'project.add': 'core_project_add',
+	'project.list': 'core_project_list',
 	'terminal.kill': 'terminal_kill',
 	'terminal.list': 'terminal_list',
 	'terminal.suspended': 'terminal_suspended',

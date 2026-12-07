@@ -829,4 +829,65 @@ test.describe('servers', () => {
 			opts: { sessionId: 'sess-gone', clientKey: 'ssh:agent', cwd: '/srv/app' },
 		});
 	});
+
+	const hostProject = {
+		id: 'hp1',
+		realPath: '/srv/app',
+		displayName: 'app',
+		lastSessionAt: null,
+		sessionCount: 0,
+		missing: false,
+	} as unknown as NonNullable<TestFixture['hostProjects']>[number];
+
+	test('@smoke a connected host lists its projects, whose panels read no local disk', async ({
+		page,
+	}) => {
+		const agent = {
+			id: 'host-agent',
+			sessionId: 'sess-app',
+			projectId: 'hp1',
+			status: 'idle',
+			lastActivity: 0,
+			kind: 'agent',
+			clientKey: null,
+			cwd: '/srv/app',
+			agent: 'claude',
+		};
+		await installMockBridge(page, {
+			...fixtureOneProjectOneSession,
+			serverBook: hostBook,
+			hostProjects: [hostProject],
+			liveTerminals: [agent],
+		});
+		await page.goto('/');
+		// No core tab: no section, and nothing asked the host.
+		await expect(page.getByTestId('mode-servers')).toBeVisible();
+		await expect(page.getByTestId('host-projects')).toHaveCount(0);
+		expect(await calls(page, 'core_project_list')).toHaveLength(0);
+
+		await page.getByTestId('mode-servers').click();
+		await page.getByTestId('server-row-web01').dblclick();
+		await expect(page.getByTestId('server-terminal')).toBeVisible();
+		await page.getByTestId('mode-sessions').click();
+		const section = page.getByTestId('host-projects');
+		await expect(section).toHaveAttribute('data-server', 'web01');
+		await section.getByTestId('host-project').click();
+		const view = page.getByTestId('host-project-view');
+		await expect(view).toContainText('web01 · /srv/app');
+
+		await page.getByRole('button', { name: 'Toggle file tree' }).click();
+		await expect(page.getByText('Not available on a remote host.')).toBeVisible();
+		const local = await page.evaluate(() =>
+			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) =>
+				(JSON.stringify(c.args) ?? '').includes('hp1'),
+			),
+		);
+		expect(
+			local.map((c) => c.name).filter((n) => !n.startsWith('core_') && n !== 'terminal_list'),
+		).toEqual([]);
+
+		await view.getByTestId('host-project-agent').click();
+		await expect(page.getByTestId('server-mode')).toBeVisible();
+		await expect(page.getByTestId('server-tab').filter({ hasText: 'web01 · app' })).toHaveCount(1);
+	});
 });

@@ -792,6 +792,12 @@ impl Shared {
 						.await?,
 				)
 			}
+			"project.list" => {
+				let db = self.core.db.clone();
+				to_value(
+					blocking(move || db.read(crate::services::workspace::list_projects_in)).await?,
+				)
+			}
 			"delegations.list" => {
 				let ProjectParams { project_id } = parse(params)?;
 				to_value(terminals.delegations.list(&project_id))
