@@ -16,6 +16,8 @@ test-support = []
 tray = ["dep:tray-icon", "dep:png", "windows-sys/Win32_UI_WindowsAndMessaging"]
 
 [dependencies]
+# Locus's wire format, shared with the phone app (ADR-0140).
+locus-wire = { path = "../locus-wire" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["full"] }

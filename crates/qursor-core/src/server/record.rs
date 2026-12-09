@@ -11,6 +11,7 @@ use tracing::warn;
 const RECORD: &str = "core.json";
 const LOCK: &str = "core.lock";
 const HOST_ID: &str = "host-id";
+const PHONE_KEY: &str = "phone-host.json";
 
 /// `Debug` by hand: the secret never reaches a log.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +86,67 @@ fn mint_host_id(path: &Path) -> io::Result<String> {
 	Ok(id)
 }
 
+#[derive(Serialize, Deserialize)]
+struct PhoneKey {
+	private: String,
+	public: String,
+}
+
+/// The host's Noise static key for phones (ADR-0140 §2): `(private, public)`.
+/// Minted on first use in an owner-only file, not in the vault: a vault that
+/// locks when the last desktop leaves would cut every phone off. A file that
+/// exists but cannot be read is an error, never a new key: a new key would
+/// unpair every phone (as Orca's `e2ee-keypair.ts` refuses too).
+pub fn phone_host_key(dir: &Path) -> io::Result<([u8; 32], [u8; 32])> {
+	let path = dir.join(PHONE_KEY);
+	match std::fs::read(&path) {
+		Ok(bytes) => {
+			let bad = || {
+				io::Error::new(io::ErrorKind::InvalidData, format!("{} is damaged", path.display()))
+			};
+			let key: PhoneKey = serde_json::from_slice(&bytes).map_err(|_| bad())?;
+			Ok((unhex(&key.private).ok_or_else(bad)?, unhex(&key.public).ok_or_else(bad)?))
+		}
+		Err(e) if e.kind() == io::ErrorKind::NotFound => {
+			let (private, public) =
+				locus_wire::noise::generate_keypair().map_err(io::Error::other)?;
+			let key = PhoneKey { private: hex(&private), public: hex(&public) };
+			let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+			std::io::Write::write_all(&mut tmp, &serde_json::to_vec(&key)?)?;
+			tmp.as_file().sync_all()?;
+			// Never over a key another caller minted first: theirs wins.
+			match tmp.persist_noclobber(&path) {
+				Ok(_) => {}
+				Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
+					return phone_host_key(dir)
+				}
+				Err(e) => return Err(e.error),
+			}
+			// The rename itself, on disk: a key lost to a crash would unpair
+			// every phone.
+			#[cfg(unix)]
+			File::open(dir)?.sync_all()?;
+			Ok((private, public))
+		}
+		Err(e) => Err(e),
+	}
+}
+
+fn hex(bytes: &[u8]) -> String {
+	bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Option<[u8; 32]> {
+	if s.len() != 64 {
+		return None;
+	}
+	let mut out = [0u8; 32];
+	for (i, b) in out.iter_mut().enumerate() {
+		*b = u8::from_str_radix(s.get(2 * i..2 * i + 2)?, 16).ok()?;
+	}
+	Some(out)
+}
+
 /// 32 bytes from the OS CSPRNG, hex.
 pub fn new_secret() -> io::Result<String> {
 	let mut bytes = [0u8; 32];
@@ -142,6 +204,21 @@ mod tests {
 	fn debug_never_shows_the_secret() {
 		let r = Record { secret: "s3cr3t".into(), ..record() };
 		assert!(!format!("{r:?}").contains("s3cr3t"));
+	}
+
+	#[test]
+	fn the_phone_host_key_is_stable_and_a_damaged_one_is_an_error() {
+		let dir = tempfile::tempdir().unwrap();
+		let key = phone_host_key(dir.path()).unwrap();
+		assert_eq!(phone_host_key(dir.path()).unwrap(), key);
+		#[cfg(unix)]
+		{
+			use std::os::unix::fs::PermissionsExt;
+			let mode = std::fs::metadata(dir.path().join(PHONE_KEY)).unwrap().permissions().mode();
+			assert_eq!(mode & 0o777, 0o600);
+		}
+		std::fs::write(dir.path().join(PHONE_KEY), b"{}").unwrap();
+		assert_eq!(phone_host_key(dir.path()).unwrap_err().kind(), io::ErrorKind::InvalidData);
 	}
 
 	#[test]
