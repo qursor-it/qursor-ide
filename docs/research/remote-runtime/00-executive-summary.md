@@ -80,6 +80,7 @@ su Windows e macOS ([15](15-poc-results.md) § "Cosa non è stato provato").
 | [13](13-migration-roadmap.md) | Fasi, stime, rischi, rollback, test plan |
 | [14](14-poc-plan.md) / [15](15-poc-results.md) | Piano e risultati dello spike |
 | [16](16-open-questions.md) | Decisioni aperte |
+| [17](17-handoff.md) | Handoff: stato, come provare, prossimi passi |
 
 Convenzione di lingua: i documenti di decisione sono in italiano; i rapporti di
 analisi (01-05, 06a, 11a) restano in inglese, con una sintesi italiana in
