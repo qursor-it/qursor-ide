@@ -138,6 +138,9 @@ export type ServerMsg =
 			protocolVersion: number;
 			features: string[];
 	  }
+	/** A phone's session is signed in (F52): its handshake, in place of
+	 *  `server_info`. */
+	| { type: 'ready'; hostId: string; version: string; device: PhoneDevice }
 	| { type: 'pong' }
 	| { type: 'response'; requestId: number; result: unknown }
 	| { type: 'rpc_error'; requestId: number; error: AppError }
