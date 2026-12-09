@@ -9530,7 +9530,7 @@ is the login directory), `terminal.kill`, `project.add`, `project.list`, `sessio
 
 ## F52 — Locus: a phone that controls a host
 
-**Decision.** ADR-0139, ADR-0140, ADR-0141. Not built yet; files and git are v2.
+**Decision.** ADR-0139, ADR-0140, ADR-0141, ADR-0145. Files and git are v2.
 
 Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
 
@@ -9555,10 +9555,15 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
 - **A terminal** shows the host's terminal. With `input`, a composer sends a line
   (Send = paste + Enter); live mode sends each key. A key row has Esc, Tab,
   Shift-Tab, Ctrl and Alt (sticky), arrows, PgUp/PgDn, Home/End, ^C, ^D, F1-F12.
-  The desktop shows "typing on {device}" while a phone types. Send refuses when
-  another client left text on the prompt line ("Send anyway"); a paste over
-  64 KiB is refused; several lines into a program without bracketed paste ask
-  "Run N lines?".
+  The desktop shows "Typing on {device}" while a phone types (`phoneTyping`,
+  every 2 s at most; cleared 5 s after the last). A paste over 64 KiB is
+  refused; several lines into a program without bracketed paste ask "Run N
+  lines?". Refusing Send when another client left text on the prompt line
+  ("Send anyway") is deferred (ADR-0145 §7). The lease is
+  `lease.challenge` → `{nonce}`, then `lease.open {sig}` → `{idleMs, capMs}`,
+  the per-use key signing the nonce bound to the session; input sent without
+  one is dropped and the phone gets `leaseEnded`, and gives back a line sent
+  in the last 5 s. Ctrl and Alt are sticky, for live keys.
 - **An agent's request** (a yes/no menu) shows as a card; Yes and No need no
   further check. "Yes, and don't ask again" is not offered.
 - **Ending a session, killing a shell, or "Run" on a server whose policy is
@@ -9619,8 +9624,12 @@ biometric prompt before the phone signs); close codes 4001 bad proof, 4002 timeo
 **What a phone may call (M1).** The allowlist maps each method to one scope:
 `read` (`terminal.list`, `terminal.attach`, `terminal.detach`, `project.list`,
 `delegations.list`), `answer` (`agentTerminal.answer`, `delegations.resolve`),
-`lifecycle` (`session.start`, `terminal.spawn`, `shell.spawn`), `device-self`
-(`device.self`, `device.revokeSelf`). Anything else is "not found". An edited
+`lifecycle` (`session.start`, `terminal.spawn`; not `shell.spawn`, ADR-0145
+§8), `device-self`
+(`device.self`, `device.revokeSelf`), `input` (`lease.challenge`,
+`lease.open`). Typing is an input frame under the lease, at most 64 KiB, 60 a
+second (bursts of 120) per device, into a terminal the connection attached; a
+phone's resize is dropped (ADR-0145). Anything else is "not found". An edited
 command in an answer, and a first message (`initialPrompt`) in a spawn, are
 typing and need `input` as well; a spawn's `clientKey` is dropped, since that
 key belongs to a desktop tab (ADR-0136). A terminal a phone starts is attached
@@ -9628,11 +9637,22 @@ to it, so its output reaches the phone even without `read`; events need `read`.
 A phone may not launch a delegated session. Every call leaves an audit row
 (method and result, never the params). Calls are limited per device: 20 a
 second, bursts of 40, at most 16 running per connection; the extra calls are
-refused with one audit row per run of refusals. Desk: `phone.devices`,
-`phone.revoke {deviceId | fingerprint}`, `phone.setScopes {deviceId, scopes}`,
-`phone.setCap {cap}`, `phone.audit {deviceId?, before?, limit?}`, all for the
-desktop only (as are the pairing methods; `phone.status` is for any client and
-lists `candidates: [{ip, iface}]`, the addresses a listener may bind).
+refused with one audit row per run of refusals. Desk only, as are the pairing
+methods: `phone.setScopes {deviceId, scopes}`, `phone.setCap {cap}`,
+`phone.audit {deviceId?, before?, limit?}`. Any client (ADR-0146):
+`phone.status`, which lists `candidates: [{ip, iface}]`, the addresses a
+listener may bind; `phone.devices`; `phone.revoke {deviceId | fingerprint}`.
 A revoke, new scopes or a new cap closes the phones they touch; the phone signs
 in again under the new ones. `device.revokeSelf` closes every connection of the
 device.
+
+**Revoke from the server's shell** (ADR-0146), for a lost phone with no desktop
+at hand: `qursor-core phones --data-dir <path> list` prints
+`id name role fingerprint last-used live|revoked`, tab-separated, and
+`qursor-core phones --data-dir <path> revoke <device-id | SHA256:fingerprint>`
+revokes. With a core running it asks the core, so the phone's connections
+close; with none, it edits the database. The reason recorded is "revoked from
+the server's shell". Exit codes: 2 bad arguments, 3 a core holds the lock but
+cannot be reached or has a stale record, 4 the database is missing or not
+migrated, 1 anything else (a core older than the command refuses it: restart
+the core).

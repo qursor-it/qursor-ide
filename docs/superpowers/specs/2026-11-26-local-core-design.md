@@ -399,7 +399,7 @@ Le sette scelte rispetto a questo design:
 
 1. **Solo Windows.** La tray c'è solo lì e la sospensione aspetta la #12; macOS e Linux restano come prima (issue #16).
 2. **Niente numeri di revisione.** Snapshot e iscrizione stanno nello stesso lock dello schermo che alimenta il fan-out (ordine: schermo, client, slot).
-3. **Niente risincronizzazione a 4 MiB.** Un client oltre 8 MiB viene chiuso e alla riconnessione riceve lo snapshot.
+3. **Niente risincronizzazione a 4 MiB.** Un client oltre 8 MiB viene chiuso e alla riconnessione riceve lo snapshot. *Rivista da ADR-0147:* un telefono, o un client che nel hello dichiara `catchUp`, oltre 4 MiB smette di ricevere l'output del terminale e sotto 1 MiB riceve uno snapshot nuovo; 8 MiB resta il limite oltre cui si chiude.
 4. **Aggiornare l'app è "Stop all".** L'installer ferma il core; il dialogo di riavvio lo dice. La copia per versione è il piano 3.
 5. **Le sospese sopravvivono al core**, in `core/suspended.json`.
 6. **Le attese degli agenti restano a 600 s**, ma in coda nel core finché nessun client c'è.

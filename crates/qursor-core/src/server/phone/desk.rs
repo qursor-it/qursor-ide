@@ -47,17 +47,20 @@ impl Shared {
 	}
 
 	/// Idempotent; closes the device's live connections. Returns the ids revoked.
-	pub(super) async fn phone_revoke(&self, params: Value) -> AppResult<Value> {
+	pub(super) async fn phone_revoke(&self, desk: bool, params: Value) -> AppResult<Value> {
 		let p: RevokeParams = parse(params)?;
+		let shell = crate::server::shell::REASON;
+		let (one, every) =
+			if desk { ("revoked at the desk", "revoked everywhere") } else { (shell, shell) };
 		let db = self.core.db.clone();
 		let now = chrono::Utc::now().timestamp();
 		let ids = blocking(move || {
 			db.with(|c| match (p.device_id, p.fingerprint) {
 				(Some(id), None) => {
-					phones::revoke(c, &id, "revoked at the desk", now)?;
+					phones::revoke(c, &id, one, now)?;
 					Ok(vec![id])
 				}
-				(None, Some(fp)) => phones::revoke_fingerprint(c, &fp, "revoked everywhere", now),
+				(None, Some(fp)) => phones::revoke_fingerprint(c, &fp, every, now),
 				_ => Err(AppError::InvalidInput("give deviceId or fingerprint".into())),
 			})
 		})

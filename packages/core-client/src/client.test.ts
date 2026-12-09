@@ -437,6 +437,18 @@ describe('core client', () => {
 		expect(out).toEqual([[1], [0x1b, 0x63], [2], [3], [4]].map((b) => new Uint8Array(b)));
 	});
 
+	it('a_catch_up_snapshot_on_a_streaming_slot_resets_the_screen_first', async () => {
+		const { client, ws } = await connected();
+		const { out } = await attach(client, ws, 't1', 1);
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([1])));
+		ws.receiveBinary(encodeFrame(Op.SnapshotBegin, 1, new Uint8Array()));
+		ws.receiveBinary(encodeFrame(Op.SnapshotData, 1, new Uint8Array([2])));
+		ws.receiveBinary(encodeFrame(Op.SnapshotEnd, 1, new Uint8Array()));
+		ws.receiveBinary(encodeFrame(Op.Output, 1, new Uint8Array([3])));
+		expect(out).toEqual([[1], [0x1b, 0x63], [2], [3]].map((b) => new Uint8Array(b)));
+		expect(ws.json()[0]).toMatchObject({ type: 'hello', capabilities: ['catchUp'] });
+	});
+
 	it('reattaches_run_one_at_a_time_and_snapshot_each_terminal_once', async () => {
 		const { client, ws } = await connected();
 		await attach(client, ws, 't1', 1);

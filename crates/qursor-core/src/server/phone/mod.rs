@@ -5,15 +5,18 @@
 mod conn;
 mod desk;
 mod dispatch;
+mod lease;
 mod pairing;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::sync::{Arc, OnceLock, Weak};
+use std::time::{Duration, Instant};
 
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -115,7 +118,10 @@ pub(crate) struct Phone {
 	/// One per device, not per connection, so a reconnect or a second
 	/// connection does not refill it (ADR-0139 §7). Bounded by the paired
 	/// devices that signed in since the core started.
-	buckets: Mutex<HashMap<String, Arc<Mutex<dispatch::Bucket>>>>,
+	/// Calls, then input frames.
+	buckets: Mutex<HashMap<String, (Bucket, Bucket)>>,
+	/// Per device, so a reconnect keeps it (ADR-0145).
+	leases: Mutex<lease::Leases>,
 	offers: Mutex<pairing::Offers>,
 }
 
@@ -124,6 +130,9 @@ struct Running {
 	task: tokio::task::JoinHandle<()>,
 }
 
+/// A token bucket a device's connections share.
+type Bucket = Arc<Mutex<dispatch::Bucket>>;
+
 /// A phone's connection, from its proof on.
 pub(crate) struct Session {
 	pub(crate) device_id: String,
@@ -131,11 +140,27 @@ pub(crate) struct Session {
 	/// either closes the connection, and the phone signs in again with the new
 	/// ones (as Orca's credential revision does).
 	scopes: Mutex<Scopes>,
-	bucket: Arc<Mutex<dispatch::Bucket>>,
+	bucket: Bucket,
 	in_flight: AtomicUsize,
 	/// Set once to close the connection. A `watch`, so a kick that lands before
 	/// the connection waits on it is not lost.
 	kick: watch::Sender<bool>,
+	/// What a lease signature is checked against, once signed in.
+	ident: OnceLock<Ident>,
+	/// The nonce `lease.challenge` gave, until it is used or expires.
+	challenge: Mutex<Option<([u8; 32], Instant)>>,
+	/// For input frames, apart from calls: typing is not a flood of requests.
+	/// Per device, like the call bucket: a second connection does not double it.
+	input: Bucket,
+	/// When each terminal was last reported as typed into, for `phoneTyping`.
+	typed: Mutex<HashMap<String, Instant>>,
+}
+
+/// A signed-in phone's handshake hash, per-use key and name.
+pub(crate) struct Ident {
+	pub(crate) hash: Vec<u8>,
+	pub(crate) use_key: Vec<u8>,
+	pub(crate) name: String,
 }
 
 impl Session {
@@ -171,6 +196,26 @@ impl Session {
 		}
 	}
 
+	pub(crate) fn bind(&self, ident: Ident) {
+		let _ = self.ident.set(ident);
+	}
+
+	pub(crate) fn name(&self) -> &str {
+		self.ident.get().map_or("", |i| i.name.as_str())
+	}
+
+	/// Whether a `phoneTyping` for `terminal_id` is due: at most every 2 s.
+	pub(crate) fn typing_due(&self, terminal_id: &str, now: Instant) -> bool {
+		let mut typed = self.typed.lock();
+		match typed.get(terminal_id) {
+			Some(at) if now.duration_since(*at) < Duration::from_secs(2) => false,
+			_ => {
+				typed.insert(terminal_id.to_string(), now);
+				true
+			}
+		}
+	}
+
 	/// Whether this event goes to this phone.
 	pub(crate) fn sees(&self, event_visible_to_phones: bool) -> bool {
 		event_visible_to_phones && self.scopes().has(Scope::Read)
@@ -196,6 +241,7 @@ impl Phone {
 			pending: Arc::default(),
 			sessions: Mutex::default(),
 			buckets: Mutex::default(),
+			leases: Mutex::default(),
 			offers: Mutex::new(pairing::Offers::new()),
 		}
 	}
@@ -212,17 +258,27 @@ impl Phone {
 	}
 
 	pub(crate) fn register(&self, device_id: &str) -> Arc<Session> {
+		let (bucket, input) = self
+			.buckets
+			.lock()
+			.entry(device_id.to_string())
+			.or_insert_with(|| {
+				(
+					Arc::new(Mutex::new(dispatch::Bucket::new())),
+					Arc::new(Mutex::new(dispatch::Bucket::input())),
+				)
+			})
+			.clone();
 		let session = Arc::new(Session {
 			device_id: device_id.to_string(),
 			scopes: Mutex::new(Scopes::NONE),
-			bucket: self
-				.buckets
-				.lock()
-				.entry(device_id.to_string())
-				.or_insert_with(|| Arc::new(Mutex::new(dispatch::Bucket::new())))
-				.clone(),
+			bucket,
 			in_flight: AtomicUsize::new(0),
 			kick: watch::channel(false).0,
+			ident: OnceLock::new(),
+			challenge: Mutex::new(None),
+			input,
+			typed: Mutex::default(),
 		});
 		let mut sessions = self.sessions.lock();
 		sessions.retain(|w| w.strong_count() > 0);
@@ -230,8 +286,28 @@ impl Phone {
 		session
 	}
 
-	/// Closes every phone of `device_id`, or every phone with `None`.
+	/// Whether `device_id` may type now; a yes extends its lease.
+	pub(crate) fn may_type(&self, device_id: &str) -> bool {
+		self.leases.lock().type_(device_id, Instant::now())
+	}
+
+	/// A phone signed in: its device's lease is kept if it was away under 60 s.
+	pub(crate) fn lease_back(&self, device_id: &str) {
+		self.leases.lock().back(device_id, Instant::now());
+	}
+
+	/// A phone's connection ended: the device's last starts the 60 s it may be
+	/// away with its lease.
+	pub(crate) fn lease_left(&self, device_id: &str) {
+		self.leases.lock().left(device_id, Instant::now());
+	}
+
+	/// Closes every phone of `device_id`, or every phone with `None`, and ends
+	/// their leases: they sign in again under what changed. The sessions are
+	/// marked under the leases' lock, so a `lease.open` cannot land between.
 	pub(crate) fn kick(&self, device_id: Option<&str>) {
+		let mut leases = self.leases.lock();
+		leases.end(device_id);
 		for s in self.sessions.lock().iter().filter_map(Weak::upgrade) {
 			if device_id.is_none_or(|id| s.device_id == id) {
 				s.kick();
@@ -369,11 +445,12 @@ impl Shared {
 		method: &str,
 		params: Value,
 	) -> Option<AppResult<Value>> {
-		// Only the desktop may see or change what can reach this host.
-		// `clientType` is self-declared, so this is friction against an agent
-		// that holds the core's secret, not a boundary: the server's user is
-		// trusted (ADR-0142, ADR-0143).
-		let desk_only = method != "phone.status" && method.starts_with("phone.");
+		// Only the desktop may pair a phone or change what one may do; any
+		// client may list and revoke (ADR-0146). `clientType` is self-declared,
+		// so this is friction against an agent that holds the core's secret, not
+		// a boundary: the server's user is trusted (ADR-0142, ADR-0143).
+		let desk_only = !matches!(method, "phone.status" | "phone.devices" | "phone.revoke")
+			&& method.starts_with("phone.");
 		if desk_only && !client.is_desktop() {
 			return Some(Err(AppError::Unauthenticated(format!(
 				"{method} is for the desktop app"
@@ -386,7 +463,7 @@ impl Shared {
 			"phone.cancelOffer" => self.phone_cancel_offer(client, params),
 			"phone.allow" => self.phone_allow(client, params).await,
 			"phone.devices" => self.phone_devices().await,
-			"phone.revoke" => self.phone_revoke(params).await,
+			"phone.revoke" => self.phone_revoke(client.is_desktop(), params).await,
 			"phone.setScopes" => self.phone_set_scopes(params).await,
 			"phone.setCap" => self.phone_set_cap(params).await,
 			"phone.audit" => self.phone_audit(params).await,
@@ -470,7 +547,7 @@ impl Shared {
 		{
 			return refuse("launch a delegated session");
 		}
-		if matches!(method, "terminal.spawn" | "shell.spawn") {
+		if method == "terminal.spawn" {
 			// A first message for the agent is typing (ADR-0139 §2).
 			if params.get("initialPrompt").and_then(Value::as_str).is_some_and(|p| !p.is_empty())
 				&& !scopes.has(Scope::Input)
@@ -485,6 +562,8 @@ impl Shared {
 		let db = self.core.db.clone();
 		let id = session.device_id.clone();
 		let result = match method {
+			"lease.challenge" => lease_challenge(session),
+			"lease.open" => self.lease_open(session, params),
 			"device.self" => blocking(move || db.read(|c| phones::get(c, &id)))
 				.await
 				.and_then(|d| d.ok_or_else(|| AppError::NotFound("device".into())))
@@ -508,6 +587,57 @@ impl Shared {
 			_ => self.rpc(client, method, params).await,
 		};
 		(result, None)
+	}
+}
+
+/// `lease.challenge`: a nonce for the per-use key to sign, one at a time,
+/// valid 60 s.
+fn lease_challenge(session: &Session) -> AppResult<Value> {
+	let mut nonce = [0u8; 32];
+	getrandom::fill(&mut nonce).map_err(|e| AppError::Io(e.to_string()))?;
+	*session.challenge.lock() = Some((nonce, Instant::now()));
+	Ok(json!({ "nonce": B64.encode(nonce) }))
+}
+
+#[derive(Deserialize)]
+struct LeaseOpen {
+	sig: String,
+}
+
+impl Shared {
+	/// `lease.open {sig}`: the per-use key's signature over the challenge and
+	/// this connection's handshake (ADR-0145). Opens the device's lease for 10
+	/// minutes, at most an hour; how long it lasts without typing and at the
+	/// most, in ms from now, so neither side's clock matters.
+	fn lease_open(&self, session: &Session, params: Value) -> AppResult<Value> {
+		let LeaseOpen { sig } = parse(params)?;
+		let Some((nonce, at)) = session.challenge.lock().take() else {
+			return Err(AppError::InvalidInput("ask for a challenge first".into()));
+		};
+		if at.elapsed() >= lease::CHALLENGE {
+			return Err(AppError::InvalidInput("the challenge expired; ask again".into()));
+		}
+		let Some(ident) = session.ident.get() else {
+			return Err(AppError::Unauthenticated("not signed in".into()));
+		};
+		let sig = B64.decode(sig).unwrap_or_default();
+		if !locus_wire::proof::verify(
+			&ident.use_key,
+			locus_wire::proof::Purpose::Lease,
+			&ident.hash,
+			&[&nonce],
+			&sig,
+		) {
+			return Err(AppError::Unauthenticated("the lease signature does not verify".into()));
+		}
+		let mut leases = self.phone.leases.lock();
+		// A revoke or a scope change since the call began ends this connection:
+		// it must not leave a lease behind for the next one.
+		if *session.kick.borrow() {
+			return Err(AppError::Unauthenticated("this phone signs in again".into()));
+		}
+		let (idle, cap) = leases.open(&session.device_id, Instant::now());
+		Ok(json!({ "idleMs": idle.as_millis() as u64, "capMs": cap.as_millis() as u64 }))
 	}
 }
 

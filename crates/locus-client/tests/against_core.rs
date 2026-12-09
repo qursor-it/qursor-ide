@@ -4,145 +4,12 @@
 
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
+mod common;
+
+use common::{key, pair, request, start};
 use locus_client::locus_wire::codec::{JSON, MAX_FROM_PHONE, MAX_NAME};
-use locus_client::locus_wire::offer::Offer;
-use locus_client::locus_wire::p256::ecdsa::SigningKey;
-use locus_client::{
-	connect, fingerprint, redeem, Conn, Error, Paired, Refused, Signer, SoftSigner,
-};
-use qursor_core::server::{self, Config, Server, Service};
-use serde_json::{json, Value};
-use tokio::net::TcpStream;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::WebSocketStream;
-
-type Ws = WebSocketStream<TcpStream>;
-
-struct Host {
-	_server: Server,
-	_dir: tempfile::TempDir,
-	desk: Ws,
-	next_id: u64,
-}
-
-async fn start() -> Host {
-	let dir = tempfile::TempDir::new().unwrap();
-	qursor_core::db::Db::open(dir.path()).unwrap();
-	let config = Config {
-		data_dir: dir.path().to_path_buf(),
-		grace: Duration::from_secs(600),
-		idle_exit: Duration::from_secs(600),
-		parent_pid: None,
-		service: Some(Service { port: 0, herdr: None }),
-	};
-	let server = server::start(config).await.expect("server starts");
-	let stream = TcpStream::connect(("127.0.0.1", server.port)).await.unwrap();
-	let req = format!("ws://127.0.0.1:{}/", server.port).into_client_request().unwrap();
-	let mut desk = tokio_tungstenite::client_async(req, stream).await.unwrap().0;
-	let hello = json!({"type":"hello","secret":server.secret,"clientId":"t","clientType":"app",
-		"protocolVersion":1,"appVersion":"test","capabilities":[]});
-	desk.send(Message::Text(hello.to_string().into())).await.unwrap();
-	next_json(&mut desk).await;
-	Host { _server: server, _dir: dir, desk, next_id: 1 }
-}
-
-async fn next_json(ws: &mut Ws) -> Value {
-	loop {
-		match tokio::time::timeout(Duration::from_secs(10), ws.next()).await {
-			Ok(Some(Ok(Message::Text(t)))) => return serde_json::from_str(&t).unwrap(),
-			Ok(Some(Ok(_))) => continue,
-			other => panic!("no JSON frame: {other:?}"),
-		}
-	}
-}
-
-impl Host {
-	async fn call(&mut self, method: &str, params: Value) -> Value {
-		self.next_id += 1;
-		let id = self.next_id;
-		let msg = json!({"type":"request","requestId":id,"method":method,"params":params});
-		self.desk.send(Message::Text(msg.to_string().into())).await.unwrap();
-		loop {
-			let v = next_json(&mut self.desk).await;
-			if v["requestId"] == id {
-				assert_eq!(v["type"], "response", "{method}: {v}");
-				return v["result"].clone();
-			}
-		}
-	}
-
-	async fn pair_request(&mut self) -> Value {
-		loop {
-			let v = next_json(&mut self.desk).await;
-			if v["type"] == "event" && v["event"] == "phonePairRequest" {
-				return v["payload"].clone();
-			}
-		}
-	}
-
-	/// Opens the listener on loopback and makes a code for a full-control phone.
-	async fn offer(&mut self) -> (Offer, String) {
-		let status = self.call("phone.listen", json!({"bind":"127.0.0.1","port":0})).await;
-		let port = status["port"].as_u64().unwrap();
-		let o = self
-			.call(
-				"phone.offer",
-				json!({"role":"owner","scopes":["read","answer","input","lifecycle","device-self"],
-					"hostName":"vps","endpoints":[format!("ws://127.0.0.1:{port}/locus/1")]}),
-			)
-			.await;
-		let offer = Offer::from_url(o["url"].as_str().unwrap()).unwrap();
-		(offer, o["offerId"].as_str().unwrap().to_string())
-	}
-}
-
-fn key(seed: u8) -> SoftSigner {
-	SoftSigner(SigningKey::from_slice(&[seed; 32]).unwrap())
-}
-
-/// Sends one request inside the session and waits for its answer.
-async fn request(conn: &mut Conn, id: u64, method: &str, params: Value) -> Value {
-	let msg = json!({"type":"request","requestId":id,"method":method,"params":params});
-	let mut bytes = vec![JSON];
-	bytes.extend_from_slice(msg.to_string().as_bytes());
-	conn.sender().send(bytes).await.unwrap();
-	loop {
-		let m = tokio::time::timeout(Duration::from_secs(10), conn.recv())
-			.await
-			.expect("an answer in time")
-			.expect("connection open")
-			.expect("no error");
-		if m[0] == JSON {
-			let v: Value = serde_json::from_slice(&m[1..]).unwrap();
-			if v["requestId"] == id {
-				return v;
-			}
-		}
-	}
-}
-
-/// Pairs a phone with keys 7 (connection) and 8 (per use); its `Paired`.
-async fn pair(host: &mut Host) -> (Paired, Conn) {
-	let (offer, offer_id) = host.offer().await;
-	let o = offer.clone();
-	let phone = tokio::spawn(async move { redeem(&o, "Pixel 9", &key(7), &key(8)).await });
-	let req = host.pair_request().await;
-	assert_eq!(req["deviceName"], "Pixel 9");
-	// What the phone shows while it waits is what the desk shows at Allow.
-	assert_eq!(req["fingerprint"], fingerprint(&key(7).public_sec1()).as_str());
-	host.call("phone.allow", json!({"offerId": offer_id, "allow": true})).await;
-	let (conn, ready) = phone.await.unwrap().expect("paired");
-	assert_eq!(ready["type"], "ready");
-	let paired = Paired {
-		host_id: offer.host_id.clone(),
-		host_key: offer.host_key_bytes().unwrap(),
-		endpoints: offer.endpoints.clone(),
-		device_id: ready["device"]["id"].as_str().unwrap().to_string(),
-	};
-	(paired, conn)
-}
+use locus_client::{connect, redeem, Error, Refused};
+use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_pairs_signs_in_with_its_key_and_calls_the_host() {
@@ -207,9 +74,126 @@ async fn a_wrong_key_a_revoked_phone_and_a_denied_code_are_told_apart() {
 	let err = phone.await.unwrap().err().expect("denied");
 	assert!(matches!(err, Error::Refused(Refused::Denied)), "{err:?}");
 
-	// A host that is not the one the code names fails the handshake.
+	// A host key that is not the one the code names: the host cannot read the
+	// handshake and refuses it.
 	let mut wrong = paired.clone();
 	wrong.host_key = [1; 32];
 	let err = connect(&wrong, &key(7)).await.err().expect("wrong host");
-	assert!(matches!(err, Error::Protocol(_) | Error::Unreachable(_)), "{err:?}");
+	assert!(matches!(err, Error::Refused(Refused::BadProof)), "{err:?}");
+}
+
+/// Whether the session shows `text` within 5 s: in a terminal's output, or,
+/// for `{name`, in a JSON message.
+async fn wait_for(conn: &mut locus_client::Conn, text: &str) -> bool {
+	let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+	let mut seen = Vec::new();
+	while let Ok(Some(Ok(m))) = tokio::time::timeout_at(deadline, conn.recv()).await {
+		if m[0] == 1 {
+			seen.extend_from_slice(&m[3..]);
+			if String::from_utf8_lossy(&seen).contains(text) {
+				return true;
+			}
+		} else if m[0] == JSON && text.starts_with('{') {
+			let v: serde_json::Value = serde_json::from_slice(&m[1..]).unwrap();
+			if v.to_string().contains(&text[1..]) {
+				return true;
+			}
+		}
+	}
+	false
+}
+
+fn input(slot: u16, text: &str) -> Vec<u8> {
+	let mut f = vec![2];
+	f.extend_from_slice(&slot.to_be_bytes());
+	f.extend_from_slice(text.as_bytes());
+	f
+}
+
+async fn open_lease(conn: &mut locus_client::Conn, id: u64, use_seed: u8) -> serde_json::Value {
+	use base64::Engine;
+	let b64 = base64::engine::general_purpose::STANDARD;
+	let c = request(conn, id, "lease.challenge", json!({})).await;
+	let nonce = b64.decode(c["result"]["nonce"].as_str().unwrap()).unwrap();
+	let sig = conn.proofs().lease(&key(use_seed), &nonce).await.unwrap();
+	request(conn, id + 1, "lease.open", json!({ "sig": b64.encode(sig) })).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_types_only_under_a_lease_its_use_key_signed() {
+	let mut host = start().await;
+	let (paired, mut conn) = pair(&mut host).await;
+	let id = desk_shell(&mut host).await;
+	let slot = attach(&mut conn, 1, &id).await;
+
+	// No lease: dropped, and the phone is told.
+	conn.sender().send(input(slot, "echo n''o-lease\r")).await.unwrap();
+	assert!(wait_for(&mut conn, "{leaseEnded").await, "told the lease ended");
+	assert!(!wait_for(&mut conn, "no-lease").await, "and the shell never got it");
+
+	// The connection key cannot open it, nor a signature from another session.
+	let wrong = open_lease(&mut conn, 10, 7).await;
+	assert_eq!(wrong["error"]["kind"], "Unauthenticated", "{wrong}");
+	let reused = request(&mut conn, 12, "lease.open", json!({"sig": "AAAA"})).await;
+	assert_eq!(reused["error"]["kind"], "InvalidInput", "no challenge left: {reused}");
+
+	let opened = open_lease(&mut conn, 20, 8).await;
+	assert_eq!(opened["result"], json!({"idleMs": 600_000, "capMs": 3_600_000}), "{opened}");
+	conn.sender().send(input(slot, "echo l''eased\r")).await.unwrap();
+	assert!(wait_for(&mut conn, "leased").await, "the shell ran what the phone typed");
+
+	// A reconnect within a minute keeps the lease.
+	drop(conn);
+	let (mut conn, _) = connect(&paired, &key(7)).await.unwrap();
+	let slot = attach(&mut conn, 30, &id).await;
+	conn.sender().send(input(slot, "echo a''gain\r")).await.unwrap();
+	assert!(wait_for(&mut conn, "again").await, "the lease outlived the reconnect");
+
+	// New scopes, even the same ones, end it with the connection.
+	let scopes = json!(["read", "answer", "input", "lifecycle", "device-self"]);
+	host.call("phone.setScopes", json!({"deviceId": paired.device_id, "scopes": scopes})).await;
+	let (mut conn, _) = connect(&paired, &key(7)).await.unwrap();
+	let slot = attach(&mut conn, 40, &id).await;
+	conn.sender().send(input(slot, "echo s''copes\r")).await.unwrap();
+	assert!(wait_for(&mut conn, "{leaseEnded").await, "a scope change ended the lease");
+}
+
+/// A shell the desk starts, for a phone to attach.
+async fn desk_shell(host: &mut common::Host) -> String {
+	let r = host
+		.call(
+			"shell.spawn",
+			json!({"clientKey":"shell:t","projectId":"p","cwd":"","cols":80,"rows":24}),
+		)
+		.await;
+	r["id"].as_str().unwrap().to_string()
+}
+
+async fn attach(conn: &mut locus_client::Conn, id: u64, terminal: &str) -> u16 {
+	let a = request(conn, id, "terminal.attach", json!({ "terminalId": terminal })).await;
+	a["result"]["slot"].as_u64().unwrap_or_else(|| panic!("{a}")) as u16
+}
+
+/// Whether the desk's own view of its events mentions `text` (it is told when
+/// a phone types).
+async fn host_saw(host: &mut common::Host, text: &str) -> bool {
+	use futures_util::StreamExt;
+	let deadline = tokio::time::Instant::now() + Duration::from_millis(300);
+	while let Ok(Some(Ok(m))) = tokio::time::timeout_at(deadline, host.desk.next()).await {
+		if m.to_text().is_ok_and(|t| t.contains(text)) {
+			return true;
+		}
+	}
+	false
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_desk_is_told_which_phone_types() {
+	let mut host = start().await;
+	let (_, mut conn) = pair(&mut host).await;
+	let id = desk_shell(&mut host).await;
+	let slot = attach(&mut conn, 1, &id).await;
+	open_lease(&mut conn, 2, 8).await;
+	conn.sender().send(input(slot, "x")).await.unwrap();
+	assert!(host_saw(&mut host, "phoneTyping").await, "the desk heard of the typing");
 }

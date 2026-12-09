@@ -5,6 +5,10 @@
 //! up with no client, and listens on loopback port `<n>` (default: any).
 //! `--herdr` runs new terminals in herdr-core, so they outlive the core.
 //!
+//! `qursor-core phones --data-dir <path> list | revoke <device-id | SHA256:fingerprint>`
+//! lists or revokes paired phones from the server's shell (ADR-0146); exit
+//! code 3 there means a core holds the lock but cannot be reached.
+//!
 //! Prints one line, `{"ready":true,"port":N}`, once it listens, then nothing.
 //! Exit codes: 2 bad arguments; 3 another core holds the data folder's lock;
 //! 4 the database is missing or not migrated to this core's schema (beside an
@@ -15,6 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use qursor_core::protocol::PROTOCOL_VERSION;
+use qursor_core::server::shell::{self, Command};
 use qursor_core::server::{self, record, Config, Service, GRACE, IDLE_EXIT};
 
 struct Args {
@@ -49,7 +54,49 @@ fn args() -> Option<Args> {
 	Some(Args { data_dir: data_dir?, parent_pid, service })
 }
 
+const PHONES_USAGE: &str =
+	"usage: qursor-core phones --data-dir <path> list | revoke <device-id | SHA256:fingerprint>";
+
+/// The arguments after `phones`.
+fn phones_args(mut it: impl Iterator<Item = std::ffi::OsString>) -> Option<(PathBuf, Command)> {
+	if it.next()?.to_str()? != "--data-dir" {
+		return None;
+	}
+	let data_dir = PathBuf::from(it.next()?);
+	let cmd = match (it.next()?.to_str()?, it.next(), it.next()) {
+		("list", None, None) => Command::List,
+		("revoke", Some(target), None) => Command::Revoke(target.into_string().ok()?),
+		_ => return None,
+	};
+	Some((data_dir, cmd))
+}
+
+fn phones(it: impl Iterator<Item = std::ffi::OsString>) -> ExitCode {
+	let Some((data_dir, cmd)) = phones_args(it) else {
+		eprintln!("{PHONES_USAGE}");
+		return ExitCode::from(2);
+	};
+	match shell::phones(&data_dir, &cmd, &mut std::io::stdout().lock()) {
+		Ok(()) => ExitCode::SUCCESS,
+		Err(error) => {
+			eprintln!("qursor-core: {error:#}");
+			if error.downcast_ref::<shell::Unreachable>().is_some() {
+				ExitCode::from(3)
+			} else if error.downcast_ref::<qursor_core::db::NotReady>().is_some() {
+				ExitCode::from(4)
+			} else {
+				ExitCode::FAILURE
+			}
+		}
+	}
+}
+
 fn main() -> ExitCode {
+	let mut it = std::env::args_os().skip(1).peekable();
+	if it.peek().is_some_and(|a| a == "phones") {
+		it.next();
+		return phones(it);
+	}
 	let Some(Args { data_dir, parent_pid, service }) = args() else {
 		eprintln!("{USAGE}");
 		return ExitCode::from(2);

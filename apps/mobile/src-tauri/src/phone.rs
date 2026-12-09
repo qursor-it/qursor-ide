@@ -8,7 +8,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
 use locus_client::locus_wire::codec::MAX_NAME;
 use locus_client::locus_wire::offer::Offer;
-use locus_client::{Conn, Paired, Refused, Signer};
+use locus_client::{Conn, Paired, Proofs, Refused, Signer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -40,7 +40,7 @@ pub struct Error {
 }
 
 impl Error {
-	fn new(kind: &'static str, message: impl Into<String>) -> Error {
+	pub(crate) fn new(kind: &'static str, message: impl Into<String>) -> Error {
 		Error { kind, message: message.into() }
 	}
 
@@ -193,6 +193,11 @@ impl Phone {
 			}
 			other => Ok(other?),
 		}
+	}
+
+	/// The per-use key's proof that opens a session's input lease (ADR-0145).
+	pub async fn lease_proof(&self, proofs: &Proofs, nonce: &[u8]) -> Result<[u8; 64], Error> {
+		Ok(proofs.lease(&*self.keys()?.per_use, nonce).await?)
 	}
 
 	/// Forgets a host here; the host is told first by `device.revokeSelf`.

@@ -316,7 +316,7 @@ impl Shared {
 	}
 
 	/// Every desktop connection now, whoever made the request.
-	fn tell_apps(&self, event: CoreEvent) {
+	pub(super) fn tell_apps(&self, event: CoreEvent) {
 		let msg = ServerMsg::Event(event);
 		for c in self.clients.lock().values() {
 			if c.is_desktop() {

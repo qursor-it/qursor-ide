@@ -506,7 +506,8 @@ export function connectCore(
 						clientType: 'renderer',
 						protocolVersion: PROTOCOL_VERSION,
 						appVersion,
-						capabilities: [],
+						// A slow window gets a fresh screen, not a closed socket (ADR-0147).
+						capabilities: ['catchUp'],
 					});
 				}),
 				message: after((data: string | ArrayBuffer) => {
@@ -521,6 +522,13 @@ export function connectCore(
 					const fresh =
 						!bySlot.has(frame.slot) && !early.has(frame.slot) && !unwanted.has(frame.slot);
 					if (frame.op === Op.SnapshotBegin && fresh) snapshots.add(frame.slot);
+					// On a slot already streaming, a snapshot is the core catching a slow
+					// client up (ADR-0147): the old screen goes first.
+					else if (frame.op === Op.SnapshotBegin) {
+						const att = bySlot.get(frame.slot);
+						if (att) att.onOutput(RESET);
+						else hold(frame.slot, RESET);
+					}
 					if (frame.op === Op.Output || frame.op === Op.SnapshotData) {
 						const att = bySlot.get(frame.slot);
 						if (att) att.onOutput(frame.payload);

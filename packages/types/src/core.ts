@@ -58,7 +58,24 @@ export type CoreEvent =
 	| { event: 'routineFire'; payload: RoutineFireEvent }
 	| { event: 'attention'; payload: AttentionNotice }
 	| { event: 'phonePairRequest'; payload: PhonePairRequest }
-	| { event: 'phonePaired'; payload: PhonePaired };
+	| { event: 'phonePaired'; payload: PhonePaired }
+	| { event: 'phoneTyping'; payload: PhoneTyping }
+	| { event: 'leaseEnded'; payload: Record<string, never> };
+
+/** A phone typed into a terminal (ADR-0145): at most every 2 s per phone and
+ *  terminal, so "typing on {device}" clears 5 s after the last one. */
+export interface PhoneTyping {
+	deviceId: string;
+	deviceName: string;
+	terminalId: string;
+}
+
+/** What `lease.open` answers (ADR-0145): how long the lease lasts without
+ *  typing, and at the most, in ms from the answer, so no clock is compared. */
+export interface PhoneLease {
+	idleMs: number;
+	capMs: number;
+}
 
 /** A phone paired to a host, told to every app connected (ADR-0142). */
 export interface PhonePaired {

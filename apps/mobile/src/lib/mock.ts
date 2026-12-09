@@ -15,6 +15,8 @@ interface LocusMock {
 	scan?: string;
 	/** The link the app is opened with. */
 	link?: string;
+	/** What the phone typed, each write decoded, for a test to read. */
+	written?: string[];
 }
 
 declare global {
@@ -41,7 +43,9 @@ function mockClient(hostId: string, mock: LocusMock): CoreClient {
 			if (screen) queueMicrotask(() => onOutput(new TextEncoder().encode(screen)));
 			return { slot: 1, detach: () => undefined };
 		},
-		write: () => undefined,
+		write(_slot, bytes) {
+			mock.written = [...(mock.written ?? []), new TextDecoder().decode(bytes)];
+		},
 		resize: () => undefined,
 		setVisible: () => undefined,
 		close: () => undefined,
@@ -78,6 +82,11 @@ export function mockBridge(): Bridge {
 				live = false;
 				window.removeEventListener('locus-mock-link', later);
 			};
+		},
+		async lease(hostId) {
+			const calls = mock().calls?.[hostId] ?? {};
+			if (!('lease.open' in calls)) throw { kind: 'Unauthenticated', message: 'no lease' };
+			return calls['lease.open'] as { idleMs: number; capMs: number };
 		},
 		client(hostId) {
 			let client = clients.get(hostId);
