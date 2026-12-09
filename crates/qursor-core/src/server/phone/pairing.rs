@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use locus_wire::codec::MAX_NAME;
 use locus_wire::offer::{b64, Offer, VERSION};
 use locus_wire::scopes::{Scope, Scopes};
 use serde::Deserialize;
@@ -24,7 +25,6 @@ use crate::services::phones::{self, Device, NewDevice, Role};
 
 /// ADR-0140 §3, as Orca's `pairing-offer-expiry.ts`.
 pub(super) const OFFER_TTL: Duration = Duration::from_secs(10 * 60);
-const MAX_NAME: usize = 64;
 /// Open offers per desk connection: a dialog shows one.
 const MAX_OFFERS_PER_DESK: usize = 8;
 

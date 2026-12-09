@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
-use locus_wire::codec::{self, Joiner, JSON};
+use locus_wire::codec::{self, Joiner, JSON, MAX_FIRST, MAX_FROM_PHONE};
 use locus_wire::noise::{self, MAX_MESSAGE};
 use locus_wire::proof::{self, Purpose};
 use locus_wire::snow::{self, TransportState};
@@ -42,10 +42,6 @@ const HANDSHAKE: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(20);
 /// Connections not signed in yet, at most; more are closed at once.
 const MAX_PENDING: usize = 16;
-/// The most a phone's logical message may be: a pasted line, a request.
-const MAX_FROM_PHONE: usize = 256 * 1024;
-/// The first message is a proof, well under this.
-const MAX_FIRST: usize = 4 * 1024;
 /// What may wait to be written to one phone: bounds pongs to a peer that never
 /// reads. A sealed message is at most `MAX_MESSAGE`; the sink waits for room.
 const MAX_WRITE_BUFFER: usize = 4 * MAX_MESSAGE;
