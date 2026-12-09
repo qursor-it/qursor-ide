@@ -2,10 +2,11 @@ import type { PhoneDevice } from '@factorai/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	forgetHost,
-	hasLedger,
 	isKnown,
 	keepPhones,
+	markReviewed,
 	recordAllow,
+	reviewed,
 	settleAllow,
 	unknownDevices,
 } from './phoneLedger';
@@ -24,8 +25,9 @@ const phone = (id: string, fingerprint: string, revokedAt: number | null = null)
 
 describe('phone ledger', () => {
 	// The unit lane runs in node, which has no localStorage.
+	let data: Map<string, string>;
 	beforeEach(() => {
-		const data = new Map<string, string>();
+		data = new Map();
 		vi.stubGlobal('localStorage', {
 			getItem: (k: string) => data.get(k) ?? null,
 			setItem: (k: string, v: string) => void data.set(k, v),
@@ -33,9 +35,7 @@ describe('phone ledger', () => {
 	});
 
 	it('knows a phone by key while allowing, then by id', () => {
-		expect(hasLedger('h')).toBe(false);
 		recordAllow('h', 'SHA256:a');
-		expect(hasLedger('h')).toBe(true);
 		expect(isKnown('h', phone('p1', 'SHA256:a'))).toBe(true);
 		settleAllow('h', 'SHA256:a', 'p1');
 		expect(isKnown('h', phone('p1', 'SHA256:a'))).toBe(true);
@@ -44,20 +44,32 @@ describe('phone ledger', () => {
 		expect(isKnown('other', phone('p1', 'SHA256:a'))).toBe(false);
 	});
 
-	it('forgets a denied allow, ignores revoked phones and keeps the live list', () => {
+	it('an allow or a deny does not count as reviewing the host', () => {
 		recordAllow('h', 'SHA256:b');
 		settleAllow('h', 'SHA256:b', null);
 		expect(isKnown('h', phone('p3', 'SHA256:b'))).toBe(false);
+		expect(reviewed('h')).toBe(false);
+		markReviewed('h');
+		expect(reviewed('h')).toBe(true);
+	});
+
+	it('keep adopts the live phones, ignores revoked ones and spares an allow in flight', () => {
+		recordAllow('h', 'SHA256:new');
 		const devices = [phone('p1', 'SHA256:a'), phone('p4', 'SHA256:d', 5)];
 		expect(unknownDevices('h', devices).map((d) => d.id)).toEqual(['p1']);
 		keepPhones('h', devices);
+		expect(reviewed('h')).toBe(true);
 		expect(unknownDevices('h', devices)).toEqual([]);
+		expect(isKnown('h', phone('p9', 'SHA256:new'))).toBe(true);
 		forgetHost('h');
-		expect(hasLedger('h')).toBe(false);
+		expect(reviewed('h')).toBe(false);
+		expect(isKnown('h', phone('p1', 'SHA256:a'))).toBe(false);
 	});
 
-	it('reads a damaged entry as empty', () => {
-		localStorage.setItem('qursor.phoneLedger', '{not json');
-		expect(hasLedger('h')).toBe(false);
+	it('reads damaged storage as empty', () => {
+		data.set('qursor.phoneLedger', '{not json');
+		expect(isKnown('h', phone('p1', 'x'))).toBe(false);
+		data.set('qursor.phoneLedger', JSON.stringify({ v: 2, hosts: { h: { entries: 'no' } } }));
+		expect(isKnown('h', phone('p1', 'x'))).toBe(false);
 	});
 });

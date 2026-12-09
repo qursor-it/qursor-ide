@@ -22,6 +22,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
+	toast,
 } from '@factorai/ui';
 import { coreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
@@ -333,8 +334,11 @@ function CodeStep({
 				allow,
 			});
 		},
-		onSettled: (device) => {
+		// Only an answer settles it: after an error the phone may be paired.
+		onSuccess: (device) => {
 			if (request) settleAllow(hostId, request.fingerprint, device?.id ?? null);
+		},
+		onSettled: () => {
 			void qc.invalidateQueries({ queryKey: devicesKey(hostId) });
 		},
 	});
@@ -495,6 +499,8 @@ function PhonesBody({ server }: { server: Server }) {
 								size="sm"
 								onClick={() => {
 									keepPhones(server.id, devices.data ?? []);
+									toast.dismiss(`unknown-phones-${server.id}`);
+									for (const id of unknown) toast.dismiss(`unknown-phone-${server.id}-${id}`);
 									kept();
 								}}
 							>
@@ -529,7 +535,10 @@ function DeviceRow({
 	const [showAudit, setShowAudit] = useState(false);
 	const revoke = useMutation({
 		mutationFn: () => coreClient(hostId).request('phone.revoke', { deviceId: device.id }),
-		onSuccess: () => qc.invalidateQueries({ queryKey: devicesKey(hostId) }),
+		onSuccess: () => {
+			toast.dismiss(`unknown-phone-${hostId}-${device.id}`);
+			return qc.invalidateQueries({ queryKey: devicesKey(hostId) });
+		},
 	});
 	const audit = useQuery({
 		queryKey: ['phone-audit', hostId, device.id],

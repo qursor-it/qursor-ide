@@ -1118,9 +1118,13 @@ test.describe('servers', () => {
 		);
 		const ledger = await page.evaluate(() => localStorage.getItem('qursor.phoneLedger'));
 		expect(JSON.parse(ledger ?? '{}')).toMatchObject({
-			v: 1,
-			hosts: { s1: [{ deviceId: 'phone-1', fingerprint: 'SHA256:phonekey' }] },
+			v: 2,
+			hosts: {
+				s1: { reviewed: true, entries: [{ deviceId: 'phone-1', fingerprint: 'SHA256:phonekey' }] },
+			},
 		});
+		// Keep clears the notice it answered.
+		await expect(page.getByText("One phone on web01 is not in this desktop's list")).toHaveCount(0);
 	});
 
 	test('@smoke a phone missing from a known host is flagged with Revoke on connection', async ({
@@ -1130,8 +1134,13 @@ test.describe('servers', () => {
 			localStorage.setItem(
 				'qursor.phoneLedger',
 				JSON.stringify({
-					v: 1,
-					hosts: { s1: [{ deviceId: 'other', fingerprint: 'x', allowedAt: 0 }] },
+					v: 2,
+					hosts: {
+						s1: {
+							reviewed: true,
+							entries: [{ deviceId: 'other', fingerprint: 'x', allowedAt: 0 }],
+						},
+					},
 				}),
 			),
 		);

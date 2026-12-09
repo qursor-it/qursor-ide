@@ -1,7 +1,7 @@
 import type { PhoneDevice, PhoneStatus } from '@factorai/types';
 import { toast } from '@factorai/ui';
 import { formatError } from '@lib/errors';
-import { hasLedger, isKnown, unknownDevices } from '@lib/phoneLedger';
+import { isKnown, markReviewed, reviewed, unknownDevices } from '@lib/phoneLedger';
 import { cmd } from '@lib/tauri';
 import type { CoreClient } from './client';
 
@@ -28,15 +28,15 @@ function warnUnknown(host: CoreClient, hostId: string, name: string, d: PhoneDev
 }
 
 /** On each connection, the host's phones against this desktop's ledger
- *  (ADR-0142 §5). Without a ledger for the host, a first run: one notice, no
- *  alarm per phone, and the review happens in Phones…. */
+ *  (ADR-0142 §5). A host not reviewed yet is a first run: one notice, no alarm
+ *  per phone, and the review happens in Phones…. */
 async function check(host: CoreClient, hostId: string): Promise<void> {
 	const status = await host.request<PhoneStatus>('phone.status');
 	if (!status.available) return;
 	const unknown = unknownDevices(hostId, await host.request<PhoneDevice[]>('phone.devices'));
-	if (unknown.length === 0) return;
+	if (unknown.length === 0) return markReviewed(hostId);
 	const name = await serverName(hostId);
-	if (!hasLedger(hostId)) {
+	if (!reviewed(hostId)) {
 		const n = unknown.length === 1 ? 'One phone' : `${unknown.length} phones`;
 		toast(`${n} on ${name} ${unknown.length === 1 ? 'is' : 'are'} not in this desktop's list`, {
 			id: `unknown-phones-${hostId}`,
