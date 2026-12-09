@@ -114,6 +114,9 @@ const MIGRATIONS: &[(&str, &str)] = &[
 	("9008_delegate_sessions", include_str!("migrations/9008_delegate_sessions.sql")),
 	// Servers whose tabs run on their own qursor-core (F51). Fork-only.
 	("9009_server_core_host", include_str!("migrations/9009_server_core_host.sql")),
+	// Phones paired to this host and their append-only audit (F52, ADR-0139).
+	// Fork-only. Plain `CREATE TABLE`s, so not standalone.
+	("9010_phones", include_str!("migrations/9010_phones.sql")),
 ];
 
 /// Migrations that need the connection to themselves, with foreign keys off.

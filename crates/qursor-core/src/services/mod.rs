@@ -13,6 +13,7 @@ pub mod ide;
 pub mod jsonl;
 pub mod mcp_wire;
 pub mod osc_title;
+pub mod phones;
 pub mod proc_session;
 pub mod profiles;
 pub mod routines;
