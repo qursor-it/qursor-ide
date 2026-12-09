@@ -14,6 +14,14 @@ const PIECE: usize = MAX_PLAINTEXT - 1;
 /// with their opcode, 1 to 6.
 pub const JSON: u8 = 0;
 
+/// The host's limit for the phone's first message (`auth` or `redeem`).
+pub const MAX_FIRST: usize = 4 * 1024;
+/// The host's limit for any later message from the phone; past it the host
+/// closes the session.
+pub const MAX_FROM_PHONE: usize = 256 * 1024;
+/// The longest device or host name, in characters.
+pub const MAX_NAME: usize = 64;
+
 pub fn json(text: &str) -> Vec<u8> {
 	let mut m = Vec::with_capacity(text.len() + 1);
 	m.push(JSON);

@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use locus_client::locus_wire::codec::JSON;
+use locus_client::locus_wire::codec::{JSON, MAX_FROM_PHONE, MAX_NAME};
 use locus_client::locus_wire::offer::Offer;
 use locus_client::locus_wire::p256::ecdsa::SigningKey;
 use locus_client::{
@@ -159,6 +159,19 @@ async fn a_phone_pairs_signs_in_with_its_key_and_calls_the_host() {
 	// Unknown to a phone's allowlist: refused inside the session, not closed.
 	let r = request(&mut conn, 3, "vault.list", json!({})).await;
 	assert_eq!(r["error"]["kind"], "NotFound", "{r}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_host_would_refuse_is_refused_before_it_is_sent() {
+	let mut host = start().await;
+	let (o, _) = host.offer().await;
+	let long = "x".repeat(MAX_NAME + 1);
+	let r = redeem(&o, &long, &key(7), &key(8)).await;
+	assert!(matches!(r, Err(Error::Invalid(_))), "{:?}", r.err());
+
+	let (_, conn) = pair(&mut host).await;
+	let r = conn.sender().send(vec![JSON; MAX_FROM_PHONE + 1]).await;
+	assert!(matches!(r, Err(Error::Invalid(_))), "{r:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
-use locus_wire::codec::{self, Joiner, JSON};
+use locus_wire::codec::{self, Joiner, JSON, MAX_FIRST, MAX_FROM_PHONE, MAX_NAME};
 use locus_wire::noise::{self, MAX_MESSAGE};
 use locus_wire::offer::Offer;
 use locus_wire::proof::{self, Purpose};
@@ -19,6 +19,7 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, Mutex};
+use tokio::time::MissedTickBehavior;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
@@ -28,6 +29,8 @@ pub use locus_wire;
 
 /// The host stops a connection after 20 s of silence; a ping well inside it.
 const PING_EVERY: Duration = Duration::from_secs(15);
+/// The host answers every ping; two windows with nothing means it is gone.
+const SILENCE: Duration = Duration::from_secs(2 * PING_EVERY.as_secs());
 /// The host's handshake limit is 10 s; a little more for the network.
 const HANDSHAKE: Duration = Duration::from_secs(15);
 /// The desk has 10 minutes to allow a pairing.
@@ -109,6 +112,8 @@ pub enum Error {
 	Protocol(String),
 	#[error("could not sign: {0}")]
 	Sign(String),
+	#[error("the host would refuse this {0}")]
+	Invalid(&'static str),
 }
 
 trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -119,13 +124,13 @@ type Ws = WebSocketStream<Box<dyn Io>>;
 /// type (0 for JSON, else a terminal frame's opcode), as the desktop protocol
 /// carries them; `sender` sends one the same way. Dropping it closes the socket.
 pub struct Conn {
-	tx: mpsc::Sender<Vec<u8>>,
+	tx: Sender,
 	rx: mpsc::Receiver<Result<Vec<u8>, Error>>,
 	tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
 impl Conn {
-	pub fn sender(&self) -> mpsc::Sender<Vec<u8>> {
+	pub fn sender(&self) -> Sender {
 		self.tx.clone()
 	}
 
@@ -133,6 +138,21 @@ impl Conn {
 	/// saying why when the host said so.
 	pub async fn recv(&mut self) -> Option<Result<Vec<u8>, Error>> {
 		self.rx.recv().await
+	}
+}
+
+/// Sends whole messages into a session, each within the host's limit.
+#[derive(Clone)]
+pub struct Sender(mpsc::Sender<Vec<u8>>);
+
+impl Sender {
+	/// Refuses a message the host would close the session for; `Unreachable`
+	/// once the session ended.
+	pub async fn send(&self, message: Vec<u8>) -> Result<(), Error> {
+		if message.len() > MAX_FROM_PHONE {
+			return Err(Error::Invalid("message"));
+		}
+		self.0.send(message).await.map_err(|_| Error::Unreachable("session ended".into()))
 	}
 }
 
@@ -195,33 +215,40 @@ async fn handshake(
 ) -> Result<(Ws, TransportState, Vec<u8>), Error> {
 	let mut last = Error::Unreachable("no endpoint".into());
 	for endpoint in endpoints {
-		match open(endpoint).await {
-			Ok(mut ws) => {
-				let mut hs = noise::initiator(host_id, host_key).map_err(proto)?;
-				let mut buf = vec![0u8; MAX_MESSAGE];
-				let n = hs.write_message(&[], &mut buf).map_err(proto)?;
-				ws.send(Message::Binary(buf[..n].to_vec().into())).await.map_err(unreachable)?;
-				let reply = tokio::time::timeout(HANDSHAKE, ws.next())
-					.await
-					.map_err(|_| Error::TimedOut)?;
-				let m2 = match reply {
-					Some(Ok(Message::Binary(b))) => b,
-					Some(Ok(Message::Close(f))) => {
-						return Err(Error::Refused(Refused::from_code(
-							f.map_or(0, |f| f.code.into()),
-						)))
-					}
-					_ => return Err(Error::Protocol("no second handshake message".into())),
-				};
-				// A wrong host key fails here: the host is not who the code said.
-				hs.read_message(&m2, &mut buf).map_err(proto)?;
-				let hash = hs.get_handshake_hash().to_vec();
-				return Ok((ws, hs.into_transport_mode().map_err(proto)?, hash));
-			}
+		let tried = tokio::time::timeout(HANDSHAKE, handshake_one(host_id, host_key, endpoint))
+			.await
+			.unwrap_or(Err(Error::TimedOut));
+		match tried {
+			Ok(done) => return Ok(done),
+			// The host answered and said no: another address reaches the same host.
+			Err(e @ Error::Refused(_)) => return Err(e),
 			Err(e) => last = e,
 		}
 	}
 	Err(last)
+}
+
+async fn handshake_one(
+	host_id: &str,
+	host_key: &[u8; 32],
+	endpoint: &str,
+) -> Result<(Ws, TransportState, Vec<u8>), Error> {
+	let mut ws = open(endpoint).await?;
+	let mut hs = noise::initiator(host_id, host_key).map_err(proto)?;
+	let mut buf = vec![0u8; MAX_MESSAGE];
+	let n = hs.write_message(&[], &mut buf).map_err(proto)?;
+	ws.send(Message::Binary(buf[..n].to_vec().into())).await.map_err(unreachable)?;
+	let m2 = match ws.next().await {
+		Some(Ok(Message::Binary(b))) => b,
+		Some(Ok(Message::Close(Some(f)))) if u16::from(f.code) >= 4000 => {
+			return Err(Error::Refused(Refused::from_code(f.code.into())))
+		}
+		_ => return Err(Error::Protocol("no second handshake message".into())),
+	};
+	// A wrong host key fails here: the host is not who the code said.
+	hs.read_message(&m2, &mut buf).map_err(proto)?;
+	let hash = hs.get_handshake_hash().to_vec();
+	Ok((ws, hs.into_transport_mode().map_err(proto)?, hash))
 }
 
 fn proto(e: impl std::fmt::Display) -> Error {
@@ -279,15 +306,32 @@ async fn sign_in(
 	first: Value,
 	wait: Duration,
 ) -> Result<(Conn, Value), Error> {
+	let first = codec::json(&first.to_string());
+	if first.len() > MAX_FIRST {
+		return Err(Error::Invalid("first message"));
+	}
 	let (mut sink, mut stream) = ws.split();
 	let t = Arc::new(Mutex::new(transport));
-	for m in seal(&mut *t.lock().await, &codec::json(&first.to_string()))? {
+	let sealed = seal(&mut *t.lock().await, &first)?;
+	for m in sealed {
 		sink.send(m).await.map_err(unreachable)?;
 	}
 	let mut joiner = Joiner::new(MAX_FROM_HOST);
+	// WebSocket pings keep a NAT open while the desk decides; the host skips
+	// them, so they spend nothing.
+	let mut keepalive = tokio::time::interval(PING_EVERY);
+	keepalive.set_missed_tick_behavior(MissedTickBehavior::Delay);
+	keepalive.tick().await;
 	let ready = tokio::time::timeout(wait, async {
 		loop {
-			let Some(m) = read_one(&mut stream, &t, &mut joiner).await? else {
+			let next = tokio::select! {
+				m = read_one(&mut stream, &t, &mut joiner) => m?,
+				_ = keepalive.tick() => {
+					sink.send(Message::Ping(Vec::new().into())).await.map_err(unreachable)?;
+					continue;
+				}
+			};
+			let Some(m) = next else {
 				return Err(Error::Protocol("closed before ready".into()));
 			};
 			if m.first() != Some(&JSON) {
@@ -320,13 +364,15 @@ fn run(
 	let writer_t = t.clone();
 	let writer = tokio::spawn(async move {
 		let mut ping = tokio::time::interval(PING_EVERY);
+		ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
 		ping.tick().await;
 		loop {
 			let message = tokio::select! {
 				m = out_rx.recv() => match m { Some(m) => m, None => break },
 				_ = ping.tick() => codec::json(&json!({ "type": "ping" }).to_string()),
 			};
-			let Ok(sealed) = seal(&mut *writer_t.lock().await, &message) else { break };
+			let sealed = seal(&mut *writer_t.lock().await, &message);
+			let Ok(sealed) = sealed else { break };
 			for m in sealed {
 				if sink.send(m).await.is_err() {
 					return;
@@ -337,7 +383,10 @@ fn run(
 	});
 	let reader = tokio::spawn(async move {
 		loop {
-			match read_one(&mut stream, &t, &mut joiner).await {
+			let next = tokio::time::timeout(SILENCE, read_one(&mut stream, &t, &mut joiner))
+				.await
+				.unwrap_or(Err(Error::TimedOut));
+			match next {
 				Ok(Some(m)) => {
 					if in_tx.send(Ok(m)).await.is_err() {
 						return;
@@ -351,7 +400,7 @@ fn run(
 			}
 		}
 	});
-	Conn { tx: out_tx, rx: in_rx, tasks: vec![writer, reader] }
+	Conn { tx: Sender(out_tx), rx: in_rx, tasks: vec![writer, reader] }
 }
 
 /// Signs in to a paired host.
@@ -370,6 +419,9 @@ pub async fn redeem(
 	conn_key: &dyn Signer,
 	use_key: &dyn Signer,
 ) -> Result<(Conn, Value), Error> {
+	if device_name.trim().is_empty() || device_name.chars().count() > MAX_NAME {
+		return Err(Error::Invalid("device name"));
+	}
 	let host_key = offer.host_key_bytes().ok_or_else(|| Error::Protocol("bad host key".into()))?;
 	let ticket = offer.ticket_bytes().ok_or_else(|| Error::Protocol("bad ticket".into()))?;
 	let (ws, transport, hash) = handshake(&offer.host_id, &host_key, &offer.endpoints).await?;
