@@ -5,6 +5,7 @@ import { Terminal as Xterm } from '@xterm/xterm';
 import { useEffect, useRef, useState } from 'react';
 import { bridge, type PairedHost } from '../lib/bridge';
 import { KEYS, linesToRun, MAX_SEND, modified, sendBytes } from '../lib/keys';
+import { Confirm } from './Confirm';
 import { Page } from './Page';
 
 const IDLE_MS = 10 * 60 * 1000;
@@ -167,6 +168,16 @@ export function Terminal({
 					<Button className="h-12" onClick={() => void unlock()}>
 						Type
 					</Button>
+				)}
+				{/* Signed, with the host's own summary (ADR-0148). */}
+				{host.scopes.includes('lifecycle') && !leased && (
+					<Confirm
+						hostId={host.hostId}
+						method="terminal.kill"
+						params={{ id: terminal.id }}
+						label={terminal.kind === 'agent' ? 'End session' : 'Kill shell'}
+						done={back}
+					/>
 				)}
 				{canType && leased && (
 					<>

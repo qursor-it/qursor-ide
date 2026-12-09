@@ -102,6 +102,26 @@ export function tauriBridge(): Bridge {
 			const sig = await invoke<string>('locus_lease_proof', { conn: await conn, nonce });
 			return client.request<PhoneLease>('lease.open', { sig });
 		},
+		async confirm(hostId, method, params) {
+			const client = this.client(hostId);
+			const { nonce, summary } = await client.request<{ nonce: string; summary: string }>(
+				'confirm.prepare',
+				{ method, params },
+			);
+			return {
+				summary,
+				async run() {
+					const conn = sessions.get(hostId);
+					if (!conn) throw final('NotFound', 'Not connected to this host');
+					const sig = await invoke<string>('locus_confirm_proof', {
+						conn: await conn,
+						nonce,
+						summary,
+					});
+					return client.request('confirm.run', { sig });
+				},
+			};
+		},
 		client(hostId) {
 			let client = clients.get(hostId);
 			if (!client) {

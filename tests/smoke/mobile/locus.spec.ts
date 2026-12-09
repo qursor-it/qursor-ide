@@ -218,3 +218,117 @@ test('@smoke a lease the host refuses leaves the terminal read only', async ({ p
 	await expect(page.getByRole('alert')).toContainText('Could not unlock typing');
 	await expect(page.getByLabel('Line to send')).toHaveCount(0);
 });
+
+const CONFIRM = {
+	id: 'c1',
+	serverId: 'srv',
+	serverName: 'db-prod',
+	terminalId: 't1',
+	sessionId: 's1',
+	command: 'systemctl restart api',
+	keys: false,
+	editable: true,
+	production: true,
+};
+
+const DELEGATION = {
+	id: 'dl1',
+	parentSessionId: 's1',
+	sessionId: 'dl1',
+	projectId: 'p1',
+	agent: 'codex',
+	prompt: 'Write the tests',
+	status: 'pendingApproval',
+	createdAt: 0,
+};
+
+const requested = (page: Page) => page.evaluate(() => window.__LOCUS_MOCK__?.requested ?? []);
+
+async function openHost(page: Page, calls: Record<string, unknown>, scopes = HOST.scopes) {
+	await open(page, {
+		hosts: [{ ...HOST, scopes }],
+		calls: { h1: { 'terminal.list': [TERMINAL], ...calls } },
+	});
+	await page.getByRole('button', { name: /build-box/ }).click();
+}
+
+test('@smoke a delegation waits for a Yes the host is sent', async ({ page }) => {
+	await openHost(page, {
+		'project.list': [{ id: 'p1' }],
+		'delegations.list': { active: [DELEGATION], retired: [] },
+		'delegations.resolve': null,
+	});
+	const card = page.getByRole('region', { name: 'Waiting for you' });
+	await expect(card).toContainText('Start a codex session?');
+	await card.getByRole('button', { name: 'Yes' }).click();
+	await expect
+		.poll(async () => (await requested(page)).find((r) => r.method === 'delegations.resolve'))
+		.toEqual({ method: 'delegations.resolve', params: { id: 'dl1', approve: true } });
+});
+
+test('@smoke Run shows the host summary and runs only on Confirm', async ({ page }) => {
+	await openHost(page, {
+		'agentTerminal.pending': [CONFIRM],
+		'confirm.prepare': { summary: 'Run on db-prod (production): systemctl restart api' },
+	});
+	const card = page.getByRole('region', { name: 'Waiting for you' });
+	await expect(card).toContainText('systemctl restart api');
+	await expect(card).toContainText('production');
+	await card.getByRole('button', { name: 'Run' }).click();
+	await expect(page.getByTestId('confirm-summary')).toHaveText(
+		'Run on db-prod (production): systemctl restart api',
+	);
+	expect(await page.evaluate(() => window.__LOCUS_MOCK__?.confirmed)).toBeUndefined();
+	await page.getByRole('button', { name: 'Confirm' }).click();
+	await expect(card).toHaveCount(0);
+	expect(await page.evaluate(() => window.__LOCUS_MOCK__?.confirmed)).toEqual([
+		{ method: 'agentTerminal.answer', params: { id: 'c1', run: true } },
+	]);
+});
+
+test('@smoke a request pushed while open adds a card; No is a plain answer', async ({ page }) => {
+	await openHost(page, { 'agentTerminal.pending': [], 'agentTerminal.answer': null });
+	await expect(page.getByRole('region', { name: 'Waiting for you' })).toHaveCount(0);
+	await page.evaluate((c) => {
+		window.dispatchEvent(
+			new CustomEvent('locus-mock-event', {
+				detail: { event: 'agentTerminalConfirm', payload: c },
+			}),
+		);
+	}, CONFIRM);
+	const card = page.getByRole('region', { name: 'Waiting for you' });
+	await card.getByRole('button', { name: 'No' }).click();
+	await expect(card).toHaveCount(0);
+	expect((await requested(page)).find((r) => r.method === 'agentTerminal.answer')).toEqual({
+		method: 'agentTerminal.answer',
+		params: { id: 'c1', run: false },
+	});
+});
+
+test('@smoke without answer a card has no buttons', async ({ page }) => {
+	await openHost(page, { 'agentTerminal.pending': [CONFIRM] }, ['read']);
+	const card = page.getByRole('region', { name: 'Waiting for you' });
+	await expect(card).toContainText('systemctl restart api');
+	await expect(card.getByRole('button')).toHaveCount(0);
+});
+
+test('@smoke End session shows the summary and Cancel sends nothing', async ({ page }) => {
+	await openHost(page, {
+		'confirm.prepare': { summary: 'End the claude session in /home/me/shop' },
+	});
+	await page.getByRole('button', { name: /claude · shop/ }).click();
+	await page.getByRole('button', { name: 'End session' }).click();
+	await expect(page.getByTestId('confirm-summary')).toHaveText(
+		'End the claude session in /home/me/shop',
+	);
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByRole('button', { name: 'End session' })).toBeVisible();
+	expect(await page.evaluate(() => window.__LOCUS_MOCK__?.confirmed)).toBeUndefined();
+	await page.getByRole('button', { name: 'End session' }).click();
+	await page.getByRole('button', { name: 'Confirm' }).click();
+	// Back on the host once ended.
+	await expect(page.getByRole('heading', { name: 'build-box' })).toBeVisible();
+	expect(await page.evaluate(() => window.__LOCUS_MOCK__?.confirmed)).toEqual([
+		{ method: 'terminal.kill', params: { id: 't1' } },
+	]);
+});
