@@ -743,6 +743,93 @@ fn a_session_is_handed_over_to_another_agent() {
 	});
 }
 
+/// A handoff back (F53, ADR-0152): Claude A to Codex B, then B back to Claude
+/// resumes A with what B did, and a second return sends only what came after.
+#[test]
+fn a_handoff_back_resumes_the_earlier_session_with_the_delta() {
+	use qursor_core::services::profiles;
+	runtime().block_on(async {
+		let dir = tempfile::TempDir::new().unwrap();
+		let db = qursor_core::db::Db::open(dir.path()).unwrap();
+		let store = dir.path().join("claude-store");
+		let codex_store = dir.path().join("codex-store");
+		profiles::ensure_default(&db, &store).unwrap();
+		profiles::ensure_default_for(&db, "codex", &codex_store).unwrap();
+		let project_dir = dir.path().join("repo");
+		std::fs::create_dir(&project_dir).unwrap();
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: NO_GRACE,
+			idle_exit: NO_GRACE,
+			parent_pid: None,
+			service: None,
+		};
+		let server = server::start(config).await.expect("server starts");
+		let mut ws = client(&server).await;
+		let project = request(&mut ws, 1, "project.add", json!({"path": project_dir})).await;
+		let project_id = project["id"].as_str().unwrap();
+		let folder =
+			db.with(|c| qursor_core::services::workspace::project_path(c, project_id)).unwrap();
+		let a = "33333333-2222-3333-4444-555555555555";
+		let transcript = qursor_core::agents::claude::transcript_path(&store, &folder, a);
+		std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+		std::fs::copy(
+			concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/intelligence/claude-session-a.jsonl"),
+			&transcript,
+		)
+		.unwrap();
+
+		let to_codex = json!({"projectId": project_id, "sessionId": a, "agent": "codex"});
+		let h = request(&mut ws, 2, "session.handoff", to_codex).await;
+		assert_eq!((h["resumed"].clone(), h["delivered"].clone()), (json!(false), json!(false)));
+		let b = h["sessionId"].as_str().unwrap().to_string();
+		// B's rollout: the handoff it was started with, then its own work.
+		let rollout = codex_store
+			.join("sessions/2026/12/09")
+			.join(format!("rollout-2026-12-09T10-00-00-{b}.jsonl"));
+		std::fs::create_dir_all(rollout.parent().unwrap()).unwrap();
+		let user = |text: &str| {
+			json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":text}]}}).to_string() + "\n"
+		};
+		let meta = json!({"type":"session_meta","payload":{"id":b,"cwd":folder}}).to_string();
+		let first = format!("{meta}\n{}{}", user(h["prompt"].as_str().unwrap()), user("WORK IN CODEX"));
+		std::fs::write(&rollout, &first).unwrap();
+
+		let back = json!({"projectId": project_id, "sessionId": b, "agent": "claude"});
+		let r = request(&mut ws, 3, "session.handoff", back.clone()).await;
+		assert_eq!(r["sessionId"], a, "{r}");
+		assert_eq!((r["resumed"].clone(), r["delivered"].clone()), (json!(true), json!(false)));
+		assert_eq!(r["agent"], "claude");
+		let prompt = r["prompt"].as_str().unwrap();
+		assert!(prompt.contains("since you last saw it") && prompt.contains("WORK IN CODEX"), "{prompt}");
+		assert!(!prompt.contains("Implement the importer"), "A's own handoff is dropped: {prompt}");
+		// Not live: A has seen nothing until the renderer resumes it with the prompt.
+		use qursor_core::services::sessions::seen_to;
+		assert_eq!(seen_to(&db, a, &b).unwrap(), None);
+		let resume = json!({"sessionId": a, "projectId": project_id, "cwd": project_dir,
+			"cols": 80, "rows": 24, "agent": "claude", "initialPrompt": prompt});
+		let spawned = request(&mut ws, 30, "terminal.spawn", resume).await;
+		assert!(seen_to(&db, a, &b).unwrap().is_some());
+		request(&mut ws, 31, "terminal.kill", json!({"id": spawned["id"]})).await;
+		for n in 32.. {
+			let list = request(&mut ws, n, "terminal.list", json!({})).await;
+			if !list.as_array().unwrap().iter().any(|t| t["id"] == spawned["id"]) {
+				break;
+			}
+			assert!(n < 300, "the resumed session never exited: {list}");
+			tokio::time::sleep(Duration::from_millis(20)).await;
+		}
+
+		std::fs::write(&rollout, format!("{first}{}", user("LATER IN CODEX"))).unwrap();
+		let r = request(&mut ws, 4, "session.handoff", back).await;
+		assert_eq!(r["sessionId"], a);
+		let prompt = r["prompt"].as_str().unwrap();
+		assert!(prompt.contains("LATER IN CODEX"), "{prompt}");
+		assert!(!prompt.contains("WORK IN CODEX"), "only after the mark: {prompt}");
+		shutdown(&mut ws, server).await;
+	});
+}
+
 /// With nothing to kill the core stops at once: the reply must still come first.
 #[test]
 fn the_reply_to_a_stopping_request_always_arrives() {

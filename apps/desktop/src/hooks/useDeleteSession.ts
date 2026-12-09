@@ -2,6 +2,7 @@ import { disposeTerminal } from '@components/terminal/Terminal';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd, events } from '@lib/tauri';
 import type { TerminalId } from '@factorai/types';
+import { usePendingHandoffStore } from '@store/pendingHandoffStore';
 import { useTerminalStore } from '@store/terminalStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -28,7 +29,7 @@ const EXIT_GRACE_MS = 3000;
  * itself. A process that really is still running comes back as "still running",
  * which is the honest thing to show and the thing the tab is for.
  */
-async function waitForExit(terminalId: TerminalId): Promise<void> {
+export async function waitForExit(terminalId: TerminalId): Promise<void> {
 	let unlisten: (() => void) | undefined;
 	let settled = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -90,6 +91,9 @@ export function useDeleteSession(): (sessionId: string, projectId: string) => Pr
 			// Read at call time rather than subscribing: this runs from a dialog
 			// that has been open for a few seconds, and a stale closure would miss a
 			// session that started — or died — while it was.
+			// First: the kill below ends the turn, and a hand-off waiting on it
+			// would start from a session that is going away (ADR-0153).
+			usePendingHandoffStore.getState().cancel(sessionId);
 			const { bySession, detach } = useTerminalStore.getState();
 			const terminal = bySession[sessionId];
 

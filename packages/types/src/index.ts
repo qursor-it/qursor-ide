@@ -1272,6 +1272,12 @@ export interface HandoffResult {
 	worktree: string | null;
 	/** Transcript entries left out of the summary to fit its budget. */
 	omitted: number;
+	/** `sessionId` is an earlier session of the target agent, continued with
+	 *  only what changed since it handed over (ADR-0152), not a new one. */
+	resumed: boolean;
+	/** The core already queued `prompt` into that session's live process
+	 *  (ADR-0152): the renderer only goes there. */
+	delivered: boolean;
 }
 
 /** What `session.handoffOrigin` returns for a continued session (F53). */

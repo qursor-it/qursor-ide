@@ -4,6 +4,7 @@ import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
 import { usePrTabStore } from '@store/prTabStore';
 import { useTabLayoutStore } from '@store/tabLayoutStore';
+import { usePendingHandoffStore } from '@store/pendingHandoffStore';
 import { type LiveTerminal, useTerminalStore } from '@store/terminalStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -53,6 +54,8 @@ export function useRemoveProject(): (projectId: string) => Promise<void> {
 			for (const sessionId of live) {
 				const terminal = bySession[sessionId];
 				if (!terminal) continue;
+				// The kill ends the turn a waiting hand-off fires on (ADR-0153).
+				usePendingHandoffStore.getState().cancel(sessionId);
 				try {
 					await cmd.terminalKill(terminal.terminalId);
 				} catch (e) {

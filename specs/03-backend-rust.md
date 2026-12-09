@@ -1097,6 +1097,13 @@ is a `session_handoffs` row (migration 9011), carried when a Codex or OpenCode
 id is adopted, like a worktree pin. A source whose terminal is working or has
 an open request is refused with `Conflict`.
 
+OpenCode's handoff reads its 1.x store's `message` and `part` tables read-only
+(ADR-0151). A return to an earlier agent walks the origins back, reads only
+what the target has not seen (`session_handoff_seen`, migration 9012), and
+delivers it by `codex queue` or by stopping an idle Claude or OpenCode session
+for the renderer to resume (ADR-0152). Waiting for a turn to end is the
+renderer's (ADR-0153).
+
 ### `find_claude_binary()` — three-tier discovery
 
 *Generalised 2026-09-22 (F30 § "Spawn"): `find_agent_binary(descriptor,

@@ -52,6 +52,8 @@ pub struct Core {
 	pub go: Arc<GoUsage>,
 	/// `usage.json`, read-only, plus the Go reading in memory (§5b).
 	pub usage: Arc<UsageStore>,
+	/// Handoff seen marks waiting for the resume that delivers them (ADR-0152).
+	pub pending_seen: Arc<crate::services::sessions::PendingSeen>,
 }
 
 pub fn build_manager(
@@ -304,6 +306,7 @@ pub fn build_manager(
 		tunnels: Arc::default(),
 		go: go_usage,
 		usage,
+		pending_seen: Arc::default(),
 	})
 }
 

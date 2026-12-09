@@ -9676,11 +9676,14 @@ same project and folder, with a summary of the old one as its first message.
 The old session is not changed and can be resumed as before.
 
 - **Where.** The session row's menu, "Continue with", lists the installed agents
-  other than the session's own. It is hidden for an OpenCode session (its
-  transcript is not read, ADR-0118). While the agent is working or waits for an
-  answer, the items are disabled and say why; the core refuses with `Conflict`.
+  other than the session's own. While the agent is working, an item reads
+  "Continue with <Agent> when this turn ends": the wish is kept until the turn
+  ends, then sent once; the same item, deleting or closing the session cancels
+  it (ADR-0153). The core still refuses a session that works or waits on a
+  request with `Conflict`; a waiting wish shows why and tries again every 15
+  seconds.
 - **What crosses.** The core reads the source transcript (Claude's JSONL,
-  Codex's rollout) and renders a handoff: the first message, the latest
+  Codex's rollout, OpenCode's store, ADR-0151) and renders a handoff: the first message, the latest
   message from each side, then as much of the rest as fits, newest first, shown
   oldest first, with the count left out. Tool output keeps its last 2,000
   characters, tool input 300. Secrets are redacted. The budget is the command
@@ -9695,13 +9698,19 @@ The old session is not changed and can be resumed as before.
 - **Logins.** Each agent uses its own login and the project's profile for it
   (F30, F50). Qursor passes no credential.
 - **Not here.** Not from the phone (F52) and not on a host's sessions
-  (ADR-0136). Switching back to an earlier agent starts a new session with the
-  whole handoff; sending only what changed is a later slice.
+  (ADR-0136): there the handoff needs a delivery path other than the command
+  line.
+- **Back to an earlier agent** (ADR-0152). When the chain of origins has a
+  session of the chosen agent, that session continues instead of a new one,
+  and only what it has not seen crosses. Codex takes it into its live session;
+  an idle Claude Code or OpenCode session restarts with it; a working one, or
+  one open on screen or used recently, is refused.
 
 **Methods.** `session.handoff {projectId, sessionId, agent}` →
-`{sessionId, agent, prompt, cwd, worktree, omitted}`; errors `Conflict` (still
-working), `InvalidInput` (no transcript, OpenCode source, same agent).
+`{sessionId, agent, prompt, cwd, worktree, omitted, resumed, delivered}`;
+errors `Conflict` (still working), `InvalidInput` (no transcript, same agent).
 `session.handoffOrigin {sessionId}` → `{fromSessionId, fromAgent, createdAt}`
 or `null`. The renderer starts the target with `prompt` as `initialPrompt`
-(ADR-0078). Stored in `session_handoffs` (migration 9011).
+(ADR-0078). Stored in `session_handoffs` (migration 9011) and
+`session_handoff_seen` (migration 9012).
 

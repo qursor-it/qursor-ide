@@ -1,6 +1,6 @@
 import type { GitWorktree } from '@factorai/types';
 import { describe, expect, it } from 'vitest';
-import { worktreeBranch } from './useContinueSession';
+import { followsHandoff, worktreeBranch } from './useContinueSession';
 
 const wt = (path: string, branch: string | null, isMain = false): GitWorktree => ({
 	path,
@@ -31,5 +31,17 @@ describe('worktreeBranch', () => {
 
 	it('never takes the branch of a checkout around an unlisted path', () => {
 		expect(worktreeBranch(list, '/repo/.wt/gone')).toBeNull();
+	});
+});
+
+describe('followsHandoff', () => {
+	it('always follows one the user just chose', () => {
+		expect(followsHandoff(false, '#/projects/p', 's1')).toBe(true);
+	});
+
+	it('follows a deferred one only from the source', () => {
+		expect(followsHandoff(true, '#/projects/p/sessions/s1', 's1')).toBe(true);
+		expect(followsHandoff(true, '#/projects/p/sessions/s2', 's1')).toBe(false);
+		expect(followsHandoff(true, '#/projects/p', 's1')).toBe(false);
 	});
 });

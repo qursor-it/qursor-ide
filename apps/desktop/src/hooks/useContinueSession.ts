@@ -2,6 +2,8 @@ import type { AgentId, GitWorktree } from '@factorai/types';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import { restartSession } from '@components/terminal/Terminal';
+import { waitForExit } from '@hooks/useDeleteSession';
 import { checkoutContaining } from '@hooks/useWorktrees';
 import { isWithin } from '@lib/paths';
 import { queryKeys } from '@lib/queryKeys';
@@ -18,6 +20,15 @@ export function worktreeBranch(worktrees: readonly GitWorktree[], path: string):
 }
 
 /**
+ * Whether a hand-off moves the view to its target. One the user just chose
+ * does; one waiting for a turn to end (ADR-0153) fires minutes later, so it
+ * only does if the user is still on the source, and otherwise the row shows it.
+ */
+export function followsHandoff(deferred: boolean, hash: string, sourceId: string): boolean {
+	return !deferred || (hash.split('?')[0] ?? '').endsWith(`/sessions/${sourceId}`);
+}
+
+/**
  * "Continue with…" (specs/05-features.md F53, ADR-0150): hand a session over to
  * another agent. The core renders the summary; this starts the target agent
  * with it as the first message, in the source's folder, and goes there. The
@@ -28,19 +39,43 @@ export function worktreeBranch(worktrees: readonly GitWorktree[], path: string):
  * is read from the worktree list on demand rather than through `useWorktrees`,
  * which would put a 30s git poll under every sidebar row.
  *
+ * **Back to an earlier agent** (ADR-0152), `resumed`: the target is that
+ * agent's earlier session, in its own folder. Delivered means the core queued
+ * the delta into its live process, so there is only somewhere to go. Otherwise
+ * the core stopped it (or it was not running): the delta is parked as its next
+ * spawn's first message, and the session is restarted once its old process has
+ * exited, since a pooled terminal that already ran never spawns again by itself.
+ *
  * Failures propagate to the caller, which says them.
  */
 export function useContinueSession(
 	projectId: string,
 	root: string,
-): (sessionId: string, agent: AgentId) => Promise<void> {
+): (sessionId: string, agent: AgentId, deferred?: boolean) => Promise<void> {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 
 	return useCallback(
-		async (sourceId, agent) => {
+		async (sourceId, agent, deferred = false) => {
 			const h = await cmd.handoffSession(projectId, sourceId, agent);
 			const store = useTerminalStore.getState();
+			const go = async () => {
+				if (!followsHandoff(deferred, window.location.hash, sourceId)) return;
+				await navigate({
+					to: '/projects/$projectId/sessions/$sessionId',
+					params: { projectId, sessionId: h.sessionId },
+				});
+			};
+			if (h.resumed) {
+				if (!h.delivered) {
+					const live = store.bySession[h.sessionId];
+					if (live) await waitForExit(live.terminalId);
+					store.setLaunch(h.sessionId, { prompt: h.prompt, cwd: h.cwd });
+					restartSession(h.sessionId);
+				}
+				await go();
+				return;
+			}
 			store.setLaunchAgent(h.sessionId, h.agent);
 			store.setLaunch(h.sessionId, { prompt: h.prompt, cwd: h.cwd });
 			if (h.worktree) {
@@ -57,10 +92,7 @@ export function useContinueSession(
 					.catch((e) => console.error('set_session_worktree failed', e));
 			}
 			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions(projectId) });
-			await navigate({
-				to: '/projects/$projectId/sessions/$sessionId',
-				params: { projectId, sessionId: h.sessionId },
-			});
+			await go();
 		},
 		[navigate, queryClient, projectId, root],
 	);

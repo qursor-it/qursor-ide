@@ -40,6 +40,7 @@ import { usePrefsStore } from '@store/prefsStore';
 import { usePrTabStore } from '@store/prTabStore';
 import { useTabLayoutStore } from '@store/tabLayoutStore';
 import { useAttentionStore } from '@store/attentionStore';
+import { usePendingHandoffStore } from '@store/pendingHandoffStore';
 import { useTerminalStore } from '@store/terminalStore';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { liveDelegates } from '@components/session/Delegations';
@@ -253,6 +254,9 @@ export function SessionTabs() {
 		(sessionId: string, projectId: string) => {
 			const live = bySession[sessionId];
 			setClosing(null);
+			// Before the kill, which ends the turn a waiting hand-off fires on
+			// (ADR-0153): closing the tab is not "now continue with that agent".
+			usePendingHandoffStore.getState().cancel(sessionId);
 			void (async () => {
 				if (live) {
 					try {

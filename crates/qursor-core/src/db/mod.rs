@@ -119,6 +119,8 @@ const MIGRATIONS: &[(&str, &str)] = &[
 	("9010_phones", include_str!("migrations/9010_phones.sql")),
 	// The session each "Continue with…" started from (F53, ADR-0150). Fork-only.
 	("9011_session_handoffs", include_str!("migrations/9011_session_handoffs.sql")),
+	// How far a session has seen another, for a handoff back (F53, ADR-0152). Fork-only.
+	("9012_session_handoff_seen", include_str!("migrations/9012_session_handoff_seen.sql")),
 ];
 
 /// Migrations that need the connection to themselves, with foreign keys off.

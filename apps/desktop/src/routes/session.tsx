@@ -45,6 +45,7 @@ import { AgentMark } from '@components/layout/AgentMark';
 import { agentName } from '@lib/agents';
 import { queryKeys } from '@lib/queryKeys';
 import { usePrefsStore } from '@store/prefsStore';
+import { usePendingHandoffStore } from '@store/pendingHandoffStore';
 import { useTerminalStore } from '@store/terminalStore';
 import { rootRoute } from './__root';
 
@@ -235,6 +236,9 @@ function SessionView() {
 	 */
 	async function closeSession(terminalId: TerminalId) {
 		setClosing(false);
+		// Before the kill, which ends the turn a waiting hand-off fires on
+		// (ADR-0153): closing the session is not "now continue with that agent".
+		usePendingHandoffStore.getState().cancel(sessionId);
 		try {
 			await cmd.terminalKill(terminalId);
 			// Drop it from the store now rather than waiting for `terminal:exit`,
