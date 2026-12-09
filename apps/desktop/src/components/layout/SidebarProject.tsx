@@ -36,6 +36,7 @@ import { useDeleteSession } from '@hooks/useDeleteSession';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';
 import { useSetSessionPinned } from '@hooks/useSetSessionPinned';
 import { useSessionMarks } from '@hooks/useSessionMarks';
+import { runPendingHandoff, turnEnded, usePendingHandoffStore } from '@store/pendingHandoffStore';
 import { useStartSession } from '@hooks/useStartSession';
 import { queryKeys } from '@lib/queryKeys';
 import { formatStamp, routineSessionLabel } from '@lib/cron';
@@ -67,7 +68,7 @@ import {
 	Trash2,
 	X,
 } from 'lucide-react';
-import { Fragment, type ReactNode, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 
 /** How many sessions an expanded project shows. Enough to cover "the one I was
  *  just in", short enough that expanding two projects doesn't bury the list. */
@@ -861,6 +862,10 @@ function SessionRow({
 	// the user has to read, not a flash.
 	const [continuing, setContinuing] = useState(false);
 	const [continueFailed, setContinueFailed] = useState<string | null>(null);
+	// Chosen while the agent was working: it fires when the turn ends (ADR-0153).
+	const pendingAgent = usePendingHandoffStore((s) => s.pending[session.id]);
+	const status = mark?.status;
+	const working = status === 'working';
 
 	const title = session.title.trim() || session.id.slice(0, 8);
 	const running = mark !== undefined && mark.status !== 'stopped';
@@ -889,17 +894,33 @@ function SessionRow({
 		setTimeout(() => setCopied(null), 1400);
 	}
 
-	async function continueSession(agent: AgentId) {
+	async function withContinuing(work: () => Promise<unknown>) {
 		setContinueFailed(null);
 		setContinuing(true);
 		try {
-			await continueWith(session.id, agent);
+			await work();
 		} catch (e) {
 			setContinueFailed(formatError(e));
 		} finally {
 			setContinuing(false);
 		}
 	}
+
+	function chooseAgent(agent: AgentId) {
+		const pending = usePendingHandoffStore.getState();
+		if (pendingAgent === agent) pending.cancel(session.id);
+		else if (working) pending.set(session.id, agent);
+		else void withContinuing(() => continueWith(session.id, agent));
+	}
+
+	// Each status change of this session; the store makes it fire once. On mount
+	// too, which catches a turn that ended while the row was not rendered.
+	useEffect(() => {
+		if (!turnEnded(status) || !usePendingHandoffStore.getState().pending[session.id]) return;
+		void withContinuing(() =>
+			runPendingHandoff(session.id, status, (agent) => continueWith(session.id, agent)),
+		);
+	}, [session.id, status, continueWith]);
 
 	async function confirmDelete() {
 		setDeleting(true);
@@ -972,6 +993,14 @@ function SessionRow({
 								className="size-3.5 shrink-0 text-destructive"
 							/>
 						)}
+						{pendingAgent && !continuing && (
+							<CornerUpRight
+								data-testid={`continue-session-queued-${session.id}`}
+								role="img"
+								aria-label={`→ ${agentName(pendingAgent)} after this turn`}
+								className="size-3.5 shrink-0 text-muted-foreground"
+							/>
+						)}
 						{continuing && (
 							<Loader2
 								data-testid={`continue-session-pending-${session.id}`}
@@ -1007,46 +1036,50 @@ function SessionRow({
 						{session.pinned ? 'Unpin session' : 'Pin session'}
 					</ContextMenuItem>
 					{session.agent !== 'opencode' && (
-						<>
-							{/* The transcript file, not the session id. It is what you hand to
-					    another agent, to `jq`, or to a bug report, and finding it by
-					    hand means knowing how Claude encodes a project path into a
-					    directory name. */}
-							<ContextMenuItem
-								data-testid={`copy-session-path-${session.id}`}
-								onSelect={() => void copyTranscriptPath()}
+						// The transcript file, not the session id. It is what you hand to
+						// another agent, to `jq`, or to a bug report, and finding it by
+						// hand means knowing how Claude encodes a project path into a
+						// directory name. OpenCode's is not a file (ADR-0118).
+						<ContextMenuItem
+							data-testid={`copy-session-path-${session.id}`}
+							onSelect={() => void copyTranscriptPath()}
+						>
+							<Route />
+							Copy transcript path
+						</ContextMenuItem>
+					)}
+					{/* F53: the same work, another agent (ADR-0150), from any agent
+					    (ADR-0151). Mid-turn the choice waits for the turn to end
+					    (ADR-0153), since a summary taken now would miss its answer. */}
+					{others.length > 0 && (
+						<ContextMenuSub>
+							<ContextMenuSubTrigger
+								disabled={continuing}
+								data-testid={`continue-session-${session.id}`}
 							>
-								<Route />
-								Copy transcript path
-							</ContextMenuItem>
-							{/* F53, ADR-0150: the same work, another agent. Refused while
-							    this one is mid-turn, whose summary would miss its answer. */}
-							{others.length > 0 && (
-								<ContextMenuSub>
-									<ContextMenuSubTrigger
-										disabled={mark?.status === 'working' || continuing}
-										data-testid={`continue-session-${session.id}`}
+								<CornerUpRight />
+								{continuing ? 'Continuing…' : 'Continue with'}
+							</ContextMenuSubTrigger>
+							<ContextMenuSubContent>
+								{others.map((agent) => (
+									<ContextMenuItem
+										key={agent}
+										data-testid={`continue-session-${session.id}-${agent}`}
+										onSelect={() => chooseAgent(agent)}
 									>
-										<CornerUpRight />
-										{continuing ? 'Continuing…' : 'Continue with'}
-										{mark?.status === 'working' && (
-											<span className="text-muted-foreground text-xs">· agent is working</span>
-										)}
-									</ContextMenuSubTrigger>
-									<ContextMenuSubContent className="w-44">
-										{others.map((agent) => (
-											<ContextMenuItem
-												key={agent}
-												data-testid={`continue-session-${session.id}-${agent}`}
-												onSelect={() => void continueSession(agent)}
-											>
-												<AgentMark agent={agent} aria-hidden />
-												{agentName(agent)}
-											</ContextMenuItem>
-										))}
-									</ContextMenuSubContent>
-								</ContextMenuSub>
-							)}
+										<AgentMark agent={agent} aria-hidden />
+										{pendingAgent === agent
+											? `Cancel continue with ${agentName(agent)}`
+											: working
+												? `Continue with ${agentName(agent)} when this turn ends`
+												: agentName(agent)}
+									</ContextMenuItem>
+								))}
+							</ContextMenuSubContent>
+						</ContextMenuSub>
+					)}
+					{session.agent !== 'opencode' && (
+						<>
 							<ContextMenuSeparator />
 							<ContextMenuItem
 								variant="destructive"

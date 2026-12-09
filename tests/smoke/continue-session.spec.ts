@@ -49,6 +49,53 @@ async function openRowMenu(page: Page) {
 		.click({ button: 'right' });
 }
 
+const EARLIER_ID = 'codex-session-000';
+
+/** The source, live and mid-turn. */
+function working() {
+	return {
+		id: 'live-1',
+		sessionId: SESSION_ID,
+		projectId: FOO_ID,
+		status: 'working' as const,
+		lastActivity: Date.now(),
+		kind: 'agent' as const,
+		clientKey: null,
+		cwd: '/home/alice/code/foo',
+		agent: 'claude' as const,
+	};
+}
+
+function setStatus(page: Page, status: string) {
+	return page.evaluate(
+		(s) =>
+			window.__FACTORAI_EMIT__?.('terminal:status', {
+				id: 'live-1',
+				status: s,
+				lastActivity: Date.now(),
+			}),
+		status,
+	);
+}
+
+/** An earlier Codex session the hand-off goes back to (ADR-0152). */
+function withEarlier(
+	base: TestFixture,
+	flags: { resumed: boolean; delivered: boolean },
+): TestFixture {
+	const [session] = base.sessionsByProject?.[FOO_ID] ?? [];
+	return {
+		...base,
+		sessionsByProject: {
+			[FOO_ID]: [
+				session!,
+				{ ...session!, id: EARLIER_ID, title: 'Earlier Codex work', agent: 'codex' },
+			],
+		},
+		handoff: { ...base.handoff!, sessionId: EARLIER_ID, ...flags },
+	};
+}
+
 function calls(page: Page, name: string) {
 	return page.evaluate(
 		(n) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n),
@@ -93,29 +140,78 @@ test.describe('continue a session with another agent', () => {
 		await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_ID}`));
 	});
 
-	test('@smoke Continue with is disabled while the agent is working', async ({ page }) => {
+	test('@smoke mid-turn, Continue with waits for the turn to end, once', async ({ page }) => {
+		await installMockBridge(page, { ...fixture(), liveTerminals: [working()] });
+		await openRowMenu(page);
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		const item = page.getByTestId(`continue-session-${SESSION_ID}-codex`);
+		await expect(item).toHaveText('Continue with Codex when this turn ends');
+		await item.click();
+
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toBeVisible();
+		expect(await calls(page, 'session_handoff')).toHaveLength(0);
+
+		await setStatus(page, 'waiting_input');
+		await expect(page).toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
+		await setStatus(page, 'working');
+		await setStatus(page, 'waiting_input');
+		await expect.poll(async () => (await calls(page, 'session_handoff')).length).toBe(1);
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
+	});
+
+	test('@smoke a waiting hand-off can be cancelled', async ({ page }) => {
+		await installMockBridge(page, { ...fixture(), liveTerminals: [working()] });
+		await openRowMenu(page);
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		await page.getByTestId(`continue-session-${SESSION_ID}-codex`).click();
+
+		await page
+			.getByTestId(`sidebar-sessions-${FOO_ID}`)
+			.getByRole('link', { name: new RegExp(SESSION_TITLE) })
+			.click({ button: 'right' });
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		const item = page.getByTestId(`continue-session-${SESSION_ID}-codex`);
+		await expect(item).toHaveText('Cancel continue with Codex');
+		await item.click();
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
+
+		await setStatus(page, 'waiting_input');
+		// Give a stray hand-off the time it would take to reach the bridge.
+		await page.waitForTimeout(300);
+		expect(await calls(page, 'session_handoff')).toHaveLength(0);
+	});
+
+	test('@smoke back to an earlier agent restarts its session with the delta', async ({ page }) => {
+		const base = fixture();
+		await installMockBridge(page, withEarlier(base, { resumed: true, delivered: false }));
+		await openRowMenu(page);
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		await page.getByTestId(`continue-session-${SESSION_ID}-codex`).click();
+
+		await expect(page).toHaveURL(new RegExp(`/sessions/${EARLIER_ID}`));
+		await expect(page.getByTestId(`sidebar-sessions-${FOO_ID}`).getByRole('link')).toHaveCount(2);
+		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBeGreaterThan(0);
+		const opts = (await calls(page, 'terminal_spawn'))[0]?.args?.opts as {
+			sessionId?: string;
+			initialPrompt?: string;
+		};
+		expect(opts).toMatchObject({ sessionId: EARLIER_ID, initialPrompt: PROMPT });
+		expect(await calls(page, 'set_session_worktree')).toHaveLength(0);
+	});
+
+	test('@smoke a delta Codex already queued only goes there', async ({ page }) => {
+		const base = fixture();
 		await installMockBridge(page, {
-			...fixture(),
-			liveTerminals: [
-				{
-					id: 'live-1',
-					sessionId: SESSION_ID,
-					projectId: FOO_ID,
-					status: 'working',
-					lastActivity: Date.now(),
-					kind: 'agent',
-					clientKey: null,
-					cwd: '/home/alice/code/foo',
-					agent: 'claude',
-				},
-			],
+			...withEarlier(base, { resumed: true, delivered: true }),
+			liveTerminals: [{ ...working(), id: 'live-2', sessionId: EARLIER_ID, agent: 'codex' }],
 		});
 		await openRowMenu(page);
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		await page.getByTestId(`continue-session-${SESSION_ID}-codex`).click();
 
-		const trigger = page.getByTestId(`continue-session-${SESSION_ID}`);
-		await expect(trigger).toHaveAttribute('data-disabled', '');
-		await expect(trigger).toContainText('agent is working');
-		expect(await calls(page, 'session_handoff')).toHaveLength(0);
+		await expect(page).toHaveURL(new RegExp(`/sessions/${EARLIER_ID}`));
+		await page.waitForTimeout(300);
+		expect(await calls(page, 'terminal_spawn')).toHaveLength(0);
 	});
 
 	test('@smoke a refused hand-off says why, under the row', async ({ page }) => {
@@ -179,7 +275,7 @@ test.describe('continue a session with another agent', () => {
 		expect(opts.cwd).toBe(wt);
 	});
 
-	test('@smoke an OpenCode session has no Continue with', async ({ page }) => {
+	test('@smoke an OpenCode session continues with Claude Code or Codex', async ({ page }) => {
 		const base = fixture();
 		const [session] = base.sessionsByProject?.[FOO_ID] ?? [];
 		await installMockBridge(page, {
@@ -188,7 +284,11 @@ test.describe('continue a session with another agent', () => {
 			sessionsByProject: { [FOO_ID]: [{ ...session!, agent: 'opencode' }] },
 		});
 		await openRowMenu(page);
-		await expect(page.getByTestId(`pin-session-${SESSION_ID}`)).toBeVisible();
-		await expect(page.getByTestId(`continue-session-${SESSION_ID}`)).toHaveCount(0);
+		// Its transcript is not a file (ADR-0118), but it can be read (ADR-0151).
+		await expect(page.getByTestId(`copy-session-path-${SESSION_ID}`)).toHaveCount(0);
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		await expect(page.getByTestId(`continue-session-${SESSION_ID}-claude`)).toBeVisible();
+		await expect(page.getByTestId(`continue-session-${SESSION_ID}-codex`)).toBeVisible();
+		await expect(page.getByTestId(`continue-session-${SESSION_ID}-opencode`)).toHaveCount(0);
 	});
 });

@@ -1142,7 +1142,7 @@ interface TestFixture {
 	/** Session id `start_session` hands back for a new-session click. */
 	newSessionId?: string;
 	/** What `session.handoff` answers (F53); absent, one built from its args. */
-	handoff?: HandoffResult;
+	handoff?: Omit<HandoffResult, 'resumed' | 'delivered'> & Partial<HandoffResult>;
 	/** What `session.handoffOrigin` answers, by session id (F53). */
 	handoffOrigins?: Record<string, HandoffOrigin>;
 	/** Make `session.handoff` reject with this `AppError`, as a busy source does. */
@@ -2578,14 +2578,18 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 				: null) as unknown as T;
 		case 'session_handoff':
 			if (fx?.handoffFails) throw fx.handoffFails;
-			return (fx?.handoff ?? {
-				sessionId: fx?.newSessionId ?? '00000000-0000-4000-8000-000000000000',
-				agent: args?.agent,
-				prompt: `Continuing session ${String(args?.sessionId)}`,
-				cwd: '/',
-				worktree: null,
-				omitted: 0,
-			}) as unknown as T;
+			return {
+				resumed: false,
+				delivered: false,
+				...(fx?.handoff ?? {
+					sessionId: fx?.newSessionId ?? '00000000-0000-4000-8000-000000000000',
+					agent: args?.agent,
+					prompt: `Continuing session ${String(args?.sessionId)}`,
+					cwd: '/',
+					worktree: null,
+					omitted: 0,
+				}),
+			} as unknown as T;
 		case 'session_handoff_origin':
 			return (fx?.handoffOrigins?.[String(args?.sessionId)] ?? null) as unknown as T;
 		case 'start_session':

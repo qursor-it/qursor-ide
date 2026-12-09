@@ -148,7 +148,8 @@ export interface TestFixture {
 	 *  to talk about the id. */
 	newSessionId?: string;
 	/** What `session.handoff` answers (F53); absent, one built from its args. */
-	handoff?: import('@factorai/types').HandoffResult;
+	handoff?: Omit<import('@factorai/types').HandoffResult, 'resumed' | 'delivered'> &
+		Partial<import('@factorai/types').HandoffResult>;
 	/** What `session.handoffOrigin` answers, by session id (F53). */
 	handoffOrigins?: Record<string, import('@factorai/types').HandoffOrigin>;
 	/** Make `session.handoff` reject with this `AppError` (F53). */

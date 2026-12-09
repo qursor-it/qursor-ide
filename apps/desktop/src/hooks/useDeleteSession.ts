@@ -28,7 +28,7 @@ const EXIT_GRACE_MS = 3000;
  * itself. A process that really is still running comes back as "still running",
  * which is the honest thing to show and the thing the tab is for.
  */
-async function waitForExit(terminalId: TerminalId): Promise<void> {
+export async function waitForExit(terminalId: TerminalId): Promise<void> {
 	let unlisten: (() => void) | undefined;
 	let settled = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
