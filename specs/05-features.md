@@ -9560,10 +9560,10 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
   refused; several lines into a program without bracketed paste ask "Run N
   lines?". Refusing Send when another client left text on the prompt line
   ("Send anyway") is deferred (ADR-0145 §7). The lease is
-  `lease.challenge` → `{nonce}`, then `lease.open {sig}` → `{until, cap}`,
+  `lease.challenge` → `{nonce}`, then `lease.open {sig}` → `{idleMs, capMs}`,
   the per-use key signing the nonce bound to the session; input sent without
-  one is dropped and the phone gets `leaseEnded`, and gives back its last
-  line.
+  one is dropped and the phone gets `leaseEnded`, and gives back a line sent
+  in the last 5 s. Ctrl and Alt are sticky, for live keys.
 - **An agent's request** (a yes/no menu) shows as a card; Yes and No need no
   further check. "Yes, and don't ask again" is not offered.
 - **Ending a session, killing a shell, or "Run" on a server whose policy is
@@ -9624,11 +9624,12 @@ biometric prompt before the phone signs); close codes 4001 bad proof, 4002 timeo
 **What a phone may call (M1).** The allowlist maps each method to one scope:
 `read` (`terminal.list`, `terminal.attach`, `terminal.detach`, `project.list`,
 `delegations.list`), `answer` (`agentTerminal.answer`, `delegations.resolve`),
-`lifecycle` (`session.start`, `terminal.spawn`, `shell.spawn`), `device-self`
+`lifecycle` (`session.start`, `terminal.spawn`; not `shell.spawn`, ADR-0145
+§8), `device-self`
 (`device.self`, `device.revokeSelf`), `input` (`lease.challenge`,
 `lease.open`). Typing is an input frame under the lease, at most 64 KiB, 60 a
-second (bursts of 120), into a terminal the connection attached; a phone's
-resize is dropped (ADR-0145). Anything else is "not found". An edited
+second (bursts of 120) per device, into a terminal the connection attached; a
+phone's resize is dropped (ADR-0145). Anything else is "not found". An edited
 command in an answer, and a first message (`initialPrompt`) in a spawn, are
 typing and need `input` as well; a spawn's `clientKey` is dropped, since that
 key belongs to a desktop tab (ADR-0136). A terminal a phone starts is attached
