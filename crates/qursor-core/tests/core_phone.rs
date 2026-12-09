@@ -654,47 +654,49 @@ async fn signed_in(host: &Host, port: u16, id: &str) -> Phone {
 	p
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_phone_with_read_attaches_to_a_terminal_and_gets_its_screen() {
+#[test]
+fn a_phone_with_read_attaches_to_a_terminal_and_gets_its_screen() {
 	let _lock = qursor_core::test_support::spawn_lock();
-	let mut host = start(true).await;
-	let port = listen(&mut host).await;
-	let cwd = tempfile::tempdir().unwrap();
-	let shell = desk(
-		&mut host,
-		"shell.spawn",
-		json!({"clientKey":"shell:t","projectId":"p1","cwd":cwd.path(),"cols":80,"rows":24}),
-	)
-	.await;
-	let terminal_id = shell["result"]["id"].as_str().unwrap().to_string();
-	let id = pair(&host, Scopes::watch_and_answer());
-	let mut p = signed_in(&host, port, &id).await;
-	let list = p.call(2, "terminal.list", json!({})).await;
-	assert!(
-		list["result"].as_array().unwrap().iter().any(|t| t["id"] == terminal_id.as_str()),
-		"{list}"
-	);
-	p.send_json(json!({"type":"request","requestId":3,"method":"terminal.attach",
-		"params":{"terminalId":terminal_id,"snapshot":true}}))
-		.await;
-	let (op, _, _) = p.next_frame().await;
-	assert_eq!(op, 4, "the snapshot begins before anything else");
-	// Watch and answer cannot start anything.
-	let r = p
-		.call(
-			4,
+	qursor_core::test_support::runtime().block_on(async {
+		let mut host = start(true).await;
+		let port = listen(&mut host).await;
+		let cwd = tempfile::tempdir().unwrap();
+		let shell = desk(
+			&mut host,
 			"shell.spawn",
-			json!({"clientKey":"shell:p","projectId":"p1","cwd":cwd.path(),"cols":80,"rows":24}),
+			json!({"clientKey":"shell:t","projectId":"p1","cwd":cwd.path(),"cols":80,"rows":24}),
 		)
 		.await;
-	assert_eq!(r["error"]["kind"], "Unauthenticated", "{r}");
-	let kill = p.call(5, "terminal.kill", json!({"terminalId": terminal_id})).await;
-	assert_eq!(kill["type"], "rpc_error", "killing needs a confirmation: {kill}");
-	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
-	let audit = db.read(|c| phones::audit_list(c, Some(&id), None, 2)).unwrap();
-	assert_eq!(audit[1].result, "denied:scope");
-	assert_eq!(audit[0].result, "denied:unknown");
-	desk(&mut host, "terminal.kill", json!({"terminalId": terminal_id})).await;
+		let terminal_id = shell["result"]["id"].as_str().unwrap().to_string();
+		let id = pair(&host, Scopes::watch_and_answer());
+		let mut p = signed_in(&host, port, &id).await;
+		let list = p.call(2, "terminal.list", json!({})).await;
+		assert!(
+			list["result"].as_array().unwrap().iter().any(|t| t["id"] == terminal_id.as_str()),
+			"{list}"
+		);
+		p.send_json(json!({"type":"request","requestId":3,"method":"terminal.attach",
+			"params":{"terminalId":terminal_id,"snapshot":true}}))
+			.await;
+		let (op, _, _) = p.next_frame().await;
+		assert_eq!(op, 4, "the snapshot begins before anything else");
+		// Watch and answer cannot start anything.
+		let r = p
+			.call(
+				4,
+				"shell.spawn",
+				json!({"clientKey":"shell:p","projectId":"p1","cwd":cwd.path(),"cols":80,"rows":24}),
+			)
+			.await;
+		assert_eq!(r["error"]["kind"], "Unauthenticated", "{r}");
+		let kill = p.call(5, "terminal.kill", json!({"terminalId": terminal_id})).await;
+		assert_eq!(kill["type"], "rpc_error", "killing needs a confirmation: {kill}");
+		let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+		let audit = db.read(|c| phones::audit_list(c, Some(&id), None, 2)).unwrap();
+		assert_eq!(audit[1].result, "denied:scope");
+		assert_eq!(audit[0].result, "denied:unknown");
+		desk(&mut host, "terminal.kill", json!({"terminalId": terminal_id})).await;
+	});
 }
 
 #[tokio::test(flavor = "multi_thread")]
