@@ -37,7 +37,8 @@ use crate::server::client::Client;
 use crate::services::phones::{self, Refusal};
 
 /// The handshake and the proof must both arrive within this (close 4002).
-const HANDSHAKE: Duration = Duration::from_secs(10);
+/// Room for a biometric prompt before the phone signs (F52).
+const HANDSHAKE: Duration = Duration::from_secs(20);
 /// As the desktop protocol: two ping windows with nothing arriving.
 const SILENCE: Duration = Duration::from_secs(20);
 /// Connections not signed in yet, at most; more are closed at once.
