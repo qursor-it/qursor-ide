@@ -2,6 +2,7 @@
 //! never through the desktop protocol. Closed until the desk opens it, and only
 //! on a private or Tailscale address. Served only by a server's core.
 
+mod confirm;
 mod conn;
 mod desk;
 mod dispatch;
@@ -149,6 +150,8 @@ pub(crate) struct Session {
 	ident: OnceLock<Ident>,
 	/// The nonce `lease.challenge` gave, until it is used or expires.
 	challenge: Mutex<Option<([u8; 32], Instant)>>,
+	/// The call `confirm.prepare` stored, until it is signed or expires.
+	confirm: Mutex<Option<confirm::Pending>>,
 	/// For input frames, apart from calls: typing is not a flood of requests.
 	/// Per device, like the call bucket: a second connection does not double it.
 	input: Bucket,
@@ -277,6 +280,7 @@ impl Phone {
 			kick: watch::channel(false).0,
 			ident: OnceLock::new(),
 			challenge: Mutex::new(None),
+			confirm: Mutex::new(None),
 			input,
 			typed: Mutex::default(),
 		});
@@ -519,6 +523,12 @@ impl Shared {
 		method: &str,
 		mut params: Value,
 	) -> (AppResult<Value>, Option<String>) {
+		// Before the table: these two carry another call (ADR-0148).
+		match method {
+			"confirm.prepare" => return (self.confirm_prepare(session, params), None),
+			"confirm.run" => return self.confirm_run(client, session, params).await,
+			_ => {}
+		}
 		let Some(scope) = dispatch::scope_of(method) else {
 			let e = AppError::NotFound(format!("method {}", short(method)));
 			return (Err(e), Some("denied:unknown".into()));
@@ -530,6 +540,11 @@ impl Shared {
 		};
 		if !scopes.has(scope) {
 			return refuse(method);
+		}
+		// Run is confirmed with a signature (ADR-0148); No is a plain answer.
+		if method == "agentTerminal.answer" && params.get("run") != Some(&Value::Bool(false)) {
+			let e = AppError::Unauthenticated("Run needs a signed confirmation".into());
+			return (Err(e), Some("denied:confirm".into()));
 		}
 		// An edited command is typing: it needs `input` as well (ADR-0139 §2).
 		if method == "agentTerminal.answer"
@@ -564,6 +579,8 @@ impl Shared {
 		let result = match method {
 			"lease.challenge" => lease_challenge(session),
 			"lease.open" => self.lease_open(session, params),
+			// Replayed to the desk at its hello; a phone asks (ADR-0148).
+			"agentTerminal.pending" => super::to_value(self.core.confirmations.pending()),
 			"device.self" => blocking(move || db.read(|c| phones::get(c, &id)))
 				.await
 				.and_then(|d| d.ok_or_else(|| AppError::NotFound("device".into())))

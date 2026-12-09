@@ -805,7 +805,7 @@ async fn new_scopes_close_the_phone_and_typing_needs_input() {
 	assert!(p.next().await.is_err(), "new scopes close the phone");
 	let mut p = signed_in(&host, port, &id).await;
 	let r = p
-		.call(3, "agentTerminal.answer", json!({"id": "x", "allow": true, "command": "rm -rf ~"}))
+		.call(3, "agentTerminal.answer", json!({"id": "x", "run": false, "command": "rm -rf ~"}))
 		.await;
 	assert_eq!(r["error"]["kind"], "Unauthenticated", "an edited command is typing: {r}");
 	let r = p.call(4, "terminal.spawn", json!({"sessionId": "s", "cols": 80, "rows": 24})).await;
@@ -909,4 +909,88 @@ fn with_no_core_the_shell_edits_the_database() {
 	let mut out = vec![];
 	shell::phones(dir.path(), &Command::List, &mut out).unwrap();
 	assert!(String::from_utf8(out).unwrap().trim_end().ends_with("\trevoked"));
+}
+
+impl Phone {
+	/// `confirm.prepare`, then `confirm.run` signed for `purpose`.
+	async fn confirm(&mut self, id: u64, method: &str, params: Value, purpose: Purpose) -> Value {
+		let r = self.call(id, "confirm.prepare", json!({"method": method, "params": params})).await;
+		let (Some(nonce), Some(summary)) =
+			(r["result"]["nonce"].as_str(), r["result"]["summary"].as_str())
+		else {
+			return r;
+		};
+		let nonce = B64.decode(nonce).unwrap();
+		let sig = proof::sign(&device_key(), purpose, &self.hash, &[&nonce, summary.as_bytes()]);
+		self.call(id + 1, "confirm.run", json!({"sig": B64.encode(sig)})).await
+	}
+}
+
+#[test]
+fn a_phone_kills_a_terminal_only_with_a_signed_confirmation() {
+	let _lock = qursor_core::test_support::spawn_lock();
+	qursor_core::test_support::runtime().block_on(async {
+		let mut host = start(true).await;
+		let port = listen(&mut host).await;
+		let cwd = tempfile::tempdir().unwrap();
+		let shell = desk(
+			&mut host,
+			"shell.spawn",
+			json!({"clientKey":"shell:c","projectId":"p1","cwd":cwd.path(),"cols":80,"rows":24}),
+		)
+		.await;
+		let terminal = shell["result"]["id"].as_str().unwrap().to_string();
+		let kill = json!({"id": terminal});
+		// Watch and answer may not even ask.
+		let watcher = pair(&host, Scopes::watch_and_answer());
+		let mut w = signed_in(&host, port, &watcher).await;
+		let r = w.confirm(2, "terminal.kill", kill.clone(), Purpose::Confirm).await;
+		assert_eq!(r["error"]["kind"], "Unauthenticated", "{r}");
+		drop(w);
+		let id = pair(&host, Scopes::full_control());
+		let mut p = signed_in(&host, port, &id).await;
+		let r = p.call(2, "confirm.run", json!({"sig": ""})).await;
+		assert_eq!(r["error"]["kind"], "InvalidInput", "nothing prepared: {r}");
+		let r = p.confirm(3, "terminal.kill", json!({"id": "nope"}), Purpose::Confirm).await;
+		assert_eq!(r["error"]["kind"], "NotFound", "{r}");
+		let r = p.call(5, "confirm.prepare", json!({"method": "vault.unlock", "params": {}})).await;
+		assert_eq!(r["error"]["kind"], "NotFound", "only listed calls: {r}");
+		let r =
+			p.call(6, "confirm.prepare", json!({"method": "terminal.kill", "params": kill})).await;
+		let summary = r["result"]["summary"].as_str().unwrap();
+		assert!(summary.starts_with("Kill the shell in "), "{r}");
+		// Another purpose's signature, then the same nonce again.
+		let r = p.confirm(7, "terminal.kill", kill.clone(), Purpose::Lease).await;
+		assert_eq!(r["error"]["kind"], "Unauthenticated", "{r}");
+		let r = p.call(9, "confirm.run", json!({"sig": ""})).await;
+		assert_eq!(r["error"]["kind"], "InvalidInput", "a nonce is used once: {r}");
+		let r = p.confirm(10, "terminal.kill", kill.clone(), Purpose::Confirm).await;
+		assert_eq!(r["type"], "response", "{r}");
+		// The terminal leaves the list once its process is reaped.
+		let mut gone = false;
+		for n in 0..50 {
+			let list = p.call(100 + n, "terminal.list", json!({})).await;
+			if !list["result"].as_array().unwrap().iter().any(|t| t["id"] == terminal.as_str()) {
+				gone = true;
+				break;
+			}
+			tokio::time::sleep(Duration::from_millis(100)).await;
+		}
+		assert!(gone, "the confirmed kill ended the terminal");
+		// Run is only confirmed; No is a plain answer.
+		let r = p.call(13, "agentTerminal.answer", json!({"id": "x", "run": true})).await;
+		assert_eq!(r["error"]["kind"], "Unauthenticated", "{r}");
+		let r = p.call(14, "agentTerminal.answer", json!({"id": "x", "run": false})).await;
+		assert_eq!(r["error"]["kind"], "NotFound", "a No reaches the answer: {r}");
+		let r = p
+			.confirm(15, "agentTerminal.answer", json!({"id": "x", "run": true}), Purpose::Confirm)
+			.await;
+		assert_eq!(r["error"]["kind"], "NotFound", "{r}");
+		let r = p.call(17, "agentTerminal.pending", json!({})).await;
+		assert_eq!(r["result"], json!([]), "{r}");
+		let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+		let audit = db.read(|c| phones::audit_list(c, Some(&id), None, 50)).unwrap();
+		assert!(audit.iter().any(|a| a.result == "ok:terminal.kill"), "{audit:?}");
+		assert!(audit.iter().any(|a| a.result == "denied:confirm"), "{audit:?}");
+	});
 }

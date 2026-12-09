@@ -12,14 +12,16 @@ use crate::services::event_sink::CoreEvent;
 /// Every method a phone may call, and the scope each needs. Never here: the
 /// vault, usage keys, servers, tunnels, SFTP, hosts, core administration, the
 /// IDE bridge, lending a terminal to an agent, policies, `phone.*`, and killing
-/// a terminal (it needs a signed confirmation, a later milestone). Typing
-/// itself is a terminal frame under the input lease, not a method.
+/// a terminal, which goes only through `confirm.prepare` and `confirm.run`
+/// (`confirm::CONFIRMED`, ADR-0148), as does an answer's Run. Typing itself is
+/// a terminal frame under the input lease, not a method.
 pub(super) const TABLE: &[(&str, Scope)] = &[
 	("terminal.list", Scope::Read),
 	("terminal.attach", Scope::Read),
 	("terminal.detach", Scope::Read),
 	("project.list", Scope::Read),
 	("delegations.list", Scope::Read),
+	("agentTerminal.pending", Scope::Read),
 	("agentTerminal.answer", Scope::Answer),
 	("delegations.resolve", Scope::Answer),
 	("session.start", Scope::Lifecycle),
