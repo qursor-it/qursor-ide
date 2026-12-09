@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/desktop/src-tauri", "crates/qursor-core", "crates/locus-wire"]
+members = ["apps/desktop/src-tauri", "crates/qursor-core", "crates/locus-wire", "crates/locus-client"]
 resolver = "2"
 
 # One version for both crates: `services::mcp_wire` reports the core's

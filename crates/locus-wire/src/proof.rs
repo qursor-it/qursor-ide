@@ -82,6 +82,16 @@ pub fn normalise(public_sec1: &[u8]) -> Option<Vec<u8>> {
 	Some(key.to_sec1_point(false).as_bytes().to_vec())
 }
 
+/// What the desk and the phone both show for a key, to compare at Allow:
+/// `SHA256:` and the unpadded base64 of the digest of its stored form.
+pub fn fingerprint(public_sec1: &[u8]) -> String {
+	use base64::Engine as _;
+	use sha2::Digest as _;
+	let stored = normalise(public_sec1).unwrap_or_else(|| public_sec1.to_vec());
+	let digest = sha2::Sha256::digest(&stored);
+	format!("SHA256:{}", base64::engine::general_purpose::STANDARD_NO_PAD.encode(digest))
+}
+
 /// A key's SEC1 uncompressed bytes, as stored by the host.
 pub fn public_sec1(key: &SigningKey) -> Vec<u8> {
 	key.verifying_key().to_sec1_point(false).as_bytes().to_vec()

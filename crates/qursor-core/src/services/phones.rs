@@ -1,12 +1,9 @@
 //! Phones paired to this host (F52, ADR-0139, ADR-0140): their rows, the
 //! host's cap and listener choice, and the append-only audit. Public keys only.
 
-use base64::engine::general_purpose::STANDARD_NO_PAD as B64;
-use base64::Engine;
 use locus_wire::scopes::{Scope, Scopes};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use crate::error::{AppError, AppResult};
 
@@ -62,7 +59,7 @@ pub struct NewDevice<'a> {
 
 /// `SHA256:<base64>` of a public key, as `ssh-keygen -l` writes one.
 pub fn fingerprint(key: &[u8]) -> String {
-	format!("SHA256:{}", B64.encode(Sha256::digest(key)))
+	locus_wire::proof::fingerprint(key)
 }
 
 fn from_row(r: &Row) -> rusqlite::Result<Device> {

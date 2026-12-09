@@ -1,0 +1,26 @@
+[package]
+name = "locus-client"
+version.workspace = true
+description = "Locus's side of the phone protocol: WebSocket, Noise NK, pairing and sign-in (F52, ADR-0140)"
+edition = "2021"
+
+[dependencies]
+locus-wire = { path = "../locus-wire" }
+async-trait = "0.1"
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+serde_json = "1"
+thiserror = "1"
+tokio = { version = "1", features = ["net", "sync", "time", "rt", "macros"] }
+# `connect` for the request type only: the stream is opened here, so plain and
+# TLS sockets take one path. No TLS feature: rustls is wired in by hand below.
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake"] }
+# `wss://` from `tailscale serve`. ring, as the rest of the tree, because
+# aws-lc needs cmake and a C toolchain for Android.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "1"
+url = "2"
+
+[dev-dependencies]
+qursor-core = { path = "../qursor-core" }
+tempfile = "3"
