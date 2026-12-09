@@ -57,4 +57,28 @@ pub enum CoreEvent {
 	RoutineFire(FireEvent),
 	/// A session wants you and no client window is focused (F32): shown by the app.
 	Attention(AttentionNotice),
+	/// A phone scanned a pairing code and waits for Allow (F52, ADR-0140 §3).
+	/// Sent only to the desk that made the offer.
+	PhonePairRequest(PhonePairRequest),
+	/// A phone was paired: told to every app connected, so a pairing no human
+	/// made is seen (ADR-0142).
+	PhonePaired(PhonePaired),
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhonePaired {
+	pub device: crate::services::phones::Device,
+	/// The `clientType` the allowing connection declared: self-declared.
+	pub allowed_by: String,
+	pub at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhonePairRequest {
+	pub offer_id: String,
+	pub device_name: String,
+	/// Of the connection key, as `phone.devices` will show it.
+	pub fingerprint: String,
 }

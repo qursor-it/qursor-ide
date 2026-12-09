@@ -3,6 +3,7 @@
 //! on a private or Tailscale address. Served only by a server's core.
 
 mod conn;
+mod pairing;
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -20,6 +21,7 @@ use tracing::{info, warn};
 use super::client::Client;
 use super::{blocking, parse, Shared};
 use crate::error::{AppError, AppResult};
+use crate::protocol::messages::ClientType;
 use crate::services::event_sink::CoreEvent;
 use crate::services::phones;
 
@@ -57,6 +59,7 @@ pub(crate) struct Phone {
 	/// Every phone from its proof on, to close them on a revoke or when the
 	/// listener closes.
 	sessions: Mutex<Vec<Weak<Session>>>,
+	offers: Mutex<pairing::Offers>,
 }
 
 struct Running {
@@ -91,6 +94,7 @@ impl Phone {
 			generation: AtomicU64::new(0),
 			pending: Arc::default(),
 			sessions: Mutex::default(),
+			offers: Mutex::new(pairing::Offers::new()),
 		}
 	}
 
@@ -132,6 +136,7 @@ impl Phone {
 			r.task.abort();
 			let _ = r.task.await;
 		}
+		self.end_offers();
 		self.kick(None);
 	}
 }
@@ -251,12 +256,26 @@ impl Shared {
 	/// The desk's methods for phones; `None` for any other method.
 	pub(crate) async fn phone_desk_rpc(
 		self: &Arc<Self>,
+		client: &Arc<Client>,
 		method: &str,
 		params: Value,
 	) -> Option<AppResult<Value>> {
+		// Only an app may change what can reach this host. `clientType` is
+		// self-declared, so this is friction against an agent that holds the
+		// core's secret, not a boundary: the server's user is trusted (ADR-0142).
+		let changes =
+			matches!(method, "phone.listen" | "phone.offer" | "phone.cancelOffer" | "phone.allow");
+		if changes && client.client_type != ClientType::App {
+			return Some(Err(AppError::Unauthenticated(format!(
+				"{method} is for the desktop app"
+			))));
+		}
 		Some(match method {
 			"phone.status" => self.phone_status().await,
 			"phone.listen" => self.phone_listen(params).await,
+			"phone.offer" => self.phone_offer(client, params),
+			"phone.cancelOffer" => self.phone_cancel_offer(client, params),
+			"phone.allow" => self.phone_allow(client, params).await,
 			_ => return None,
 		})
 	}

@@ -56,7 +56,36 @@ export type CoreEvent =
 	| { event: 'agentTerminalConfirm'; payload: ConfirmEvent }
 	| { event: 'routinesChanged'; payload: { projectId: string } }
 	| { event: 'routineFire'; payload: RoutineFireEvent }
-	| { event: 'attention'; payload: AttentionNotice };
+	| { event: 'attention'; payload: AttentionNotice }
+	| { event: 'phonePairRequest'; payload: PhonePairRequest }
+	| { event: 'phonePaired'; payload: PhonePaired };
+
+/** A phone paired to a host, told to every app connected (ADR-0142). */
+export interface PhonePaired {
+	device: PhoneDevice;
+	allowedBy: string;
+	at: number;
+}
+
+/** A phone paired to a host (F52). Keys never leave the host. */
+export interface PhoneDevice {
+	id: string;
+	name: string;
+	role: 'owner' | 'teammate';
+	scopes: Array<'read' | 'answer' | 'input' | 'lifecycle' | 'device-self'>;
+	fingerprint: string;
+	pairedAt: number;
+	lastUsedAt: number;
+	revokedAt: number | null;
+	revokedReason: string | null;
+}
+
+/** A phone scanned a pairing code and waits for Allow (F52). */
+export interface PhonePairRequest {
+	offerId: string;
+	deviceName: string;
+	fingerprint: string;
+}
 
 /** A session wants you and no client window is focused (F32); the app shows it. */
 export interface AttentionNotice {

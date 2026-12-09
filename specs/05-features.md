@@ -9563,3 +9563,20 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
 - **Notifications** come when an agent waits for an answer or ends, collapsed per
   terminal, with no text on the lock screen. A tap opens that terminal.
 - Locus never shows the vault, server settings, policies or other phones.
+
+**Pairing rules (ADR-0142).** Only the desktop app may open the listener and
+pair; only the window that showed the code may allow or cancel it; every app
+connected is told when a phone pairs. The name a phone gives has no control or
+bidi characters, at most 64 characters. A window has at most 8 open codes. An
+offer cannot give scopes above the host's cap. Closing the listener ends every
+code and every phone on it. Locus shows its own key fingerprint while it waits,
+so the human can compare it with the desk's. The desktop keeps its own list of
+the phones it allowed and marks any other as "Paired without this desktop".
+
+**Methods (M1, host core).** Desk: `phone.status`, `phone.listen {bind, port}`,
+`phone.offer {role, scopes, hostName, endpoints, teammateInput?}` →
+`{offerId, url, expiresAt}`, `phone.cancelOffer {offerId}`,
+`phone.allow {offerId, allow}`; events `phonePairRequest` (to the offering
+window) and `phonePaired` (to every app). Phone, on `/locus/1` over Noise NK:
+first message `auth` or `redeem`; close codes 4001 bad proof, 4002 timeout,
+4003 pair again, 4004 code not valid, 4005 denied, 4011 try again.
