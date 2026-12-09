@@ -27,11 +27,16 @@ replays them only to a desktop at its hello.
    with `run: true` (scope `answer`). The core writes the summary from its own
    state (`End the claude session in /srv/shop`, `Kill the shell in …`,
    `Run on db-prod (production): …`, `Press keys on …`) and stores the call.
-   One per connection, for 60 s. A summary over 4096 bytes is refused (answer
-   at the desk); what is signed is never cut short.
-2. `confirm.run {sig}` verifies the per-use key's `Confirm` signature over the
-   nonce and the summary, bound to the session, and then runs the stored call,
-   not one the phone sends again. What runs is exactly what was shown.
+   One per connection, for 60 s: a second prepare replaces the first. A
+   summary over 4096 bytes, or one with a control or bidi character (a cwd or
+   command that would hide or reorder text), is refused: answer at the desk.
+   What is signed is never cut short or escaped.
+2. `confirm.run {nonce, sig}` verifies the per-use key's `Confirm` signature
+   over the nonce and the summary, bound to the session, and then runs the
+   stored call, not one the phone sends again. What runs is exactly what was
+   shown. A nonce that is not the stored one is a `Conflict` and leaves the
+   stored call waiting, so an old dialog cannot spend a new one. Any other
+   failure (expired, bad signature, scope gone) spends the nonce.
 3. A plain `agentTerminal.answer` from a phone with anything but `run: false`
    is refused (`denied:confirm` in the audit); No needs no check. Editing the
    command stays at the desk. `terminal.kill` stays out of the plain table.
@@ -42,7 +47,9 @@ replays them only to a desktop at its hello.
 
 ## Consequences
 
-- The audit row of a confirmed call names it: `ok:terminal.kill`.
+- The audit rows name the call and why: `ok:<method>`,
+  `error:<kind>:<method>`, `denied:signature:<method>`, `denied:unknown`
+  (not in the list), `denied:scope`, and `denied:confirm` (a plain Run).
 - A phone with `lifecycle` but no `read` can end what it is shown elsewhere,
   but sees no cards.
 - The biometric of S8 lives in the per-use key's signer; this flow does not
