@@ -87,20 +87,18 @@ Windows.
 | App | Multi-host nel mock bridge; stato "host irraggiungibile" | `tests/smoke/` (`@smoke`) |
 | Manuale | Scenario MVP sul VPS, finestra reale (skill `manual-qa`) | P5 |
 
-## Stato (2026-12-05)
+## Stato (2026-12-09)
 
-Tutto sul branch `ccr-7e25a7f9-hmomgg` (PR #23, bozza, non unita).
+Tutto in `develop` (PR #29). Per riprendere il lavoro: [17](17-handoff.md).
 
 | Fase | Fatto | Prova | Manca |
 |---|---|---|---|
 | P0 | (a) build Linux; #25 corretto, 708/708 test del core su Linux (uno solo da utente normale); (b) `--service`; (c) il core migra da solo; (d) `--port`; (e) chiave del vault in `secrets.key` 0600; (f) `hello` controlla `protocolVersion`, `features` = `["service"]` | `core_ws.rs`, test del vault, M1 | — |
-| P1 | (a) client del protocollo a frame (`services/herdr.rs`); (b) `MasterPty`/`Child` su herdr; (c) label `qursor.project`, `.kind`, `.agent`, `.session`, `.key`, `.tools`; (d) riadozione all'avvio con 2000 righe di storia; (e) server MCP sulla stessa porta e token; (g) `tests/herdr_integration.rs`; `core.shutdown {keepTerminals}` su herdr | test d'integrazione, M2 | (e) bridge IDE di Claude dopo la riadozione; (f) è l'opzione `--herdr <bin>`, il pin è in P4 |
+| P1 | (a) client del protocollo a frame (`services/herdr.rs`); (b) `MasterPty`/`Child` su herdr; (c) label `qursor.project`, `.kind`, `.agent`, `.session`, `.key`, `.tools`; (d) riadozione all'avvio con 2000 righe di storia; (e) server MCP e bridge IDE di Claude sulla stessa porta e token, cartella di configurazione nella label `qursor.dir`; (g) `tests/herdr_integration.rs`; `core.shutdown {keepTerminals}` su herdr | test d'integrazione, M2 | (f) è l'opzione `--herdr <bin>`, il pin è in P4 |
 | P2 | (a) un server diventa host con `coreHost` nel form (F51, ADR-0132); (b) `host.connect`: tunnel col pool `russh` del core locale, versione controllata; (c) `coreClient(serverId)`; (d) tab sul core del server, con icona e stato; (e) banner "host irraggiungibile", errori definitivi senza nuovi tentativi, Riconnetti; (f) chiave dell'host già verificata dal pool | test con sshd reale, test unitari del client, 4 test smoke | la QA nella finestra reale contro un core su un server; un elenco delle shell di un host (P3) |
-| P3 | prima fetta (ADR-0136): progetto nel database del core dell'host (`project.add`), sessione d'agente avviata da "New agent session…" in una scheda core, ritrovata per `clientKey` o id di sessione; "Sessions on this server…"; chiudere la scheda la lascia viva; End session con conferma; Resume solo dalla persona. Seconda fetta (ADR-0137): progetti dell'host nella barra Workspace mentre l'host è connesso (`project.list`), pagina del progetto, pannello laterale "Not available on a remote host." | test core_ws, 3 test smoke, QA nella finestra reale contro il VPS simulato con un `claude` finto (avvio, chiusura e riapertura, riavvio del core dell'host, End session, Resume) | scelta della cartella sfogliando; profili sull'host; agenti veri con login (P5) |
+| P3 | prima fetta (ADR-0136): progetto nel database del core dell'host (`project.add`), sessione d'agente avviata da "New agent session…" in una scheda core, ritrovata per `clientKey` o id di sessione; "Sessions on this server…"; chiudere la scheda la lascia viva; End session con conferma; Resume solo dalla persona. Seconda fetta (ADR-0137): progetti dell'host nella barra Workspace mentre l'host è connesso (`project.list`), pagina del progetto, pannello laterale "Not available on a remote host.". Browse nella finestra "New agent session…" via SFTP (ADR-0138) | test core_ws, 3 test smoke, QA nella finestra reale contro il VPS simulato con un `claude` finto (avvio, chiusura e riapertura, riavvio del core dell'host, End session, Resume) | profili sull'host; agenti veri con login (P5) |
 | P4 | `scripts/server/install.sh`: pin di herdr con SHA-256, licenza, cartelle per versione, unità systemd con `KillMode=process`, `--status`, `--rollback`; rilascio Linux musl statico su ogni tag con `SHA256SUMS` e `install.sh --version` (ADR-0135) | M2 sul VPS simulato; `--version` provato con un `curl` finto sul PATH e una build musl x86_64 locale | il primo rilascio vero del workflow; prova con systemd vero e linger |
 | P5 | test 8 (aggiornamento con sessione viva) su VPS simulato, con una shell | M2 | VPS reale, agenti autenticati dall'utente, misure con RTT reale, test 1-7 e 9 |
 
-Perché P3 e il resto di P2 non sono fatti qui: cambiano il modello dei progetti
-e l'interfaccia, e la regola del progetto chiede di provarli nella finestra
-reale con screenshot. P5 richiede un VPS reale e i login di Claude e Codex fatti
-dall'utente: non sono disponibili in questo ambiente.
+P5 richiede un VPS reale e i login di Claude e Codex fatti dall'utente: non sono
+disponibili in questo ambiente.
