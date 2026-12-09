@@ -1,0 +1,112 @@
+/**
+ * F52 — Locus, the phone app, in a browser with its mock bridge at a phone's
+ * size: the hosts it keeps, pairing by link, a host's terminals, a terminal's
+ * screen and unpairing. The protocol itself is the Rust suite's.
+ */
+import { expect, type Page, test } from '@playwright/test';
+
+const HOST = {
+	hostId: 'h1',
+	hostName: 'build-box',
+	deviceId: 'd1',
+	deviceName: 'Pixel 9',
+	role: 'owner',
+	scopes: ['read', 'answer', 'input', 'lifecycle', 'device-self'],
+	pairAgain: false,
+};
+
+const TERMINAL = {
+	id: 't1',
+	sessionId: 's1',
+	projectId: 'p1',
+	status: 'running',
+	lastActivity: 0,
+	kind: 'agent',
+	clientKey: null,
+	cwd: '/home/me/shop',
+	agent: 'claude',
+};
+
+async function open(page: Page, mock: object) {
+	await page.addInitScript((m) => {
+		window.__LOCUS_MOCK__ = m;
+	}, mock);
+	await page.goto('/');
+}
+
+test('@smoke with no host, the phone says how to pair one', async ({ page }) => {
+	await open(page, {});
+	await expect(page.getByText('No host yet')).toBeVisible();
+	await page.getByRole('button', { name: 'Pair a host' }).click();
+	await expect(page.getByRole('heading', { name: 'Pair a host' })).toBeVisible();
+});
+
+test('@smoke pairing shows the phone key, waits for the desk, then opens the host', async ({
+	page,
+}) => {
+	await open(page, {
+		fingerprint: 'SHA256:phonekey',
+		pairs: HOST,
+		calls: { h1: { 'terminal.list': [] } },
+	});
+	await page.getByRole('button', { name: 'Pair a host' }).click();
+	await expect(page.getByTestId('fingerprint')).toHaveText('SHA256:phonekey');
+	const pair = page.getByRole('button', { name: 'Pair', exact: true });
+	await expect(pair).toBeDisabled();
+	await page.getByLabel('Pairing link').fill('https://example.com');
+	await pair.click();
+	await expect(page.getByRole('alert')).toContainText('Not a pairing link');
+	await page.getByLabel('Pairing link').fill('locus://pair?code=abc');
+	await pair.click();
+	await expect(page.getByRole('heading', { name: 'build-box' })).toBeVisible();
+	await expect(page.getByText('Nothing running.')).toBeVisible();
+	// Back goes to the list, which now holds the host.
+	await page.getByRole('button', { name: 'Back' }).click();
+	await expect(page.getByRole('button', { name: /build-box/ })).toBeVisible();
+});
+
+test('@smoke a build that cannot pair says so', async ({ page }) => {
+	await open(page, {});
+	await page.getByRole('button', { name: 'Pair a host' }).click();
+	await page.getByLabel('Pairing link').fill('locus://pair?code=abc');
+	await page.getByRole('button', { name: 'Pair', exact: true }).click();
+	await expect(page.getByRole('alert')).toHaveText('This build cannot pair yet');
+});
+
+test('@smoke a host lists its terminals and a terminal shows its screen', async ({ page }) => {
+	await open(page, {
+		hosts: [HOST],
+		calls: { h1: { 'terminal.list': [TERMINAL] } },
+		screens: { t1: 'hello from the host' },
+	});
+	await page.getByRole('button', { name: /build-box/ }).click();
+	await page.getByRole('button', { name: /claude · shop/ }).click();
+	await expect(page.getByTestId('terminal')).toContainText('hello from the host');
+	// Android's back gesture is the history's back.
+	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'build-box' })).toBeVisible();
+});
+
+test('@smoke the phone unpairs itself after a confirmation', async ({ page }) => {
+	const device = {
+		id: 'd1',
+		name: 'Pixel 9',
+		role: 'owner',
+		scopes: ['read', 'device-self'],
+		fingerprint: 'SHA256:phonekey',
+		pairedAt: 0,
+		lastUsedAt: 0,
+		revokedAt: null,
+		revokedReason: null,
+	};
+	await open(page, {
+		hosts: [HOST],
+		calls: { h1: { 'terminal.list': [], 'device.self': device, 'device.revokeSelf': null } },
+	});
+	await page.getByRole('button', { name: /build-box/ }).click();
+	await page.getByRole('button', { name: 'This phone' }).click();
+	await expect(page.getByText('SHA256:phonekey')).toBeVisible();
+	await page.getByRole('button', { name: 'Unpair this phone' }).click();
+	await page.getByRole('button', { name: 'Unpair', exact: true }).click();
+	await expect(page.getByText('No host yet')).toBeVisible();
+});

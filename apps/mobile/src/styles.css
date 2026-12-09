@@ -1,0 +1,10 @@
+@import "@factorai/ui/styles";
+@import "@xterm/xterm/css/xterm.css";
+
+/* Locus fills the phone: no page scroll, the screens scroll inside. */
+html,
+body,
+#root {
+	height: 100%;
+	overflow: hidden;
+}

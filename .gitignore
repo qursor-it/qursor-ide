@@ -20,6 +20,9 @@ apps/desktop/src-tauri/gen/schemas/
 # The qursor-core sidecar, built by `pnpm core:build --bundle`.
 apps/desktop/src-tauri/binaries/
 apps/desktop/dist/
+apps/mobile/src-tauri/gen/schemas/
+# The Rust library `tauri android build` copies in for the APK.
+apps/mobile/src-tauri/gen/android/app/src/main/jniLibs/
 
 # Editors / OS
 .DS_Store
