@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = process.env.PLAYWRIGHT_PORT ?? '1420';
 const BASE_URL = `http://localhost:${PORT}`;
+const MOBILE_PORT = process.env.PLAYWRIGHT_MOBILE_PORT ?? '1430';
+const MOBILE_URL = `http://localhost:${MOBILE_PORT}`;
 
 /**
  * Playwright runs against the renderer in browser-only mode (`pnpm vite:dev`),
@@ -44,6 +46,8 @@ export default defineConfig({
 	projects: [
 		{
 			name: 'chromium',
+			// The phone app has its own project, server and screen size.
+			testIgnore: 'mobile/**',
 			// **The window the app actually opens at**, not Chrome's 1280×720 phone
 			// of a desktop. `tauri.conf.json` asks for 1400×900 with a 1100
 			// minimum, and since ADR-0037 the layout answers differently on either
@@ -66,13 +70,35 @@ export default defineConfig({
 					'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
 			},
 		},
+		{
+			// Locus (F52) in a browser with its mock bridge, at a common Android
+			// phone's size in CSS pixels.
+			name: 'mobile',
+			testMatch: 'mobile/**/*.spec.ts',
+			use: {
+				...devices['Desktop Chrome'],
+				baseURL: MOBILE_URL,
+				viewport: { width: 412, height: 915 },
+				hasTouch: true,
+			},
+		},
 	],
-	webServer: {
-		command: `pnpm --filter @factorai/desktop vite:dev --port ${PORT} --strictPort`,
-		url: BASE_URL,
-		reuseExistingServer: !process.env.CI,
-		timeout: 60_000,
-		stdout: 'ignore',
-		stderr: 'pipe',
-	},
+	webServer: [
+		{
+			command: `pnpm --filter @factorai/desktop vite:dev --port ${PORT} --strictPort`,
+			url: BASE_URL,
+			reuseExistingServer: !process.env.CI,
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe',
+		},
+		{
+			command: `pnpm --filter @factorai/mobile vite:dev --port ${MOBILE_PORT}`,
+			url: MOBILE_URL,
+			reuseExistingServer: !process.env.CI,
+			timeout: 60_000,
+			stdout: 'ignore',
+			stderr: 'pipe',
+		},
+	],
 });

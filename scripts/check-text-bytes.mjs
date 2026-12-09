@@ -73,6 +73,8 @@ const BINARY_EXTENSIONS = new Set([
 	'exe',
 	'keystore',
 	'jks',
+	// The Gradle wrapper `tauri android init` generates for the Locus app (F52).
+	'jar',
 	'mp4',
 	'webm',
 	'mov',

@@ -64,6 +64,10 @@
 			// Imported by the Tailwind v4 CSS entry, not by any TS file.
 			"ignoreDependencies": ["tailwindcss"]
 		},
+		"apps/mobile": {
+			"entry": ["src/main.tsx"],
+			"project": ["src/**/*.ts", "src/**/*.tsx"]
+		},
 		"packages/core-client": {
 			"entry": ["src/index.ts", "src/**/*.test.ts"],
 			"project": ["src/**/*.ts"]
@@ -73,7 +77,7 @@
 			"project": ["src/**/*.ts"]
 		},
 		"tests": {
-			"entry": ["smoke/*.spec.ts", "smoke/fixtures.ts"],
+			"entry": ["smoke/*.spec.ts", "smoke/mobile/*.spec.ts", "smoke/fixtures.ts"],
 			"project": ["**/*.ts"]
 		}
 	},
