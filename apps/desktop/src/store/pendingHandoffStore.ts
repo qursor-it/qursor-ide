@@ -34,8 +34,9 @@ export function turnEnded(status: TerminalStatus | undefined): boolean {
 /**
  * Run the hand-off waiting on `sessionId` if `status` ends its turn, once: the
  * entry is taken before the call. A `Conflict` (a permission prompt also reads
- * as waiting) puts it back for the next change, unless another was chosen
- * meanwhile; any other error clears it and is thrown for the caller to show.
+ * as waiting, or the earlier session it goes back to is busy) puts it back,
+ * unless another was chosen meanwhile, and is thrown too, so the row says why
+ * and retries (`retryAfterConflict`); any other error clears it and is thrown.
  * Resolves `false` when nothing was waiting or the turn has not ended.
  */
 export async function runPendingHandoff(
@@ -53,6 +54,21 @@ export async function runPendingHandoff(
 		if (!isAppError(e) || e.kind !== 'Conflict') throw e;
 		const now = usePendingHandoffStore.getState();
 		if (!now.pending[sessionId]) now.set(sessionId, agent);
+		throw e;
 	}
 	return true;
+}
+
+export const CONFLICT_RETRY_MS = 15_000;
+
+/**
+ * After a `Conflict`, try again in 15 s if the wish is still there: the cause is
+ * often the target, which no status change of the source will report. Returns
+ * the clear, for the caller's cancel, success or unmount.
+ */
+export function retryAfterConflict(sessionId: string, retry: () => void): () => void {
+	const timer = setTimeout(() => {
+		if (usePendingHandoffStore.getState().pending[sessionId]) retry();
+	}, CONFLICT_RETRY_MS);
+	return () => clearTimeout(timer);
 }

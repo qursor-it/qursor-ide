@@ -20,6 +20,15 @@ export function worktreeBranch(worktrees: readonly GitWorktree[], path: string):
 }
 
 /**
+ * Whether a hand-off moves the view to its target. One the user just chose
+ * does; one waiting for a turn to end (ADR-0153) fires minutes later, so it
+ * only does if the user is still on the source, and otherwise the row shows it.
+ */
+export function followsHandoff(deferred: boolean, hash: string, sourceId: string): boolean {
+	return !deferred || (hash.split('?')[0] ?? '').endsWith(`/sessions/${sourceId}`);
+}
+
+/**
  * "Continue with…" (specs/05-features.md F53, ADR-0150): hand a session over to
  * another agent. The core renders the summary; this starts the target agent
  * with it as the first message, in the source's folder, and goes there. The
@@ -42,19 +51,21 @@ export function worktreeBranch(worktrees: readonly GitWorktree[], path: string):
 export function useContinueSession(
 	projectId: string,
 	root: string,
-): (sessionId: string, agent: AgentId) => Promise<void> {
+): (sessionId: string, agent: AgentId, deferred?: boolean) => Promise<void> {
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 
 	return useCallback(
-		async (sourceId, agent) => {
+		async (sourceId, agent, deferred = false) => {
 			const h = await cmd.handoffSession(projectId, sourceId, agent);
 			const store = useTerminalStore.getState();
-			const go = () =>
-				navigate({
+			const go = async () => {
+				if (!followsHandoff(deferred, window.location.hash, sourceId)) return;
+				await navigate({
 					to: '/projects/$projectId/sessions/$sessionId',
 					params: { projectId, sessionId: h.sessionId },
 				});
+			};
 			if (h.resumed) {
 				if (!h.delivered) {
 					const live = store.bySession[h.sessionId];

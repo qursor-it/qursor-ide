@@ -1,5 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { runPendingHandoff, usePendingHandoffStore } from './pendingHandoffStore';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	CONFLICT_RETRY_MS,
+	retryAfterConflict,
+	runPendingHandoff,
+	usePendingHandoffStore,
+} from './pendingHandoffStore';
 
 const pending = () => usePendingHandoffStore.getState().pending;
 
@@ -24,13 +29,47 @@ describe('pending hand-off (F53, ADR-0153)', () => {
 		expect(pending().s1).toBeUndefined();
 	});
 
-	it('keeps waiting after a Conflict', async () => {
+	it('keeps waiting after a Conflict, and throws it to be shown', async () => {
 		usePendingHandoffStore.getState().set('s1', 'claude');
-		const run = vi.fn(async () => {
-			throw { kind: 'Conflict', message: 'permission prompt' };
-		});
-		expect(await runPendingHandoff('s1', 'waiting_input', run)).toBe(true);
+		const err = { kind: 'Conflict', message: 'the target is busy' };
+		await expect(
+			runPendingHandoff('s1', 'waiting_input', async () => {
+				throw err;
+			}),
+		).rejects.toBe(err);
 		expect(pending().s1).toBe('claude');
+	});
+
+	describe('retry after a Conflict', () => {
+		beforeEach(() => vi.useFakeTimers());
+		afterEach(() => vi.useRealTimers());
+
+		it('retries in 15 s while the wish is pending', () => {
+			usePendingHandoffStore.getState().set('s1', 'codex');
+			const retry = vi.fn();
+			retryAfterConflict('s1', retry);
+			vi.advanceTimersByTime(CONFLICT_RETRY_MS - 1);
+			expect(retry).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(1);
+			expect(retry).toHaveBeenCalledTimes(1);
+		});
+
+		it('does not retry a cancelled wish', () => {
+			usePendingHandoffStore.getState().set('s1', 'codex');
+			const retry = vi.fn();
+			retryAfterConflict('s1', retry);
+			usePendingHandoffStore.getState().cancel('s1');
+			vi.advanceTimersByTime(CONFLICT_RETRY_MS);
+			expect(retry).not.toHaveBeenCalled();
+		});
+
+		it('does not retry once cleared', () => {
+			usePendingHandoffStore.getState().set('s1', 'codex');
+			const retry = vi.fn();
+			retryAfterConflict('s1', retry)();
+			vi.advanceTimersByTime(CONFLICT_RETRY_MS);
+			expect(retry).not.toHaveBeenCalled();
+		});
 	});
 
 	it('clears on any other error and throws it', async () => {

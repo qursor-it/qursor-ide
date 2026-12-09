@@ -36,7 +36,12 @@ import { useDeleteSession } from '@hooks/useDeleteSession';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';
 import { useSetSessionPinned } from '@hooks/useSetSessionPinned';
 import { useSessionMarks } from '@hooks/useSessionMarks';
-import { runPendingHandoff, turnEnded, usePendingHandoffStore } from '@store/pendingHandoffStore';
+import {
+	retryAfterConflict,
+	runPendingHandoff,
+	turnEnded,
+	usePendingHandoffStore,
+} from '@store/pendingHandoffStore';
 import { useStartSession } from '@hooks/useStartSession';
 import { queryKeys } from '@lib/queryKeys';
 import { formatStamp, routineSessionLabel } from '@lib/cron';
@@ -918,9 +923,21 @@ function SessionRow({
 	useEffect(() => {
 		if (!turnEnded(status) || !usePendingHandoffStore.getState().pending[session.id]) return;
 		void withContinuing(() =>
-			runPendingHandoff(session.id, status, (agent) => continueWith(session.id, agent)),
+			runPendingHandoff(session.id, status, (agent) => continueWith(session.id, agent, true)),
 		);
 	}, [session.id, status, continueWith]);
+
+	// A wish still pending with an error shown is a `Conflict` (any other error
+	// drops it): retry while the turn has ended, since the cause is often the
+	// target and no status change here would say it cleared (ADR-0153).
+	useEffect(() => {
+		if (!continueFailed || !pendingAgent || !turnEnded(status)) return;
+		return retryAfterConflict(session.id, () => {
+			void withContinuing(() =>
+				runPendingHandoff(session.id, status, (agent) => continueWith(session.id, agent, true)),
+			);
+		});
+	}, [continueFailed, pendingAgent, session.id, status, continueWith]);
 
 	async function confirmDelete() {
 		setDeleting(true);
@@ -1106,7 +1123,12 @@ function SessionRow({
 					<IconButton
 						aria-label="Dismiss"
 						className="shrink-0"
-						onClick={() => setContinueFailed(null)}
+						onClick={() => {
+							setContinueFailed(null);
+							// Dismissing the reason gives up on the wish too, or it would
+							// keep retrying behind a row that no longer says why.
+							usePendingHandoffStore.getState().cancel(session.id);
+						}}
 					>
 						<X />
 					</IconButton>

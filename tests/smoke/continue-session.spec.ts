@@ -49,6 +49,20 @@ async function openRowMenu(page: Page) {
 		.click({ button: 'right' });
 }
 
+function sourceLink(page: Page) {
+	return page
+		.getByTestId(`sidebar-sessions-${FOO_ID}`)
+		.getByRole('link', { name: new RegExp(SESSION_TITLE) });
+}
+
+/** Mid-turn, "Continue with Codex when this turn ends". */
+async function queueCodex(page: Page) {
+	await openRowMenu(page);
+	await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+	await page.getByTestId(`continue-session-${SESSION_ID}-codex`).click();
+	await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toBeVisible();
+}
+
 const EARLIER_ID = 'codex-session-000';
 
 /** The source, live and mid-turn. */
@@ -152,11 +166,81 @@ test.describe('continue a session with another agent', () => {
 		expect(await calls(page, 'session_handoff')).toHaveLength(0);
 
 		await setStatus(page, 'waiting_input');
-		await expect(page).toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
+		await expect.poll(async () => (await calls(page, 'session_handoff')).length).toBe(1);
 		await setStatus(page, 'working');
 		await setStatus(page, 'waiting_input');
-		await expect.poll(async () => (await calls(page, 'session_handoff')).length).toBe(1);
+		await page.waitForTimeout(300);
+		expect(await calls(page, 'session_handoff')).toHaveLength(1);
 		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
+		// Fired while the user was elsewhere: the view stays where they are.
+		await expect(page).not.toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
+	});
+
+	test('@smoke a waiting hand-off goes there if the user is still on the source', async ({
+		page,
+	}) => {
+		await installMockBridge(page, { ...fixture(), liveTerminals: [working()] });
+		await queueCodex(page);
+		await sourceLink(page).click();
+		await expect(page).toHaveURL(new RegExp(`/sessions/${SESSION_ID}`));
+
+		await setStatus(page, 'waiting_input');
+		await expect(page).toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
+	});
+
+	test('@smoke deleting the source drops its waiting hand-off', async ({ page }) => {
+		await installMockBridge(page, { ...fixture(), liveTerminals: [working()] });
+		await queueCodex(page);
+		await sourceLink(page).click({ button: 'right' });
+		await page.getByTestId(`delete-session-${SESSION_ID}`).click();
+		await page.getByTestId('confirm-delete-session-yes').click();
+		// The kill ends the turn while the row is still there.
+		await setStatus(page, 'stopped');
+		await expect(sourceLink(page)).toHaveCount(0);
+		expect(await calls(page, 'session_handoff')).toHaveLength(0);
+	});
+
+	test('@smoke a waiting hand-off refused as busy says why and retries', async ({ page }) => {
+		await page.clock.install();
+		await installMockBridge(page, { ...fixture(), liveTerminals: [working()] });
+		await queueCodex(page);
+		await page.evaluate(() => {
+			window.__FACTORAI_TEST__!.handoffFails = {
+				kind: 'Conflict',
+				message: 'the earlier Codex session is busy',
+			};
+		});
+
+		await setStatus(page, 'waiting_input');
+		const alert = page.getByRole('alert').filter({ hasText: 'Could not continue' });
+		await expect(alert).toContainText('busy');
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toBeVisible();
+
+		await page.evaluate(() => {
+			delete window.__FACTORAI_TEST__!.handoffFails;
+		});
+		await page.clock.fastForward(15_000);
+		await expect.poll(async () => (await calls(page, 'session_handoff')).length).toBe(2);
+		await expect(alert).toHaveCount(0);
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
+	});
+
+	test('@smoke dismissing a refused waiting hand-off cancels it', async ({ page }) => {
+		await page.clock.install();
+		await installMockBridge(page, {
+			...fixture(),
+			liveTerminals: [working()],
+			handoffFails: { kind: 'Conflict', message: 'the earlier Codex session is busy' },
+		});
+		await queueCodex(page);
+		await setStatus(page, 'waiting_input');
+		const alert = page.getByRole('alert').filter({ hasText: 'Could not continue' });
+		await alert.getByRole('button', { name: 'Dismiss' }).click();
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
+
+		await page.clock.fastForward(30_000);
+		await page.waitForTimeout(300);
+		expect(await calls(page, 'session_handoff')).toHaveLength(1);
 	});
 
 	test('@smoke a waiting hand-off can be cancelled', async ({ page }) => {
