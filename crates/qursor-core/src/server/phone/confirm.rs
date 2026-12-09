@@ -50,7 +50,14 @@ struct Prepare {
 
 #[derive(Deserialize)]
 struct Run {
+	nonce: String,
 	sig: String,
+}
+
+/// Control characters and the bidi controls that reorder what is shown.
+fn hidden(c: char) -> bool {
+	c.is_control()
+		|| matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{061c}')
 }
 
 #[derive(Deserialize)]
@@ -68,17 +75,33 @@ struct Answer {
 
 impl Shared {
 	/// `confirm.prepare {method, params}` → `{nonce, summary}`.
-	pub(super) fn confirm_prepare(&self, session: &Session, params: Value) -> AppResult<Value> {
-		let Prepare { method, params } = parse(params)?;
+	/// Audited as the desk would read it: `denied:unknown`, `denied:scope`.
+	pub(super) fn confirm_prepare(
+		&self,
+		session: &Session,
+		params: Value,
+	) -> (AppResult<Value>, Option<String>) {
+		let Prepare { method, params } = match parse(params) {
+			Ok(p) => p,
+			Err(e) => return (Err(e), None),
+		};
 		let Some((method, scope)) = CONFIRMED.iter().find(|(m, _)| *m == method).copied() else {
-			return Err(AppError::NotFound(format!(
-				"no confirmation for {}",
-				super::short(&method)
-			)));
+			let e = AppError::NotFound(format!("no confirmation for {}", super::short(&method)));
+			return (Err(e), Some("denied:unknown".into()));
 		};
 		if !session.scopes().has(scope) {
-			return Err(AppError::Unauthenticated(format!("this phone may not {method}")));
+			let e = AppError::Unauthenticated(format!("this phone may not {method}"));
+			return (Err(e), Some("denied:scope".into()));
 		}
+		(self.summarise(session, method, params), None)
+	}
+
+	fn summarise(
+		&self,
+		session: &Session,
+		method: &'static str,
+		params: Value,
+	) -> AppResult<Value> {
 		let (summary, params) = match method {
 			"terminal.kill" => {
 				let Kill { id } = parse(params)?;
@@ -89,13 +112,15 @@ impl Shared {
 					.into_iter()
 					.find(|t| t.id == id)
 					.ok_or_else(|| AppError::NotFound(format!("terminal {id}")))?;
+				// The id tells two terminals in one folder apart.
+				let short_id: String = id.chars().take(8).collect();
 				let summary = match t.kind {
 					TerminalKind::Agent => format!(
-						"End the {} session in {}",
+						"End the {} session in {} (terminal {short_id})",
 						t.agent.as_deref().unwrap_or("agent"),
 						t.cwd
 					),
-					_ => format!("Kill the shell in {}", t.cwd),
+					_ => format!("Kill the shell in {} (terminal {short_id})", t.cwd),
 				};
 				(summary, json!({ "id": id }))
 			}
@@ -120,6 +145,13 @@ impl Shared {
 				(format!("{verb} {place}: {}", c.command), json!({ "id": id, "run": true }))
 			}
 		};
+		// What is signed must read as what runs: no line breaks, escapes or
+		// bidi overrides to hide part of it (ADR-0148 §1).
+		if summary.chars().any(hidden) {
+			return Err(AppError::InvalidInput(
+				"this has characters a phone cannot show faithfully; answer at the desk".into(),
+			));
+		}
 		if summary.len() > MAX_SUMMARY {
 			return Err(AppError::InvalidInput(
 				"too long to confirm here; answer at the desk".into(),
@@ -133,19 +165,32 @@ impl Shared {
 		Ok(reply)
 	}
 
-	/// `confirm.run {sig}`: the stored call, once its signature verifies. The
-	/// audit row names the call that ran.
+	/// `confirm.run {nonce, sig}`: the stored call, once its signature verifies.
+	/// A nonce that is not the one waiting leaves it waiting (another dialog
+	/// replaced this one); any other failure spends it. The audit row names the
+	/// call: `ok:terminal.kill`, `denied:signature:terminal.kill`.
 	pub(super) async fn confirm_run(
 		self: &Arc<Self>,
 		client: &Arc<Client>,
 		session: &Session,
 		params: Value,
 	) -> (AppResult<Value>, Option<String>) {
+		let mut denied = None;
 		let checked = (|| {
-			let Run { sig } = parse(params)?;
-			let Some(p) = session.confirm.lock().take() else {
+			let Run { nonce, sig } = parse(params)?;
+			let mut slot = session.confirm.lock();
+			let Some(waiting) = slot.as_ref() else {
 				return Err(AppError::InvalidInput("prepare the confirmation first".into()));
 			};
+			if B64.encode(waiting.nonce) != nonce {
+				return Err(AppError::Conflict(
+					"another confirmation replaced this one; ask again".into(),
+				));
+			}
+			let Some(p) = slot.take() else {
+				return Err(AppError::InvalidInput("prepare the confirmation first".into()));
+			};
+			drop(slot);
 			if p.at.elapsed() >= lease::CHALLENGE {
 				return Err(AppError::InvalidInput("the confirmation expired; ask again".into()));
 			}
@@ -155,6 +200,7 @@ impl Shared {
 			let sig = B64.decode(sig).unwrap_or_default();
 			let parts: [&[u8]; 2] = [&p.nonce, p.summary.as_bytes()];
 			if !proof::verify(&ident.use_key, Purpose::Confirm, &ident.hash, &parts, &sig) {
+				denied = Some(format!("denied:signature:{}", p.method));
 				return Err(AppError::Unauthenticated("the confirmation does not verify".into()));
 			}
 			// The scopes may have narrowed since the prepare; a kick ends this
@@ -167,7 +213,7 @@ impl Shared {
 		})();
 		let p = match checked {
 			Ok(p) => p,
-			Err(e) => return (Err(e), None),
+			Err(e) => return (Err(e), denied),
 		};
 		let result = self.rpc(client, p.method, p.params).await;
 		let outcome = match &result {
@@ -195,5 +241,13 @@ mod tests {
 		assert_eq!(scope_of("agentTerminal.answer"), Some(Scope::Answer));
 		assert_eq!(scope_of("vault.unlock"), None);
 		assert_eq!(super::super::dispatch::scope_of("terminal.kill"), None);
+	}
+
+	#[test]
+	fn line_breaks_escapes_and_bidi_overrides_are_hidden_text() {
+		for c in ['\n', '\r', '\u{1b}', '\u{202e}', '\u{2067}', '\u{200f}'] {
+			assert!(hidden(c), "{c:?}");
+		}
+		assert!(!"Run on db: ls -la | grep é".chars().any(hidden));
 	}
 }

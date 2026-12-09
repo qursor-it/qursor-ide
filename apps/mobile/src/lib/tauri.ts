@@ -118,7 +118,7 @@ export function tauriBridge(): Bridge {
 						nonce,
 						summary,
 					});
-					return client.request('confirm.run', { sig });
+					return client.request('confirm.run', { nonce, sig });
 				},
 			};
 		},

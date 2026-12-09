@@ -525,7 +525,7 @@ impl Shared {
 	) -> (AppResult<Value>, Option<String>) {
 		// Before the table: these two carry another call (ADR-0148).
 		match method {
-			"confirm.prepare" => return (self.confirm_prepare(session, params), None),
+			"confirm.prepare" => return self.confirm_prepare(session, params),
 			"confirm.run" => return self.confirm_run(client, session, params).await,
 			_ => {}
 		}

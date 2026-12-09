@@ -21,6 +21,8 @@ interface LocusMock {
 	requested?: { method: string; params: unknown }[];
 	/** The calls the human confirmed and the phone ran. */
 	confirmed?: { method: string; params: unknown }[];
+	/** What `confirm.run` fails with, as the host's error. */
+	confirmFails?: { kind: string; message: string };
 }
 
 declare global {
@@ -110,6 +112,7 @@ export function mockBridge(): Bridge {
 				summary: prepared.summary,
 				async run() {
 					const m = mock();
+					if (m.confirmFails) throw m.confirmFails;
 					m.confirmed = [...(m.confirmed ?? []), { method, params }];
 					return null;
 				},

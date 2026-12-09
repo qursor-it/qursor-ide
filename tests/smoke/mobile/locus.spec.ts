@@ -286,6 +286,22 @@ test('@smoke Run shows the host summary and runs only on Confirm', async ({ page
 	]);
 });
 
+test('@smoke a request answered elsewhere drops its card on Confirm', async ({ page }) => {
+	await openHost(page, {
+		'agentTerminal.pending': [CONFIRM],
+		'confirm.prepare': { summary: 'Run on db-prod (production): systemctl restart api' },
+	});
+	await page.evaluate(() => {
+		if (window.__LOCUS_MOCK__)
+			window.__LOCUS_MOCK__.confirmFails = { kind: 'NotFound', message: 'no such request' };
+	});
+	const card = page.getByRole('region', { name: 'Waiting for you' });
+	await card.getByRole('button', { name: 'Run' }).click();
+	await page.getByRole('button', { name: 'Confirm' }).click();
+	await expect(card).toHaveCount(0);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('@smoke a request pushed while open adds a card; No is a plain answer', async ({ page }) => {
 	await openHost(page, { 'agentTerminal.pending': [], 'agentTerminal.answer': null });
 	await expect(page.getByRole('region', { name: 'Waiting for you' })).toHaveCount(0);

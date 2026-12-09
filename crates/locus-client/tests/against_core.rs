@@ -212,7 +212,8 @@ async fn confirm(
 	let nonce = b64.decode(p["result"]["nonce"].as_str().unwrap_or_else(|| panic!("{p}"))).unwrap();
 	let summary = p["result"]["summary"].as_str().unwrap().to_string();
 	let sig = conn.proofs().confirm(&key(use_seed), &nonce, &summary).await.unwrap();
-	request(conn, id + 1, "confirm.run", json!({ "sig": b64.encode(sig) })).await
+	let run = json!({ "nonce": p["result"]["nonce"], "sig": b64.encode(sig) });
+	request(conn, id + 1, "confirm.run", run).await
 }
 
 #[tokio::test(flavor = "multi_thread")]

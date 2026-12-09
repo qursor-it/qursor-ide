@@ -911,18 +911,25 @@ fn with_no_core_the_shell_edits_the_database() {
 	assert!(String::from_utf8(out).unwrap().trim_end().ends_with("\trevoked"));
 }
 
+/// `confirm.run`'s params for a prepare's answer, signed over `hash`.
+fn signed_run(prepared: &Value, purpose: Purpose, hash: &[u8]) -> Value {
+	let nonce = prepared["nonce"].as_str().unwrap();
+	let summary = prepared["summary"].as_str().unwrap();
+	let raw = B64.decode(nonce).unwrap();
+	let sig = proof::sign(&device_key(), purpose, hash, &[&raw, summary.as_bytes()]);
+	json!({"nonce": nonce, "sig": B64.encode(sig)})
+}
+
 impl Phone {
 	/// `confirm.prepare`, then `confirm.run` signed for `purpose`.
 	async fn confirm(&mut self, id: u64, method: &str, params: Value, purpose: Purpose) -> Value {
 		let r = self.call(id, "confirm.prepare", json!({"method": method, "params": params})).await;
-		let (Some(nonce), Some(summary)) =
-			(r["result"]["nonce"].as_str(), r["result"]["summary"].as_str())
-		else {
+		if r["type"] != "response" {
 			return r;
-		};
-		let nonce = B64.decode(nonce).unwrap();
-		let sig = proof::sign(&device_key(), purpose, &self.hash, &[&nonce, summary.as_bytes()]);
-		self.call(id + 1, "confirm.run", json!({"sig": B64.encode(sig)})).await
+		}
+		let hash = self.hash.clone();
+		let run = signed_run(&r["result"], purpose, &hash);
+		self.call(id + 1, "confirm.run", run).await
 	}
 }
 
@@ -949,22 +956,34 @@ fn a_phone_kills_a_terminal_only_with_a_signed_confirmation() {
 		drop(w);
 		let id = pair(&host, Scopes::full_control());
 		let mut p = signed_in(&host, port, &id).await;
-		let r = p.call(2, "confirm.run", json!({"sig": ""})).await;
+		let r = p.call(2, "confirm.run", json!({"nonce": "", "sig": ""})).await;
 		assert_eq!(r["error"]["kind"], "InvalidInput", "nothing prepared: {r}");
 		let r = p.confirm(3, "terminal.kill", json!({"id": "nope"}), Purpose::Confirm).await;
 		assert_eq!(r["error"]["kind"], "NotFound", "{r}");
 		let r = p.call(5, "confirm.prepare", json!({"method": "vault.unlock", "params": {}})).await;
 		assert_eq!(r["error"]["kind"], "NotFound", "only listed calls: {r}");
-		let r =
+		let first =
 			p.call(6, "confirm.prepare", json!({"method": "terminal.kill", "params": kill})).await;
-		let summary = r["result"]["summary"].as_str().unwrap();
-		assert!(summary.starts_with("Kill the shell in "), "{r}");
-		// Another purpose's signature, then the same nonce again.
-		let r = p.confirm(7, "terminal.kill", kill.clone(), Purpose::Lease).await;
+		let summary = first["result"]["summary"].as_str().unwrap();
+		assert!(summary.starts_with("Kill the shell in "), "{first}");
+		assert!(summary.ends_with(&format!("(terminal {})", &terminal[..8])), "{summary}");
+		// A second dialog replaces the first; the first's answer leaves it waiting.
+		let second =
+			p.call(7, "confirm.prepare", json!({"method": "terminal.kill", "params": kill})).await;
+		let hash = p.hash.clone();
+		let r =
+			p.call(8, "confirm.run", signed_run(&first["result"], Purpose::Confirm, &hash)).await;
+		assert_eq!(r["error"]["kind"], "Conflict", "{r}");
+		// Signed for another session, then the same nonce again.
+		let elsewhere = signed_run(&second["result"], Purpose::Confirm, &[9; 32]);
+		let r = p.call(9, "confirm.run", elsewhere).await;
 		assert_eq!(r["error"]["kind"], "Unauthenticated", "{r}");
-		let r = p.call(9, "confirm.run", json!({"sig": ""})).await;
+		let again = signed_run(&second["result"], Purpose::Confirm, &hash);
+		let r = p.call(10, "confirm.run", again).await;
 		assert_eq!(r["error"]["kind"], "InvalidInput", "a nonce is used once: {r}");
-		let r = p.confirm(10, "terminal.kill", kill.clone(), Purpose::Confirm).await;
+		let r = p.confirm(11, "terminal.kill", kill.clone(), Purpose::Lease).await;
+		assert_eq!(r["error"]["kind"], "Unauthenticated", "another purpose: {r}");
+		let r = p.confirm(20, "terminal.kill", kill.clone(), Purpose::Confirm).await;
 		assert_eq!(r["type"], "response", "{r}");
 		// The terminal leaves the list once its process is reaped.
 		let mut gone = false;
@@ -977,6 +996,19 @@ fn a_phone_kills_a_terminal_only_with_a_signed_confirmation() {
 			tokio::time::sleep(Duration::from_millis(100)).await;
 		}
 		assert!(gone, "the confirmed kill ended the terminal");
+		// A folder whose name reorders what is shown is not confirmed here.
+		let odd = cwd.path().join("a\u{202e}b");
+		std::fs::create_dir(&odd).unwrap();
+		let shell = desk(
+			&mut host,
+			"shell.spawn",
+			json!({"clientKey":"shell:o","projectId":"p1","cwd":odd,"cols":80,"rows":24}),
+		)
+		.await;
+		let odd_id = shell["result"]["id"].as_str().unwrap().to_string();
+		let r = p.confirm(30, "terminal.kill", json!({"id": odd_id}), Purpose::Confirm).await;
+		assert_eq!(r["error"]["kind"], "InvalidInput", "hidden text: {r}");
+		desk(&mut host, "terminal.kill", json!({"id": odd_id})).await;
 		// Run is only confirmed; No is a plain answer.
 		let r = p.call(13, "agentTerminal.answer", json!({"id": "x", "run": true})).await;
 		assert_eq!(r["error"]["kind"], "Unauthenticated", "{r}");
@@ -992,5 +1024,6 @@ fn a_phone_kills_a_terminal_only_with_a_signed_confirmation() {
 		let audit = db.read(|c| phones::audit_list(c, Some(&id), None, 50)).unwrap();
 		assert!(audit.iter().any(|a| a.result == "ok:terminal.kill"), "{audit:?}");
 		assert!(audit.iter().any(|a| a.result == "denied:confirm"), "{audit:?}");
+		assert!(audit.iter().any(|a| a.result == "denied:signature:terminal.kill"), "{audit:?}");
 	});
 }

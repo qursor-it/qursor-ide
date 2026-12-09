@@ -113,6 +113,7 @@ export function Host({ host, go, back }: { host: PairedHost; go: Go; back: () =>
 											params={{ id: c.id, run: true }}
 											label="Run"
 											done={() => drop(c.id)}
+											onGone={() => drop(c.id)}
 										/>
 										<Button
 											variant="outline"
@@ -132,7 +133,9 @@ export function Host({ host, go, back }: { host: PairedHost; go: Go; back: () =>
 						{pending.map((d) => (
 							<li key={d.id} className="rounded-md border p-3">
 								<p className="text-sm font-medium">Start a {d.agent} session?</p>
-								<p className="mb-2 line-clamp-3 text-xs opacity-80">{d.prompt}</p>
+								<p className="mb-2 whitespace-pre-wrap break-words text-xs opacity-80">
+									{d.prompt}
+								</p>
 								{answers && (
 									<div className="grid grid-cols-2 gap-2">
 										{[true, false].map((approve) => (

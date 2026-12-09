@@ -1,4 +1,4 @@
-import { formatError } from '@factorai/core-client';
+import { formatError, isAppError } from '@factorai/core-client';
 import { Button } from '@factorai/ui';
 import { useState } from 'react';
 import { bridge, type Confirmation } from '../lib/bridge';
@@ -11,6 +11,7 @@ export function Confirm({
 	params,
 	label,
 	done,
+	onGone,
 	className,
 }: {
 	hostId: string;
@@ -18,6 +19,8 @@ export function Confirm({
 	params: unknown;
 	label: string;
 	done: () => void;
+	/** Called when the host no longer has what this button was for. */
+	onGone?: () => void;
 	className?: string;
 }) {
 	const [asked, setAsked] = useState<Confirmation>();
@@ -30,8 +33,9 @@ export function Confirm({
 		try {
 			await f();
 		} catch (e) {
-			setError(formatError(e));
 			setAsked(undefined);
+			if (onGone && isAppError(e) && e.kind === 'NotFound') return onGone();
+			setError(formatError(e));
 		} finally {
 			setBusy(false);
 		}
@@ -41,14 +45,18 @@ export function Confirm({
 		<div className="flex flex-col gap-2">
 			{asked ? (
 				<>
-					<p className="break-words text-sm" data-testid="confirm-summary">
+					<p
+						className="whitespace-pre-wrap break-all font-mono text-sm"
+						role="status"
+						aria-live="polite"
+						data-testid="confirm-summary"
+					>
 						{asked.summary}
 					</p>
 					<Button
 						variant="destructive"
 						className="h-12"
 						disabled={busy}
-						autoFocus
 						onClick={() =>
 							void step(async () => {
 								await asked.run();
@@ -59,7 +67,13 @@ export function Confirm({
 					>
 						Confirm
 					</Button>
-					<Button variant="outline" className="h-12" onClick={() => setAsked(undefined)}>
+					<Button
+						variant="outline"
+						className="h-12"
+						disabled={busy}
+						autoFocus
+						onClick={() => setAsked(undefined)}
+					>
 						Cancel
 					</Button>
 				</>
