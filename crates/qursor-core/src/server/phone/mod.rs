@@ -445,11 +445,12 @@ impl Shared {
 		method: &str,
 		params: Value,
 	) -> Option<AppResult<Value>> {
-		// Only the desktop may see or change what can reach this host.
-		// `clientType` is self-declared, so this is friction against an agent
-		// that holds the core's secret, not a boundary: the server's user is
-		// trusted (ADR-0142, ADR-0143).
-		let desk_only = method != "phone.status" && method.starts_with("phone.");
+		// Only the desktop may pair a phone or change what one may do; any
+		// client may list and revoke (ADR-0146). `clientType` is self-declared,
+		// so this is friction against an agent that holds the core's secret, not
+		// a boundary: the server's user is trusted (ADR-0142, ADR-0143).
+		let desk_only = !matches!(method, "phone.status" | "phone.devices" | "phone.revoke")
+			&& method.starts_with("phone.");
 		if desk_only && !client.is_desktop() {
 			return Some(Err(AppError::Unauthenticated(format!(
 				"{method} is for the desktop app"
@@ -462,7 +463,7 @@ impl Shared {
 			"phone.cancelOffer" => self.phone_cancel_offer(client, params),
 			"phone.allow" => self.phone_allow(client, params).await,
 			"phone.devices" => self.phone_devices().await,
-			"phone.revoke" => self.phone_revoke(params).await,
+			"phone.revoke" => self.phone_revoke(client.is_desktop(), params).await,
 			"phone.setScopes" => self.phone_set_scopes(params).await,
 			"phone.setCap" => self.phone_set_cap(params).await,
 			"phone.audit" => self.phone_audit(params).await,

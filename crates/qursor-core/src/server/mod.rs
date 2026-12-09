@@ -10,6 +10,7 @@ mod client;
 mod phone;
 pub mod record;
 mod remote;
+pub mod shell;
 pub mod wiring;
 
 use std::collections::HashMap;

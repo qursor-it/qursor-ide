@@ -48,6 +48,15 @@ pub fn write(dir: &Path, record: &Record) -> io::Result<()> {
 	crate::fs_atomic::write_json(dir, RECORD, record)
 }
 
+/// The running core's record, if it has written one.
+pub fn read(dir: &Path) -> io::Result<Option<Record>> {
+	match std::fs::read(dir.join(RECORD)) {
+		Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes).map_err(io::Error::other)?)),
+		Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+		Err(e) => Err(e),
+	}
+}
+
 /// Gone already is fine. One that will not go (permissions, a scanner holding
 /// it) stays stale until a client's pid check sees through it, so it is logged.
 pub fn remove(dir: &Path) {

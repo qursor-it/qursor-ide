@@ -13,7 +13,8 @@ use locus_wire::p256::ecdsa::SigningKey;
 use locus_wire::proof::{self, Purpose};
 use locus_wire::scopes::{Scope, Scopes};
 use locus_wire::snow::TransportState;
-use qursor_core::server::{self, Config, Server, Service};
+use qursor_core::server::shell::{self, Command};
+use qursor_core::server::{self, record, Config, Server, Service};
 use qursor_core::services::phones::{self, NewDevice, Role};
 use serde_json::{json, Value};
 use tokio::net::TcpStream;
@@ -765,17 +766,20 @@ async fn a_phone_can_revoke_itself_and_is_rate_limited() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_the_desktop_sees_or_changes_the_phones() {
+async fn only_the_desktop_pairs_or_changes_the_phones() {
 	let host = start(true).await;
 	let mut cli = desk_of(&host, "cli").await;
 	for (n, m) in
-		["phone.devices", "phone.audit", "phone.revoke", "phone.listen"].iter().enumerate()
+		["phone.audit", "phone.setScopes", "phone.setCap", "phone.listen"].iter().enumerate()
 	{
 		let r = request_on(&mut cli, 10 + n as u64, m, json!({})).await;
 		assert_eq!(r["error"]["kind"], "Unauthenticated", "{m}: {r}");
 	}
-	let r = request_on(&mut cli, 20, "phone.status", json!({})).await;
-	assert_eq!(r["type"], "response", "{r}");
+	// Listing and revoking are for any client (ADR-0146).
+	for (n, m) in ["phone.status", "phone.devices"].iter().enumerate() {
+		let r = request_on(&mut cli, 20 + n as u64, m, json!({})).await;
+		assert_eq!(r["type"], "response", "{m}: {r}");
+	}
 	// A window is the desktop as much as the app is (ADR-0143).
 	let mut window = desk_of(&host, "renderer").await;
 	let r = request_on(&mut window, 21, "phone.devices", json!({})).await;
@@ -806,4 +810,88 @@ async fn new_scopes_close_the_phone_and_typing_needs_input() {
 	assert_eq!(r["error"]["kind"], "Unauthenticated", "an edited command is typing: {r}");
 	let r = p.call(4, "terminal.spawn", json!({"sessionId": "s", "cols": 80, "rows": 24})).await;
 	assert_eq!(r["error"]["kind"], "Unauthenticated", "lifecycle was taken away: {r}");
+}
+
+/// The core's record and lock, as the binary writes them, so the shell finds
+/// this in-process core.
+fn as_running(host: &Host) -> std::fs::File {
+	let dir = record::core_dir(host.dir.path()).unwrap();
+	let lock = record::lock(&dir).unwrap().expect("nobody holds the lock");
+	let rec = record::Record {
+		pid: std::process::id(),
+		protocol_version: 1,
+		app_version: "test".into(),
+		port: host.server.port,
+		secret: host.server.secret.clone(),
+	};
+	record::write(&dir, &rec).unwrap();
+	lock
+}
+
+async fn shell_run(host: &Host, cmd: Command) -> anyhow::Result<String> {
+	let dir = host.dir.path().to_path_buf();
+	tokio::task::spawn_blocking(move || {
+		let mut out = vec![];
+		shell::phones(&dir, &cmd, &mut out).map(|()| String::from_utf8(out).unwrap())
+	})
+	.await
+	.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_servers_shell_lists_and_revokes_a_phone_and_its_connection_closes() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let id = pair(&host, Scopes::full_control());
+	let mut p = signed_in(&host, port, &id).await;
+	// With no core.json, a locked folder is a core that cannot be reached.
+	let lock = as_running(&host);
+	std::fs::remove_file(host.dir.path().join("core/core.json")).unwrap();
+	let err = shell_run(&host, Command::List).await.unwrap_err();
+	assert!(err.downcast_ref::<shell::Unreachable>().is_some(), "{err:#}");
+	drop(lock);
+	let _lock = as_running(&host);
+	let listed = shell_run(&host, Command::List).await.unwrap();
+	assert!(listed.starts_with(&format!("{id}\t")), "{listed}");
+	assert!(listed.trim_end().ends_with("\tlive"), "{listed}");
+	let err = shell_run(&host, Command::Revoke("nobody".into())).await.unwrap_err();
+	assert!(err.to_string().contains("no phone"), "{err:#}");
+	let out = shell_run(&host, Command::Revoke(id.clone())).await.unwrap();
+	assert_eq!(out, format!("revoked {id}\n"));
+	assert!(p.next().await.is_err(), "a revoke from the shell closes the phone");
+	let devices = desk(&mut host, "phone.devices", json!({})).await;
+	assert_eq!(devices["result"][0]["revokedReason"], shell::REASON, "{devices}");
+	// Again: already revoked, so nothing to do.
+	assert_eq!(shell_run(&host, Command::Revoke(id)).await.unwrap(), "");
+}
+
+#[test]
+fn with_no_core_the_shell_edits_the_database() {
+	let dir = tempfile::TempDir::new().unwrap();
+	let empty = shell::phones(dir.path(), &Command::List, &mut vec![]).unwrap_err();
+	assert!(empty.downcast_ref::<qursor_core::db::NotReady>().is_some(), "{empty:#}");
+	let db = qursor_core::db::Db::open(dir.path()).unwrap();
+	let conn_key = proof::public_sec1(&device_key());
+	let d = db
+		.with(|c| {
+			phones::insert(
+				c,
+				&NewDevice {
+					name: "Pixel",
+					role: Role::Owner,
+					scopes: Scopes::full_control(),
+					conn_key: &conn_key,
+					use_key: &conn_key,
+				},
+				now(),
+			)
+		})
+		.unwrap();
+	drop(db);
+	let mut out = vec![];
+	shell::phones(dir.path(), &Command::Revoke(d.fingerprint.clone()), &mut out).unwrap();
+	assert_eq!(String::from_utf8(out).unwrap(), format!("revoked {}\n", d.id));
+	let mut out = vec![];
+	shell::phones(dir.path(), &Command::List, &mut out).unwrap();
+	assert!(String::from_utf8(out).unwrap().trim_end().ends_with("\trevoked"));
 }
