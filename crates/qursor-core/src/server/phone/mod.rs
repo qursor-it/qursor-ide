@@ -3,6 +3,7 @@
 //! on a private or Tailscale address. Served only by a server's core.
 
 mod conn;
+mod pairing;
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -57,6 +58,7 @@ pub(crate) struct Phone {
 	/// Every phone from its proof on, to close them on a revoke or when the
 	/// listener closes.
 	sessions: Mutex<Vec<Weak<Session>>>,
+	offers: Mutex<pairing::Offers>,
 }
 
 struct Running {
@@ -91,6 +93,7 @@ impl Phone {
 			generation: AtomicU64::new(0),
 			pending: Arc::default(),
 			sessions: Mutex::default(),
+			offers: Mutex::new(pairing::Offers::new()),
 		}
 	}
 
@@ -251,12 +254,16 @@ impl Shared {
 	/// The desk's methods for phones; `None` for any other method.
 	pub(crate) async fn phone_desk_rpc(
 		self: &Arc<Self>,
+		client: &Arc<Client>,
 		method: &str,
 		params: Value,
 	) -> Option<AppResult<Value>> {
 		Some(match method {
 			"phone.status" => self.phone_status().await,
 			"phone.listen" => self.phone_listen(params).await,
+			"phone.offer" => self.phone_offer(client, params),
+			"phone.cancelOffer" => self.phone_cancel_offer(params),
+			"phone.allow" => self.phone_allow(params).await,
 			_ => return None,
 		})
 	}

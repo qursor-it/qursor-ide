@@ -17,8 +17,9 @@ use locus_wire::snow::{self, TransportState};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::json;
+use std::time::Instant;
 use tokio::net::TcpStream;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::header::ORIGIN;
 use tokio_tungstenite::tungstenite::http::StatusCode;
@@ -28,6 +29,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{accept_hdr_async_with_config, WebSocketStream};
 use tracing::{debug, warn};
 
+use super::pairing::{NotClaimed, Redeem};
 use super::{Session, Shared, PATH};
 use crate::protocol::messages::{ClientMsg, ClientType, ServerMsg};
 use crate::server::client::Client;
@@ -55,6 +57,7 @@ pub(super) const GONE: u16 = 4003;
 pub(super) const OFFER: u16 = 4004;
 /// Something failed on the host (its key, its database): try again later. Never
 /// "pair again", so a passing failure does not unpair a phone.
+pub(super) const DENIED: u16 = 4005;
 pub(super) const RETRY: u16 = 4011;
 
 type Sink = SplitSink<WebSocketStream<TcpStream>, Message>;
@@ -64,8 +67,24 @@ type Stream = SplitStream<WebSocketStream<TcpStream>>;
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum First {
-	Auth { device_id: String, sig: String },
-	Redeem {},
+	Auth {
+		device_id: String,
+		sig: String,
+	},
+	Redeem {
+		ticket: String,
+		device_name: String,
+		conn_key: String,
+		use_key: String,
+		sig_conn: String,
+		sig_use: String,
+	},
+}
+
+/// A signed-in phone, or one that waits for the desk's Allow.
+enum SignedIn {
+	Device(Mutex<TransportState>, Arc<Session>, phones::Device),
+	Claimed(Mutex<TransportState>, oneshot::Receiver<Option<phones::Device>>, Instant, String),
 }
 
 /// Not a browser (no `Origin`), and only on the protocol's path.
@@ -113,7 +132,13 @@ pub(super) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	let signed_in = tokio::time::timeout(HANDSHAKE, sign_in(&shared, &mut sink, &mut stream)).await;
 	drop(pending);
 	let (transport, session, device) = match signed_in {
-		Ok(Ok(done)) => done,
+		Ok(Ok(SignedIn::Device(t, session, device))) => (t, session, device),
+		Ok(Ok(SignedIn::Claimed(t, decision, until, offer_id))) => {
+			match wait_for_desk(&shared, &mut stream, decision, until, &offer_id).await {
+				Some(device) => (t, shared.phone.register(&device.id), device),
+				None => return refuse(&mut sink, Some(t), DENIED).await,
+			}
+		}
 		Ok(Err((code, transport))) => return refuse(&mut sink, transport, code).await,
 		Err(_) => return refuse(&mut sink, None, TIMEOUT).await,
 	};
@@ -128,7 +153,7 @@ async fn sign_in(
 	shared: &Arc<Shared>,
 	sink: &mut Sink,
 	stream: &mut Stream,
-) -> Result<(Mutex<TransportState>, Arc<Session>, phones::Device), Refused> {
+) -> Result<SignedIn, Refused> {
 	let (private, _) = shared.phone.key().map_err(|_| (RETRY, None))?;
 	let mut hs = noise::responder(&shared.host_id, &private).map_err(|_| (BAD_PROOF, None))?;
 	let mut buf = vec![0u8; MAX_MESSAGE];
@@ -160,8 +185,30 @@ async fn sign_in(
 		.and_then(|(_, j)| serde_json::from_slice(j).ok());
 	let (device_id, sig) = match first {
 		Some(First::Auth { device_id, sig }) => (device_id, sig),
-		// Pairing is the next slice.
-		Some(First::Redeem {}) => return Err((OFFER, Some(transport))),
+		Some(First::Redeem { ticket, device_name, conn_key, use_key, sig_conn, sig_use }) => {
+			let bytes = |s: &str| B64.decode(s).unwrap_or_default();
+			let (Some(conn_key), Some(use_key)) =
+				(proof::normalise(&bytes(&conn_key)), proof::normalise(&bytes(&use_key)))
+			else {
+				return Err((BAD_PROOF, Some(transport)));
+			};
+			if !proof::verify(&conn_key, Purpose::Redeem, &hash, &[], &bytes(&sig_conn))
+				|| !proof::verify(&use_key, Purpose::RegisterUse, &hash, &[], &bytes(&sig_use))
+			{
+				return Err((BAD_PROOF, Some(transport)));
+			}
+			let Ok(ticket) = <[u8; 32]>::try_from(bytes(&ticket)) else {
+				return Err((OFFER, Some(transport)));
+			};
+			let redeem = Redeem { ticket, name: device_name, conn_key, use_key };
+			return match shared.phone.claim(redeem) {
+				Ok((decision, until, offer_id)) => {
+					Ok(SignedIn::Claimed(transport, decision, until, offer_id))
+				}
+				Err(NotClaimed::Offer) => Err((OFFER, Some(transport))),
+				Err(NotClaimed::Name) => Err((BAD_PROOF, Some(transport))),
+			};
+		}
 		None => return Err((BAD_PROOF, Some(transport))),
 	};
 	let db = shared.core.db.clone();
@@ -189,7 +236,27 @@ async fn sign_in(
 		}
 		Err(_) => return Err((RETRY, Some(transport))),
 	};
-	Ok((transport, session, device))
+	Ok(SignedIn::Device(transport, session, device))
+}
+
+/// The desk's decision, until the offer expires. A phone that leaves, or sends
+/// anything, while it waits spends the offer.
+async fn wait_for_desk(
+	shared: &Arc<Shared>,
+	stream: &mut Stream,
+	decision: oneshot::Receiver<Option<phones::Device>>,
+	until: Instant,
+	offer_id: &str,
+) -> Option<phones::Device> {
+	let outcome = tokio::select! {
+		d = decision => d.ok().flatten(),
+		_ = next_binary(stream) => None,
+		_ = tokio::time::sleep_until(until.into()) => None,
+	};
+	if outcome.is_none() {
+		shared.phone.withdraw(offer_id);
+	}
+	outcome
 }
 
 async fn next_binary(stream: &mut Stream) -> Option<Vec<u8>> {

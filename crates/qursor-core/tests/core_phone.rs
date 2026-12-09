@@ -342,3 +342,178 @@ async fn a_phone_with_another_host_key_cannot_finish_the_handshake() {
 		other => panic!("expected a close: {other:?}"),
 	}
 }
+
+/// A second desk connection, with its own events.
+async fn second_desk(host: &Host) -> Ws {
+	let stream = TcpStream::connect(("127.0.0.1", host.server.port)).await.unwrap();
+	let req = format!("ws://127.0.0.1:{}/", host.server.port).into_client_request().unwrap();
+	let mut ws = tokio_tungstenite::client_async(req, stream).await.unwrap().0;
+	let hello = json!({"type":"hello","secret":host.server.secret,"clientId":"t2","clientType":"app",
+		"protocolVersion":1,"appVersion":"test","capabilities":[]});
+	ws.send(Message::Text(hello.to_string().into())).await.unwrap();
+	next_json(&mut ws).await;
+	ws
+}
+
+async fn offer(host: &mut Host, role: &str, scopes: Value, port: u16) -> Value {
+	let params = json!({"role": role, "scopes": scopes, "hostName": "vps",
+		"endpoints": [format!("ws://127.0.0.1:{port}/locus/1")]});
+	desk(host, "phone.offer", params).await
+}
+
+async fn pair_request(ws: &mut Ws) -> Value {
+	loop {
+		let v = next_json(ws).await;
+		if v["type"] == "event" && v["event"] == "phonePairRequest" {
+			return v["payload"].clone();
+		}
+	}
+}
+
+fn use_key() -> SigningKey {
+	SigningKey::from_slice(&[8; 32]).unwrap()
+}
+
+impl Phone {
+	/// Redeems the offer's ticket with this test's two keys.
+	async fn redeem(&mut self, url: &str, name: &str) {
+		let offer = locus_wire::offer::Offer::from_url(url).unwrap();
+		let sig_conn = proof::sign(&device_key(), Purpose::Redeem, &self.hash, &[]);
+		let sig_use = proof::sign(&use_key(), Purpose::RegisterUse, &self.hash, &[]);
+		self.send_json(json!({"type":"redeem","ticket":B64.encode(offer.ticket_bytes().unwrap()),
+			"deviceName":name,
+			"connKey":B64.encode(proof::public_sec1(&device_key())),
+			"useKey":B64.encode(proof::public_sec1(&use_key())),
+			"sigConn":B64.encode(sig_conn),"sigUse":B64.encode(sig_use)}))
+			.await;
+	}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scanned_offer_pairs_the_phone_once_the_desk_allows_it() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let o = offer(
+		&mut host,
+		"owner",
+		json!(["read", "answer", "input", "lifecycle", "device-self"]),
+		port,
+	)
+	.await;
+	assert_eq!(o["type"], "response", "{o}");
+	let url = o["result"]["url"].as_str().unwrap().to_string();
+	let offer_id = o["result"]["offerId"].as_str().unwrap().to_string();
+	assert!(url.starts_with("locus://pair?code="));
+	let mut p = phone(&host, port).await;
+	p.redeem(&url, "Pixel 9").await;
+	let req = pair_request(&mut host.desk).await;
+	assert_eq!(req["offerId"], offer_id.as_str());
+	assert_eq!(req["deviceName"], "Pixel 9");
+	assert_eq!(req["fingerprint"], phones::fingerprint(&proof::public_sec1(&device_key())));
+	let allowed = desk(&mut host, "phone.allow", json!({"offerId": offer_id, "allow": true})).await;
+	assert_eq!(allowed["type"], "response", "{allowed}");
+	let id = allowed["result"]["id"].as_str().unwrap().to_string();
+	let ready = p.next().await.unwrap();
+	assert_eq!(ready["type"], "ready", "{ready}");
+	assert_eq!(ready["device"]["id"], id.as_str());
+	assert_eq!(ready["device"]["role"], "owner");
+	// The stored keys are the phone's, and it signs in with them next time.
+	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+	let d = db.read(|c| phones::get(c, &id)).unwrap().unwrap();
+	assert_eq!(d.use_key, proof::public_sec1(&use_key()));
+	let mut again = phone(&host, port).await;
+	again.auth(&id, Purpose::Auth).await;
+	assert_eq!(again.next().await.unwrap()["type"], "ready");
+	// The code was used once: scanned again, it is refused.
+	let mut late = phone(&host, port).await;
+	late.redeem(&url, "Other").await;
+	assert_eq!(late.next().await.unwrap()["code"], 4004);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_denied_or_cancelled_offer_stores_nothing() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	for decision in ["deny", "cancel"] {
+		let o = offer(&mut host, "owner", json!(["read"]), port).await;
+		let url = o["result"]["url"].as_str().unwrap().to_string();
+		let offer_id = o["result"]["offerId"].as_str().unwrap().to_string();
+		let mut p = phone(&host, port).await;
+		p.redeem(&url, "Pixel").await;
+		pair_request(&mut host.desk).await;
+		let r = if decision == "deny" {
+			desk(&mut host, "phone.allow", json!({"offerId": offer_id, "allow": false})).await
+		} else {
+			desk(&mut host, "phone.cancelOffer", json!({"offerId": offer_id})).await
+		};
+		assert_eq!(r["type"], "response", "{decision}: {r}");
+		assert_eq!(p.next().await.unwrap()["code"], 4005, "{decision}");
+	}
+	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+	assert!(db.read(phones::list).unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_offer_ends_with_the_desk_connection_that_made_it() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let mut other = second_desk(&host).await;
+	let params = json!({"role":"owner","scopes":["read"],"hostName":"vps",
+		"endpoints":[format!("ws://127.0.0.1:{port}/locus/1")]});
+	let msg = json!({"type":"request","requestId":9,"method":"phone.offer","params":params});
+	other.send(Message::Text(msg.to_string().into())).await.unwrap();
+	let o = loop {
+		let v = next_json(&mut other).await;
+		if v["requestId"] == 9 {
+			break v;
+		}
+	};
+	let url = o["result"]["url"].as_str().unwrap().to_string();
+	other.close(None).await.unwrap();
+	drop(other);
+	tokio::time::sleep(Duration::from_millis(200)).await;
+	let mut p = phone(&host, port).await;
+	p.redeem(&url, "Pixel").await;
+	assert_eq!(p.next().await.unwrap()["code"], 4004);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_teammates_typing_is_a_separate_choice_and_an_offer_needs_the_listener() {
+	let mut host = start(true).await;
+	let r = offer(&mut host, "owner", json!(["read"]), 1).await;
+	assert_eq!(r["type"], "rpc_error", "no listener: {r}");
+	let port = listen(&mut host).await;
+	let full = json!(["read", "answer", "input", "lifecycle", "device-self"]);
+	let r = offer(&mut host, "teammate", full.clone(), port).await;
+	assert_eq!(r["type"], "rpc_error", "{r}");
+	let params = json!({"role":"teammate","scopes":full,"hostName":"vps","teammateInput":true,
+		"endpoints":[format!("ws://127.0.0.1:{port}/locus/1")]});
+	assert_eq!(desk(&mut host, "phone.offer", params).await["type"], "response");
+	let r = offer(&mut host, "teammate", json!(["read", "answer", "device-self"]), port).await;
+	assert_eq!(r["type"], "response", "{r}");
+	let r = offer(&mut host, "owner", json!([]), port).await;
+	assert_eq!(r["type"], "rpc_error", "no scope: {r}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_redeem_with_a_bad_signature_never_reaches_the_desk() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let o = offer(&mut host, "owner", json!(["read"]), port).await;
+	let url = o["result"]["url"].as_str().unwrap().to_string();
+	let offer = locus_wire::offer::Offer::from_url(&url).unwrap();
+	let mut p = phone(&host, port).await;
+	// Signed with the use key where the connection key must sign.
+	let wrong = proof::sign(&use_key(), Purpose::Redeem, &p.hash, &[]);
+	let sig_use = proof::sign(&use_key(), Purpose::RegisterUse, &p.hash, &[]);
+	p.send_json(json!({"type":"redeem","ticket":B64.encode(offer.ticket_bytes().unwrap()),
+		"deviceName":"Pixel","connKey":B64.encode(proof::public_sec1(&device_key())),
+		"useKey":B64.encode(proof::public_sec1(&use_key())),
+		"sigConn":B64.encode(wrong),"sigUse":B64.encode(sig_use)}))
+		.await;
+	assert_eq!(p.next().await.unwrap()["code"], 4001);
+	// The offer is still open: a good redeem gets to the desk.
+	let mut good = phone(&host, port).await;
+	good.redeem(&url, "Pixel").await;
+	assert_eq!(pair_request(&mut host.desk).await["deviceName"], "Pixel");
+}

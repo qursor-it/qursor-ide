@@ -60,6 +60,7 @@ const EVENTS: Record<CoreEvent['event'], string> = {
 	routinesChanged: 'routines:changed',
 	routineFire: 'routine:fire',
 	attention: 'attention',
+	phonePairRequest: 'phone:pair-request',
 };
 
 export function mockCore(hostId = 'local'): CoreClient {

@@ -468,6 +468,9 @@ impl Shared {
 		let shows = |c: &Client| matches!(c.client_type, ClientType::App | ClientType::Renderer);
 		let mut clients = self.clients.lock();
 		let gone = clients.remove(&id);
+		if let Some(gone) = &gone {
+			self.phone.end_offers_of(gone);
+		}
 		let empty = clients.is_empty();
 		let last_app = gone.is_some_and(|c| shows(&c)) && !clients.values().any(|c| shows(c));
 		// Under the lock `joined` sets it under.
@@ -1013,7 +1016,7 @@ impl Shared {
 				Ok(json!({ "suspended": done.suspended, "notSuspended": done.not_suspended }))
 			}
 			other if other.starts_with("phone.") => {
-				match self.phone_desk_rpc(other, params).await {
+				match self.phone_desk_rpc(client, other, params).await {
 					Some(result) => result,
 					None => Err(AppError::NotFound(format!("method {other}"))),
 				}

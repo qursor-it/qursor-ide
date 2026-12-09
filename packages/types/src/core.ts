@@ -56,7 +56,15 @@ export type CoreEvent =
 	| { event: 'agentTerminalConfirm'; payload: ConfirmEvent }
 	| { event: 'routinesChanged'; payload: { projectId: string } }
 	| { event: 'routineFire'; payload: RoutineFireEvent }
-	| { event: 'attention'; payload: AttentionNotice };
+	| { event: 'attention'; payload: AttentionNotice }
+	| { event: 'phonePairRequest'; payload: PhonePairRequest };
+
+/** A phone scanned a pairing code and waits for Allow (F52). */
+export interface PhonePairRequest {
+	offerId: string;
+	deviceName: string;
+	fingerprint: string;
+}
 
 /** A session wants you and no client window is focused (F32); the app shows it. */
 export interface AttentionNotice {
