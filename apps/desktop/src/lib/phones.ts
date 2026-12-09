@@ -46,7 +46,10 @@ export function endpointFor(bind: string, port: number): string | null {
 export function servedEndpoint(typed: string): string | null {
 	try {
 		const url = new URL(typed.trim());
-		return url.protocol === 'wss:' || url.protocol === 'ws:' ? url.toString() : null;
+		const host = url.hostname.replace(/^\[|\]$/g, '');
+		// `tailscale serve` is HTTPS, and a loopback URL is the phone's own.
+		const local = host === 'localhost' || isLoopback(host);
+		return url.protocol === 'wss:' && !local ? url.toString() : null;
 	} catch {
 		return null;
 	}
@@ -56,11 +59,13 @@ export function servedEndpoint(typed: string): string | null {
  *  only to the others (ADR-0142 §4). */
 const allowedHere = new Set<string>();
 
-export function markAllowedHere(deviceId: string): void {
-	allowedHere.add(deviceId);
+/** By key fingerprint, which the pair request already carries: the device id
+ *  exists only once the core answers, after its event. */
+export function markAllowedHere(fingerprint: string): void {
+	allowedHere.add(fingerprint);
 }
 
-/** Whether a `phonePaired` for this device needs telling, once. */
-export function pairedElsewhere(deviceId: string): boolean {
-	return !allowedHere.has(deviceId);
+/** Whether a `phonePaired` for this device is news to this window. */
+export function pairedElsewhere(fingerprint: string): boolean {
+	return !allowedHere.has(fingerprint);
 }

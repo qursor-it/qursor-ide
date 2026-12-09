@@ -198,18 +198,21 @@ function OfferStep({
 	const [served, setServed] = useState('');
 	const direct = endpointFor(status.bind ?? '127.0.0.1', status.port ?? PHONE_PORT);
 	const endpoint = direct ?? servedEndpoint(served);
-	const scopes =
+	const preset =
 		role === 'owner'
 			? FULL_CONTROL
 			: teammateInput
 				? [...WATCH_AND_ANSWER, 'input' as const]
 				: WATCH_AND_ANSWER;
+	// No offer above the host's cap (F52): the core would refuse it.
+	const scopes = status.cap ? preset.filter((s) => status.cap?.includes(s)) : preset;
 	const offer = useMutation({
 		mutationFn: () =>
 			coreClient(server.id).request<PhoneOffer>('phone.offer', {
 				role,
 				scopes,
-				hostName: server.name.slice(0, 64),
+				// By code point: a split emoji is a lone surrogate the core cannot parse.
+				hostName: Array.from(server.name).slice(0, 64).join(''),
 				endpoints: [endpoint],
 				teammateInput: role === 'teammate' && teammateInput,
 			}),
@@ -274,6 +277,9 @@ function OfferStep({
 					</Label>
 				</div>
 			)}
+			<p className="text-xs text-muted-foreground" data-testid="phone-scopes">
+				It will be able to: {scopes.join(', ')}.
+			</p>
 			{offer.error && <p className="text-sm text-destructive">{formatError(offer.error)}</p>}
 			<DialogFooter>
 				<Button type="submit" disabled={!endpoint || offer.isPending} data-testid="phone-show-code">
@@ -319,13 +325,15 @@ function CodeStep({
 	const decide = useMutation({
 		mutationFn: (allow: boolean) => {
 			open.current = null;
+			// Before the call: the core tells every desktop, this one too, before
+			// it answers, and this window must not warn about its own Allow.
+			if (allow && request) markAllowedHere(request.fingerprint);
 			return coreClient(hostId).request<PhoneDevice | null>('phone.allow', {
 				offerId: offer.offerId,
 				allow,
 			});
 		},
-		onSuccess: (device) => {
-			if (device) markAllowedHere(device.id);
+		onSuccess: () => {
 			void qc.invalidateQueries({ queryKey: devicesKey(hostId) });
 		},
 	});
@@ -377,7 +385,12 @@ function CodeStep({
 			) : (
 				<>
 					{/* Black on white with a quiet zone in every theme: scanners need it (DESIGN.md). */}
-					<div className="mx-auto w-fit rounded bg-white p-2" data-testid="phone-qr">
+					<div
+						className="mx-auto w-fit rounded bg-white p-2"
+						data-testid="phone-qr"
+						role="img"
+						aria-label="Pairing code for Locus"
+					>
 						<QRCodeSVG
 							value={offer.url}
 							level="M"
@@ -514,7 +527,12 @@ function DeviceRow({ hostId, device }: { hostId: string; device: PhoneDevice }) 
 					<code className="block truncate text-xs text-muted-foreground">{device.fingerprint}</code>
 				</div>
 				<div className="flex shrink-0 gap-1">
-					<Button variant="ghost" size="sm" onClick={() => setShowAudit((v) => !v)}>
+					<Button
+						variant="ghost"
+						size="sm"
+						aria-expanded={showAudit}
+						onClick={() => setShowAudit((v) => !v)}
+					>
 						Activity
 					</Button>
 					{!revoked &&

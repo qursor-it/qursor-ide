@@ -593,22 +593,24 @@ export function coreClient(hostId = 'local'): CoreClient {
 			client = mockCore(hostId);
 		}
 		// A phone paired to this host from any desktop, shown with Revoke (ADR-0142 §4).
+		// Only a server's core serves phones, never this computer's.
 		const host = client;
-		host.on('phonePaired', (p) => {
-			if (!pairedElsewhere(p.device.id)) return;
-			toast(`A phone was paired: ${p.device.name}`, {
-				description: `${p.device.fingerprint} · allowed by ${p.allowedBy}. Revoke it if this was not you.`,
-				duration: Infinity,
-				action: {
-					label: 'Revoke',
-					onClick: () => {
-						host
-							.request('phone.revoke', { deviceId: p.device.id })
-							.catch((e: unknown) => toast.error(`Revoke failed: ${formatError(e)}`));
+		if (hostId !== 'local')
+			host.on('phonePaired', (p) => {
+				if (!pairedElsewhere(p.device.fingerprint)) return;
+				toast(`A phone was paired: ${p.device.name}`, {
+					description: `${p.device.fingerprint} · allowed by ${p.allowedBy}. Revoke it if this was not you.`,
+					duration: Infinity,
+					action: {
+						label: 'Revoke',
+						onClick: () => {
+							host
+								.request('phone.revoke', { deviceId: p.device.id })
+								.catch((e: unknown) => toast.error(`Revoke failed: ${formatError(e)}`));
+						},
 					},
-				},
+				});
 			});
-		});
 		clients.set(hostId, client);
 	}
 	return client;

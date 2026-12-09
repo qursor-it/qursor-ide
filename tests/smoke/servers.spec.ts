@@ -1007,6 +1007,65 @@ test.describe('servers', () => {
 		expect(await calls(page, 'phone_cancel_offer')).toHaveLength(0);
 	});
 
+	test('@smoke a phone paired from another desktop is shown with Revoke, one allowed here is not', async ({
+		page,
+	}) => {
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			phones: {
+				status: {
+					available: true,
+					listening: true,
+					bind: '10.0.0.4',
+					port: 6768,
+					cap: ['read', 'answer', 'device-self'],
+					candidates: [],
+				},
+				devices: [{ ...pixel, scopes: ['read', 'answer', 'device-self'] }],
+			},
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-pair-phone');
+		const d = page.getByTestId('pair-phone-dialog');
+		// The owner's preset under the host's cap.
+		await expect(d.getByTestId('phone-scopes')).toHaveText(
+			'It will be able to: read, answer, device-self.',
+		);
+		await d.getByTestId('phone-show-code').click();
+		const [offer] = await calls(page, 'phone_offer');
+		expect(offer.args).toMatchObject({ scopes: ['read', 'answer', 'device-self'] });
+		await expect(d.getByTestId('phone-qr')).toBeVisible();
+		await page.evaluate(() =>
+			window.__FACTORAI_EMIT__?.('phone:pair-request', {
+				offerId: 'mock-offer',
+				deviceName: 'Pixel 8',
+				fingerprint: 'SHA256:phonekey',
+			}),
+		);
+		await d.getByRole('button', { name: 'Allow' }).click();
+		await expect(d.getByTestId('phone-pair-result')).toBeVisible();
+		await d.getByRole('button', { name: 'Done' }).click();
+		const paired = (name: string, fingerprint: string) =>
+			page.evaluate(
+				([n, f]) =>
+					window.__FACTORAI_EMIT__?.('phone:paired', {
+						device: { id: n, name: n, fingerprint: f },
+						allowedBy: 'renderer',
+						at: 0,
+					}),
+				[name, fingerprint],
+			);
+		await paired('Pixel 8', 'SHA256:phonekey');
+		await paired('Stranger', 'SHA256:other');
+		await expect(page.getByText('A phone was paired: Stranger')).toBeVisible();
+		await expect(page.getByText('A phone was paired: Pixel 8')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Revoke' }).click();
+		await expect.poll(async () => (await calls(page, 'phone_revoke')).length).toBe(1);
+		const [revoke] = await calls(page, 'phone_revoke');
+		expect(revoke.args).toMatchObject({ deviceId: 'Stranger', hostId: 's1' });
+	});
+
 	test('@smoke a teammate preset types only by a separate choice, and closing cancels the phone code', async ({
 		page,
 	}) => {

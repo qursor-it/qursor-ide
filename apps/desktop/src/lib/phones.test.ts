@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { endpointFor, servedEndpoint, suggestBind } from './phones';
+import {
+	endpointFor,
+	markAllowedHere,
+	pairedElsewhere,
+	servedEndpoint,
+	suggestBind,
+} from './phones';
 
 describe('suggestBind', () => {
 	const lo = { ip: '127.0.0.1', iface: 'lo' };
@@ -34,5 +40,18 @@ describe('endpointFor', () => {
 		);
 		expect(servedEndpoint('https://box.tail1.ts.net')).toBeNull();
 		expect(servedEndpoint('box')).toBeNull();
+		expect(servedEndpoint('ws://box.tail1.ts.net/locus/1')).toBeNull();
+		expect(servedEndpoint('wss://127.0.0.1:6768/locus/1')).toBeNull();
+		expect(servedEndpoint('wss://localhost/locus/1')).toBeNull();
+		expect(servedEndpoint('wss://[::1]/locus/1')).toBeNull();
+	});
+});
+
+describe('pairedElsewhere', () => {
+	it('is news unless this window allowed that key', () => {
+		expect(pairedElsewhere('SHA256:a')).toBe(true);
+		markAllowedHere('SHA256:a');
+		expect(pairedElsewhere('SHA256:a')).toBe(false);
+		expect(pairedElsewhere('SHA256:b')).toBe(true);
 	});
 });
