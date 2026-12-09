@@ -803,6 +803,22 @@ fn a_handoff_back_resumes_the_earlier_session_with_the_delta() {
 		let prompt = r["prompt"].as_str().unwrap();
 		assert!(prompt.contains("since you last saw it") && prompt.contains("WORK IN CODEX"), "{prompt}");
 		assert!(!prompt.contains("Implement the importer"), "A's own handoff is dropped: {prompt}");
+		// Not live: A has seen nothing until the renderer resumes it with the prompt.
+		use qursor_core::services::sessions::seen_to;
+		assert_eq!(seen_to(&db, a, &b).unwrap(), None);
+		let resume = json!({"sessionId": a, "projectId": project_id, "cwd": project_dir,
+			"cols": 80, "rows": 24, "agent": "claude", "initialPrompt": prompt});
+		let spawned = request(&mut ws, 30, "terminal.spawn", resume).await;
+		assert!(seen_to(&db, a, &b).unwrap().is_some());
+		request(&mut ws, 31, "terminal.kill", json!({"id": spawned["id"]})).await;
+		for n in 32.. {
+			let list = request(&mut ws, n, "terminal.list", json!({})).await;
+			if !list.as_array().unwrap().iter().any(|t| t["id"] == spawned["id"]) {
+				break;
+			}
+			assert!(n < 300, "the resumed session never exited: {list}");
+			tokio::time::sleep(Duration::from_millis(20)).await;
+		}
 
 		std::fs::write(&rollout, format!("{first}{}", user("LATER IN CODEX"))).unwrap();
 		let r = request(&mut ws, 4, "session.handoff", back).await;

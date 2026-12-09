@@ -59,6 +59,8 @@ const SSH_REAP: Duration = Duration::from_secs(20);
 
 /// How long `core.suspendAll` waits for the Claude sessions it killed to exit.
 const SUSPEND_ALL_WAIT: Duration = Duration::from_secs(5);
+/// Minutes idle before a Claude session may be suspended, when unset (ADR-0128).
+const SUSPEND_DEFAULT_MINUTES: i64 = 15;
 
 pub struct Config {
 	pub data_dir: PathBuf,
@@ -376,7 +378,6 @@ async fn suspend_idle(shared: Arc<Shared>) {
 	use crate::models::SettingKey;
 	use crate::services::routines::numeric_setting;
 	const TICK: Duration = Duration::from_secs(30);
-	const DEFAULT_MINUTES: i64 = 15;
 	let mut stop = shared.stop.subscribe();
 	let mut tick = tokio::time::interval(TICK);
 	loop {
@@ -388,7 +389,7 @@ async fn suspend_idle(shared: Arc<Shared>) {
 				// we cannot read suspends nothing this tick.
 				let minutes = match core
 					.db
-					.read(|c| numeric_setting(c, SettingKey::SessionSuspendMinutes, DEFAULT_MINUTES))
+					.read(|c| numeric_setting(c, SettingKey::SessionSuspendMinutes, SUSPEND_DEFAULT_MINUTES))
 				{
 					Ok(minutes) => minutes,
 					Err(error) => {
@@ -645,8 +646,10 @@ impl Shared {
 			"terminal.spawn" => {
 				let opts: SpawnOpts = parse(params)?;
 				let (terminals, routines) = (terminals.clone(), self.routines.clone());
+				let (db, pending_seen) = (self.core.db.clone(), self.core.pending_seen.clone());
 				let (id, agent) = blocking(move || {
 					let session_id = opts.session_id.clone();
+					let prompted = opts.initial_prompt.as_deref().is_some_and(|p| !p.is_empty());
 					let delegated = terminals
 						.delegations
 						.begin(&opts, |parent| terminals.can_start_delegate(parent))?;
@@ -655,6 +658,15 @@ impl Shared {
 						terminals.delegations.started(&session_id, result.is_ok());
 					}
 					let id = result?;
+					// A handoff back has reached its target (ADR-0152). A live
+					// session refuses a prompt, so this spawn is the one carrying it.
+					if prompted {
+						if let Err(error) =
+							pending_seen.commit(&db, &session_id, crate::services::usage::now_ms())
+						{
+							warn!(%error, session = %session_id, "could not record a handoff's seen mark");
+						}
+					}
 					let agent = terminals.agent_of_terminal(&id);
 					// The PTY exists: this is where a routine's fire becomes a run.
 					routines.mark_started(&session_id, crate::epoch_ms());
@@ -798,6 +810,7 @@ impl Shared {
 				}
 				let P { project_id, session_id, agent } = parse(params)?;
 				let (terminals, db) = (terminals.clone(), self.core.db.clone());
+				let pending_seen = self.core.pending_seen.clone();
 				blocking(move || {
 					use crate::services::handoff;
 					use crate::services::sessions;
@@ -847,8 +860,32 @@ impl Shared {
 					let now = crate::services::usage::now_ms();
 					let (id, live_cwd, resumed, delivered) = match earlier {
 						Some((id, found)) => {
-							let delivery = terminals.restart_for_prompt(&id, &rendered.prompt)?;
-							sessions::record_seen(&db, &id, &session_id, position, now)?;
+							use crate::models::SettingKey;
+							use crate::services::routines::numeric_setting;
+							// The suspend rule's idle time (ADR-0128); with suspend
+							// off, its default still guards a draft.
+							let minutes = db.read(|c| {
+								numeric_setting(
+									c,
+									SettingKey::SessionSuspendMinutes,
+									SUSPEND_DEFAULT_MINUTES,
+								)
+							})?;
+							let minutes =
+								if minutes <= 0 { SUSPEND_DEFAULT_MINUTES } else { minutes };
+							let delivery = terminals.restart_for_prompt(
+								&id,
+								&rendered.prompt,
+								now,
+								minutes,
+							)?;
+							// Only a queued prompt has arrived. Any other waits for the
+							// renderer's resume to spawn with it.
+							if delivery == Delivery::Queued {
+								sessions::record_seen(&db, &id, &session_id, position, now)?;
+							} else {
+								pending_seen.hold(&id, &session_id, position);
+							}
 							(id, found.cwd, true, delivery == Delivery::Queued)
 						}
 						None => {

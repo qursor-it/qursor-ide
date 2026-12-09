@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader, Seek, SeekFrom};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use serde_json::Value;
@@ -142,8 +142,27 @@ pub fn position(agent: &str, transcript: &Path, session: &str) -> u64 {
 	if agent == agents::OPENCODE {
 		opencode::position(transcript, session).map_or(0, |p| u64::try_from(p).unwrap_or(0))
 	} else {
-		std::fs::metadata(transcript).map_or(0, |m| m.len())
+		line_end(transcript).unwrap_or(0)
 	}
+}
+
+/// Just past the file's last `\n`: the length itself can fall inside a line
+/// the agent is still writing, which a delta from it would drop.
+fn line_end(path: &Path) -> io::Result<u64> {
+	let mut file = File::open(path)?;
+	let mut end = file.metadata()?.len();
+	let mut buf = [0u8; 4096];
+	while end > 0 {
+		let start = end.saturating_sub(buf.len() as u64);
+		let chunk = &mut buf[..usize::try_from(end - start).unwrap_or(0)];
+		file.seek(SeekFrom::Start(start))?;
+		file.read_exact(chunk)?;
+		if let Some(i) = chunk.iter().rposition(|&b| b == b'\n') {
+			return Ok(start + i as u64 + 1);
+		}
+		end = start;
+	}
+	Ok(0)
 }
 
 /// The prompt flattened for a Windows `.cmd` shim, which `cmd.exe` ends at a
@@ -161,7 +180,12 @@ fn read_items(
 	let (from, skip) = since.map_or((0, None), |s| (s.from, Some(s.target)));
 	let mut items = Vec::new();
 	if source_agent == agents::OPENCODE {
-		let after = i64::try_from(from).unwrap_or(i64::MAX);
+		let mut after = i64::try_from(from).unwrap_or(i64::MAX);
+		// Parts deleted (a revert) can take the newest below the mark: as with a
+		// shrunk file, all of it is new.
+		if after > opencode::position(transcript, session).map_err(io::Error::other)? {
+			after = 0;
+		}
 		let parts =
 			opencode::transcript_parts(transcript, session, after).map_err(io::Error::other)?;
 		for (role, part) in &parts {
@@ -884,6 +908,14 @@ pub(crate) mod tests {
 		let since = Since { from: 7, target: "x" };
 		let h = render("opencode", s, &db, "", 64_000, Shape::Plain, Some(since)).unwrap();
 		assert!(h.prompt.contains("Fixed it.") && !h.prompt.contains("cargo test"), "{}", h.prompt);
+		// A revert deleted parts past the mark: the whole session, not nothing.
+		rusqlite::Connection::open(&db)
+			.unwrap()
+			.execute("DELETE FROM part WHERE rowid = 8", [])
+			.unwrap();
+		let since = Since { from: 8, target: "x" };
+		let h = render("opencode", s, &db, "", 64_000, Shape::Plain, Some(since)).unwrap();
+		assert!(h.prompt.contains("fix the parser"), "{}", h.prompt);
 	}
 
 	#[test]
@@ -942,6 +974,19 @@ pub(crate) mod tests {
 		let since = Since { from: 0, target: "someone-else" };
 		let h = render("claude", "s", &path, "", 64_000, Shape::Plain, Some(since)).unwrap();
 		assert!(h.prompt.contains("[an earlier handoff]"), "{}", h.prompt);
+	}
+
+	#[test]
+	fn a_files_position_stops_at_its_last_whole_line() {
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("t.jsonl");
+		std::fs::write(&path, "{\"a\":1}\n{\"half").unwrap();
+		assert_eq!(position("claude", &path, "s"), 8);
+		std::fs::write(&path, "no newline yet").unwrap();
+		assert_eq!(position("codex", &path, "s"), 0);
+		let long = format!("{}\n{}", "x".repeat(5000), "y".repeat(9000));
+		std::fs::write(&path, long).unwrap();
+		assert_eq!(position("claude", &path, "s"), 5001);
 	}
 
 	#[test]

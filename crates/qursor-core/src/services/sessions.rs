@@ -260,6 +260,25 @@ pub fn record_seen(
 	})
 }
 
+/// Seen marks waiting for their handoff to arrive (ADR-0152): a target the
+/// renderer resumes with the prompt has seen it only once that spawn succeeds.
+/// Keyed by the target; a later handoff to it replaces the entry. Memory only:
+/// a core restart drops them, and the next handoff resends more, never less.
+#[derive(Default)]
+pub struct PendingSeen(parking_lot::Mutex<std::collections::HashMap<String, (String, u64)>>);
+
+impl PendingSeen {
+	pub fn hold(&self, target: &str, source: &str, to: u64) {
+		self.0.lock().insert(target.to_string(), (source.to_string(), to));
+	}
+
+	/// `target` was spawned with its prompt: record what it held, if anything.
+	pub fn commit(&self, db: &Db, target: &str, now_ms: i64) -> AppResult<()> {
+		let Some((source, to)) = self.0.lock().remove(target) else { return Ok(()) };
+		record_seen(db, target, &source, to, now_ms)
+	}
+}
+
 /// The title the index gave a session, if it has one.
 pub fn title(db: &Db, session_id: &str) -> AppResult<Option<String>> {
 	db.with(|conn| {
@@ -371,5 +390,23 @@ mod tests {
 		assert_eq!(seen_to(&db, "a", "ses_real").unwrap(), Some(20));
 		assert_eq!(seen_to(&db, "ses_real", "a").unwrap(), Some(5));
 		assert_eq!(seen_to(&db, "a", "spawn").unwrap(), None);
+	}
+
+	#[test]
+	fn a_pending_mark_lands_only_on_commit() {
+		let tmp = TempDir::new().unwrap();
+		let db = Db::open(&tmp.path().join("data")).expect("open db");
+		let pending = PendingSeen::default();
+		pending.hold("a", "b", 10);
+		pending.hold("a", "b", 20);
+		assert_eq!(seen_to(&db, "a", "b").unwrap(), None);
+		pending.commit(&db, "other", 1).unwrap();
+		assert_eq!(seen_to(&db, "a", "b").unwrap(), None);
+		pending.commit(&db, "a", 1).unwrap();
+		assert_eq!(seen_to(&db, "a", "b").unwrap(), Some(20));
+		// Taken: a second spawn records nothing new.
+		record_seen(&db, "a", "b", 5, 2).unwrap();
+		pending.commit(&db, "a", 3).unwrap();
+		assert_eq!(seen_to(&db, "a", "b").unwrap(), Some(5));
 	}
 }

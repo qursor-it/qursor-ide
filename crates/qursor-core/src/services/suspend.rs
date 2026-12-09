@@ -103,10 +103,15 @@ pub fn should_suspend(c: &Candidate, minutes: i64) -> bool {
 		&& c.hooks.turn_finished
 		&& !c.hooks.open_request
 		&& !c.hooks.busy
-		&& c.idle_ms >= minutes.saturating_mul(60_000)
-		&& !c.on_screen
+		&& quiet(c.idle_ms, c.on_screen, minutes)
 		&& !c.in_delegation
 		&& !c.killed
+}
+
+/// Nobody is at it: no tab shows it and nothing went in or out for `minutes`.
+/// Also what a handoff back may stop a session on (ADR-0152).
+pub fn quiet(idle_ms: i64, on_screen: bool, minutes: i64) -> bool {
+	idle_ms >= minutes.saturating_mul(60_000) && !on_screen
 }
 
 /// The `hooks` object of a session's `--settings`: every event the suspend rule

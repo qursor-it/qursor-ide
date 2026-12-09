@@ -2244,8 +2244,17 @@ impl TerminalManager {
 	/// prompt as its first message: a live session refuses one (`spawn`).
 	///
 	/// **Refused while it is mid-turn**, has an open request or, for Claude,
-	/// background work: the rule the source of a handoff is held to.
-	pub fn restart_for_prompt(&self, session_id: &str, prompt: &str) -> AppResult<Delivery> {
+	/// background work: the rule the source of a handoff is held to. A Claude
+	/// or OpenCode is also refused while a tab shows it or it was active within
+	/// `idle_minutes`, the suspend rule's timing (ADR-0128): a typed, unsent
+	/// draft dies with the process.
+	pub fn restart_for_prompt(
+		&self,
+		session_id: &str,
+		prompt: &str,
+		now_ms: i64,
+		idle_minutes: i64,
+	) -> AppResult<Delivery> {
 		let live = self
 			.terminals
 			.iter()
@@ -2258,38 +2267,49 @@ impl TerminalManager {
 			.map(|t| (t.key().clone(), t.value().clone()));
 		let Some((id, h)) = live else { return Ok(Delivery::NotLive) };
 		let agent = h.agent.unwrap_or_else(claude_desc);
-		let status = *h.status.lock();
-		let hooks = *h.hooks.lock();
 		let refuse = |what: &str| {
 			Err(AppError::Conflict(format!(
 				"{} is {what}; continue when its turn ends",
 				agent.display_name
 			)))
 		};
-		if status == TerminalStatus::Working
+		// Both held through the signal, so a turn starting cannot slip in
+		// between the check and the kill (status before hooks, as `set_status`).
+		let status = h.status.lock();
+		let hooks = h.hooks.lock();
+		if *status == TerminalStatus::Working
 			|| hooks.open_request
 			|| (agent.id == agents::CLAUDE && hooks.busy)
 		{
 			return refuse("still working");
 		}
-		// What `suspend::should_suspend` asks of the state, without its timing.
+		// What `suspend::should_suspend` asks of the state.
 		let at_prompt = match agent.id {
 			agents::CODEX => {
+				drop((status, hooks));
 				let thread = h.effective_id().unwrap_or_else(|| session_id.to_string());
 				self.codex_queue(&h, &thread, prompt)?;
 				return Ok(Delivery::Queued);
 			}
 			agents::CLAUDE => {
-				status == TerminalStatus::WaitingInput && hooks.seen && hooks.turn_finished
+				*status == TerminalStatus::WaitingInput && hooks.seen && hooks.turn_finished
 			}
-			_ => status == TerminalStatus::WaitingInput,
+			_ => *status == TerminalStatus::WaitingInput,
 		};
 		if !at_prompt {
 			return refuse("not at its prompt yet");
 		}
+		let idle_ms = now_ms - h.last_activity.load(Ordering::Relaxed);
+		if !suspend::quiet(idle_ms, self.ui.is_visible(&id), idle_minutes) {
+			return Err(AppError::Conflict(format!(
+				"{} is open or in use; try again when it is idle",
+				agent.display_name
+			)));
+		}
 		info!(terminal = %id, session = session_id, "stopping a session to hand work back to it");
 		h.suspended.store(true, Ordering::Relaxed);
 		signal(&h);
+		drop((status, hooks));
 		let deadline = Instant::now() + Duration::from_secs(5);
 		while self.terminals.contains_key(&id) {
 			if Instant::now() >= deadline {
@@ -6232,9 +6252,12 @@ mod tests {
 	fn an_idle_live_target_is_restarted() {
 		let (mgr, _data, exit) = make_manager();
 		let session = opts(80, 24).session_id;
-		assert_eq!(mgr.restart_for_prompt(&session, "p").unwrap(), Delivery::NotLive);
+		assert_eq!(mgr.restart_for_prompt(&session, "p", later(), 15).unwrap(), Delivery::NotLive);
 		let id = idle_claude(&mgr);
-		assert_eq!(mgr.restart_for_prompt(&session, "p").unwrap(), Delivery::Restarted);
+		assert_eq!(
+			mgr.restart_for_prompt(&session, "p", later(), 15).unwrap(),
+			Delivery::Restarted
+		);
 		assert!(mgr.terminals.get(&id).is_none(), "gone before it answers");
 		assert!(wait_exit(&mgr, &exit, &id).suspended);
 		// The renderer's resume with the handoff is not refused as a second spawn.
@@ -6245,19 +6268,40 @@ mod tests {
 	}
 
 	#[test]
+	fn a_target_on_screen_or_recently_used_is_refused() {
+		let (mgr, _data, _exit) = make_manager();
+		let session = opts(80, 24).session_id;
+		let id = idle_claude(&mgr);
+		// Just spawned: active within the suspend threshold, a draft may be typed.
+		let err = mgr.restart_for_prompt(&session, "p", now_ms(), 15).unwrap_err();
+		assert!(matches!(&err, AppError::Conflict(m) if m.contains("open or in use")), "{err}");
+		mgr.ui.show(&id);
+		let err = mgr.restart_for_prompt(&session, "p", later(), 15).unwrap_err();
+		assert!(matches!(err, AppError::Conflict(_)), "{err}");
+		assert!(!mgr.terminals.get(&id).unwrap().killed.load(Ordering::Relaxed));
+		mgr.kill(&id).unwrap();
+	}
+
+	#[test]
 	fn a_busy_target_is_refused() {
 		let (mgr, _data, _exit) = make_manager();
 		let session = opts(80, 24).session_id;
 		let id = idle_claude(&mgr);
 		mgr.terminals.get(&id).unwrap().hooks.lock().busy = true;
-		let err = mgr.restart_for_prompt(&session, "p").unwrap_err();
+		let err = mgr.restart_for_prompt(&session, "p", later(), 15).unwrap_err();
 		assert!(matches!(err, AppError::Conflict(_)), "{err}");
 		*mgr.terminals.get(&id).unwrap().hooks.lock() = suspend::HookState::default();
 		*mgr.terminals.get(&id).unwrap().status.lock() = TerminalStatus::Working;
-		assert!(matches!(mgr.restart_for_prompt(&session, "p"), Err(AppError::Conflict(_))));
+		assert!(matches!(
+			mgr.restart_for_prompt(&session, "p", later(), 15),
+			Err(AppError::Conflict(_))
+		));
 		// Not working, but its turn never finished: not at its prompt either.
 		*mgr.terminals.get(&id).unwrap().status.lock() = TerminalStatus::WaitingInput;
-		assert!(matches!(mgr.restart_for_prompt(&session, "p"), Err(AppError::Conflict(_))));
+		assert!(matches!(
+			mgr.restart_for_prompt(&session, "p", later(), 15),
+			Err(AppError::Conflict(_))
+		));
 		assert!(!mgr.terminals.get(&id).unwrap().killed.load(Ordering::Relaxed));
 		mgr.kill(&id).unwrap();
 	}
