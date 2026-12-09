@@ -1,10 +1,21 @@
-import type { AgentId } from '@factorai/types';
+import type { AgentId, GitWorktree } from '@factorai/types';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import { checkoutContaining } from '@hooks/useWorktrees';
+import { isWithin } from '@lib/paths';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
 import { useTerminalStore } from '@store/terminalStore';
+
+/**
+ * The branch checked out at exactly `path`, compared as paths (a trailing
+ * separator, a Windows drive's case; ADR-0074), never a checkout around it.
+ */
+export function worktreeBranch(worktrees: readonly GitWorktree[], path: string): string | null {
+	const w = checkoutContaining(worktrees, path);
+	return w && isWithin(w.path, path) ? w.branch : null;
+}
 
 /**
  * "Continue with…" (specs/05-features.md F53, ADR-0150): hand a session over to
@@ -39,7 +50,7 @@ export function useContinueSession(
 						queryFn: () => cmd.gitWorktrees(root),
 					})
 					.catch(() => []);
-				const branch = worktrees.find((w) => w.path === h.worktree)?.branch ?? null;
+				const branch = worktreeBranch(worktrees, h.worktree);
 				store.pinWorktree(h.sessionId, h.worktree, branch);
 				void cmd
 					.setSessionWorktree(h.sessionId, root, h.worktree)

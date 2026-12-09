@@ -59,6 +59,7 @@ import {
 	FolderInput,
 	FolderOutput,
 	FolderPlus,
+	Loader2,
 	Pin,
 	PinOff,
 	Plus,
@@ -854,8 +855,11 @@ function SessionRow({
 	const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
 	const continueWith = useContinueSession(projectId, projectPath);
 	const others = useInstalledAgents().filter((a) => a !== session.agent);
-	// Why a hand-off was refused, on the row for a few seconds: the menu has
-	// closed by then, as for a failed pin (F53).
+	// A hand-off in flight, then why it was refused (F53). Shown on the row and
+	// under it, because the menu has closed by the time the core answers; the
+	// refusal stays until dismissed, since a busy agent (`Conflict`) is a reason
+	// the user has to read, not a flash.
+	const [continuing, setContinuing] = useState(false);
 	const [continueFailed, setContinueFailed] = useState<string | null>(null);
 
 	const title = session.title.trim() || session.id.slice(0, 8);
@@ -887,11 +891,13 @@ function SessionRow({
 
 	async function continueSession(agent: AgentId) {
 		setContinueFailed(null);
+		setContinuing(true);
 		try {
 			await continueWith(session.id, agent);
 		} catch (e) {
 			setContinueFailed(formatError(e));
-			setTimeout(() => setContinueFailed(null), 4000);
+		} finally {
+			setContinuing(false);
 		}
 	}
 
@@ -966,15 +972,12 @@ function SessionRow({
 								className="size-3.5 shrink-0 text-destructive"
 							/>
 						)}
-						{continueFailed && (
-							<span
-								data-testid={`continue-session-failed-${session.id}`}
-								title={continueFailed}
-								role="img"
-								aria-label={continueFailed}
-							>
-								<X className="size-3.5 shrink-0 text-destructive" />
-							</span>
+						{continuing && (
+							<Loader2
+								data-testid={`continue-session-pending-${session.id}`}
+								aria-label="Continuing…"
+								className="size-3.5 shrink-0 motion-safe:animate-spin"
+							/>
 						)}
 						{mark && (
 							// Smaller than the standalone dot: down a column of nested rows the
@@ -1021,11 +1024,11 @@ function SessionRow({
 							{others.length > 0 && (
 								<ContextMenuSub>
 									<ContextMenuSubTrigger
-										disabled={mark?.status === 'working'}
+										disabled={mark?.status === 'working' || continuing}
 										data-testid={`continue-session-${session.id}`}
 									>
 										<CornerUpRight />
-										Continue with
+										{continuing ? 'Continuing…' : 'Continue with'}
 										{mark?.status === 'working' && (
 											<span className="text-muted-foreground text-xs">· agent is working</span>
 										)}
@@ -1060,6 +1063,22 @@ function SessionRow({
 					)}
 				</ContextMenuContent>
 			</ContextMenu>
+			{continueFailed && (
+				<div
+					role="alert"
+					data-testid={`continue-session-failed-${session.id}`}
+					className={`flex items-start gap-1 py-1 pr-2 ${pad} text-destructive text-xs`}
+				>
+					<span className="min-w-0 flex-1 break-words">Could not continue: {continueFailed}</span>
+					<IconButton
+						aria-label="Dismiss"
+						className="shrink-0"
+						onClick={() => setContinueFailed(null)}
+					>
+						<X />
+					</IconButton>
+				</div>
+			)}
 
 			{/* Always asks. This is the only action in the app that removes the
 			    user's own work, and the row it starts from is one pixel of travel

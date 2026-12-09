@@ -1145,6 +1145,8 @@ interface TestFixture {
 	handoff?: HandoffResult;
 	/** What `session.handoffOrigin` answers, by session id (F53). */
 	handoffOrigins?: Record<string, HandoffOrigin>;
+	/** Make `session.handoff` reject with this `AppError`, as a busy source does. */
+	handoffFails?: { kind: string; message: string };
 	searchHits?: SearchHit[];
 	/** What `list_running_subagents` answers, for every session (F23). */
 	runningSubagents?: RunningSubagent[];
@@ -2575,6 +2577,7 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 				? fx?.delegationRequest
 				: null) as unknown as T;
 		case 'session_handoff':
+			if (fx?.handoffFails) throw fx.handoffFails;
 			return (fx?.handoff ?? {
 				sessionId: fx?.newSessionId ?? '00000000-0000-4000-8000-000000000000',
 				agent: args?.agent,

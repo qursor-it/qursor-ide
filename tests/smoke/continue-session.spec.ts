@@ -117,4 +117,78 @@ test.describe('continue a session with another agent', () => {
 		await expect(trigger).toContainText('agent is working');
 		expect(await calls(page, 'session_handoff')).toHaveLength(0);
 	});
+
+	test('@smoke a refused hand-off says why, under the row', async ({ page }) => {
+		await installMockBridge(page, {
+			...fixture(),
+			handoffFails: { kind: 'Conflict', message: 'the agent is answering a permission prompt' },
+		});
+		await openRowMenu(page);
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		await page.getByTestId(`continue-session-${SESSION_ID}-codex`).click();
+
+		const alert = page.getByRole('alert').filter({ hasText: 'Could not continue' });
+		await expect(alert).toContainText('permission prompt');
+		await expect(page).not.toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
+		await alert.getByRole('button', { name: 'Dismiss' }).click();
+		await expect(alert).toHaveCount(0);
+	});
+
+	test('@smoke a worktree source pins the new session to that checkout', async ({ page }) => {
+		const root = '/home/alice/code/foo';
+		const wt = '/home/alice/code/foo-wt';
+		const base = fixture();
+		await installMockBridge(page, {
+			...base,
+			handoff: { ...base.handoff!, cwd: wt, worktree: `${wt}/` },
+			gitWorktrees: {
+				[root]: [
+					{
+						path: root,
+						name: null,
+						branch: 'main',
+						head: 'a',
+						isMain: true,
+						locked: false,
+						prunable: false,
+						exists: true,
+					},
+					{
+						path: wt,
+						name: 'foo-wt',
+						branch: 'feat/x',
+						head: 'b',
+						isMain: false,
+						locked: false,
+						prunable: false,
+						exists: true,
+					},
+				],
+			},
+		});
+		await openRowMenu(page);
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		await page.getByTestId(`continue-session-${SESSION_ID}-codex`).click();
+
+		await expect(page).toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
+		await expect
+			.poll(async () => (await calls(page, 'set_session_worktree'))[0]?.args)
+			.toEqual({ sessionId: NEW_ID, projectPath: root, path: `${wt}/` });
+		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBeGreaterThan(0);
+		const opts = (await calls(page, 'terminal_spawn'))[0]?.args?.opts as { cwd?: string };
+		expect(opts.cwd).toBe(wt);
+	});
+
+	test('@smoke an OpenCode session has no Continue with', async ({ page }) => {
+		const base = fixture();
+		const [session] = base.sessionsByProject?.[FOO_ID] ?? [];
+		await installMockBridge(page, {
+			...base,
+			opencodeCli: base.codexCli,
+			sessionsByProject: { [FOO_ID]: [{ ...session!, agent: 'opencode' }] },
+		});
+		await openRowMenu(page);
+		await expect(page.getByTestId(`pin-session-${SESSION_ID}`)).toBeVisible();
+		await expect(page.getByTestId(`continue-session-${SESSION_ID}`)).toHaveCount(0);
+	});
 });

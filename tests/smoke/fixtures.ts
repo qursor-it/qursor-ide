@@ -151,6 +151,8 @@ export interface TestFixture {
 	handoff?: import('@factorai/types').HandoffResult;
 	/** What `session.handoffOrigin` answers, by session id (F53). */
 	handoffOrigins?: Record<string, import('@factorai/types').HandoffOrigin>;
+	/** Make `session.handoff` reject with this `AppError` (F53). */
+	handoffFails?: { kind: string; message: string };
 	searchHits?: SearchHit[];
 	/** What `list_running_subagents` answers (F23). */
 	runningSubagents?: RunningSubagent[];
