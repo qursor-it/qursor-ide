@@ -9579,9 +9579,11 @@ the phones it allowed and marks any other as "Paired without this desktop". The 
 is this desktop's own (local storage, by server, each phone by id and key
 fingerprint); it is compared with the host's live phones each time a window
 connects to the host, and whenever a phone pairs. A phone not on it raises a
-warning with Revoke; a host this desktop has no list for yet raises one notice
-instead, and **Phones…** marks the phones and offers **Keep these phones**,
-which makes the host's live phones the list. Deleting the server forgets it.
+warning with Revoke, once the host is reviewed: until **Keep these phones** or a
+check that finds nothing missing, phones paired before the list existed raise
+one notice instead. **Phones…** marks the phones not on the list and offers
+**Keep these phones**, which adds the live phones it shows. A pairing whose
+answer is lost stays on the list by its key. Deleting the server forgets it.
 
 **Methods (M1, host core).** Desk: `phone.status`, `phone.listen {bind, port}`,
 `phone.offer {role, scopes, hostName, endpoints, teammateInput?}` →
