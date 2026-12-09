@@ -52,6 +52,7 @@ use crate::services::agent_tools::{
 	self, delegations::Delegations, AgentTools, AgentToolsServer, DelegationTools,
 };
 use crate::services::event_sink::{CoreEvent, EventSink};
+use crate::services::handoff;
 use crate::services::ide::protocol::{self, Mcp, Mention};
 use crate::services::ide::scope;
 use crate::services::ide::server::IdeServer;
@@ -361,6 +362,11 @@ pub struct SessionAdoptedEvent {
 	pub provisional: String,
 	pub adopted: String,
 	pub project_id: String,
+	/// The agent named a session factorai started under an id it minted
+	/// (Codex, OpenCode): the same conversation under its real id. `false` for
+	/// a Claude `/clear`, which moves to a new conversation. Core-only.
+	#[serde(skip)]
+	pub same_conversation: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -2188,12 +2194,7 @@ impl TerminalManager {
 	/// transcript would end before the work does. A session with no live PTY is
 	/// found by its profile's agent first, then by every other agent's store,
 	/// since a session that never ran here has no handle to say which it is.
-	pub fn handoff_source(
-		&self,
-		project_id: &str,
-		session_id: &str,
-		folder: &Path,
-	) -> AppResult<HandoffSource> {
+	pub fn handoff_source(&self, project_id: &str, session_id: &str) -> AppResult<HandoffSource> {
 		let live = self
 			.terminals
 			.iter()
@@ -2213,7 +2214,7 @@ impl TerminalManager {
 			let transcript = self
 				.locate_transcript(agent, &h.store_dir, &id)
 				.map(|(path, _)| path)
-				.or_else(|| claude_in_folder(agent, &h.store_dir, &h.cwd, &id))
+				.or_else(|| claude_anywhere(agent, &h.store_dir, &id))
 				.ok_or_else(no_transcript)?;
 			return Ok(HandoffSource { agent, transcript, cwd: Some(h.cwd.clone()) });
 		}
@@ -2224,7 +2225,7 @@ impl TerminalManager {
 			if let Some(transcript) = self
 				.locate_transcript(agent, &store, session_id)
 				.map(|(path, _)| path)
-				.or_else(|| claude_in_folder(agent, &store, folder, session_id))
+				.or_else(|| claude_anywhere(agent, &store, session_id))
 			{
 				return Ok(HandoffSource { agent, transcript, cwd: None });
 			}
@@ -2233,26 +2234,26 @@ impl TerminalManager {
 	}
 
 	/// How many bytes of first message a handoff (F53) may put in this agent's
-	/// argv, and whether it must be one line. Linux caps one argument at
+	/// argv, and how that argv carries it. Linux caps one argument at
 	/// 128 KiB; Windows caps the whole command line at 32,767 characters, and a
 	/// `.cmd` shim runs through PowerShell and then `cmd.exe`, which caps a line
 	/// at 8,191 and ends the command at a line feed (`agent_cli::launch_command`).
 	#[cfg(not(windows))]
-	pub fn handoff_limits(&self, _agent: &AgentDescriptor) -> (usize, bool) {
-		(64_000, false)
+	pub fn handoff_limits(&self, _agent: &AgentDescriptor) -> (usize, handoff::Shape) {
+		(64_000, handoff::Shape::Plain)
 	}
 
 	/// See the Unix twin above.
 	#[cfg(windows)]
-	pub fn handoff_limits(&self, agent: &AgentDescriptor) -> (usize, bool) {
+	pub fn handoff_limits(&self, agent: &AgentDescriptor) -> (usize, handoff::Shape) {
 		let bin = self.binary_override.clone().or_else(|| {
 			let configured = self.user_binary.as_ref().and_then(|cb| cb(agent.id));
 			find_agent_binary(agent, configured.as_deref()).ok()
 		});
 		if bin.as_deref().is_some_and(crate::services::agent_cli::is_batch_wrapper) {
-			(6_000, true)
+			(6_000, handoff::Shape::BatchShim)
 		} else {
-			(24_000, false)
+			(24_000, handoff::Shape::WindowsExe)
 		}
 	}
 
@@ -3779,6 +3780,8 @@ fn adopt_session(
 	// `/clear`, and the renderer and the delegations know it by the last one.
 	let Some(provisional) = handle.effective_id() else { return };
 
+	let same_conversation = handle.agent.is_some_and(|a| a.id_source != IdSource::Ours)
+		&& handle.session_id.as_deref() == Some(provisional.as_str());
 	*handle.adopted.lock() = Some(adopted.clone());
 	info!(%id, %provisional, %adopted, "session adopted its agent's id");
 	on_adopted(SessionAdoptedEvent {
@@ -3786,6 +3789,7 @@ fn adopt_session(
 		provisional,
 		adopted,
 		project_id: handle.project_id.clone(),
+		same_conversation,
 	});
 }
 
@@ -3798,16 +3802,11 @@ pub struct HandoffSource {
 	pub cwd: Option<PathBuf>,
 }
 
-/// A Claude transcript under the folder it was started in, for a session the
-/// index has not recorded yet (so `resume_cwd` has nothing to go on).
-fn claude_in_folder(
-	agent: &AgentDescriptor,
-	store: &Path,
-	folder: &Path,
-	session_id: &str,
-) -> Option<PathBuf> {
-	let path = claude::transcript_path(store, folder, session_id);
-	(agent.id == agents::CLAUDE && path.is_file()).then_some(path)
+/// A Claude transcript wherever the store holds it: for a session the index
+/// has not recorded yet, or one Claude moved into a worktree it entered, where
+/// `resume_cwd` has nothing to go on (the same fallback a spawn's probe uses).
+fn claude_anywhere(agent: &AgentDescriptor, store: &Path, session_id: &str) -> Option<PathBuf> {
+	(agent.id == agents::CLAUDE).then(|| claude::find_transcript(store, session_id)).flatten()
 }
 
 /// Whether a spawn emits an initial `Working` event (F32): a Claude agent that
@@ -6051,8 +6050,7 @@ mod tests {
 		let (mgr, _data, _exit) = make_manager();
 		let id = idle_claude(&mgr);
 		let sid = opts(80, 24).session_id;
-		let folder = Path::new("/");
-		let busy = |mgr: &TerminalManager| matches!(mgr.handoff_source("p", &sid, folder), Err(AppError::Conflict(m)) if m == "Claude Code is still working; continue when its turn ends");
+		let busy = |mgr: &TerminalManager| matches!(mgr.handoff_source("p", &sid), Err(AppError::Conflict(m)) if m == "Claude Code is still working; continue when its turn ends");
 		assert!(!busy(&mgr));
 		mgr.terminals.get(&id).unwrap().hooks.lock().open_request = true;
 		assert!(busy(&mgr));

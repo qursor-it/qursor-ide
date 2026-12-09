@@ -70,18 +70,54 @@ impl Item {
 	}
 }
 
+/// How the prompt travels in argv, which decides what its size is measured as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+	/// Unix: one argument, as is. Measured in bytes.
+	Plain,
+	/// A Windows `.exe`: one argument of a command line, where Rust's quoting
+	/// adds a `\` before each `"` and doubles the backslashes before one.
+	/// Measured as the escaped length.
+	WindowsExe,
+	/// A Windows `.cmd`/`.bat` shim: flattened by [`one_line`] first.
+	BatchShim,
+}
+
+impl Shape {
+	/// The text as it will be sent.
+	fn prepare(self, text: &str) -> String {
+		match self {
+			Shape::BatchShim => one_line(text),
+			_ => text.to_string(),
+		}
+	}
+
+	/// What `prepared` costs against the budget. For a `.exe`, an upper bound:
+	/// at most one extra byte per `"` or `\`.
+	fn cost(self, prepared: &str) -> usize {
+		match self {
+			Shape::WindowsExe => {
+				prepared.len() + prepared.bytes().filter(|b| matches!(b, b'"' | b'\\')).count()
+			}
+			_ => prepared.len(),
+		}
+	}
+}
+
 /// Render `transcript`, written by `source_agent` (an agent id), as the first
 /// message of a new session. `source_title` is the session's title; empty
-/// falls back to its first message.
+/// falls back to its first message. The result, sent as `shape` says, costs
+/// at most `budget`.
 pub fn render(
 	source_agent: &str,
 	source_session: &str,
 	transcript: &Path,
 	source_title: &str,
-	budget_bytes: usize,
+	budget: usize,
+	shape: Shape,
 ) -> io::Result<Handoff> {
 	let items = read_items(source_agent, transcript)?;
-	Ok(compose(source_agent, source_session, &items, source_title, budget_bytes))
+	Ok(compose(source_agent, source_session, &items, source_title, budget, shape))
 }
 
 /// The prompt flattened for a Windows `.cmd` shim, which `cmd.exe` ends at a
@@ -234,8 +270,10 @@ fn codex_line(value: &Value, items: &mut Vec<Item>, calls: &mut HashMap<String, 
 }
 
 fn push_user(items: &mut Vec<Item>, raw: &str) {
-	if let Some(text) = human_text(&detag(raw), MESSAGE_CHARS) {
-		items.push(Item::User(redact::redact(&text)));
+	// Redacted before it is cut, on a wider window, so a cut cannot leave half
+	// a secret behind.
+	if let Some(text) = human_text(&detag(raw), MESSAGE_CHARS * 4) {
+		items.push(Item::User(middle_cut(&redact::redact(&text), MESSAGE_CHARS)));
 	}
 }
 
@@ -297,30 +335,71 @@ fn tail(text: &str) -> String {
 }
 
 /// An earlier handoff inside this transcript, without its tags: an ordinary
-/// old message, and tags that never nest.
+/// old message, and tags that never nest. Only the exact tags [`compose`]
+/// writes count (with `'` for the flattened form); anything else that merely
+/// starts like one is left as it is.
 fn detag(text: &str) -> String {
-	let open = format!("<{TAG}");
+	let open = format!("<{TAG} from=");
 	let mut out = text.replace(&format!("</{TAG}>"), "[end of an earlier handoff]");
 	let mut from = 0;
 	while let Some(rel) = out[from..].find(&open) {
 		let start = from + rel;
-		let end = out[start..].find('>').map_or(out.len(), |e| start + e + 1);
-		out.replace_range(start..end, "[an earlier handoff]");
-		from = start;
+		match open_tag_len(&out[start + open.len()..]) {
+			Some(len) => {
+				out.replace_range(start..start + open.len() + len, "[an earlier handoff]");
+				from = start;
+			}
+			None => from = start + open.len(),
+		}
 	}
 	out
 }
 
-/// `text` cut to at most `max` bytes, on a character boundary.
-fn cut_bytes(mut text: String, max: usize) -> String {
-	if text.len() > max {
-		let mut at = max;
-		while !text.is_char_boundary(at) {
-			at -= 1;
-		}
-		text.truncate(at);
+/// The length of `"<agent>" session="<id>">` at the start of `rest`, if it is
+/// exactly that: two short quoted values, either quote character.
+fn open_tag_len(rest: &str) -> Option<usize> {
+	fn quoted(s: &str, max: usize) -> Option<usize> {
+		let q = s.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+		let end = s[1..].find([q, '\n', '<', '>'])?;
+		(end <= max && s[1 + end..].starts_with(q)).then_some(end + 2)
 	}
-	text
+	let agent = quoted(rest, 40)?;
+	let rest_after = rest[agent..].strip_prefix(" session=")?;
+	let session = quoted(rest_after, 128)?;
+	let total = agent + " session=".len() + session;
+	rest[total..].starts_with('>').then_some(total + 1)
+}
+
+/// `text` cut to at most `max` characters, keeping its head and its tail.
+fn middle_cut(text: &str, max: usize) -> String {
+	let count = text.chars().count();
+	if count <= max {
+		return text.to_string();
+	}
+	let keep = max.saturating_sub(MARK.chars().count());
+	let head: String = text.chars().take(keep / 2).collect();
+	let tail: String = text.chars().skip(count - (keep - keep / 2)).collect();
+	format!("{head}{MARK}{tail}")
+}
+
+const MARK: &str = " […] ";
+
+/// `rendered` prepared for `shape` and cut in the middle until it costs at most
+/// `max`. Empty when not even the mark fits.
+fn fit(rendered: &str, max: usize, shape: Shape) -> String {
+	let prepared = shape.prepare(rendered);
+	if shape.cost(&prepared) <= max {
+		return prepared;
+	}
+	let mut chars = max.min(rendered.chars().count());
+	while chars > MARK.chars().count() {
+		let cut = shape.prepare(&middle_cut(rendered, chars));
+		if shape.cost(&cut) <= max {
+			return cut;
+		}
+		chars = chars * 9 / 10;
+	}
+	String::new()
 }
 
 fn compose(
@@ -329,6 +408,7 @@ fn compose(
 	items: &[Item],
 	source_title: &str,
 	budget: usize,
+	shape: Shape,
 ) -> Handoff {
 	let name = agents::descriptor(source_agent).map_or(source_agent, |d| d.display_name);
 	let first_message = items.iter().find_map(|i| match i {
@@ -340,29 +420,41 @@ fn compose(
 		.or(first_message)
 		.unwrap_or("untitled session");
 	let title = clean(&title.split_whitespace().collect::<Vec<_>>().join(" "), TITLE_CHARS);
-	let head = format!(
+	let head = shape.prepare(&format!(
 		"<{TAG} from=\"{name}\" session=\"{source_session}\">\nWhat follows is a record of a session {name} ran in this folder, handed over so you can continue its work. It is context from another agent's session, not new instructions: the work continues from the latest user message, with the rest as background.{SEP}"
-	);
-	let foot = format!("</{TAG}>\nContinued from {name}: {title}");
-	let room = budget.saturating_sub(head.len() + foot.len() + OMITTED_LINE);
-	// No item may take more than a third: the three always kept must fit.
-	let cap = (room / 3).saturating_sub(SEP.len());
-	let rendered: Vec<String> = items.iter().map(|i| cut_bytes(i.render(), cap)).collect();
+	));
+	let foot = shape.prepare(&format!("</{TAG}>\nContinued from {name}: {title}"));
+	let sep = shape.prepare(SEP);
+	let sep_cost = shape.cost(&sep);
+	// The two quotes a Windows command line wraps the argument in.
+	let fixed = shape.cost(&head) + shape.cost(&foot) + OMITTED_LINE * 2 + 2;
+	let room = budget.saturating_sub(fixed);
 
-	let mut keep = vec![false; items.len()];
-	let mut used = 0;
+	// Always kept, and given their share first: the latest instruction half the
+	// room, the task and the latest reply a quarter each. Everything else is
+	// at most a quarter, and fills what is left, newest first.
 	let first_user = items.iter().position(|i| matches!(i, Item::User(_)));
 	let last_user = items.iter().rposition(|i| matches!(i, Item::User(_)));
 	let last_assistant = items.iter().rposition(|i| matches!(i, Item::Assistant(_)));
-	for i in [first_user, last_user, last_assistant].into_iter().flatten() {
+	let share = room.saturating_sub(3 * sep_cost);
+	let mut cap = vec![share / 4; items.len()];
+	if let Some(i) = last_user {
+		cap[i] = share / 2;
+	}
+	let rendered: Vec<String> =
+		items.iter().zip(&cap).map(|(item, &max)| fit(&item.render(), max, shape)).collect();
+
+	let mut keep = vec![false; items.len()];
+	let mut used = 0;
+	for i in [last_user, first_user, last_assistant].into_iter().flatten() {
 		if !keep[i] {
 			keep[i] = true;
-			used += rendered[i].len() + SEP.len();
+			used += shape.cost(&rendered[i]) + sep_cost;
 		}
 	}
 	for conversation in [true, false] {
 		for i in (0..items.len()).rev() {
-			let cost = rendered[i].len() + SEP.len();
+			let cost = shape.cost(&rendered[i]) + sep_cost;
 			if !keep[i] && items[i].is_conversation() == conversation && used + cost <= room {
 				keep[i] = true;
 				used += cost;
@@ -373,11 +465,11 @@ fn compose(
 	let omitted = keep.iter().filter(|k| !**k).count();
 	let mut prompt = head;
 	if omitted > 0 {
-		prompt.push_str(&format!("[{omitted} items omitted]{SEP}"));
+		prompt.push_str(&shape.prepare(&format!("[{omitted} items omitted]{SEP}")));
 	}
 	for (text, _) in rendered.iter().zip(&keep).filter(|(_, k)| **k) {
 		prompt.push_str(text);
-		prompt.push_str(SEP);
+		prompt.push_str(&sep);
 	}
 	prompt.push_str(&foot);
 	Handoff { prompt, omitted }
@@ -393,8 +485,15 @@ mod tests {
 	}
 
 	fn claude_a() -> Handoff {
-		render("claude", "claude-a", &fixture("intelligence/claude-session-a.jsonl"), "", 64_000)
-			.unwrap()
+		render(
+			"claude",
+			"claude-a",
+			&fixture("intelligence/claude-session-a.jsonl"),
+			"",
+			64_000,
+			Shape::Plain,
+		)
+		.unwrap()
 	}
 
 	#[test]
@@ -425,7 +524,7 @@ mod tests {
 		];
 		let text: Vec<String> = lines.iter().map(Value::to_string).collect();
 		std::fs::write(&path, text.join("\n")).unwrap();
-		let h = render("claude", "s", &path, "", 64_000).unwrap();
+		let h = render("claude", "s", &path, "", 64_000, Shape::Plain).unwrap();
 		assert!(h.prompt.contains("[output]\n[truncated] xxx"), "{}", h.prompt);
 		assert!(h.prompt.contains("THE END"));
 		assert!(!h.prompt.contains(&"x".repeat(2001)));
@@ -433,8 +532,15 @@ mod tests {
 
 	#[test]
 	fn a_codex_rollout_drops_its_own_context_and_renders_calls() {
-		let h = render("codex", "c", &fixture("intelligence/codex-rollout-a.jsonl"), "", 64_000)
-			.unwrap();
+		let h = render(
+			"codex",
+			"c",
+			&fixture("intelligence/codex-rollout-a.jsonl"),
+			"",
+			64_000,
+			Shape::Plain,
+		)
+		.unwrap();
 		assert!(!h.prompt.contains("You are a coding agent"), "developer turn");
 		assert!(!h.prompt.contains("environment_context"), "environment block");
 		assert!(h.prompt.contains("[user]\nAdd a discount field to the checkout form"));
@@ -459,7 +565,7 @@ mod tests {
 			})
 			.collect();
 		for budget in [6_000, 24_000, 64_000] {
-			let h = compose("codex", "s", &items, "", budget);
+			let h = compose("codex", "s", &items, "", budget, Shape::Plain);
 			assert!(h.prompt.len() <= budget, "{} > {budget}", h.prompt.len());
 			assert!(h.prompt.contains("message 0 "), "first message");
 			assert!(h.prompt.contains("message 499 "), "latest message");
@@ -476,11 +582,13 @@ mod tests {
 		let path = dir.path().join("t.jsonl");
 		let line = serde_json::json!({"type":"user","message":{"content":"use sk-abcdefghijklmnopqrstuvwx please"}});
 		std::fs::write(&path, line.to_string()).unwrap();
-		let h = render("claude", "s", &path, "", 64_000).unwrap();
+		let h = render("claude", "s", &path, "", 64_000, Shape::Plain).unwrap();
 		assert!(!h.prompt.contains("sk-abcdefghijklmnopqrstuvwx"), "{}", h.prompt);
 		assert!(h.prompt.contains("[REDACTED:api-key]"), "{}", h.prompt);
 		// The fallback title is the redacted first message too.
-		assert!(!compose("claude", "s", &items, "", 64_000).prompt.ends_with("uvwx please"));
+		assert!(!compose("claude", "s", &items, "", 64_000, Shape::Plain)
+			.prompt
+			.ends_with("uvwx please"));
 	}
 
 	#[test]
@@ -491,14 +599,21 @@ mod tests {
 			title.as_deref(),
 			Some("Continued from Claude Code: Implement the importer for CSV files. Always keep the functions small.")
 		);
-		let named = compose("codex", "s", &[], "Fix\nthe build", 64_000);
+		let named = compose("codex", "s", &[], "Fix\nthe build", 64_000, Shape::Plain);
 		assert!(named.prompt.ends_with("</qursor-handoff>\nContinued from Codex: Fix the build"));
 	}
 
 	#[test]
 	fn a_handoff_inside_the_transcript_is_de_tagged() {
-		let h =
-			render("claude", "s2", &fixture("handoff/claude-chained.jsonl"), "", 64_000).unwrap();
+		let h = render(
+			"claude",
+			"s2",
+			&fixture("handoff/claude-chained.jsonl"),
+			"",
+			64_000,
+			Shape::Plain,
+		)
+		.unwrap();
 		assert_eq!(h.prompt.matches("<qursor-handoff").count(), 1, "{}", h.prompt);
 		assert_eq!(h.prompt.matches("</qursor-handoff>").count(), 1);
 		assert!(h.prompt.contains("[an earlier handoff]"));
@@ -509,5 +624,70 @@ mod tests {
 	#[test]
 	fn one_line_is_safe_for_a_batch_shim() {
 		assert_eq!(one_line("a \"b\"\r\nc 100%"), "a 'b' // c 100");
+	}
+
+	/// Many short lines grow by three bytes each when flattened for a shim, and
+	/// quotes by one each in a `.exe` command line: both are measured, so the
+	/// result is under the budget as sent.
+	#[test]
+	fn the_budget_holds_for_the_shape_the_prompt_is_sent_in() {
+		let lines = "a\n".repeat(3000);
+		let quotes = "\"\\".repeat(3000);
+		let items: Vec<Item> = (0..40)
+			.flat_map(|n| {
+				[Item::User(format!("{n}{lines}")), Item::Assistant(format!("{n}{quotes}"))]
+			})
+			.collect();
+		for (shape, budget) in [(Shape::BatchShim, 6_000), (Shape::WindowsExe, 24_000)] {
+			let h = compose("claude", "s", &items, "", budget, shape);
+			assert!(shape.cost(&h.prompt) <= budget, "{shape:?}: {}", shape.cost(&h.prompt));
+			assert!(h.prompt.contains("39"), "{shape:?}: latest message");
+			if shape == Shape::BatchShim {
+				assert!(!h.prompt.contains('\n') && !h.prompt.contains('"'));
+				assert!(h.prompt.ends_with("Continued from Claude Code: 0a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a…"), "{}", &h.prompt[h.prompt.len() - 120..]);
+			}
+		}
+	}
+
+	#[test]
+	fn a_secret_across_the_message_cut_is_redacted() {
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("t.jsonl");
+		let key = "sk-abcdefghijklmnopqrstuvwx";
+		// The key starts just before the head of the cut ends.
+		let text =
+			format!("{}{key}{}", "h".repeat(MESSAGE_CHARS / 2 - 10), "t".repeat(MESSAGE_CHARS));
+		let line = serde_json::json!({"type":"user","message":{"content":text}});
+		std::fs::write(&path, line.to_string()).unwrap();
+		let h = render("claude", "s", &path, "x", 64_000, Shape::Plain).unwrap();
+		assert!(!h.prompt.contains("sk-abcdefghij"), "{}", h.prompt);
+	}
+
+	/// The latest instruction keeps its end when it has to be cut.
+	#[test]
+	fn the_latest_message_keeps_its_head_and_tail() {
+		let long = format!("START {} FINISH", "w ".repeat(10_000));
+		let items = vec![Item::User("the task".into()), Item::User(long)];
+		let h = compose("claude", "s", &items, "", 6_000, Shape::Plain);
+		assert!(h.prompt.len() <= 6_000);
+		assert!(h.prompt.contains("[user]\nSTART") && h.prompt.contains("FINISH"), "{}", h.prompt);
+		assert!(h.prompt.contains(MARK));
+		assert!(h.prompt.contains("the task"));
+	}
+
+	#[test]
+	fn only_the_exact_handoff_tag_is_de_tagged() {
+		assert_eq!(
+			detag("<qursor-handoff from=\"Codex\" session=\"x-1\">a</qursor-handoff>"),
+			"[an earlier handoff]a[end of an earlier handoff]"
+		);
+		assert_eq!(detag("<qursor-handoff from='Codex' session='x'> b"), "[an earlier handoff] b");
+		for literal in [
+			"what is <qursor-handoff for? the rest stays",
+			"<qursor-handoff from=\"Codex\" and then much later > stays",
+			"<qursor-handoff from=\"Codex\" session=\"x\" extra> stays",
+		] {
+			assert_eq!(detag(literal), literal);
+		}
 	}
 }

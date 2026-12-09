@@ -804,7 +804,7 @@ impl Shared {
 						.with(|conn| crate::services::workspace::project_path(conn, &project_id))?;
 					let target = crate::agents::descriptor(&agent)
 						.ok_or_else(|| AppError::InvalidInput(format!("unknown agent {agent}")))?;
-					let source = terminals.handoff_source(&project_id, &session_id, &folder)?;
+					let source = terminals.handoff_source(&project_id, &session_id)?;
 					if source.agent.id == target.id {
 						return Err(AppError::InvalidInput(format!(
 							"this session already runs in {}",
@@ -812,21 +812,21 @@ impl Shared {
 						)));
 					}
 					let from_bytes = std::fs::metadata(&source.transcript).map_or(0, |m| m.len());
-					let title = sessions::title(&db, &session_id).unwrap_or_default();
-					let (budget, one_line) = terminals.handoff_limits(target);
-					let mut rendered = handoff::render(
+					let title = sessions::title(&db, &session_id)?.unwrap_or_default();
+					let (budget, shape) = terminals.handoff_limits(target);
+					let rendered = handoff::render(
 						source.agent.id,
 						&session_id,
 						&source.transcript,
 						&title,
 						budget,
+						shape,
 					)
 					.map_err(|e| {
 						AppError::Process(format!("could not read the transcript: {e}"))
 					})?;
-					if one_line {
-						rendered.prompt = handoff::one_line(&rendered.prompt);
-					}
+					// Recorded before the renderer spawns: a spawn that then fails
+					// leaves a row for an id no session ever took, which nothing lists.
 					let id = terminals.next_session_id(&project_id, &folder, Some(&agent), true)?;
 					sessions::record_handoff(
 						&db,
