@@ -41,11 +41,21 @@ const SILENCE: Duration = Duration::from_secs(20);
 const MAX_PENDING: usize = 16;
 /// The most a phone's logical message may be: a pasted line, a request.
 const MAX_FROM_PHONE: usize = 256 * 1024;
+/// The first message is a proof, well under this.
+const MAX_FIRST: usize = 4 * 1024;
+/// What may wait to be written to one phone: bounds pongs to a peer that never
+/// reads. A sealed message is at most `MAX_MESSAGE`; the sink waits for room.
+const MAX_WRITE_BUFFER: usize = 4 * MAX_MESSAGE;
+/// A refusal is sent once, and given no longer than this.
+const REFUSE_FOR: Duration = Duration::from_secs(1);
 
 pub(super) const BAD_PROOF: u16 = 4001;
 pub(super) const TIMEOUT: u16 = 4002;
 pub(super) const GONE: u16 = 4003;
 pub(super) const OFFER: u16 = 4004;
+/// Something failed on the host (its key, its database): try again later. Never
+/// "pair again", so a passing failure does not unpair a phone.
+pub(super) const RETRY: u16 = 4011;
 
 type Sink = SplitSink<WebSocketStream<TcpStream>, Message>;
 type Stream = SplitStream<WebSocketStream<TcpStream>>;
@@ -92,6 +102,7 @@ pub(super) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	let mut config = WebSocketConfig::default();
 	config.max_message_size = Some(MAX_MESSAGE);
 	config.max_frame_size = Some(MAX_MESSAGE);
+	config.max_write_buffer_size = MAX_WRITE_BUFFER;
 	let Ok(Ok(ws)) =
 		tokio::time::timeout(HANDSHAKE, accept_hdr_async_with_config(stream, check, Some(config)))
 			.await
@@ -100,12 +111,12 @@ pub(super) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	};
 	let (mut sink, mut stream) = ws.split();
 	let signed_in = tokio::time::timeout(HANDSHAKE, sign_in(&shared, &mut sink, &mut stream)).await;
+	drop(pending);
 	let (transport, session, device) = match signed_in {
 		Ok(Ok(done)) => done,
 		Ok(Err((code, transport))) => return refuse(&mut sink, transport, code).await,
 		Err(_) => return refuse(&mut sink, None, TIMEOUT).await,
 	};
-	drop(pending);
 	run(shared, sink, stream, transport, session, device).await;
 }
 
@@ -118,7 +129,7 @@ async fn sign_in(
 	sink: &mut Sink,
 	stream: &mut Stream,
 ) -> Result<(Mutex<TransportState>, Arc<Session>, phones::Device), Refused> {
-	let (private, _) = shared.phone.key().map_err(|_| (GONE, None))?;
+	let (private, _) = shared.phone.key().map_err(|_| (RETRY, None))?;
 	let mut hs = noise::responder(&shared.host_id, &private).map_err(|_| (BAD_PROOF, None))?;
 	let mut buf = vec![0u8; MAX_MESSAGE];
 	let first = next_binary(stream).await.ok_or((BAD_PROOF, None))?;
@@ -132,7 +143,7 @@ async fn sign_in(
 	sink.send(Message::Binary(buf[..n].to_vec().into())).await.map_err(|_| (BAD_PROOF, None))?;
 	let hash = hs.get_handshake_hash().to_vec();
 	let transport = Mutex::new(hs.into_transport_mode().map_err(|_| (BAD_PROOF, None))?);
-	let mut joiner = Joiner::new(MAX_FROM_PHONE);
+	let mut joiner = Joiner::new(MAX_FIRST);
 	let msg = loop {
 		let Some(sealed) = next_binary(stream).await else {
 			return Err((BAD_PROOF, Some(transport)));
@@ -156,22 +167,28 @@ async fn sign_in(
 	let db = shared.core.db.clone();
 	let now = chrono::Utc::now().timestamp();
 	let id = device_id.clone();
-	let known = super::blocking(move || db.read(|c| phones::get(c, &id))).await.ok().flatten();
-	let Some(known) = known else { return Err((GONE, Some(transport))) };
+	let known = match super::blocking(move || db.read(|c| phones::get(c, &id))).await {
+		Ok(known) => known,
+		Err(_) => return Err((RETRY, Some(transport))),
+	};
+	// An unknown id fails the proof like a wrong key, so the codes do not tell
+	// a stranger which ids exist; only a device's own key learns "pair again".
 	let sig = B64.decode(sig).unwrap_or_default();
-	if !proof::verify(&known.conn_key, Purpose::Auth, &hash, &[], &sig) {
+	let key = known.as_ref().map_or(&[][..], |d| &d.conn_key[..]);
+	if !proof::verify(key, Purpose::Auth, &hash, &[], &sig) {
 		return Err((BAD_PROOF, Some(transport)));
 	}
+	// Registered before `admit`: a revoke landing after it kicks this session.
+	let session = shared.phone.register(&device_id);
 	let db = shared.core.db.clone();
 	let admitted = super::blocking(move || db.with(|c| phones::admit(c, &device_id, now))).await;
 	let device = match admitted {
 		Ok(Ok(d)) => d,
-		Ok(Err(Refusal::Unknown | Refusal::Revoked | Refusal::Expired)) | Err(_) => {
+		Ok(Err(Refusal::Unknown | Refusal::Revoked | Refusal::Expired)) => {
 			return Err((GONE, Some(transport)))
 		}
+		Err(_) => return Err((RETRY, Some(transport))),
 	};
-	let session =
-		Arc::new(Session { device_id: device.id.clone(), kick: tokio::sync::Notify::new() });
 	Ok((transport, session, device))
 }
 
@@ -215,12 +232,14 @@ async fn refuse(sink: &mut Sink, transport: Option<Mutex<TransportState>>, code:
 		let reason = json!({ "type": "authError", "code": code }).to_string();
 		if let Ok(messages) = seal(&t, &codec::json(&reason)) {
 			for m in messages {
-				let _ = sink.send(m).await;
+				if tokio::time::timeout(REFUSE_FOR, sink.send(m)).await.is_err() {
+					return;
+				}
 			}
 		}
 	}
 	let frame = CloseFrame { code: CloseCode::from(code), reason: "".into() };
-	let _ = sink.send(Message::Close(Some(frame))).await;
+	let _ = tokio::time::timeout(REFUSE_FOR, sink.send(Message::Close(Some(frame)))).await;
 }
 
 async fn run(
@@ -233,9 +252,10 @@ async fn run(
 ) {
 	let (tx, mut rx) = mpsc::unbounded_channel();
 	let client = Arc::new(Client::new(ClientType::Cli, tx, Some(session.clone())));
-	let Some(id) = shared.joined(client.clone()) else { return };
+	// Queued before joining, so no event can reach the phone ahead of it.
 	let ready = json!({ "type": "ready", "hostId": shared.host_id, "version": env!("CARGO_PKG_VERSION"), "device": device });
 	client.send(Message::Text(ready.to_string().into()));
+	let Some(id) = shared.joined(client.clone()) else { return };
 	let mut stop = shared.stop.subscribe();
 	let write = async {
 		while let Some(msg) = rx.recv().await {
@@ -243,7 +263,10 @@ async fn run(
 			let plain = match msg {
 				Message::Text(t) => codec::json(&t),
 				Message::Binary(b) => b.to_vec(),
-				_ => continue,
+				_ => {
+					client.sent(len);
+					continue;
+				}
 			};
 			let Ok(sealed) = seal(&transport, &plain) else { break };
 			for m in sealed {
@@ -275,7 +298,7 @@ async fn run(
 		_ = write => {}
 		_ = read => {}
 		_ = client.dropped() => {}
-		_ = session.kick.notified() => {}
+		_ = session.kicked() => {}
 		_ = stop.wait_for(|s| *s) => {}
 	}
 	client.forget_visible(&shared);

@@ -6,15 +6,15 @@ mod conn;
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicUsize;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use tokio::sync::Notify;
+use tokio::sync::watch;
 use tracing::{info, warn};
 
 use super::client::Client;
@@ -29,6 +29,8 @@ pub const DEFAULT_PORT: u16 = 6768;
 pub const PATH: &str = "/locus/1";
 /// A Tailscale address may not exist yet when the service starts.
 const RETRY_BIND: Duration = Duration::from_secs(30);
+/// A method name longer than any real one is audited as this.
+const MAX_METHOD: usize = 64;
 
 /// Loopback, RFC 1918, Tailscale's 100.64.0.0/10, and IPv6 unique-local
 /// fd00::/8 (Tailscale's fd7a:115c:a1e0::/48 is inside it). Anything else,
@@ -47,26 +49,37 @@ pub(crate) struct Phone {
 	dir: PathBuf,
 	key: Mutex<Option<([u8; 32], [u8; 32])>>,
 	listener: Mutex<Option<Running>>,
+	/// Bumped by every `phone.listen`, so a restore begun before it cannot undo
+	/// the human's newer choice.
+	generation: AtomicU64,
 	/// Connections not authenticated yet.
 	pending: Arc<AtomicUsize>,
+	/// Every phone from its proof on, to close them on a revoke or when the
+	/// listener closes.
+	sessions: Mutex<Vec<Weak<Session>>>,
 }
 
 struct Running {
 	addr: SocketAddr,
-	task: tokio::task::AbortHandle,
+	task: tokio::task::JoinHandle<()>,
 }
 
-impl Drop for Running {
-	fn drop(&mut self) {
-		self.task.abort();
-	}
-}
-
-/// A phone's connection, once its device has signed in.
+/// A phone's connection, from its proof on.
 pub(crate) struct Session {
 	pub(crate) device_id: String,
-	/// Rung to close the connection: a revoke.
-	pub(crate) kick: Notify,
+	/// Set once to close the connection. A `watch`, so a kick that lands before
+	/// the connection waits on it is not lost.
+	kick: watch::Sender<bool>,
+}
+
+impl Session {
+	pub(crate) fn kick(&self) {
+		self.kick.send_replace(true);
+	}
+
+	pub(crate) async fn kicked(&self) {
+		let _ = self.kick.subscribe().wait_for(|k| *k).await;
+	}
 }
 
 impl Phone {
@@ -75,7 +88,9 @@ impl Phone {
 			dir: core_dir,
 			key: Mutex::new(None),
 			listener: Mutex::new(None),
+			generation: AtomicU64::new(0),
 			pending: Arc::default(),
+			sessions: Mutex::default(),
 		}
 	}
 
@@ -88,6 +103,36 @@ impl Phone {
 		let k = super::record::phone_host_key(&self.dir)?;
 		*key = Some(k);
 		Ok(k)
+	}
+
+	pub(crate) fn register(&self, device_id: &str) -> Arc<Session> {
+		let session =
+			Arc::new(Session { device_id: device_id.to_string(), kick: watch::channel(false).0 });
+		let mut sessions = self.sessions.lock();
+		sessions.retain(|w| w.strong_count() > 0);
+		sessions.push(Arc::downgrade(&session));
+		session
+	}
+
+	/// Closes every phone of `device_id`, or every phone with `None`.
+	pub(crate) fn kick(&self, device_id: Option<&str>) {
+		for s in self.sessions.lock().iter().filter_map(Weak::upgrade) {
+			if device_id.is_none_or(|id| s.device_id == id) {
+				s.kick();
+			}
+		}
+	}
+
+	/// Closes the listener and every phone on it. Waits for the accept task to
+	/// end: an abort alone frees the socket later, and the same port would still
+	/// be taken.
+	async fn close(&self) {
+		let running = self.listener.lock().take();
+		if let Some(r) = running {
+			r.task.abort();
+			let _ = r.task.await;
+		}
+		self.kick(None);
 	}
 }
 
@@ -106,12 +151,17 @@ struct ListenParams {
 
 impl Shared {
 	/// `phone.status`.
-	fn phone_status(&self) -> AppResult<Value> {
+	async fn phone_status(&self) -> AppResult<Value> {
+		if !self.service {
+			return Ok(json!({ "available": false, "listening": false }));
+		}
 		let addr = self.phone.listener.lock().as_ref().map(|r| r.addr);
 		let (_, public) = self.phone.key()?;
 		let db = self.core.db.clone();
-		let (cap, choice) = db.read(|c| Ok((phones::cap(c)?, phones::listen_choice(c)?)))?;
+		let (cap, choice) =
+			blocking(move || db.read(|c| Ok((phones::cap(c)?, phones::listen_choice(c)?)))).await?;
 		Ok(json!({
+			"available": true,
 			"listening": addr.is_some(),
 			"bind": addr.map(|a| a.ip().to_string()).or(choice.as_ref().map(|c| c.0.clone())),
 			"port": addr.map(|a| a.port()).or(choice.map(|c| c.1)),
@@ -121,17 +171,18 @@ impl Shared {
 	}
 
 	/// `phone.listen {bind, port}`: opens the listener there and remembers it;
-	/// `bind: null` closes it.
+	/// `bind: null` closes it and every phone on it.
 	async fn phone_listen(self: &Arc<Self>, params: Value) -> AppResult<Value> {
 		if !self.service {
 			return Err(AppError::InvalidInput("phones connect only to a server's core".into()));
 		}
 		let p: ListenParams = parse(params)?;
+		self.phone.generation.fetch_add(1, Ordering::SeqCst);
 		let db = self.core.db.clone();
 		let Some(bind) = p.bind else {
-			self.phone.listener.lock().take();
+			self.phone.close().await;
 			blocking(move || db.with(|c| phones::set_listen_choice(c, None))).await?;
-			return self.phone_status();
+			return self.phone_status().await;
 		};
 		let ip: IpAddr =
 			bind.parse().map_err(|_| AppError::InvalidInput(format!("not an address: {bind}")))?;
@@ -141,43 +192,50 @@ impl Shared {
 			)));
 		}
 		self.phone.key()?;
+		// The old one first, so the same address and port can be bound again.
+		self.phone.close().await;
 		let listener = TcpListener::bind((ip, p.port.unwrap_or(DEFAULT_PORT))).await?;
 		let port = self.install(listener)?;
 		let choice = ip.to_string();
 		blocking(move || db.with(|c| phones::set_listen_choice(c, Some((&choice, port))))).await?;
-		self.phone_status()
+		self.phone_status().await
 	}
 
 	fn install(self: &Arc<Self>, listener: TcpListener) -> AppResult<u16> {
 		let addr = listener.local_addr()?;
-		let task = tokio::spawn(accept(listener, self.clone())).abort_handle();
+		let task = tokio::spawn(accept(listener, self.clone()));
 		*self.phone.listener.lock() = Some(Running { addr, task });
 		info!(%addr, "phone listener open");
 		Ok(addr.port())
 	}
 
-	/// At start: the listener the human chose, retried until its address exists.
+	/// At start: the listener the human chose, retried until its address exists,
+	/// unless a `phone.listen` comes first.
 	pub(crate) fn restore_phone_listener(self: &Arc<Self>) {
 		if !self.service {
 			return;
 		}
 		let shared = self.clone();
+		let generation = shared.phone.generation.load(Ordering::SeqCst);
 		tokio::spawn(async move {
 			let mut stop = shared.stop.subscribe();
+			let current = || shared.phone.generation.load(Ordering::SeqCst) == generation;
 			loop {
 				let db = shared.core.db.clone();
 				let Ok(Some((bind, port))) = db.read(phones::listen_choice) else { return };
 				let Ok(ip) = bind.parse::<IpAddr>() else { return };
-				if !bind_allowed(ip) || shared.phone.listener.lock().is_some() {
+				if !bind_allowed(ip) || !current() {
 					return;
 				}
 				match TcpListener::bind((ip, port)).await {
-					Ok(listener) => {
+					// Checked again after the await, under no lock a listen needs.
+					Ok(listener) if current() => {
 						if let Err(error) = shared.install(listener) {
 							warn!(%error, "phone listener not opened");
 						}
 						return;
 					}
+					Ok(_) => return,
 					Err(error) => {
 						warn!(%error, %ip, port, "phone listener not opened yet; retrying")
 					}
@@ -197,7 +255,7 @@ impl Shared {
 		params: Value,
 	) -> Option<AppResult<Value>> {
 		Some(match method {
-			"phone.status" => self.phone_status(),
+			"phone.status" => self.phone_status().await,
 			"phone.listen" => self.phone_listen(params).await,
 			_ => return None,
 		})
@@ -225,7 +283,7 @@ impl Shared {
 					.and_then(|d| d.ok_or_else(|| AppError::NotFound("device".into())))
 					.and_then(super::to_value)
 			}
-			other => Err(AppError::NotFound(format!("method {other}"))),
+			other => Err(AppError::NotFound(format!("method {}", short(other)))),
 		};
 		let outcome = match &result {
 			Ok(_) => "ok".to_string(),
@@ -238,7 +296,7 @@ impl Shared {
 					.unwrap_or_default()
 			),
 		};
-		let method = method.to_string();
+		let method = short(method).to_string();
 		let now = chrono::Utc::now().timestamp();
 		if let Err(error) =
 			blocking(move || db.with(|c| phones::audit(c, &id, &method, &outcome, now))).await
@@ -249,13 +307,26 @@ impl Shared {
 	}
 }
 
+/// A method name as audited: one longer than any real name is not kept.
+fn short(method: &str) -> &str {
+	if method.len() <= MAX_METHOD {
+		method
+	} else {
+		"(too long)"
+	}
+}
+
 async fn accept(listener: TcpListener, shared: Arc<Shared>) {
+	let mut stop = shared.stop.subscribe();
 	loop {
-		match listener.accept().await {
-			Ok((stream, _)) => {
-				tokio::spawn(conn::serve(stream, shared.clone()));
-			}
-			Err(error) => warn!(%error, "phone accept failed"),
+		tokio::select! {
+			_ = stop.wait_for(|s| *s) => return,
+			accepted = listener.accept() => match accepted {
+				Ok((stream, _)) => {
+					tokio::spawn(conn::serve(stream, shared.clone()));
+				}
+				Err(error) => warn!(%error, "phone accept failed"),
+			},
 		}
 	}
 }
@@ -289,6 +360,7 @@ mod tests {
 			"fe80::1",
 			"fc00::1",
 			"169.254.1.1",
+			"::ffff:10.0.0.5",
 		] {
 			assert!(!bind_allowed(no.parse().unwrap()), "{no}");
 		}

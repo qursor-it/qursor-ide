@@ -260,9 +260,56 @@ async fn a_revoked_or_unknown_device_is_told_to_pair_again() {
 	let mut p = phone(&host, port).await;
 	p.auth(&id, Purpose::Auth).await;
 	assert_eq!(p.next().await.unwrap()["code"], 4003);
+	// An unknown id fails like a wrong key: the codes do not tell a stranger
+	// which ids exist.
 	let mut p = phone(&host, port).await;
 	p.auth("nobody", Purpose::Auth).await;
-	assert_eq!(p.next().await.unwrap()["code"], 4003);
+	assert_eq!(p.next().await.unwrap()["code"], 4001);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn closing_the_listener_closes_its_phones_and_it_opens_again_on_the_same_port() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let id = pair(&host, Scopes::full_control());
+	let mut p = phone(&host, port).await;
+	p.auth(&id, Purpose::Auth).await;
+	assert_eq!(p.next().await.unwrap()["type"], "ready");
+	let r = desk(&mut host, "phone.listen", json!({"bind": null})).await;
+	assert_eq!(r["result"]["listening"], false, "{r}");
+	assert!(p.next().await.is_err(), "the phone is closed with the listener");
+	let again = desk(&mut host, "phone.listen", json!({"bind":"127.0.0.1","port":port})).await;
+	assert_eq!(again["result"]["port"], port, "{again}");
+	let again = desk(&mut host, "phone.listen", json!({"bind":"127.0.0.1","port":port})).await;
+	assert_eq!(again["result"]["listening"], true, "the same address twice: {again}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn silent_connections_cannot_hold_the_listener_shut() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let id = pair(&host, Scopes::full_control());
+	let mut idle = Vec::new();
+	for _ in 0..16 {
+		let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+		let req = format!("ws://127.0.0.1:{port}/locus/1").into_client_request().unwrap();
+		idle.push(tokio_tungstenite::client_async(req, stream).await.unwrap().0);
+	}
+	// The seventeenth is closed at once, before its websocket handshake.
+	let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+	let req = format!("ws://127.0.0.1:{port}/locus/1").into_client_request().unwrap();
+	assert!(tokio_tungstenite::client_async(req, stream).await.is_err());
+	// The silent ones time out (4002) and free their places.
+	for ws in &mut idle {
+		match tokio::time::timeout(Duration::from_secs(15), ws.next()).await.unwrap() {
+			Some(Ok(Message::Close(Some(f)))) => assert_eq!(u16::from(f.code), 4002),
+			other => panic!("expected a close: {other:?}"),
+		}
+	}
+	tokio::time::sleep(Duration::from_millis(100)).await;
+	let mut p = phone(&host, port).await;
+	p.auth(&id, Purpose::Auth).await;
+	assert_eq!(p.next().await.unwrap()["type"], "ready");
 }
 
 #[tokio::test(flavor = "multi_thread")]
