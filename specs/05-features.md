@@ -9667,3 +9667,38 @@ the server's shell". Exit codes: 2 bad arguments, 3 a core holds the lock but
 cannot be reached or has a stale record, 4 the database is missing or not
 migrated, 1 anything else (a core older than the command refuses it: restart
 the core).
+
+## F53 — Continue a session with another agent
+
+**What.** A session can continue with another agent: Claude Code, Codex or
+OpenCode, whichever are installed (ADR-0150). The new session starts in the
+same project and folder, with a summary of the old one as its first message.
+The old session is not changed and can be resumed as before.
+
+- **Where.** The session row's menu, "Continue with", lists the installed agents
+  other than the session's own. It is hidden for an OpenCode session (its
+  transcript is not read, ADR-0118). While the agent is working or waits for an
+  answer, the items are disabled and say why; the core refuses with `Conflict`.
+- **What crosses.** The core reads the source transcript (Claude's JSONL,
+  Codex's rollout) and renders a handoff: the first message, the latest
+  message from each side, then as much of the rest as fits, newest first, shown
+  oldest first, with the count left out. Tool output keeps its last 2,000
+  characters, tool input 300. Secrets are redacted. The budget is the command
+  line: 64,000 bytes (about 16k tokens) on macOS and Linux, less on Windows.
+- **Folder.** The source's live folder, else its worktree (pinned to the new
+  session too, F21), else the project.
+- **Marker.** The new session's title is "Continued from <Agent>: <title>", and
+  a strip above it says "Continued from <Agent> · Back to <title>", with a link.
+- **Logins.** Each agent uses its own login and the project's profile for it
+  (F30, F50). Qursor passes no credential.
+- **Not here.** Not from the phone (F52) and not on a host's sessions
+  (ADR-0136). Switching back to an earlier agent starts a new session with the
+  whole handoff; sending only what changed is a later slice.
+
+**Methods.** `session.handoff {projectId, sessionId, agent}` →
+`{sessionId, agent, prompt, cwd, worktree, omitted}`; errors `Conflict` (still
+working), `InvalidInput` (no transcript, OpenCode source, same agent).
+`session.handoffOrigin {sessionId}` → `{fromSessionId, fromAgent, createdAt}`
+or `null`. The renderer starts the target with `prompt` as `initialPrompt`
+(ADR-0078). Stored in `session_handoffs` (migration 9011).
+

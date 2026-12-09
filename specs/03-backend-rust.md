@@ -1084,6 +1084,19 @@ session's transcript when the agent enters one of its own worktrees
 directory it left; probing only those read a messaged session as unmessaged,
 and `+` kept reopening it until a restart.
 
+### Handoffs (F53, ADR-0150)
+
+`session.handoff` renders a source session's transcript into the first message
+of a new session of another agent. The rendering is a pure module,
+`services::handoff`, over `services::transcript_text` (what counts as a human
+message, a Codex command and its result) and `services::redact` (both moved
+from the desktop's intelligence extractor, which uses them from here). The
+transcript is found by the same probe a spawn uses (config dir from the
+profile, Claude's folder through `resume_cwd`, Codex's rollout). The relation
+is a `session_handoffs` row (migration 9011), carried when a Codex or OpenCode
+id is adopted, like a worktree pin. A source whose terminal is working or has
+an open request is refused with `Conflict`.
+
 ### `find_claude_binary()` — three-tier discovery
 
 *Generalised 2026-09-22 (F30 § "Spawn"): `find_agent_binary(descriptor,
