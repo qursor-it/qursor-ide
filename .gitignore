@@ -23,6 +23,8 @@ apps/desktop/dist/
 apps/mobile/src-tauri/gen/schemas/
 # The Rust library `tauri android build` copies in for the APK.
 apps/mobile/src-tauri/gen/android/app/src/main/jniLibs/
+# Kotlin's build cache, which Gradle leaves beside buildSrc.
+apps/mobile/src-tauri/gen/android/**/.kotlin/
 
 # Editors / OS
 .DS_Store
