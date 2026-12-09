@@ -31,6 +31,7 @@ use tracing::{debug, warn};
 
 use super::pairing::{Allowed, NotClaimed, Redeem};
 use super::{Session, Shared, PATH};
+use crate::error::AppError;
 use crate::protocol::messages::{ClientMsg, ClientType, ServerMsg};
 use crate::server::client::Client;
 use crate::services::phones::{self, Refusal};
@@ -390,6 +391,26 @@ fn on_message(shared: &Arc<Shared>, client: &Arc<Client>, message: &[u8]) {
 	match serde_json::from_slice::<ClientMsg>(rest) {
 		Ok(ClientMsg::Ping) => client.reply(&ServerMsg::Pong),
 		Ok(ClientMsg::Request { request_id, method, params }) => {
+			let Some(session) = client.phone.clone() else { return };
+			// Before a task exists, so a flood costs neither tasks nor database
+			// writes: one audit row per run of refusals (ADR-0139 §7).
+			let slot = match session.admit() {
+				Ok(slot) => slot,
+				Err(first) => {
+					let error =
+						AppError::Conflict("too many requests from this phone; slow down".into());
+					client.reply(&ServerMsg::RpcError { request_id, error });
+					if first {
+						let shared = shared.clone();
+						tokio::spawn(async move {
+							shared
+								.phone_audit_row(&session.device_id, &method, "denied:rate".into())
+								.await;
+						});
+					}
+					return;
+				}
+			};
 			let (shared, client) = (shared.clone(), client.clone());
 			tokio::spawn(async move {
 				let reply = match shared.phone_rpc(&client, &method, params).await {
@@ -397,6 +418,7 @@ fn on_message(shared: &Arc<Shared>, client: &Arc<Client>, message: &[u8]) {
 					Err(error) => ServerMsg::RpcError { request_id, error },
 				};
 				client.reply(&reply);
+				drop(slot);
 			});
 		}
 		Ok(ClientMsg::Hello { .. }) | Err(_) => debug!("ignored a phone message"),

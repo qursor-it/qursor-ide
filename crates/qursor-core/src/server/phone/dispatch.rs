@@ -53,11 +53,13 @@ const BURST: f64 = 40.0;
 pub(super) struct Bucket {
 	tokens: f64,
 	at: Instant,
+	/// Refusing since the last call it let through.
+	refusing: bool,
 }
 
 impl Bucket {
 	pub(super) fn new() -> Bucket {
-		Bucket { tokens: BURST, at: Instant::now() }
+		Bucket { tokens: BURST, at: Instant::now(), refusing: false }
 	}
 
 	/// Takes one token; false when none is left.
@@ -69,7 +71,14 @@ impl Bucket {
 			return false;
 		}
 		self.tokens -= 1.0;
+		self.refusing = false;
 		true
+	}
+
+	/// True for the first refusal of a run only, so a flood leaves one audit
+	/// row, not one per request.
+	pub(super) fn first_refusal(&mut self) -> bool {
+		!std::mem::replace(&mut self.refusing, true)
 	}
 }
 
@@ -105,9 +114,13 @@ mod tests {
 	#[test]
 	fn the_bucket_allows_a_burst_then_the_rate() {
 		let start = Instant::now();
-		let mut b = Bucket { tokens: BURST, at: start };
+		let mut b = Bucket { tokens: BURST, at: start, refusing: false };
 		assert_eq!((0..50).filter(|_| b.take(start)).count(), 40);
 		assert!(b.take(start + Duration::from_millis(60)), "one token back after 50 ms");
 		assert!(!b.take(start + Duration::from_millis(60)));
+		assert!(b.first_refusal());
+		assert!(!b.first_refusal(), "one audit row per run of refusals");
+		assert!(b.take(start + Duration::from_secs(1)));
+		assert!(b.first_refusal(), "a new run after a call went through");
 	}
 }

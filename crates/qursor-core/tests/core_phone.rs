@@ -11,7 +11,7 @@ use locus_wire::codec::{self, Joiner};
 use locus_wire::noise::{self, MAX_MESSAGE};
 use locus_wire::p256::ecdsa::SigningKey;
 use locus_wire::proof::{self, Purpose};
-use locus_wire::scopes::Scopes;
+use locus_wire::scopes::{Scope, Scopes};
 use locus_wire::snow::TransportState;
 use qursor_core::server::{self, Config, Server, Service};
 use qursor_core::services::phones::{self, NewDevice, Role};
@@ -345,10 +345,14 @@ async fn a_phone_with_another_host_key_cannot_finish_the_handshake() {
 
 /// A second desk connection, with its own events.
 async fn second_desk(host: &Host) -> Ws {
+	desk_of(host, "app").await
+}
+
+async fn desk_of(host: &Host, client_type: &str) -> Ws {
 	let stream = TcpStream::connect(("127.0.0.1", host.server.port)).await.unwrap();
 	let req = format!("ws://127.0.0.1:{}/", host.server.port).into_client_request().unwrap();
 	let mut ws = tokio_tungstenite::client_async(req, stream).await.unwrap().0;
-	let hello = json!({"type":"hello","secret":host.server.secret,"clientId":"t2","clientType":"app",
+	let hello = json!({"type":"hello","secret":host.server.secret,"clientId":"t2","clientType":client_type,
 		"protocolVersion":1,"appVersion":"test","capabilities":[]});
 	ws.send(Message::Text(hello.to_string().into())).await.unwrap();
 	next_json(&mut ws).await;
@@ -747,6 +751,10 @@ async fn a_phone_can_revoke_itself_and_is_rate_limited() {
 		}
 	}
 	assert!(limited >= 15, "{limited} of 60 refused");
+	let audit = desk(&mut host, "phone.audit", json!({"deviceId": id})).await;
+	let rows = audit["result"].as_array().unwrap();
+	let rate = rows.iter().filter(|r| r["result"] == "denied:rate").count();
+	assert!((1..limited).contains(&rate), "{rate} rate rows for {limited} refusals");
 	tokio::time::sleep(Duration::from_secs(1)).await;
 	let r = p.call(2, "device.revokeSelf", json!({})).await;
 	assert_eq!(r["type"], "response", "{r}");
@@ -754,4 +762,42 @@ async fn a_phone_can_revoke_itself_and_is_rate_limited() {
 	let mut again = phone(&host, port).await;
 	again.auth(&id, Purpose::Auth).await;
 	assert_eq!(again.next().await.unwrap()["code"], 4003);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_app_sees_or_changes_the_phones() {
+	let host = start(true).await;
+	let mut cli = desk_of(&host, "cli").await;
+	for (n, m) in
+		["phone.devices", "phone.audit", "phone.revoke", "phone.listen"].iter().enumerate()
+	{
+		let r = request_on(&mut cli, 10 + n as u64, m, json!({})).await;
+		assert_eq!(r["error"]["kind"], "Unauthenticated", "{m}: {r}");
+	}
+	let r = request_on(&mut cli, 20, "phone.status", json!({})).await;
+	assert_eq!(r["type"], "response", "{r}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_scopes_close_the_phone_and_typing_needs_input() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let id = pair(&host, Scopes::of(&[Scope::Read, Scope::Lifecycle]));
+	let mut p = signed_in(&host, port, &id).await;
+	let spawn = json!({"sessionId": "s", "cwd": "/tmp", "cols": 80, "rows": 24,
+		"initialPrompt": "run rm -rf ~"});
+	let r = p.call(2, "terminal.spawn", spawn).await;
+	assert_eq!(r["error"]["kind"], "Unauthenticated", "a first message is typing: {r}");
+	let r =
+		desk(&mut host, "phone.setScopes", json!({"deviceId": id, "scopes": ["read", "answer"]}))
+			.await;
+	assert_eq!(r["type"], "response", "{r}");
+	assert!(p.next().await.is_err(), "new scopes close the phone");
+	let mut p = signed_in(&host, port, &id).await;
+	let r = p
+		.call(3, "agentTerminal.answer", json!({"id": "x", "allow": true, "command": "rm -rf ~"}))
+		.await;
+	assert_eq!(r["error"]["kind"], "Unauthenticated", "an edited command is typing: {r}");
+	let r = p.call(4, "terminal.spawn", json!({"sessionId": "s", "cols": 80, "rows": 24})).await;
+	assert_eq!(r["error"]["kind"], "Unauthenticated", "lifecycle was taken away: {r}");
 }

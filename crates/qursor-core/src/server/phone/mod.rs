@@ -7,6 +7,7 @@ mod desk;
 mod dispatch;
 mod pairing;
 
+use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -35,6 +36,8 @@ pub const PATH: &str = "/locus/1";
 const RETRY_BIND: Duration = Duration::from_secs(30);
 /// A method name longer than any real one is audited as this.
 const MAX_METHOD: usize = 64;
+/// Calls of one connection running at once; more are refused, not queued.
+const MAX_IN_FLIGHT: usize = 16;
 
 /// Loopback, RFC 1918, Tailscale's 100.64.0.0/10, and IPv6 unique-local
 /// fd00::/8 (Tailscale's fd7a:115c:a1e0::/48 is inside it). Anything else,
@@ -61,6 +64,10 @@ pub(crate) struct Phone {
 	/// Every phone from its proof on, to close them on a revoke or when the
 	/// listener closes.
 	sessions: Mutex<Vec<Weak<Session>>>,
+	/// One per device, not per connection, so a reconnect or a second
+	/// connection does not refill it (ADR-0139 §7). Bounded by the paired
+	/// devices that signed in since the core started.
+	buckets: Mutex<HashMap<String, Arc<Mutex<dispatch::Bucket>>>>,
 	offers: Mutex<pairing::Offers>,
 }
 
@@ -76,7 +83,8 @@ pub(crate) struct Session {
 	/// either closes the connection, and the phone signs in again with the new
 	/// ones (as Orca's credential revision does).
 	scopes: Mutex<Scopes>,
-	bucket: Mutex<dispatch::Bucket>,
+	bucket: Arc<Mutex<dispatch::Bucket>>,
+	in_flight: AtomicUsize,
 	/// Set once to close the connection. A `watch`, so a kick that lands before
 	/// the connection waits on it is not lost.
 	kick: watch::Sender<bool>,
@@ -99,9 +107,34 @@ impl Session {
 		*self.scopes.lock() = scopes;
 	}
 
+	/// A slot for one call: `Err(true)` for the first refusal of a run, which
+	/// is audited, `Err(false)` for the rest, which are not.
+	pub(crate) fn admit(self: &Arc<Self>) -> Result<InFlight, bool> {
+		if self.in_flight.fetch_add(1, Ordering::AcqRel) >= MAX_IN_FLIGHT {
+			self.in_flight.fetch_sub(1, Ordering::AcqRel);
+			return Err(self.bucket.lock().first_refusal());
+		}
+		let slot = InFlight(self.clone());
+		let mut bucket = self.bucket.lock();
+		if bucket.take(std::time::Instant::now()) {
+			Ok(slot)
+		} else {
+			Err(bucket.first_refusal())
+		}
+	}
+
 	/// Whether this event goes to this phone.
 	pub(crate) fn sees(&self, event_visible_to_phones: bool) -> bool {
 		event_visible_to_phones && self.scopes().has(Scope::Read)
+	}
+}
+
+/// A call of a phone's that is running; ends when dropped.
+pub(crate) struct InFlight(Arc<Session>);
+
+impl Drop for InFlight {
+	fn drop(&mut self) {
+		self.0.in_flight.fetch_sub(1, Ordering::AcqRel);
 	}
 }
 
@@ -114,6 +147,7 @@ impl Phone {
 			generation: AtomicU64::new(0),
 			pending: Arc::default(),
 			sessions: Mutex::default(),
+			buckets: Mutex::default(),
 			offers: Mutex::new(pairing::Offers::new()),
 		}
 	}
@@ -133,7 +167,13 @@ impl Phone {
 		let session = Arc::new(Session {
 			device_id: device_id.to_string(),
 			scopes: Mutex::new(Scopes::NONE),
-			bucket: Mutex::new(dispatch::Bucket::new()),
+			bucket: self
+				.buckets
+				.lock()
+				.entry(device_id.to_string())
+				.or_insert_with(|| Arc::new(Mutex::new(dispatch::Bucket::new())))
+				.clone(),
+			in_flight: AtomicUsize::new(0),
 			kick: watch::channel(false).0,
 		});
 		let mut sessions = self.sessions.lock();
@@ -280,19 +320,11 @@ impl Shared {
 		method: &str,
 		params: Value,
 	) -> Option<AppResult<Value>> {
-		// Only an app may change what can reach this host. `clientType` is
-		// self-declared, so this is friction against an agent that holds the
+		// Only an app may see or change what can reach this host. `clientType`
+		// is self-declared, so this is friction against an agent that holds the
 		// core's secret, not a boundary: the server's user is trusted (ADR-0142).
-		let changes =
-			matches!(
-				method,
-				"phone.listen"
-					| "phone.offer" | "phone.cancelOffer"
-					| "phone.allow" | "phone.revoke"
-					| "phone.setScopes"
-					| "phone.setCap"
-			);
-		if changes && client.client_type != ClientType::App {
+		let desk_only = method != "phone.status" && method.starts_with("phone.");
+		if desk_only && client.client_type != ClientType::App {
 			return Some(Err(AppError::Unauthenticated(format!(
 				"{method} is for the desktop app"
 			))));
@@ -337,7 +369,12 @@ impl Shared {
 					.unwrap_or_default()
 			),
 		});
-		let (db, id) = (self.core.db.clone(), session.device_id.clone());
+		self.phone_audit_row(&session.device_id, method, outcome).await;
+		result
+	}
+
+	pub(crate) async fn phone_audit_row(&self, device_id: &str, method: &str, outcome: String) {
+		let (db, id) = (self.core.db.clone(), device_id.to_string());
 		let method = short(method).to_string();
 		let now = chrono::Utc::now().timestamp();
 		if let Err(error) =
@@ -345,7 +382,6 @@ impl Shared {
 		{
 			warn!(%error, "phone audit row not written");
 		}
-		result
 	}
 
 	/// The call itself, and the audit outcome when it is a refusal.
@@ -354,12 +390,8 @@ impl Shared {
 		client: &Arc<Client>,
 		session: &Arc<Session>,
 		method: &str,
-		params: Value,
+		mut params: Value,
 	) -> (AppResult<Value>, Option<String>) {
-		if !session.bucket.lock().take(std::time::Instant::now()) {
-			let e = AppError::Conflict("too many requests from this phone; slow down".into());
-			return (Err(e), Some("denied:rate".into()));
-		}
 		let Some(scope) = dispatch::scope_of(method) else {
 			let e = AppError::NotFound(format!("method {}", short(method)));
 			return (Err(e), Some("denied:unknown".into()));
@@ -388,6 +420,18 @@ impl Shared {
 		{
 			return refuse("launch a delegated session");
 		}
+		if matches!(method, "terminal.spawn" | "shell.spawn") {
+			// A first message for the agent is typing (ADR-0139 §2).
+			if params.get("initialPrompt").and_then(Value::as_str).is_some_and(|p| !p.is_empty())
+				&& !scopes.has(Scope::Input)
+			{
+				return refuse("send a first message");
+			}
+			// A tab's key is a desk's (ADR-0136): a phone must not take one over.
+			if let Some(p) = params.as_object_mut() {
+				p.remove("clientKey");
+			}
+		}
 		let db = self.core.db.clone();
 		let id = session.device_id.clone();
 		let result = match method {
@@ -396,16 +440,18 @@ impl Shared {
 				.and_then(|d| d.ok_or_else(|| AppError::NotFound("device".into())))
 				.and_then(super::to_value),
 			"device.revokeSelf" => {
+				let who = id.clone();
 				let now = chrono::Utc::now().timestamp();
 				let revoked = blocking(move || {
 					db.with(|c| phones::revoke(c, &id, "revoked by the phone", now))
 				})
 				.await;
-				// After the reply is queued, so the phone learns it worked.
-				let session = session.clone();
+				// After the reply is queued, so the phone learns it worked; every
+				// connection of the device, not only this one.
+				let shared = self.clone();
 				tokio::spawn(async move {
 					tokio::time::sleep(Duration::from_millis(200)).await;
-					session.kick();
+					shared.phone.kick(Some(&who));
 				});
 				revoked.map(|_| Value::Null)
 			}
