@@ -27,7 +27,7 @@ export function Host({ host, go, back }: { host: PairedHost; go: Go; back: () =>
 			action={
 				<IconButton
 					size="md"
-					className="size-11"
+					className="size-12"
 					aria-label="This phone"
 					onClick={() => go({ name: 'device', host })}
 				>

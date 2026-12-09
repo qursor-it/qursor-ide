@@ -18,7 +18,7 @@ export function Page({
 		<div className="flex h-full flex-col bg-background text-foreground">
 			<header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3">
 				{back && (
-					<IconButton size="md" aria-label="Back" onClick={back} className="size-11">
+					<IconButton size="md" aria-label="Back" onClick={back} className="size-12">
 						<ArrowLeft />
 					</IconButton>
 				)}

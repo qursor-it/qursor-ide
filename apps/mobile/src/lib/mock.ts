@@ -2,7 +2,7 @@ import type { CoreClient, CoreStatus } from '@factorai/core-client';
 import type { Bridge, PairedHost } from './bridge';
 
 /** What a test installs on `window.__LOCUS_MOCK__` before the app loads. */
-export interface LocusMock {
+interface LocusMock {
 	hosts?: PairedHost[];
 	fingerprint?: string;
 	/** The host a pairing yields; absent, pairing fails as a real build would. */

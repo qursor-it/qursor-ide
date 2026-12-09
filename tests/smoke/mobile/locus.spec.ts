@@ -110,3 +110,15 @@ test('@smoke the phone unpairs itself after a confirmation', async ({ page }) =>
 	await page.getByRole('button', { name: 'Unpair', exact: true }).click();
 	await expect(page.getByText('No host yet')).toBeVisible();
 });
+
+test('@smoke a host that cannot be told is forgotten here instead', async ({ page }) => {
+	// No `device.revokeSelf` answer: the host refuses, as one that revoked it would.
+	await open(page, { hosts: [HOST], calls: { h1: { 'terminal.list': [] } } });
+	await page.getByRole('button', { name: /build-box/ }).click();
+	await page.getByRole('button', { name: 'This phone' }).click();
+	await page.getByRole('button', { name: 'Unpair this phone' }).click();
+	await page.getByRole('button', { name: 'Unpair', exact: true }).click();
+	await expect(page.getByRole('alert')).toBeVisible();
+	await page.getByRole('button', { name: 'Forget here' }).click();
+	await expect(page.getByText('No host yet')).toBeVisible();
+});

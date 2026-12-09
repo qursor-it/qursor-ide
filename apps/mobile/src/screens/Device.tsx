@@ -17,6 +17,9 @@ export function Device({
 }) {
 	const [device, setDevice] = useState<PhoneDevice>();
 	const [confirming, setConfirming] = useState(false);
+	const [busy, setBusy] = useState(false);
+	/** The host could not be told: forgetting it here is all that is left. */
+	const [stranded, setStranded] = useState(host.pairAgain);
 	const [error, setError] = useState('');
 	useEffect(() => {
 		bridge
@@ -26,12 +29,16 @@ export function Device({
 	}, [host.hostId]);
 
 	const unpair = async () => {
+		setBusy(true);
+		setError('');
 		try {
-			await bridge.client(host.hostId).request('device.revokeSelf');
+			if (!stranded) await bridge.client(host.hostId).request('device.revokeSelf');
 			await bridge.forget(host.hostId);
 			unpaired();
 		} catch (e) {
 			setError(formatError(e));
+			setStranded(true);
+			setBusy(false);
 		}
 	};
 
@@ -57,10 +64,17 @@ export function Device({
 			{confirming ? (
 				<div className="flex flex-col gap-2">
 					<p className="text-sm">
-						Unpair from {host.hostName}? To use it again, pair a new code from the desk.
+						{stranded
+							? `${host.hostName} could not be told. Forget it on this phone? Its desk still lists this phone until revoked there.`
+							: `Unpair from ${host.hostName}? To use it again, pair a new code from the desk.`}
 					</p>
-					<Button variant="destructive" className="h-12" onClick={() => void unpair()}>
-						Unpair
+					<Button
+						variant="destructive"
+						className="h-12"
+						disabled={busy}
+						onClick={() => void unpair()}
+					>
+						{stranded ? 'Forget here' : 'Unpair'}
 					</Button>
 					<Button variant="outline" className="h-12" onClick={() => setConfirming(false)}>
 						Cancel

@@ -1,5 +1,6 @@
+import { formatError } from '@factorai/core-client';
 import { Button, Input, Label } from '@factorai/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { bridge, type PairedHost } from '../lib/bridge';
 import { Page } from './Page';
 
@@ -11,17 +12,24 @@ export function Pair({ back, done }: { back: () => void; done: (host: PairedHost
 	const [fingerprint, setFingerprint] = useState('');
 	const [waiting, setWaiting] = useState(false);
 	const [error, setError] = useState('');
+	// A pairing resolves when the desk decides, maybe after the human left.
+	const left = useRef(false);
 	useEffect(() => {
+		left.current = false;
 		void bridge.fingerprint().then(setFingerprint);
+		return () => {
+			left.current = true;
+		};
 	}, []);
 
 	const pair = async () => {
 		setError('');
 		setWaiting(true);
 		try {
-			done(await bridge.pair(link.trim(), name.trim()));
+			const host = await bridge.pair(link.trim(), name.trim());
+			if (!left.current) done(host);
 		} catch (e) {
-			setError(e instanceof Error ? e.message : String(e));
+			setError(formatError(e));
 			setWaiting(false);
 		}
 	};

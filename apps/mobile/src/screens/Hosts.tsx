@@ -1,3 +1,4 @@
+import { formatError } from '@factorai/core-client';
 import { Button } from '@factorai/ui';
 import { useEffect, useState } from 'react';
 import type { Go } from '../App';
@@ -6,10 +7,21 @@ import { Page, ROW } from './Page';
 
 export function Hosts({ go }: { go: Go }) {
 	const [hosts, setHosts] = useState<PairedHost[]>();
+	const [error, setError] = useState('');
 	useEffect(() => {
-		void bridge.hosts().then(setHosts);
+		bridge.hosts().then(setHosts, (e: unknown) => setError(formatError(e)));
 	}, []);
-	if (!hosts) return <Page title="Locus">{null}</Page>;
+	if (!hosts) {
+		return (
+			<Page title="Locus">
+				{error && (
+					<p className="text-sm text-destructive" role="alert">
+						{error}
+					</p>
+				)}
+			</Page>
+		);
+	}
 	return (
 		<Page title="Locus">
 			{hosts.length === 0 && (

@@ -1,3 +1,4 @@
+import { formatError } from '@factorai/core-client';
 import type { TerminalStatusDto } from '@factorai/types';
 import { Terminal as Xterm } from '@xterm/xterm';
 import { useEffect, useRef } from 'react';
@@ -25,11 +26,9 @@ export function Terminal({
 		let gone = false;
 		void bridge
 			.client(host.hostId)
-			.attach(terminal.id, (bytes) => term.write(bytes), { snapshot: true })
+			.attach(terminal.id, (bytes) => gone || term.write(bytes), { snapshot: true })
 			.then((a) => (gone ? a.detach() : (detach = a.detach)))
-			.catch((e: unknown) =>
-				term.write(`\r\n[could not attach: ${String((e as Error)?.message ?? e)}]`),
-			);
+			.catch((e: unknown) => gone || term.write(`\r\n[could not attach: ${formatError(e)}]`));
 		return () => {
 			gone = true;
 			detach?.();

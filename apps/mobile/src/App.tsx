@@ -7,7 +7,7 @@ import { Hosts } from './screens/Hosts';
 import { Pair } from './screens/Pair';
 import { Terminal } from './screens/Terminal';
 
-export type Screen =
+type Screen =
 	| { name: 'hosts' }
 	| { name: 'pair' }
 	| { name: 'host'; host: PairedHost }
@@ -16,22 +16,24 @@ export type Screen =
 
 export type Go = (next: Screen) => void;
 
-/** A stack of screens on the browser history, so Android's back gesture pops
- *  one rather than closing the app. */
+/** How many screens sit above Hosts, as the history entry records it. */
+const depthOf = (state: unknown) => (state as { depth?: number } | null)?.depth ?? 0;
+
+/** A stack of screens on the browser history, one entry each, so Android's back
+ *  gesture pops one rather than closing the app. */
 export function App() {
 	const [stack, setStack] = useState<Screen[]>([{ name: 'hosts' }]);
 	useEffect(() => {
-		const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
-		window.addEventListener('popstate', back);
-		return () => window.removeEventListener('popstate', back);
+		const moved = (e: PopStateEvent) => setStack((s) => s.slice(0, depthOf(e.state) + 1));
+		window.addEventListener('popstate', moved);
+		return () => window.removeEventListener('popstate', moved);
 	}, []);
 	const go: Go = (next) => {
-		history.pushState(null, '');
-		setStack((s) => [...s, next]);
+		history.pushState({ depth: stack.length }, '');
+		setStack([...stack, next]);
 	};
-	/** Back to the list, e.g. after an unpair: the history keeps its length, and
-	 *  a back from there stays on the list. */
-	const home = () => setStack([{ name: 'hosts' }]);
+	/** Back to the list, e.g. after an unpair, popping the history with it. */
+	const home = () => history.go(-depthOf(history.state));
 	const back = () => history.back();
 
 	const screen = stack[stack.length - 1];
