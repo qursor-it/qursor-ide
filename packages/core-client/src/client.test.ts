@@ -1,6 +1,6 @@
 import type { AppError, ClientMsg, ServerMsg } from '@factorai/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectCore } from './client';
+import { connectCore, type SocketEvents } from './client';
 import { encodeFrame, Op } from './frames';
 
 /** Just enough of a browser WebSocket for the client: handlers, `send`,
@@ -766,5 +766,59 @@ describe('core client', () => {
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(FakeWebSocket.all).toHaveLength(1);
 		expect(client.status().state).toBe('failed');
+	});
+});
+
+describe('a phone session (F52)', () => {
+	/** A transport that signed in before it opened, as the phone's bridge. */
+	function phoneSession() {
+		let on!: SocketEvents;
+		const sent: Array<string | Uint8Array> = [];
+		const client = connectCore(
+			async () => ({ url: 'locus:host-1', secret: '', hostId: 'host-1' }),
+			{
+				phone: true,
+				openSocket: (_ep, events) => {
+					on = events;
+					return { send: (d) => void sent.push(d), close: () => undefined };
+				},
+			},
+		);
+		const json = () =>
+			sent.filter((d) => typeof d === 'string').map((d) => JSON.parse(d) as ClientMsg);
+		return { client, sent, json, events: () => on };
+	}
+
+	it('sends_no_hello_and_is_ready_on_ready', async () => {
+		const { client, json, events } = phoneSession();
+		await flush();
+		events().open();
+		expect(json()).toEqual([]);
+		// The desktop's handshake is not the phone's.
+		events().message(JSON.stringify(SERVER_INFO));
+		expect(client.status().state).toBe('connecting');
+		events().message(
+			JSON.stringify({ type: 'ready', hostId: 'host-1', version: '0.0.0', device: {} }),
+		);
+		expect(client.status().state).toBe('connected');
+		const answer = client.request('terminal.list');
+		await flush();
+		const req = json().find((m) => m.type === 'request');
+		if (req?.type !== 'request') throw new Error('no request sent');
+		events().message(JSON.stringify({ type: 'response', requestId: req.requestId, result: [] }));
+		await expect(answer).resolves.toEqual([]);
+	});
+
+	it('never_sets_terminal_visibility', async () => {
+		const { client, json, events } = phoneSession();
+		client.setVisible('t1', true);
+		await flush();
+		events().open();
+		events().message(
+			JSON.stringify({ type: 'ready', hostId: 'host-1', version: '0.0.0', device: {} }),
+		);
+		client.setVisible('t2', true);
+		await flush();
+		expect(json().filter((m) => m.type === 'request')).toEqual([]);
 	});
 });

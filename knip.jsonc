@@ -64,6 +64,10 @@
 			// Imported by the Tailwind v4 CSS entry, not by any TS file.
 			"ignoreDependencies": ["tailwindcss"]
 		},
+		"packages/core-client": {
+			"entry": ["src/index.ts", "src/**/*.test.ts"],
+			"project": ["src/**/*.ts"]
+		},
 		"packages/types": {
 			"entry": ["src/index.ts"],
 			"project": ["src/**/*.ts"]
