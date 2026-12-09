@@ -891,6 +891,15 @@ nests the same rows under the parent at 12px behind a `↳`. The child shows a
 `h-9` origin strip like Git's and Canvas's. A finished delegate leaves every
 surface: nothing is kept on screen once it has reported (ADR-0125).
 
+### Phone Pairing Code
+
+The pairing dialog's QR code is black on white with a four-module quiet zone,
+224px, on a white tile with 8px padding, in both themes: a scanner needs that
+contrast, so the code is the one surface that ignores the palette. The
+phone's key fingerprint is shown in mono beside Allow, and Allow is the primary
+action only once a phone has scanned (F52). In **Phones…**, Revoke asks a
+second click ("Revoke {name}", destructive) before it runs.
+
 ### Command Palette
 
 A dialog (16px radius, `shadow-popover`) pinned 14% from the top rather than

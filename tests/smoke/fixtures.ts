@@ -125,6 +125,13 @@ export interface TestFixture {
 	/** A server's core as a host (F51), by server id: absent is connected. A
 	 *  `failed` host rejects every request with `{kind, message: error}`. */
 	coreHosts?: Record<string, { state: 'connecting' | 'failed'; error?: string; kind?: string }>;
+	/** A host's phones (F52): what `phone.status`, `phone.devices` and
+	 *  `phone.audit` answer. `phone.allow` answers `devices[0]`. */
+	phones?: {
+		status?: import('@factorai/types').PhoneStatus;
+		devices?: import('@factorai/types').PhoneDevice[];
+		audit?: import('@factorai/types').PhoneAuditRow[];
+	};
 	/** The address book `list_servers` answers with (F45). */
 	serverBook?: ServerBook;
 	/** When set, `server_open_shell` rejects with this host-key fingerprint until

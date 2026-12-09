@@ -765,7 +765,7 @@ async fn a_phone_can_revoke_itself_and_is_rate_limited() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_the_app_sees_or_changes_the_phones() {
+async fn only_the_desktop_sees_or_changes_the_phones() {
 	let host = start(true).await;
 	let mut cli = desk_of(&host, "cli").await;
 	for (n, m) in
@@ -776,6 +776,12 @@ async fn only_the_app_sees_or_changes_the_phones() {
 	}
 	let r = request_on(&mut cli, 20, "phone.status", json!({})).await;
 	assert_eq!(r["type"], "response", "{r}");
+	// A window is the desktop as much as the app is (ADR-0143).
+	let mut window = desk_of(&host, "renderer").await;
+	let r = request_on(&mut window, 21, "phone.devices", json!({})).await;
+	assert_eq!(r["type"], "response", "{r}");
+	let status = request_on(&mut window, 22, "phone.status", json!({})).await;
+	assert!(status["result"]["candidates"].is_array(), "{status}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

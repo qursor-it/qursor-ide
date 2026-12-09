@@ -1113,6 +1113,13 @@ interface TestFixture {
 	/** A server's core as a host (F51), by server id: absent is connected. A
 	 *  `failed` host rejects every request with `{kind, message: error}`. */
 	coreHosts?: Record<string, { state: 'connecting' | 'failed'; error?: string; kind?: string }>;
+	/** A host's phones (F52): what `phone.status`, `phone.devices` and
+	 *  `phone.audit` answer. `phone.allow` answers `devices[0]`. */
+	phones?: {
+		status?: import('@factorai/types').PhoneStatus;
+		devices?: import('@factorai/types').PhoneDevice[];
+		audit?: import('@factorai/types').PhoneAuditRow[];
+	};
 	/** The address book `list_servers` answers with (F45). */
 	serverBook?: ServerBook;
 	serverHostKey?: string;
@@ -2649,6 +2656,45 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 				displayName: 'server',
 				missing: false,
 			} as unknown as T;
+		case 'phone_status':
+			return (fx?.phones?.status ?? {
+				available: true,
+				listening: false,
+				hostKeyFingerprint: 'SHA256:mockhostkey',
+				cap: ['read', 'answer', 'input', 'lifecycle', 'device-self'],
+				candidates: [
+					{ ip: '127.0.0.1', iface: 'lo' },
+					{ ip: '10.0.0.4', iface: 'eth0' },
+					{ ip: '100.101.2.3', iface: 'tailscale0' },
+				],
+			}) as unknown as T;
+		case 'phone_listen':
+			return (args?.bind === null
+				? { available: true, listening: false, candidates: [] }
+				: {
+						available: true,
+						listening: true,
+						bind: args?.bind,
+						port: args?.port ?? 6768,
+						hostKeyFingerprint: 'SHA256:mockhostkey',
+						candidates: [],
+					}) as unknown as T;
+		case 'phone_offer':
+			return {
+				offerId: 'mock-offer',
+				url: 'locus://pair?code=bW9jay1vZmZlcg',
+				expiresAt: Math.floor(Date.now() / 1000) + 600,
+			} as unknown as T;
+		case 'phone_allow':
+			return (args?.allow ? (fx?.phones?.devices?.[0] ?? null) : null) as unknown as T;
+		case 'phone_devices':
+			return (fx?.phones?.devices ?? []) as unknown as T;
+		case 'phone_audit':
+			return (fx?.phones?.audit ?? []) as unknown as T;
+		case 'phone_cancel_offer':
+			return null as unknown as T;
+		case 'phone_revoke':
+			return { revoked: [args?.deviceId] } as unknown as T;
 		case 'sftp_list': {
 			const path = (args?.path as string) || '~';
 			return (fx?.remoteDirs?.[path] ?? { path, entries: [], truncated: false }) as unknown as T;

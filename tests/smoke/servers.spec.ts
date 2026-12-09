@@ -949,4 +949,175 @@ test.describe('servers', () => {
 		await expect(page.getByTestId('server-mode')).toBeVisible();
 		await expect(page.getByTestId('server-tab').filter({ hasText: 'web01 · app' })).toHaveCount(2);
 	});
+
+	// F52: a phone pairs with a host from its menu, and its list has Revoke.
+	const pixel = {
+		id: 'phone-1',
+		name: 'Pixel 8',
+		role: 'owner' as const,
+		scopes: ['read', 'answer', 'input', 'lifecycle', 'device-self'] as const,
+		fingerprint: 'SHA256:phonekey',
+		pairedAt: 1_700_000_000,
+		lastUsedAt: 1_700_000_100,
+		revokedAt: null,
+		revokedReason: null,
+	};
+
+	test('@smoke pairing a phone opens the listener, shows a code and allows the phone', async ({
+		page,
+	}) => {
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			phones: { devices: [{ ...pixel, scopes: [...pixel.scopes] }] },
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-pair-phone');
+		const d = page.getByTestId('pair-phone-dialog');
+		// Tailscale first, by its interface.
+		await expect(d.getByTestId('phone-bind')).toContainText('100.101.2.3 (tailscale0)');
+		await d.getByTestId('phone-listen').click();
+		const [listen] = await calls(page, 'phone_listen');
+		expect(listen.args).toMatchObject({ bind: '100.101.2.3', port: 6768, hostId: 's1' });
+
+		await d.getByTestId('phone-show-code').click();
+		const [offer] = await calls(page, 'phone_offer');
+		expect(offer.args).toMatchObject({
+			role: 'owner',
+			endpoints: ['ws://100.101.2.3:6768/locus/1'],
+			teammateInput: false,
+		});
+		await expect(d.getByTestId('phone-qr').locator('svg')).toBeVisible();
+
+		await page.evaluate(() =>
+			window.__FACTORAI_EMIT__?.('phone:pair-request', {
+				offerId: 'mock-offer',
+				deviceName: 'Pixel 8',
+				fingerprint: 'SHA256:phonekey',
+			}),
+		);
+		await expect(d.getByTestId('phone-pair-request')).toContainText('SHA256:phonekey');
+		await d.getByRole('button', { name: 'Allow' }).click();
+		await expect(d.getByTestId('phone-pair-result')).toHaveText('Pixel 8 is paired.');
+		const [allow] = await calls(page, 'phone_allow');
+		expect(allow.args).toMatchObject({ offerId: 'mock-offer', allow: true });
+		await d.getByRole('button', { name: 'Done' }).click();
+		await expect(d).toHaveCount(0);
+		// Decided: closing does not cancel it.
+		expect(await calls(page, 'phone_cancel_offer')).toHaveLength(0);
+	});
+
+	test('@smoke a phone paired from another desktop is shown with Revoke, one allowed here is not', async ({
+		page,
+	}) => {
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			phones: {
+				status: {
+					available: true,
+					listening: true,
+					bind: '10.0.0.4',
+					port: 6768,
+					cap: ['read', 'answer', 'device-self'],
+					candidates: [],
+				},
+				devices: [{ ...pixel, scopes: ['read', 'answer', 'device-self'] }],
+			},
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-pair-phone');
+		const d = page.getByTestId('pair-phone-dialog');
+		// The owner's preset under the host's cap.
+		await expect(d.getByTestId('phone-scopes')).toHaveText(
+			'It will be able to: read, answer, device-self.',
+		);
+		await d.getByTestId('phone-show-code').click();
+		const [offer] = await calls(page, 'phone_offer');
+		expect(offer.args).toMatchObject({ scopes: ['read', 'answer', 'device-self'] });
+		await expect(d.getByTestId('phone-qr')).toBeVisible();
+		await page.evaluate(() =>
+			window.__FACTORAI_EMIT__?.('phone:pair-request', {
+				offerId: 'mock-offer',
+				deviceName: 'Pixel 8',
+				fingerprint: 'SHA256:phonekey',
+			}),
+		);
+		await d.getByRole('button', { name: 'Allow' }).click();
+		await expect(d.getByTestId('phone-pair-result')).toBeVisible();
+		await d.getByRole('button', { name: 'Done' }).click();
+		const paired = (name: string, fingerprint: string) =>
+			page.evaluate(
+				([n, f]) =>
+					window.__FACTORAI_EMIT__?.('phone:paired', {
+						device: { id: n, name: n, fingerprint: f },
+						allowedBy: 'renderer',
+						at: 0,
+					}),
+				[name, fingerprint],
+			);
+		await paired('Pixel 8', 'SHA256:phonekey');
+		await paired('Stranger', 'SHA256:other');
+		await expect(page.getByText('A phone was paired: Stranger')).toBeVisible();
+		await expect(page.getByText('A phone was paired: Pixel 8')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Revoke' }).click();
+		await expect.poll(async () => (await calls(page, 'phone_revoke')).length).toBe(1);
+		const [revoke] = await calls(page, 'phone_revoke');
+		expect(revoke.args).toMatchObject({ deviceId: 'Stranger', hostId: 's1' });
+	});
+
+	test('@smoke a teammate preset types only by a separate choice, and closing cancels the phone code', async ({
+		page,
+	}) => {
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			phones: {
+				status: { available: true, listening: true, bind: '10.0.0.4', port: 7000, candidates: [] },
+			},
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-pair-phone');
+		const d = page.getByTestId('pair-phone-dialog');
+		await d.getByTestId('phone-role').click();
+		await page.getByRole('option', { name: /teammate/ }).click();
+		await d.getByTestId('phone-show-code').click();
+		const [offer] = await calls(page, 'phone_offer');
+		expect(offer.args).toMatchObject({
+			role: 'teammate',
+			scopes: ['read', 'answer', 'device-self'],
+			endpoints: ['ws://10.0.0.4:7000/locus/1'],
+			teammateInput: false,
+		});
+		await d.getByRole('button', { name: 'Cancel' }).click();
+		await expect(d).toHaveCount(0);
+		await expect.poll(async () => (await calls(page, 'phone_cancel_offer')).length).toBe(1);
+	});
+
+	test('@smoke the phones list shows activity and revokes after a second click', async ({
+		page,
+	}) => {
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			phones: {
+				devices: [{ ...pixel, scopes: [...pixel.scopes] }],
+				audit: [
+					{ id: 1, at: 1_700_000_100, deviceId: 'phone-1', method: 'terminal.list', result: 'ok' },
+				],
+			},
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-phones');
+		const row = page.getByTestId('phones-dialog').getByTestId('phone-device-phone-1');
+		await expect(row).toContainText('Pixel 8');
+		await row.getByRole('button', { name: 'Activity' }).click();
+		await expect(row).toContainText('terminal.list ok');
+		await row.getByRole('button', { name: 'Revoke', exact: true }).click();
+		expect(await calls(page, 'phone_revoke')).toHaveLength(0);
+		await row.getByRole('button', { name: 'Revoke Pixel 8' }).click();
+		await expect.poll(async () => (await calls(page, 'phone_revoke')).length).toBe(1);
+		const [revoke] = await calls(page, 'phone_revoke');
+		expect(revoke.args).toMatchObject({ deviceId: 'phone-1', hostId: 's1' });
+	});
 });
