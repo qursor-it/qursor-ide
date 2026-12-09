@@ -36,8 +36,12 @@ do.
    T3 Code's default), less on Windows (an `.exe` command line holds 32,767
    characters; a `.cmd` shim goes through PowerShell and cmd.exe). The prompt is
    argv (ADR-0026 §4), not typed input. ADR-0078's "one line, no double quote,
-   no percent" shape does not hold for a transcript; the handoff relies on the
-   argv path passing a multi-line prompt intact.
+   no percent" shape lives only in the review prompt's builder: the core passes
+   `initial_prompt` as one argument, unchanged, so on Unix and for a Windows
+   `.exe` the multi-line handoff arrives intact. A Windows `.cmd` shim goes
+   through PowerShell and cmd.exe, which cut at the first line feed and drop
+   `"`: there the handoff is flattened to one line (line breaks become ` // `,
+   `"` becomes `'`, `%` is dropped) within 6,000 bytes.
 4. **A turn in progress is refused**, not queued: while the source agent is
    working or has an open request, Continue is disabled and the core answers
    `Conflict`. Orca's queued switch needs a stored intent and a watcher; the

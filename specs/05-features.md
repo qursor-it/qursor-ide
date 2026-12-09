@@ -9684,7 +9684,8 @@ The old session is not changed and can be resumed as before.
   message from each side, then as much of the rest as fits, newest first, shown
   oldest first, with the count left out. Tool output keeps its last 2,000
   characters, tool input 300. Secrets are redacted. The budget is the command
-  line: 64,000 bytes (about 16k tokens) on macOS and Linux, less on Windows.
+  line: 64,000 bytes (about 16k tokens) on macOS and Linux; on Windows 24,000
+  for an `.exe`, and 6,000 on one line for a `.cmd` shim (ADR-0150 §3).
 - **Folder.** The source's live folder, else its worktree (pinned to the new
   session too, F21), else the project.
 - **Marker.** The new session's title is "Continued from <Agent>: <title>", and
