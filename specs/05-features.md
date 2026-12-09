@@ -9585,6 +9585,19 @@ one notice instead. **Phones…** marks the phones not on the list and offers
 **Keep these phones**, which adds the live phones it shows. A pairing whose
 answer is lost stays on the list by its key. Deleting the server forgets it.
 
+**The app (M2, `apps/mobile`).** A Tauri 2 app, `it.qursor.locus`, Android 12
+or later. Its screens: **Hosts** (empty: how to pair), **Pair a host** (paste
+the `locus://pair?code=` link, the phone's name, its own key fingerprint while
+it waits), **a host** (its terminals), **a terminal** (read only until the
+input lease), **This phone** (`device.self`, and Unpair with a confirmation,
+which calls `device.revokeSelf`). Android's back gesture goes back one screen.
+It talks to the host through `@factorai/core-client` over a phone transport
+(no `hello`; `ready` ends the handshake). In a browser it runs on a mock bridge
+read from `window.__LOCUS_MOCK__`, which the `mobile` Playwright project sets at
+412x915; with no mock, pairing says "This build cannot pair yet". The debug APK
+is `pnpm --filter @factorai/mobile tauri android build --apk --debug`; it is not
+part of the gate, which needs no Android SDK.
+
 **Methods (M1, host core).** Desk: `phone.status`, `phone.listen {bind, port}`,
 `phone.offer {role, scopes, hostName, endpoints, teammateInput?}` →
 `{offerId, url, expiresAt}`, `phone.cancelOffer {offerId}`,
