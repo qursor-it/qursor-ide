@@ -28,10 +28,18 @@ stopped is no use on a server where the core runs as a service.
 4. `list` prints one tab-separated line per phone:
    `id name role fingerprint last-used live|revoked`, the time in RFC 3339.
 5. Exit codes: 0 done; 2 bad arguments; 3 a core holds the lock but cannot be
-   reached; 4 the database is not ready; 1 anything else.
+   reached (a stale record, a wrong secret, no answer within 15 s); 4 the
+   database is missing or not migrated; 1 anything else.
+6. A fingerprint is revoked in one call, so a device paired with the same key
+   while the command runs goes too.
 
 ## Consequences
 
 - Anyone who can read the core's record can revoke a phone. That person can
   already read the database and the vault key, so this adds no reach.
 - An agent that scripts the CLI can revoke phones; it still cannot pair one.
+  Any `cli` client's revoke is recorded as from the server's shell.
+- While the command holds the lock with no core running, a core that starts
+  then exits with code 3 and is retried.
+- A core older than this command refuses its calls; the command says to
+  restart the core.

@@ -9653,4 +9653,6 @@ at hand: `qursor-core phones --data-dir <path> list` prints
 revokes. With a core running it asks the core, so the phone's connections
 close; with none, it edits the database. The reason recorded is "revoked from
 the server's shell". Exit codes: 2 bad arguments, 3 a core holds the lock but
-cannot be reached, 4 no database, 1 anything else.
+cannot be reached or has a stale record, 4 the database is missing or not
+migrated, 1 anything else (a core older than the command refuses it: restart
+the core).
