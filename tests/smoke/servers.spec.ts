@@ -1046,20 +1046,20 @@ test.describe('servers', () => {
 		await d.getByRole('button', { name: 'Allow' }).click();
 		await expect(d.getByTestId('phone-pair-result')).toBeVisible();
 		await d.getByRole('button', { name: 'Done' }).click();
-		const paired = (name: string, fingerprint: string) =>
+		const paired = (id: string, name: string, fingerprint: string) =>
 			page.evaluate(
-				([n, f]) =>
+				([i, n, f]) =>
 					window.__FACTORAI_EMIT__?.('phone:paired', {
-						device: { id: n, name: n, fingerprint: f },
+						device: { id: i, name: n, fingerprint: f },
 						allowedBy: 'renderer',
 						at: 0,
 					}),
-				[name, fingerprint],
+				[id, name, fingerprint],
 			);
-		await paired('Pixel 8', 'SHA256:phonekey');
-		await paired('Stranger', 'SHA256:other');
-		await expect(page.getByText('A phone was paired: Stranger')).toBeVisible();
-		await expect(page.getByText('A phone was paired: Pixel 8')).toHaveCount(0);
+		await paired('phone-1', 'Pixel 8', 'SHA256:phonekey');
+		await paired('Stranger', 'Stranger', 'SHA256:other');
+		await expect(page.getByText('Paired without this desktop: Stranger')).toBeVisible();
+		await expect(page.getByText('Paired without this desktop: Pixel 8')).toHaveCount(0);
 		await page.getByRole('button', { name: 'Revoke' }).click();
 		await expect.poll(async () => (await calls(page, 'phone_revoke')).length).toBe(1);
 		const [revoke] = await calls(page, 'phone_revoke');
@@ -1092,6 +1092,60 @@ test.describe('servers', () => {
 		await d.getByRole('button', { name: 'Cancel' }).click();
 		await expect(d).toHaveCount(0);
 		await expect.poll(async () => (await calls(page, 'phone_cancel_offer')).length).toBe(1);
+	});
+
+	test('@smoke a host with phones this desktop never saw says so once, and Keep adopts them', async ({
+		page,
+	}) => {
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			phones: { devices: [{ ...pixel, scopes: [...pixel.scopes] }] },
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-phones');
+		// First run: one notice for the host, not an alarm per phone.
+		await expect(page.getByText("One phone on web01 is not in this desktop's list")).toBeVisible();
+		await expect(page.getByText('Paired without this desktop: Pixel 8')).toHaveCount(0);
+		const d = page.getByTestId('phones-dialog');
+		await expect(d.getByTestId('phone-device-phone-1')).toContainText(
+			'Paired without this desktop',
+		);
+		await d.getByRole('button', { name: 'Keep these phones' }).click();
+		await expect(d.getByTestId('phones-unknown')).toHaveCount(0);
+		await expect(d.getByTestId('phone-device-phone-1')).not.toContainText(
+			'Paired without this desktop',
+		);
+		const ledger = await page.evaluate(() => localStorage.getItem('qursor.phoneLedger'));
+		expect(JSON.parse(ledger ?? '{}')).toMatchObject({
+			v: 1,
+			hosts: { s1: [{ deviceId: 'phone-1', fingerprint: 'SHA256:phonekey' }] },
+		});
+	});
+
+	test('@smoke a phone missing from a known host is flagged with Revoke on connection', async ({
+		page,
+	}) => {
+		await page.addInitScript(() =>
+			localStorage.setItem(
+				'qursor.phoneLedger',
+				JSON.stringify({
+					v: 1,
+					hosts: { s1: [{ deviceId: 'other', fingerprint: 'x', allowedAt: 0 }] },
+				}),
+			),
+		);
+		await installMockBridge(page, {
+			serverBook: hostBook,
+			phones: { devices: [{ ...pixel, scopes: [...pixel.scopes] }] },
+		});
+		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
+		await hostMenu(page, 'host-phones');
+		await expect(page.getByText('Paired without this desktop: Pixel 8')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Revoke' }).click();
+		await expect.poll(async () => (await calls(page, 'phone_revoke')).length).toBe(1);
 	});
 
 	test('@smoke the phones list shows activity and revokes after a second click', async ({

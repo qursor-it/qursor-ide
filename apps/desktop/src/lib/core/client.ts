@@ -1,9 +1,8 @@
 import type { AppError, ClientMsg, CoreEndpoint, CoreEvent, ServerMsg } from '@factorai/types';
 import { invoke } from '@tauri-apps/api/core';
 import { formatError, isAppError } from '@lib/errors';
-import { pairedElsewhere } from '@lib/phones';
+import { watchPhones } from './phoneWatch';
 import { isTauri } from '@lib/tauri';
-import { toast } from '@factorai/ui';
 import { decodeFrame, encodeFrame, encodeResize, Op } from './frames';
 import { mockCore } from './mock';
 
@@ -592,25 +591,8 @@ export function coreClient(hostId = 'local'): CoreClient {
 		} else {
 			client = mockCore(hostId);
 		}
-		// A phone paired to this host from any desktop, shown with Revoke (ADR-0142 §4).
 		// Only a server's core serves phones, never this computer's.
-		const host = client;
-		if (hostId !== 'local')
-			host.on('phonePaired', (p) => {
-				if (!pairedElsewhere(p.device.fingerprint)) return;
-				toast(`A phone was paired: ${p.device.name}`, {
-					description: `${p.device.fingerprint} · allowed by ${p.allowedBy}. Revoke it if this was not you.`,
-					duration: Infinity,
-					action: {
-						label: 'Revoke',
-						onClick: () => {
-							host
-								.request('phone.revoke', { deviceId: p.device.id })
-								.catch((e: unknown) => toast.error(`Revoke failed: ${formatError(e)}`));
-						},
-					},
-				});
-			});
+		if (hostId !== 'local') watchPhones(hostId, client);
 		clients.set(hostId, client);
 	}
 	return client;

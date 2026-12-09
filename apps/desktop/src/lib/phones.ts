@@ -54,18 +54,3 @@ export function servedEndpoint(typed: string): string | null {
 		return null;
 	}
 }
-
-/** Phones this window allowed: the `phonePaired` every desktop hears is news
- *  only to the others (ADR-0142 §4). */
-const allowedHere = new Set<string>();
-
-/** By key fingerprint, which the pair request already carries: the device id
- *  exists only once the core answers, after its event. */
-export function markAllowedHere(fingerprint: string): void {
-	allowedHere.add(fingerprint);
-}
-
-/** Whether a `phonePaired` for this device is news to this window. */
-export function pairedElsewhere(fingerprint: string): boolean {
-	return !allowedHere.has(fingerprint);
-}

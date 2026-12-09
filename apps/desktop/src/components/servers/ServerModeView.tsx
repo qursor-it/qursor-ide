@@ -63,6 +63,7 @@ import {
 	NewHostAgentDialog,
 } from '@components/servers/HostAgents';
 import { PairPhoneDialog, PhonesDialog } from '@components/servers/Phones';
+import { forgetHost } from '@lib/phoneLedger';
 import { ServerDialog } from '@components/servers/ServerDialog';
 import { SftpPanel } from '@components/servers/SftpPanel';
 import { TunnelsMenu } from '@components/servers/TunnelsMenu';
@@ -1008,6 +1009,7 @@ function DeleteServerDialog({ server, onClose }: { server: Server | null; onClos
 			await cmd.deleteServer(id);
 			useServerStore.getState().clearPendingKills(id);
 			dropCoreClient(id);
+			forgetHost(id);
 		},
 		onSuccess: (_v, id) => {
 			for (const t of useServerStore.getState().tabs.filter((t) => t.serverId === id)) {
