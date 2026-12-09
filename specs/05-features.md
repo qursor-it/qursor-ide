@@ -9575,9 +9575,13 @@ bidi characters, at most 64 characters. A window has at most 8 open codes. An
 offer cannot give scopes above the host's cap. Closing the listener ends every
 code and every phone on it. Locus shows its own key fingerprint while it waits,
 so the human can compare it with the desk's. The desktop keeps its own list of
-the phones it allowed and marks any other as "Paired without this desktop". Not
-built yet: until then, a window warns only about a phone it did not allow while
-it was open, and the warning carries Revoke.
+the phones it allowed and marks any other as "Paired without this desktop". The list
+is this desktop's own (local storage, by server, each phone by id and key
+fingerprint); it is compared with the host's live phones each time a window
+connects to the host, and whenever a phone pairs. A phone not on it raises a
+warning with Revoke; a host this desktop has no list for yet raises one notice
+instead, and **Phones…** marks the phones and offers **Keep these phones**,
+which makes the host's live phones the list. Deleting the server forgets it.
 
 **Methods (M1, host core).** Desk: `phone.status`, `phone.listen {bind, port}`,
 `phone.offer {role, scopes, hostName, endpoints, teammateInput?}` →
