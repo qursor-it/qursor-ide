@@ -786,6 +786,85 @@ impl Shared {
 				.await?;
 				Ok(Value::String(id))
 			}
+			// "Continue with…" (F53, ADR-0150): the source's transcript as the
+			// target agent's first message, under a fresh id the renderer spawns.
+			"session.handoff" => {
+				#[derive(Deserialize)]
+				#[serde(rename_all = "camelCase")]
+				struct P {
+					project_id: String,
+					session_id: String,
+					agent: String,
+				}
+				let P { project_id, session_id, agent } = parse(params)?;
+				let (terminals, db) = (terminals.clone(), self.core.db.clone());
+				blocking(move || {
+					use crate::services::{handoff, sessions};
+					let folder = db
+						.with(|conn| crate::services::workspace::project_path(conn, &project_id))?;
+					let target = crate::agents::descriptor(&agent)
+						.ok_or_else(|| AppError::InvalidInput(format!("unknown agent {agent}")))?;
+					let source = terminals.handoff_source(&project_id, &session_id, &folder)?;
+					if source.agent.id == target.id {
+						return Err(AppError::InvalidInput(format!(
+							"this session already runs in {}",
+							target.display_name
+						)));
+					}
+					let from_bytes = std::fs::metadata(&source.transcript).map_or(0, |m| m.len());
+					let title = sessions::title(&db, &session_id).unwrap_or_default();
+					let (budget, one_line) = terminals.handoff_limits(target);
+					let mut rendered = handoff::render(
+						source.agent.id,
+						&session_id,
+						&source.transcript,
+						&title,
+						budget,
+					)
+					.map_err(|e| {
+						AppError::Process(format!("could not read the transcript: {e}"))
+					})?;
+					if one_line {
+						rendered.prompt = handoff::one_line(&rendered.prompt);
+					}
+					let id = terminals.next_session_id(&project_id, &folder, Some(&agent), true)?;
+					sessions::record_handoff(
+						&db,
+						&id,
+						&session_id,
+						source.agent.id,
+						from_bytes,
+						crate::services::usage::now_ms(),
+					)?;
+					let worktree = sessions::worktree(&db, &session_id);
+					let cwd = source
+						.cwd
+						.or_else(|| worktree.as_ref().map(PathBuf::from))
+						.unwrap_or(folder);
+					Ok(json!({
+						"sessionId": id,
+						"agent": target.id,
+						"prompt": rendered.prompt,
+						"cwd": cwd,
+						"worktree": worktree,
+						"omitted": rendered.omitted,
+					}))
+				})
+				.await
+			}
+			"session.handoffOrigin" => {
+				#[derive(Deserialize)]
+				#[serde(rename_all = "camelCase")]
+				struct P {
+					session_id: String,
+				}
+				let P { session_id } = parse(params)?;
+				let db = self.core.db.clone();
+				to_value(
+					blocking(move || crate::services::sessions::handoff_origin(&db, &session_id))
+						.await?,
+				)
+			}
 			// A host's project: the folder must exist on this machine (ADR-0136).
 			"project.add" => {
 				#[derive(Deserialize)]

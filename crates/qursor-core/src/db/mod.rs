@@ -117,6 +117,8 @@ const MIGRATIONS: &[(&str, &str)] = &[
 	// Phones paired to this host and their append-only audit (F52, ADR-0139).
 	// Fork-only. Plain `CREATE TABLE`s, so not standalone.
 	("9010_phones", include_str!("migrations/9010_phones.sql")),
+	// The session each "Continue with…" started from (F53, ADR-0150). Fork-only.
+	("9011_session_handoffs", include_str!("migrations/9011_session_handoffs.sql")),
 ];
 
 /// Migrations that need the connection to themselves, with foreign keys off.

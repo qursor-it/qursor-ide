@@ -2155,6 +2155,107 @@ impl TerminalManager {
 		None
 	}
 
+	/// A session's transcript file and the folder it ran in, under one store:
+	/// the probe a spawn uses to pick its cwd and a handoff (F53) uses to read
+	/// what was said. `None` for OpenCode, whose sessions have no transcript
+	/// file, and for a session the store does not hold.
+	fn locate_transcript(
+		&self,
+		agent: &AgentDescriptor,
+		store: &Path,
+		session_id: &str,
+	) -> Option<(PathBuf, Option<PathBuf>)> {
+		match agent.id {
+			// A Codex rollout records where it ran in its first line; the Claude
+			// probe would look for a directory Codex never writes.
+			agents::CODEX => {
+				let path = codex::transcript_path(store, session_id)?;
+				let cwd = codex::read_meta(&path).map(|m| PathBuf::from(m.cwd));
+				Some((path, cwd))
+			}
+			agents::CLAUDE => {
+				let cwd = self.resume_cwd(session_id, store)?;
+				Some((claude::transcript_path(store, &cwd, session_id), Some(cwd)))
+			}
+			_ => None,
+		}
+	}
+
+	/// The session "Continue with…" hands over (F53, ADR-0150): its agent, its
+	/// transcript, and the folder its live PTY runs in.
+	///
+	/// **Refused while its agent is mid-turn** or waiting on a request: the
+	/// transcript would end before the work does. A session with no live PTY is
+	/// found by its profile's agent first, then by every other agent's store,
+	/// since a session that never ran here has no handle to say which it is.
+	pub fn handoff_source(
+		&self,
+		project_id: &str,
+		session_id: &str,
+		folder: &Path,
+	) -> AppResult<HandoffSource> {
+		let live = self
+			.terminals
+			.iter()
+			.find(|t| t.value().kind == TerminalKind::Agent && t.value().is_session(session_id))
+			.map(|t| t.value().clone());
+		let no_transcript =
+			|| AppError::InvalidInput("this session has no transcript to hand over".into());
+		if let Some(h) = live {
+			let agent = h.agent.unwrap_or_else(claude_desc);
+			if *h.status.lock() == TerminalStatus::Working || h.hooks.lock().open_request {
+				return Err(AppError::Conflict(format!(
+					"{} is still working; continue when its turn ends",
+					agent.display_name
+				)));
+			}
+			let id = h.effective_id().unwrap_or_else(|| session_id.to_string());
+			let transcript = self
+				.locate_transcript(agent, &h.store_dir, &id)
+				.map(|(path, _)| path)
+				.or_else(|| claude_in_folder(agent, &h.store_dir, &h.cwd, &id))
+				.ok_or_else(no_transcript)?;
+			return Ok(HandoffSource { agent, transcript, cwd: Some(h.cwd.clone()) });
+		}
+		let first = self.resolve_agent(None, project_id, Some(session_id))?;
+		let others = agents::registry().iter().filter(|a| a.id != first.id);
+		for agent in std::iter::once(first).chain(others) {
+			let store = self.config_dir_for(agent, project_id, Some(session_id));
+			if let Some(transcript) = self
+				.locate_transcript(agent, &store, session_id)
+				.map(|(path, _)| path)
+				.or_else(|| claude_in_folder(agent, &store, folder, session_id))
+			{
+				return Ok(HandoffSource { agent, transcript, cwd: None });
+			}
+		}
+		Err(no_transcript())
+	}
+
+	/// How many bytes of first message a handoff (F53) may put in this agent's
+	/// argv, and whether it must be one line. Linux caps one argument at
+	/// 128 KiB; Windows caps the whole command line at 32,767 characters, and a
+	/// `.cmd` shim runs through PowerShell and then `cmd.exe`, which caps a line
+	/// at 8,191 and ends the command at a line feed (`agent_cli::launch_command`).
+	#[cfg(not(windows))]
+	pub fn handoff_limits(&self, _agent: &AgentDescriptor) -> (usize, bool) {
+		(64_000, false)
+	}
+
+	/// See the Unix twin above.
+	#[cfg(windows)]
+	pub fn handoff_limits(&self, agent: &AgentDescriptor) -> (usize, bool) {
+		let bin = self.binary_override.clone().or_else(|| {
+			let configured = self.user_binary.as_ref().and_then(|cb| cb(agent.id));
+			find_agent_binary(agent, configured.as_deref()).ok()
+		});
+		if bin.as_deref().is_some_and(crate::services::agent_cli::is_batch_wrapper) {
+			(6_000, true)
+		} else {
+			(24_000, false)
+		}
+	}
+
 	/// Spawn `claude` for a session in a PTY. Returns the new terminal id.
 	///
 	/// **A session id that already has a live terminal gets that terminal back**,
@@ -2424,16 +2525,10 @@ impl TerminalManager {
 			.session_id
 			.as_deref()
 			.and_then(|sid| match env_agent.id {
-				// A Codex rollout records where it ran in its first line; the
-				// Claude probe below would look for a directory Codex never writes.
-				agents::CODEX => codex::transcript_path(&claude_dir, sid)
-					.and_then(|p| codex::read_meta(&p))
-					.map(|m| PathBuf::from(m.cwd)),
-				agents::CLAUDE => self.resume_cwd(sid, &claude_dir),
 				agents::OPENCODE => {
 					opencode::session_directory(&claude_dir, sid).map(PathBuf::from)
 				}
-				_ => None,
+				_ => self.locate_transcript(env_agent, &claude_dir, sid).and_then(|(_, cwd)| cwd),
 			})
 			.or_else(|| req.cwd.as_deref().map(PathBuf::from))
 			.or_else(dirs::home_dir)
@@ -3692,6 +3787,27 @@ fn adopt_session(
 		adopted,
 		project_id: handle.project_id.clone(),
 	});
+}
+
+/// What [`TerminalManager::handoff_source`] found.
+#[derive(Debug, Clone)]
+pub struct HandoffSource {
+	pub agent: &'static AgentDescriptor,
+	pub transcript: PathBuf,
+	/// The live PTY's folder; `None` when the session is not running.
+	pub cwd: Option<PathBuf>,
+}
+
+/// A Claude transcript under the folder it was started in, for a session the
+/// index has not recorded yet (so `resume_cwd` has nothing to go on).
+fn claude_in_folder(
+	agent: &AgentDescriptor,
+	store: &Path,
+	folder: &Path,
+	session_id: &str,
+) -> Option<PathBuf> {
+	let path = claude::transcript_path(store, folder, session_id);
+	(agent.id == agents::CLAUDE && path.is_file()).then_some(path)
 }
 
 /// Whether a spawn emits an initial `Working` event (F32): a Claude agent that
@@ -5924,6 +6040,25 @@ mod tests {
 		mgr.terminals.get(&id).unwrap().hooks.lock().open_request = true;
 		assert_eq!(mgr.suspend_idle(later(), 15), 0);
 		assert_eq!(mgr.list().len(), 1);
+		mgr.kill(&id).unwrap();
+	}
+
+	/// "Continue with…" (F53) waits for the turn: a working session, or one
+	/// waiting on a request, is refused; an idle one with no transcript is not
+	/// refused for being busy.
+	#[test]
+	fn a_handoff_is_refused_while_the_agent_is_working() {
+		let (mgr, _data, _exit) = make_manager();
+		let id = idle_claude(&mgr);
+		let sid = opts(80, 24).session_id;
+		let folder = Path::new("/");
+		let busy = |mgr: &TerminalManager| matches!(mgr.handoff_source("p", &sid, folder), Err(AppError::Conflict(m)) if m == "Claude Code is still working; continue when its turn ends");
+		assert!(!busy(&mgr));
+		mgr.terminals.get(&id).unwrap().hooks.lock().open_request = true;
+		assert!(busy(&mgr));
+		mgr.terminals.get(&id).unwrap().hooks.lock().open_request = false;
+		*mgr.terminals.get(&id).unwrap().status.lock() = TerminalStatus::Working;
+		assert!(busy(&mgr));
 		mgr.kill(&id).unwrap();
 	}
 

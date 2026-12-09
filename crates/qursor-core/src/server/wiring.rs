@@ -111,6 +111,9 @@ pub fn build_manager(
 			if let Err(error) = sessions::adopt_worktree(&db, &e.provisional, &e.adopted) {
 				warn!(%error, "could not record a session's worktree under its adopted id");
 			}
+			if let Err(error) = sessions::adopt_handoff(&db, &e.provisional, &e.adopted) {
+				warn!(%error, "could not record a session's handoff under its adopted id");
+			}
 		}
 	})
 	.with_usage_sink_dir(data_dir.join("usage").join("statusline"))

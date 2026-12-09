@@ -121,6 +121,91 @@ pub fn adopt_worktree(db: &Db, provisional: &str, adopted: &str) -> AppResult<()
 	})
 }
 
+/// Where a "Continue with…" session came from (F53, ADR-0150).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffOrigin {
+	pub from_session_id: String,
+	pub from_agent: String,
+	pub created_at: i64,
+}
+
+/// Record that `session_id` was handed over from `from_session_id`, whose
+/// transcript was `from_bytes` long then.
+pub fn record_handoff(
+	db: &Db,
+	session_id: &str,
+	from_session_id: &str,
+	from_agent: &str,
+	from_bytes: u64,
+	now_ms: i64,
+) -> AppResult<()> {
+	db.with(|conn| {
+		conn.execute(
+			"INSERT OR REPLACE INTO session_handoffs
+			 (session_id, from_session_id, from_agent, from_bytes, created_at)
+			 VALUES (?1, ?2, ?3, ?4, ?5)",
+			rusqlite::params![
+				session_id,
+				from_session_id,
+				from_agent,
+				i64::try_from(from_bytes).unwrap_or(i64::MAX),
+				now_ms
+			],
+		)?;
+		Ok(())
+	})
+}
+
+/// The handoff a session was started by, if any.
+pub fn handoff_origin(db: &Db, session_id: &str) -> AppResult<Option<HandoffOrigin>> {
+	db.with(|conn| {
+		Ok(conn
+			.query_row(
+				"SELECT from_session_id, from_agent, created_at FROM session_handoffs
+				 WHERE session_id = ?1",
+				[session_id],
+				|row| {
+					Ok(HandoffOrigin {
+						from_session_id: row.get(0)?,
+						from_agent: row.get(1)?,
+						created_at: row.get(2)?,
+					})
+				},
+			)
+			.ok())
+	})
+}
+
+/// A handed-over session took its agent's id (ADR-0062): the origin follows,
+/// copied like [`adopt_worktree`].
+pub fn adopt_handoff(db: &Db, provisional: &str, adopted: &str) -> AppResult<()> {
+	db.with(|conn| {
+		conn.execute(
+			"INSERT OR REPLACE INTO session_handoffs
+			 (session_id, from_session_id, from_agent, from_bytes, created_at)
+			 SELECT ?2, from_session_id, from_agent, from_bytes, created_at
+			 FROM session_handoffs WHERE session_id = ?1",
+			rusqlite::params![provisional, adopted],
+		)?;
+		Ok(())
+	})
+}
+
+/// The title the index gave a session, if it has one.
+pub fn title(db: &Db, session_id: &str) -> Option<String> {
+	db.with(|conn| {
+		Ok(conn
+			.query_row("SELECT title FROM sessions WHERE id = ?1", [session_id], |row| {
+				row.get::<_, Option<String>>(0)
+			})
+			.ok()
+			.flatten())
+	})
+	.ok()
+	.flatten()
+}
+
 /// The checkout recorded for a session, if any.
 ///
 /// **Not re-validated here.** A row is a record, not a guarantee: the checkout it
