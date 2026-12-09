@@ -143,3 +143,18 @@ test('@smoke a link the app is opened with goes to Pair, filled in', async ({ pa
 	await page.getByRole('button', { name: 'Back' }).click();
 	await expect(page.getByText('No host yet')).toBeVisible();
 });
+
+test('@smoke a link that arrives on a host goes to Pair, one back above the list', async ({
+	page,
+}) => {
+	await open(page, { hosts: [HOST], calls: { h1: { 'terminal.list': [] } } });
+	await page.getByRole('button', { name: /build-box/ }).click();
+	await expect(page.getByRole('heading', { name: 'build-box' })).toBeVisible();
+	await page.evaluate(() =>
+		window.dispatchEvent(new CustomEvent('locus-mock-link', { detail: 'locus://pair?code=warm' })),
+	);
+	await expect(page.getByLabel('Pairing link')).toHaveValue('locus://pair?code=warm');
+	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'build-box' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /build-box/ })).toBeVisible();
+});

@@ -71,8 +71,12 @@ export function mockBridge(): Bridge {
 			const link = mock().link;
 			let live = true;
 			if (link) queueMicrotask(() => live && cb(link));
+			// A link the system hands over while the app is already open.
+			const later = (e: Event) => cb((e as CustomEvent<string>).detail);
+			window.addEventListener('locus-mock-link', later);
 			return () => {
 				live = false;
+				window.removeEventListener('locus-mock-link', later);
 			};
 		},
 		client(hostId) {

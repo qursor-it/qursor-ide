@@ -1,5 +1,5 @@
 import type { TerminalStatusDto } from '@factorai/types';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { bridge, type PairedHost } from './lib/bridge';
 import { Device } from './screens/Device';
 import { Host } from './screens/Host';
@@ -23,20 +23,34 @@ const depthOf = (state: unknown) => (state as { depth?: number } | null)?.depth 
  *  gesture pops one rather than closing the app. */
 export function App() {
 	const [stack, setStack] = useState<Screen[]>([{ name: 'hosts' }]);
-	// A pairing link the system opened the app with goes to Pair, filled in.
-	useEffect(
-		() =>
-			bridge.links((link) => {
-				if (!link.startsWith('locus://pair')) return;
-				history.pushState({ depth: 1 }, '');
-				setStack([{ name: 'hosts' }, { name: 'pair', link }]);
-			}),
-		[],
-	);
+	// A link waiting for the history to unwind to Hosts before Pair opens on it.
+	const pending = useRef<string | null>(null);
+	// A pairing link the system opened the app with goes to Pair, filled in, one
+	// back gesture above Hosts whatever screen was showing.
 	useEffect(() => {
-		const moved = (e: PopStateEvent) => setStack((s) => s.slice(0, depthOf(e.state) + 1));
+		const open = (link: string) => {
+			history.pushState({ depth: 1 }, '');
+			setStack([{ name: 'hosts' }, { name: 'pair', link }]);
+		};
+		const unlisten = bridge.links((link) => {
+			if (!link.startsWith('locus://pair')) return;
+			const depth = depthOf(history.state);
+			if (depth === 0) return open(link);
+			pending.current = link;
+			history.go(-depth);
+		});
+		const moved = (e: PopStateEvent) => {
+			setStack((s) => s.slice(0, depthOf(e.state) + 1));
+			const link = pending.current;
+			if (link === null || depthOf(e.state) !== 0) return;
+			pending.current = null;
+			open(link);
+		};
 		window.addEventListener('popstate', moved);
-		return () => window.removeEventListener('popstate', moved);
+		return () => {
+			unlisten();
+			window.removeEventListener('popstate', moved);
+		};
 	}, []);
 	const go: Go = (next) => {
 		history.pushState({ depth: stack.length }, '');
