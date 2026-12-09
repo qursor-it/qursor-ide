@@ -9637,11 +9637,20 @@ to it, so its output reaches the phone even without `read`; events need `read`.
 A phone may not launch a delegated session. Every call leaves an audit row
 (method and result, never the params). Calls are limited per device: 20 a
 second, bursts of 40, at most 16 running per connection; the extra calls are
-refused with one audit row per run of refusals. Desk: `phone.devices`,
-`phone.revoke {deviceId | fingerprint}`, `phone.setScopes {deviceId, scopes}`,
-`phone.setCap {cap}`, `phone.audit {deviceId?, before?, limit?}`, all for the
-desktop only (as are the pairing methods; `phone.status` is for any client and
-lists `candidates: [{ip, iface}]`, the addresses a listener may bind).
+refused with one audit row per run of refusals. Desk only, as are the pairing
+methods: `phone.setScopes {deviceId, scopes}`, `phone.setCap {cap}`,
+`phone.audit {deviceId?, before?, limit?}`. Any client (ADR-0146):
+`phone.status`, which lists `candidates: [{ip, iface}]`, the addresses a
+listener may bind; `phone.devices`; `phone.revoke {deviceId | fingerprint}`.
 A revoke, new scopes or a new cap closes the phones they touch; the phone signs
 in again under the new ones. `device.revokeSelf` closes every connection of the
 device.
+
+**Revoke from the server's shell** (ADR-0146), for a lost phone with no desktop
+at hand: `qursor-core phones --data-dir <path> list` prints
+`id name role fingerprint last-used live|revoked`, tab-separated, and
+`qursor-core phones --data-dir <path> revoke <device-id | SHA256:fingerprint>`
+revokes. With a core running it asks the core, so the phone's connections
+close; with none, it edits the database. The reason recorded is "revoked from
+the server's shell". Exit codes: 2 bad arguments, 3 a core holds the lock but
+cannot be reached, 4 no database, 1 anything else.
