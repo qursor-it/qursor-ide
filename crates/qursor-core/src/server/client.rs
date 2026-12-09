@@ -151,7 +151,7 @@ impl Client {
 		}
 	}
 
-	fn terminal(&self, slot: u16) -> Option<TerminalId> {
+	pub(crate) fn terminal(&self, slot: u16) -> Option<TerminalId> {
 		self.slots.lock().by_slot.get(&slot).cloned()
 	}
 

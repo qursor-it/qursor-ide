@@ -59,6 +59,17 @@ export function watchPhones(hostId: string, host: CoreClient): void {
 		if (s.state === 'connected' && state !== 'connected') void run();
 		state = s.state;
 	});
+	// "Typing on {device}" (F52, ADR-0145): the core repeats it every 2 s while
+	// the phone types, so one toast per terminal stays up until 5 s after.
+	host.on('phoneTyping', (t) => {
+		void serverName(hostId).then((name) =>
+			toast(`Typing on ${t.deviceName}`, {
+				id: `phone-typing-${hostId}-${t.terminalId}`,
+				description: `A phone is typing into a terminal on ${name}.`,
+				duration: 5000,
+			}),
+		);
+	});
 	host.on('phonePaired', (p) => {
 		if (isKnown(hostId, p.device)) return;
 		void serverName(hostId).then((name) => warnUnknown(host, hostId, name, p.device));

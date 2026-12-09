@@ -15,7 +15,8 @@ use tauri::webview::PageLoadEvent;
 use tauri::{Manager, State};
 use tokio::sync::Notify;
 
-type Open = (Option<locus_client::Sender>, JoinHandle<()>);
+/// A session's sender and proofs once it signed in, and its task.
+type Open = (Option<(locus_client::Sender, locus_client::Proofs)>, JoinHandle<()>);
 
 /// The sessions the WebView opened, by the id `locus_open` gave it.
 #[derive(Default)]
@@ -107,7 +108,7 @@ fn locus_open(
 		};
 		let Ok((mut conn, ready)) = phone.connect(&host_id).await else { return ended(&on) };
 		if let Some(entry) = all.lock().get_mut(&id) {
-			entry.0 = Some(conn.sender());
+			entry.0 = Some((conn.sender(), conn.proofs()));
 		} else {
 			// Closed while it signed in.
 			return;
@@ -134,11 +135,30 @@ async fn locus_send(
 	conn: u32,
 	data: Vec<u8>,
 ) -> Result<(), Error> {
-	let sender = sessions.lock().get(&conn).and_then(|(s, _)| s.clone());
+	let sender = sessions.lock().get(&conn).and_then(|(s, _)| s.as_ref().map(|s| s.0.clone()));
 	match sender {
 		Some(s) => s.send(data).await.map_err(Error::from),
 		None => Err(locus_client::Error::Unreachable("session ended".into()).into()),
 	}
+}
+
+/// The per-use key's signature over a `lease.challenge` nonce, bound to this
+/// session (ADR-0145): base64 in, base64 out, for `lease.open`.
+#[tauri::command]
+async fn locus_lease_proof(
+	phone: State<'_, Arc<Phone>>,
+	sessions: State<'_, Arc<Sessions>>,
+	conn: u32,
+	nonce: String,
+) -> Result<String, Error> {
+	use base64::Engine;
+	let b64 = base64::engine::general_purpose::STANDARD;
+	let nonce = b64.decode(nonce).map_err(|_| Error::new("InvalidInput", "not a nonce"))?;
+	let proofs = sessions.lock().get(&conn).and_then(|(s, _)| s.as_ref().map(|s| s.1.clone()));
+	let Some(proofs) = proofs else {
+		return Err(locus_client::Error::Unreachable("session ended".into()).into());
+	};
+	Ok(b64.encode(phone.lease_proof(&proofs, &nonce).await?))
 }
 
 #[tauri::command]
@@ -170,6 +190,7 @@ pub fn run() {
 			locus_hosts,
 			locus_fingerprint,
 			locus_pair,
+			locus_lease_proof,
 			locus_cancel_pair,
 			locus_forget,
 			locus_open,

@@ -70,6 +70,8 @@ const EVENTS: Record<CoreEvent['event'], string> = {
 	attention: 'attention',
 	phonePairRequest: 'phone:pair-request',
 	phonePaired: 'phone:paired',
+	phoneTyping: 'phone:typing',
+	leaseEnded: 'lease:ended',
 };
 
 export function mockCore(hostId = 'local'): CoreClient {

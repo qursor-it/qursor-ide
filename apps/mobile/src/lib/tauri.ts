@@ -4,7 +4,7 @@ import {
 	type CoreSocket,
 	type SocketEvents,
 } from '@factorai/core-client';
-import type { AppError, CoreEndpoint } from '@factorai/types';
+import type { AppError, CoreEndpoint, PhoneLease } from '@factorai/types';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import {
 	checkPermissions,
@@ -17,6 +17,9 @@ import type { Bridge, PairedHost } from './bridge';
 
 /** The JSON message's type byte on the phone's wire (F52). */
 const JSON_TYPE = 0;
+
+/** Each host's newest session in Rust: what a lease proof is bound to. */
+const sessions = new Map<string, Promise<number>>();
 
 /** A session Rust holds (`locus_open`), seen as a socket. Rust sends each
  *  message with its type byte, the core's `ready` first, and an empty one when
@@ -35,6 +38,7 @@ export function phoneSocket(endpoint: CoreEndpoint, on: SocketEvents): CoreSocke
 		else on.message(bytes.slice().buffer);
 	};
 	const conn = invoke<number>('locus_open', { hostId: endpoint.hostId, on: channel });
+	if (endpoint.hostId) sessions.set(endpoint.hostId, conn);
 	// One at a time, so the core gets them in the order they were sent.
 	let queue: Promise<unknown> = conn;
 	return {
@@ -87,6 +91,16 @@ export function tauriBridge(): Bridge {
 				live = false;
 				void stop.then((off) => off());
 			};
+		},
+		async lease(hostId) {
+			const client = this.client(hostId);
+			const { nonce } = await client.request<{ nonce: string }>('lease.challenge');
+			const conn = sessions.get(hostId);
+			if (!conn) throw final('NotFound', 'Not connected to this host');
+			// A reconnect in between binds the proof to another session: the
+			// host then has no challenge for it, and the phone asks again.
+			const sig = await invoke<string>('locus_lease_proof', { conn: await conn, nonce });
+			return client.request<PhoneLease>('lease.open', { sig });
 		},
 		client(hostId) {
 			let client = clients.get(hostId);

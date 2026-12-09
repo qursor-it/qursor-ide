@@ -12,7 +12,8 @@ use crate::services::event_sink::CoreEvent;
 /// Every method a phone may call, and the scope each needs. Never here: the
 /// vault, usage keys, servers, tunnels, SFTP, hosts, core administration, the
 /// IDE bridge, lending a terminal to an agent, policies, `phone.*`, and killing
-/// a terminal (it needs a signed confirmation, a later milestone).
+/// a terminal (it needs a signed confirmation, a later milestone). Typing
+/// itself is a terminal frame under the input lease, not a method.
 pub(super) const TABLE: &[(&str, Scope)] = &[
 	("terminal.list", Scope::Read),
 	("terminal.attach", Scope::Read),
@@ -26,6 +27,8 @@ pub(super) const TABLE: &[(&str, Scope)] = &[
 	("shell.spawn", Scope::Lifecycle),
 	("device.self", Scope::DeviceSelf),
 	("device.revokeSelf", Scope::DeviceSelf),
+	("lease.challenge", Scope::Input),
+	("lease.open", Scope::Input),
 ];
 
 pub(super) fn scope_of(method: &str) -> Option<Scope> {
@@ -48,9 +51,15 @@ pub(crate) fn sees(event: &CoreEvent) -> bool {
 /// Requests per second a phone may make, and the burst above it.
 const RATE: f64 = 20.0;
 const BURST: f64 = 40.0;
+/// Input frames a second, and the burst: live typing with a held key, which
+/// repeats about 30 times a second, stays under it.
+const INPUT_RATE: f64 = 60.0;
+const INPUT_BURST: f64 = 120.0;
 
-/// A token bucket, one per connection.
+/// A token bucket.
 pub(super) struct Bucket {
+	rate: f64,
+	burst: f64,
 	tokens: f64,
 	at: Instant,
 	/// Refusing since the last call it let through.
@@ -59,13 +68,24 @@ pub(super) struct Bucket {
 
 impl Bucket {
 	pub(super) fn new() -> Bucket {
-		Bucket { tokens: BURST, at: Instant::now(), refusing: false }
+		Bucket { rate: RATE, burst: BURST, tokens: BURST, at: Instant::now(), refusing: false }
+	}
+
+	/// For a phone's input frames.
+	pub(super) fn input() -> Bucket {
+		Bucket {
+			rate: INPUT_RATE,
+			burst: INPUT_BURST,
+			tokens: INPUT_BURST,
+			at: Instant::now(),
+			refusing: false,
+		}
 	}
 
 	/// Takes one token; false when none is left.
 	pub(super) fn take(&mut self, now: Instant) -> bool {
-		let refill = now.duration_since(self.at).as_secs_f64() * RATE;
-		self.tokens = (self.tokens + refill).min(BURST);
+		let refill = now.duration_since(self.at).as_secs_f64() * self.rate;
+		self.tokens = (self.tokens + refill).min(self.burst);
 		self.at = now;
 		if self.tokens < 1.0 {
 			return false;
@@ -114,7 +134,8 @@ mod tests {
 	#[test]
 	fn the_bucket_allows_a_burst_then_the_rate() {
 		let start = Instant::now();
-		let mut b = Bucket { tokens: BURST, at: start, refusing: false };
+		let mut b = Bucket::new();
+		b.at = start;
 		assert_eq!((0..50).filter(|_| b.take(start)).count(), 40);
 		assert!(b.take(start + Duration::from_millis(60)), "one token back after 50 ms");
 		assert!(!b.take(start + Duration::from_millis(60)));

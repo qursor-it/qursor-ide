@@ -1,5 +1,5 @@
 import type { CoreClient } from '@factorai/core-client';
-import type { PhoneScope } from '@factorai/types';
+import type { PhoneLease, PhoneScope } from '@factorai/types';
 import { mockBridge } from './mock';
 import { tauriBridge } from './tauri';
 
@@ -30,6 +30,9 @@ export interface Bridge {
 	/** Each `locus://pair` link the system opens the app with, the one it was
 	 *  started with first. */
 	links(cb: (link: string) => void): () => void;
+	/** Opens the input lease on the host's current session (ADR-0145): the
+	 *  host's challenge, signed by this phone's per-use key. */
+	lease(hostId: string): Promise<PhoneLease>;
 	/** One session per host, kept while the app runs. */
 	client(hostId: string): CoreClient;
 	/** Forgets the host here, after `device.revokeSelf` there. */

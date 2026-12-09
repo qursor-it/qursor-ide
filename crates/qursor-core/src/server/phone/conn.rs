@@ -30,11 +30,14 @@ use tokio_tungstenite::{accept_hdr_async_with_config, WebSocketStream};
 use tracing::{debug, warn};
 
 use super::pairing::{Allowed, NotClaimed, Redeem};
-use super::{Session, Shared, PATH};
+use super::{Ident, Session, Shared, PATH};
 use crate::error::AppError;
+use crate::protocol::frame::{self, Op};
 use crate::protocol::messages::{ClientMsg, ClientType, ServerMsg};
 use crate::server::client::Client;
+use crate::services::event_sink::{CoreEvent, PhoneTyping};
 use crate::services::phones::{self, Refusal};
+use locus_wire::scopes::Scope;
 
 /// The handshake and the proof must both arrive within this (close 4002).
 /// Room for a biometric prompt before the phone signs (F52).
@@ -86,6 +89,9 @@ enum SignedIn {
 	Claimed(Mutex<TransportState>, oneshot::Receiver<Option<Allowed>>, Instant, String),
 }
 
+/// A sign-in and the handshake hash its proofs bound, which a lease binds too.
+type Signed = (SignedIn, Vec<u8>);
+
 /// Not a browser (no `Origin`), and only on the protocol's path.
 #[allow(clippy::result_large_err)] // tungstenite's callback signature, as in `client.rs`.
 fn check(req: &Request, res: Response) -> Result<Response, ErrorResponse> {
@@ -130,17 +136,18 @@ pub(super) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	let (mut sink, mut stream) = ws.split();
 	let signed_in = tokio::time::timeout(HANDSHAKE, sign_in(&shared, &mut sink, &mut stream)).await;
 	drop(pending);
-	let (transport, session, device) = match signed_in {
-		Ok(Ok(SignedIn::Device(t, session, device))) => (t, session, device),
-		Ok(Ok(SignedIn::Claimed(t, decision, until, offer_id))) => {
+	let (transport, session, device, hash) = match signed_in {
+		Ok(Ok((SignedIn::Device(t, session, device), hash))) => (t, session, device, hash),
+		Ok(Ok((SignedIn::Claimed(t, decision, until, offer_id), hash))) => {
 			match wait_for_desk(&shared, &mut stream, decision, until, &offer_id).await {
-				Some((device, session)) => (t, session, device),
+				Some((device, session)) => (t, session, device, hash),
 				None => return refuse(&mut sink, Some(t), DENIED).await,
 			}
 		}
 		Ok(Err((code, transport))) => return refuse(&mut sink, transport, code).await,
 		Err(_) => return refuse(&mut sink, None, TIMEOUT).await,
 	};
+	session.bind(Ident { hash, use_key: device.use_key.clone(), name: device.name.clone() });
 	run(shared, sink, stream, transport, session, device).await;
 }
 
@@ -152,7 +159,7 @@ async fn sign_in(
 	shared: &Arc<Shared>,
 	sink: &mut Sink,
 	stream: &mut Stream,
-) -> Result<SignedIn, Refused> {
+) -> Result<Signed, Refused> {
 	let (private, _) = shared.phone.key().map_err(|_| (RETRY, None))?;
 	let mut hs = noise::responder(&shared.host_id, &private).map_err(|_| (BAD_PROOF, None))?;
 	let mut buf = vec![0u8; MAX_MESSAGE];
@@ -202,7 +209,7 @@ async fn sign_in(
 			let redeem = Redeem { ticket, name: device_name, conn_key, use_key };
 			return match shared.phone.claim(redeem) {
 				Ok((decision, until, offer_id)) => {
-					Ok(SignedIn::Claimed(transport, decision, until, offer_id))
+					Ok((SignedIn::Claimed(transport, decision, until, offer_id), hash))
 				}
 				Err(NotClaimed::Offer) => Err((OFFER, Some(transport))),
 				Err(NotClaimed::Name) => Err((BAD_PROOF, Some(transport))),
@@ -235,7 +242,7 @@ async fn sign_in(
 		}
 		Err(_) => return Err((RETRY, Some(transport))),
 	};
-	Ok(SignedIn::Device(transport, session, device))
+	Ok((SignedIn::Device(transport, session, device), hash))
 }
 
 /// The desk's decision, until the offer expires. A phone that leaves, or sends
@@ -323,6 +330,7 @@ async fn run(
 		Err(_) => return,
 	};
 	session.set_scopes(device.scopes.capped(cap));
+	shared.phone.lease_back(&device.id);
 	let (tx, mut rx) = mpsc::unbounded_channel();
 	let client = Arc::new(Client::new(ClientType::Cli, tx, Some(session.clone())));
 	// Queued before joining, so no event can reach the phone ahead of it.
@@ -376,14 +384,54 @@ async fn run(
 	}
 	client.forget_visible(&shared);
 	shared.left(id);
+	shared.phone.lease_left(&session);
+}
+
+/// The most a phone may type in one frame: a paste over it is refused on the
+/// phone (F52), and dropped here.
+const MAX_INPUT: usize = 64 * 1024;
+
+/// A terminal frame from a phone (ADR-0145): input only, under the device's
+/// lease, into a terminal this connection attached; the desktop sets the size.
+/// Dropped otherwise, never audited, so no keystroke is logged anywhere.
+fn on_frame(shared: &Arc<Shared>, client: &Arc<Client>, bytes: &[u8]) {
+	let Some(session) = client.phone.as_ref() else { return };
+	let (op, slot, payload) = match frame::decode(bytes) {
+		Ok(decoded) => decoded,
+		Err(error) => return debug!(%error, "ignored a bad frame from a phone"),
+	};
+	if op != Op::Input {
+		return debug!(?op, "ignored a frame other than input from a phone");
+	}
+	if payload.len() > MAX_INPUT {
+		return debug!(len = payload.len(), "ignored a phone's input over 64 KiB");
+	}
+	// First, so a phone typing without a lease is told at that pace at most.
+	if !session.input.lock().take(Instant::now()) {
+		return debug!("a phone types faster than its input limit; dropped a frame");
+	}
+	if !session.scopes().has(Scope::Input) || !shared.phone.may_type(&session.device_id) {
+		return client.reply(&ServerMsg::Event(CoreEvent::LeaseEnded {}));
+	}
+	let Some(id) = client.terminal(slot) else {
+		return debug!(slot, "a phone's input for a slot not attached");
+	};
+	if let Err(error) = shared.core.terminals.write(&id, payload) {
+		return debug!(%error, "a phone's input not written");
+	}
+	if session.typing_due(&id, Instant::now()) {
+		shared.tell_apps(CoreEvent::PhoneTyping(PhoneTyping {
+			device_id: session.device_id.clone(),
+			device_name: session.name().to_string(),
+			terminal_id: id,
+		}));
+	}
 }
 
 fn on_message(shared: &Arc<Shared>, client: &Arc<Client>, message: &[u8]) {
 	let Some((&first, rest)) = message.split_first() else { return };
 	if first != JSON {
-		// Terminal frames: input waits for the lease (ADR-0139 §5), and the
-		// desktop sets the size. Both arrive in later slices.
-		return debug!(op = first, "ignored a terminal frame from a phone");
+		return on_frame(shared, client, message);
 	}
 	match serde_json::from_slice::<ClientMsg>(rest) {
 		Ok(ClientMsg::Ping) => client.reply(&ServerMsg::Pong),

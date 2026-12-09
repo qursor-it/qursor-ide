@@ -127,9 +127,34 @@ pub struct Conn {
 	tx: Sender,
 	rx: mpsc::Receiver<Result<Vec<u8>, Error>>,
 	tasks: Vec<tokio::task::JoinHandle<()>>,
+	/// The handshake hash every proof on this session binds.
+	hash: Vec<u8>,
+}
+
+/// What signs this session's proofs after sign-in, apart from the `Conn` that
+/// reads it.
+#[derive(Clone)]
+pub struct Proofs {
+	hash: Vec<u8>,
+}
+
+impl Proofs {
+	/// The proof that opens the input lease (ADR-0145): the per-use key's
+	/// signature over the host's nonce, bound to this session, so it is
+	/// worthless on any other.
+	pub async fn lease(&self, use_key: &dyn Signer, nonce: &[u8]) -> Result<[u8; 64], Error> {
+		use_key
+			.sign(&proof::message(Purpose::Lease, &self.hash, &[nonce]))
+			.await
+			.map_err(Error::Sign)
+	}
 }
 
 impl Conn {
+	pub fn proofs(&self) -> Proofs {
+		Proofs { hash: self.hash.clone() }
+	}
+
 	pub fn sender(&self) -> Sender {
 		self.tx.clone()
 	}
@@ -303,6 +328,7 @@ async fn read_one(
 async fn sign_in(
 	ws: Ws,
 	transport: TransportState,
+	hash: Vec<u8>,
 	first: Value,
 	wait: Duration,
 ) -> Result<(Conn, Value), Error> {
@@ -350,7 +376,7 @@ async fn sign_in(
 	})
 	.await
 	.map_err(|_| Error::TimedOut)??;
-	Ok((run(sink, stream, t, joiner), ready))
+	Ok((run(sink, stream, t, joiner, hash), ready))
 }
 
 fn run(
@@ -358,6 +384,7 @@ fn run(
 	mut stream: SplitStream<Ws>,
 	t: Arc<Mutex<TransportState>>,
 	mut joiner: Joiner,
+	hash: Vec<u8>,
 ) -> Conn {
 	let (out_tx, mut out_rx) = mpsc::channel::<Vec<u8>>(256);
 	let (in_tx, in_rx) = mpsc::channel(256);
@@ -400,7 +427,7 @@ fn run(
 			}
 		}
 	});
-	Conn { tx: Sender(out_tx), rx: in_rx, tasks: vec![writer, reader] }
+	Conn { tx: Sender(out_tx), rx: in_rx, tasks: vec![writer, reader], hash }
 }
 
 /// Signs in to a paired host.
@@ -408,7 +435,7 @@ pub async fn connect(p: &Paired, key: &dyn Signer) -> Result<(Conn, Value), Erro
 	let (ws, transport, hash) = handshake(&p.host_id, &p.host_key, &p.endpoints).await?;
 	let sig = key.sign(&proof::message(Purpose::Auth, &hash, &[])).await.map_err(Error::Sign)?;
 	let first = json!({ "type": "auth", "deviceId": p.device_id, "sig": B64.encode(sig) });
-	sign_in(ws, transport, first, HANDSHAKE).await
+	sign_in(ws, transport, hash, first, HANDSHAKE).await
 }
 
 /// Redeems a pairing code and waits for the desk's Allow. `ready.device` is the
@@ -440,7 +467,7 @@ pub async fn redeem(
 		"sigConn": B64.encode(sig_conn),
 		"sigUse": B64.encode(sig_use),
 	});
-	sign_in(ws, transport, first, WAIT_FOR_DESK).await
+	sign_in(ws, transport, hash, first, WAIT_FOR_DESK).await
 }
 
 /// The key fingerprint the desk shows at Allow, for the phone to show too.

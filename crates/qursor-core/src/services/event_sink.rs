@@ -63,6 +63,19 @@ pub enum CoreEvent {
 	/// A phone was paired: told to every app connected, so a pairing no human
 	/// made is seen (ADR-0142).
 	PhonePaired(PhonePaired),
+	/// A phone typed into a terminal (F52, ADR-0145): told to every app, at most
+	/// every 2 s per phone and terminal; the app clears it after 5 s without one.
+	PhoneTyping(PhoneTyping),
+	/// To one phone: input it sent without a lease was dropped (ADR-0145).
+	LeaseEnded {},
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneTyping {
+	pub device_id: String,
+	pub device_name: String,
+	pub terminal_id: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

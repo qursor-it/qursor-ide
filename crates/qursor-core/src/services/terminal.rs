@@ -188,8 +188,9 @@ pub struct ShellSpawnOpts {
 	/// The renderer's own key for the pane this shell fills — a `shell:<uuid>`.
 	/// Round-tripped and never read here: a renderer that reloads has thrown its
 	/// state away while every PTY carried on, and this is what lets it re-find
-	/// the pane a live shell belongs to instead of leaving it orphaned.
-	pub client_key: String,
+	/// the pane a live shell belongs to instead of leaving it orphaned. `None`
+	/// from a phone, which has no pane and may not take a desk's (ADR-0136).
+	pub client_key: Option<String>,
 	pub project_id: String,
 	pub cwd: String,
 	pub cols: u16,
@@ -2166,7 +2167,7 @@ impl TerminalManager {
 		let id = self.spawn_inner(
 			PtyRequest {
 				session_id: None,
-				client_key: Some(opts.client_key),
+				client_key: opts.client_key,
 				project_id: opts.project_id,
 				cwd: shell_cwd(opts.cwd),
 				cols: opts.cols,
@@ -4677,7 +4678,7 @@ mod tests {
 		let cwd = tempfile::TempDir::new().unwrap();
 		let shell = mgr
 			.spawn_shell(ShellSpawnOpts {
-				client_key: "shell:1".into(),
+				client_key: Some("shell:1".into()),
 				project_id: "11111111-aaaa-4bbb-8ccc-dddddddddddd".into(),
 				cwd: cwd.path().to_string_lossy().into_owned(),
 				cols: 80,
@@ -4702,7 +4703,7 @@ mod tests {
 			let cwd = tempfile::TempDir::new().unwrap();
 			let id = mgr
 				.spawn_shell(ShellSpawnOpts {
-					client_key: "shell:job".into(),
+					client_key: Some("shell:job".into()),
 					project_id: "11111111-aaaa-4bbb-8ccc-dddddddddddd".into(),
 					cwd: cwd.path().to_string_lossy().into_owned(),
 					cols: 80,
