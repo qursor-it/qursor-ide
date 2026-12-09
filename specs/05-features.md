@@ -9590,7 +9590,8 @@ answer is lost stays on the list by its key. Deleting the server forgets it.
 `{offerId, url, expiresAt}`, `phone.cancelOffer {offerId}`,
 `phone.allow {offerId, allow}`; events `phonePairRequest` (to the offering
 window) and `phonePaired` (to every desktop connection). Phone, on `/locus/1` over Noise NK:
-first message `auth` or `redeem`; close codes 4001 bad proof, 4002 timeout,
+first message `auth` or `redeem`, with the handshake, within 20 s (room for a
+biometric prompt before the phone signs); close codes 4001 bad proof, 4002 timeout,
 4003 pair again, 4004 code not valid, 4005 denied, 4011 try again.
 
 **What a phone may call (M1).** The allowlist maps each method to one scope:

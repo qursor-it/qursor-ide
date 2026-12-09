@@ -301,7 +301,7 @@ async fn silent_connections_cannot_hold_the_listener_shut() {
 	assert!(tokio_tungstenite::client_async(req, stream).await.is_err());
 	// The silent ones time out (4002) and free their places.
 	for ws in &mut idle {
-		match tokio::time::timeout(Duration::from_secs(15), ws.next()).await.unwrap() {
+		match tokio::time::timeout(Duration::from_secs(25), ws.next()).await.unwrap() {
 			Some(Ok(Message::Close(Some(f)))) => assert_eq!(u16::from(f.code), 4002),
 			other => panic!("expected a close: {other:?}"),
 		}

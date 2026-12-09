@@ -31,8 +31,8 @@ pub use locus_wire;
 const PING_EVERY: Duration = Duration::from_secs(15);
 /// The host answers every ping; two windows with nothing means it is gone.
 const SILENCE: Duration = Duration::from_secs(2 * PING_EVERY.as_secs());
-/// The host's handshake limit is 10 s; a little more for the network.
-const HANDSHAKE: Duration = Duration::from_secs(15);
+/// The host's handshake limit is 20 s; a little more, so its 4002 arrives.
+const HANDSHAKE: Duration = Duration::from_secs(25);
 /// The desk has 10 minutes to allow a pairing.
 const WAIT_FOR_DESK: Duration = Duration::from_secs(11 * 60);
 /// The host's own limit for one message to the phone is larger than one frame;
