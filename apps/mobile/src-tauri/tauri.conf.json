@@ -33,5 +33,18 @@
 		"android": {
 			"minSdkVersion": 31
 		}
+	},
+	"plugins": {
+		"deep-link": {
+			"mobile": [
+				{
+					"scheme": [
+						"locus"
+					],
+					"host": "pair",
+					"appLink": false
+				}
+			]
+		}
 	}
 }

@@ -6,6 +6,13 @@ import {
 } from '@factorai/core-client';
 import type { AppError, CoreEndpoint } from '@factorai/types';
 import { Channel, invoke } from '@tauri-apps/api/core';
+import {
+	checkPermissions,
+	Format,
+	requestPermissions,
+	scan,
+} from '@tauri-apps/plugin-barcode-scanner';
+import { getCurrent, onOpenUrl } from '@tauri-apps/plugin-deep-link';
 import type { Bridge, PairedHost } from './bridge';
 
 /** The JSON message's type byte on the phone's wire (F52). */
@@ -69,6 +76,18 @@ export function tauriBridge(): Bridge {
 			return host;
 		},
 		cancelPair: () => void invoke('locus_cancel_pair').catch(() => undefined),
+		// Only a phone registers the scanner (`lib.rs`).
+		scan: /Android/i.test(navigator.userAgent) ? scanCode : undefined,
+		links(cb) {
+			let live = true;
+			const each = (urls: string[] | null) => live && urls?.forEach(cb);
+			void getCurrent().then(each, () => undefined);
+			const stop = onOpenUrl(each);
+			return () => {
+				live = false;
+				void stop.then((off) => off());
+			};
+		},
 		client(hostId) {
 			let client = clients.get(hostId);
 			if (!client) {
@@ -93,4 +112,11 @@ export function tauriBridge(): Bridge {
 			await invoke('locus_forget', { hostId });
 		},
 	};
+}
+
+async function scanCode(): Promise<string> {
+	const allowed =
+		(await checkPermissions()) === 'granted' || (await requestPermissions()) === 'granted';
+	if (!allowed) throw new Error('Locus needs the camera to scan the code');
+	return (await scan({ formats: [Format.QRCode] })).content;
 }

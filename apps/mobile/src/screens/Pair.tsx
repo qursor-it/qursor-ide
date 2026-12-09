@@ -6,8 +6,16 @@ import { Page } from './Page';
 
 /** Paste the link the desk shows under its code (F52); the desk then asks to
  *  Allow, showing this phone's key, which is shown here too to compare. */
-export function Pair({ back, done }: { back: () => void; done: (host: PairedHost) => void }) {
-	const [link, setLink] = useState('');
+export function Pair({
+	link: opened = '',
+	back,
+	done,
+}: {
+	link?: string;
+	back: () => void;
+	done: (host: PairedHost) => void;
+}) {
+	const [link, setLink] = useState(opened);
 	const [name, setName] = useState('Android phone');
 	const [fingerprint, setFingerprint] = useState('');
 	const [waiting, setWaiting] = useState(false);
@@ -62,6 +70,20 @@ export function Pair({ back, done }: { back: () => void; done: (host: PairedHost
 						onChange={(e) => setLink(e.target.value)}
 					/>
 				</div>
+				{bridge.scan && (
+					<Button
+						type="button"
+						variant="outline"
+						className="h-12"
+						disabled={waiting}
+						onClick={() => {
+							setError('');
+							bridge.scan?.().then(setLink, (e: unknown) => setError(formatError(e)));
+						}}
+					>
+						Scan the desk's code
+					</Button>
+				)}
 				<div className="flex flex-col gap-1.5">
 					<Label htmlFor="name">This phone's name</Label>
 					<Input

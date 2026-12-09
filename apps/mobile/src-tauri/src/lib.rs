@@ -151,7 +151,10 @@ fn locus_close(sessions: State<'_, Arc<Sessions>>, conn: u32) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-	let built = tauri::Builder::default()
+	let builder = tauri::Builder::default().plugin(tauri_plugin_deep_link::init());
+	#[cfg(mobile)]
+	let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+	let built = builder
 		.setup(|app| {
 			let dir = app.path().app_data_dir()?;
 			app.manage(Arc::new(Phone::open(&dir)?));
