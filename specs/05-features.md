@@ -9597,7 +9597,9 @@ Noise session and passes each message to the WebView with its type byte. Rust
 keeps the paired hosts in `hosts.json` and the keys (ADR-0144: a debug build
 signs with a software key and says " (dev key)" in its name; a release build
 cannot pair until the Keystore plugin). A host that refuses the phone's key is
-marked "Pair again" and not tried again. In a browser, and only there, it runs
+marked "Pair again" and not tried again. Leaving the Pair screen while it waits
+gives the code up (its socket closes, so the desk's request ends). A damaged
+`hosts.json` or key file is set aside and the app opens with no host. In a browser, and only there, it runs
 on a mock bridge read from `window.__LOCUS_MOCK__`, which the `mobile`
 Playwright project sets at 412x915. The debug APK
 is `pnpm --filter @factorai/mobile tauri android build --apk --debug`; it is not
