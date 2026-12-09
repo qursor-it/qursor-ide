@@ -7,6 +7,7 @@
 //! reload, then `kill_all` and out — today's kill-on-quit.
 
 mod client;
+mod phone;
 pub mod record;
 mod remote;
 pub mod wiring;
@@ -148,6 +149,8 @@ pub(crate) struct Shared {
 	/// Rung by `counts_changed`.
 	#[cfg(all(windows, feature = "tray"))]
 	tray_dirty: Notify,
+	/// The phone listener and its key (F52).
+	phone: phone::Phone,
 }
 
 type Clients = Mutex<HashMap<u64, Arc<Client>>>;
@@ -176,12 +179,15 @@ impl EventSink for WsSink {
 				}
 			}
 			event => {
+				let phones_see = phone::sees(&event);
 				let text = match serde_json::to_string(&ServerMsg::Event(event)) {
 					Ok(text) => tokio_tungstenite::tungstenite::Utf8Bytes::from(text),
 					Err(error) => return warn!(%error, "could not encode an event"),
 				};
 				for client in clients {
-					client.send(Message::Text(text.clone()));
+					if client.phone.is_none() || phones_see {
+						client.send(Message::Text(text.clone()));
+					}
 				}
 			}
 		}
@@ -236,7 +242,9 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		tray: Mutex::new(None),
 		#[cfg(all(windows, feature = "tray"))]
 		tray_dirty: Notify::new(),
+		phone: phone::Phone::new(dir.clone()),
 	});
+	shared.restore_phone_listener();
 	tokio::spawn(accept(listener, shared.clone()));
 	// A core nobody ever connects to leaves too; a service never does.
 	shared.arm_idle();
@@ -1003,6 +1011,12 @@ impl Shared {
 				let terminals = terminals.clone();
 				let done = blocking(move || Ok(terminals.suspend_all(SUSPEND_ALL_WAIT))).await?;
 				Ok(json!({ "suspended": done.suspended, "notSuspended": done.not_suspended }))
+			}
+			other if other.starts_with("phone.") => {
+				match self.phone_desk_rpc(other, params).await {
+					Some(result) => result,
+					None => Err(AppError::NotFound(format!("method {other}"))),
+				}
 			}
 			other => match self.remote_rpc(other, params).await {
 				Some(result) => result,

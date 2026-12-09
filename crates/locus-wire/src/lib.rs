@@ -7,3 +7,8 @@ pub mod noise;
 pub mod offer;
 pub mod proof;
 pub mod scopes;
+
+/// The curve crate, for the app and the tests that hold a device key.
+pub use p256;
+/// The Noise crate, for the side that holds the session.
+pub use snow;

@@ -55,6 +55,8 @@ pub(crate) struct Client {
 	closed: AtomicBool,
 	dropped: Notify,
 	slots: Mutex<Slots>,
+	/// A paired phone (F52): its own dispatcher, its own events.
+	pub(crate) phone: Option<Arc<super::phone::Session>>,
 }
 
 #[derive(Default)]
@@ -67,6 +69,32 @@ struct Slots {
 }
 
 impl Client {
+	pub(crate) fn new(
+		client_type: ClientType,
+		tx: mpsc::UnboundedSender<Message>,
+		phone: Option<Arc<super::phone::Session>>,
+	) -> Client {
+		Client {
+			client_type,
+			tx,
+			queued: AtomicUsize::new(0),
+			closed: AtomicBool::new(false),
+			dropped: Notify::new(),
+			slots: Mutex::default(),
+			phone,
+		}
+	}
+
+	/// Bytes taken off the queue by the writer.
+	pub(crate) fn sent(&self, len: usize) {
+		self.queued.fetch_sub(len, Ordering::Relaxed);
+	}
+
+	/// Resolves once the client fell too far behind.
+	pub(crate) async fn dropped(&self) {
+		self.dropped.notified().await
+	}
+
 	/// Queue a frame. Never blocks: past [`MAX_QUEUED`] the client is dropped.
 	pub(crate) fn send(&self, msg: Message) {
 		if self.closed.load(Ordering::Relaxed) {
@@ -119,6 +147,12 @@ impl Client {
 
 	fn terminal(&self, slot: u16) -> Option<TerminalId> {
 		self.slots.lock().by_slot.get(&slot).cloned()
+	}
+
+	pub(crate) fn forget_visible(&self, shared: &Shared) {
+		for terminal_id in std::mem::take(&mut self.slots.lock().visible) {
+			shared.core.ui.hide(&terminal_id);
+		}
 	}
 
 	pub(crate) fn set_visible(&self, ui: &UiState, terminal_id: &str, visible: bool) {
@@ -186,14 +220,7 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	};
 	let Ok(info) = serde_json::to_string(&info) else { return };
 	let (tx, mut rx) = mpsc::unbounded_channel();
-	let client = Arc::new(Client {
-		client_type,
-		tx,
-		queued: AtomicUsize::new(0),
-		closed: AtomicBool::new(false),
-		dropped: Notify::new(),
-		slots: Mutex::default(),
-	});
+	let client = Arc::new(Client::new(client_type, tx, None));
 	// Joined before `server_info`: a core already shutting down answers nothing,
 	// so no client is told it has terminals that are about to die.
 	let Some(id) = shared.joined(client.clone()) else {
@@ -257,9 +284,7 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 		_ = flush_cap => {}
 	}
 
-	for terminal_id in std::mem::take(&mut client.slots.lock().visible) {
-		shared.core.ui.hide(&terminal_id);
-	}
+	client.forget_visible(&shared);
 	shared.left(id);
 }
 

@@ -1,0 +1,306 @@
+//! One phone connection (ADR-0140): the Noise NK handshake, the signed first
+//! message, then the desktop protocol's JSON messages and terminal frames, each
+//! sealed. Nothing a phone sends is read before the handshake and its proof.
+
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
+
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
+use futures_util::stream::{SplitSink, SplitStream};
+use futures_util::{SinkExt, StreamExt};
+use locus_wire::codec::{self, Joiner, JSON};
+use locus_wire::noise::{self, MAX_MESSAGE};
+use locus_wire::proof::{self, Purpose};
+use locus_wire::snow::{self, TransportState};
+use parking_lot::Mutex;
+use serde::Deserialize;
+use serde_json::json;
+use tokio::net::TcpStream;
+use tokio::sync::mpsc;
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::header::ORIGIN;
+use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::protocol::frame::{coding::CloseCode, CloseFrame};
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::{accept_hdr_async_with_config, WebSocketStream};
+use tracing::{debug, warn};
+
+use super::{Session, Shared, PATH};
+use crate::protocol::messages::{ClientMsg, ClientType, ServerMsg};
+use crate::server::client::Client;
+use crate::services::phones::{self, Refusal};
+
+/// The handshake and the proof must both arrive within this (close 4002).
+const HANDSHAKE: Duration = Duration::from_secs(10);
+/// As the desktop protocol: two ping windows with nothing arriving.
+const SILENCE: Duration = Duration::from_secs(20);
+/// Connections not signed in yet, at most; more are closed at once.
+const MAX_PENDING: usize = 16;
+/// The most a phone's logical message may be: a pasted line, a request.
+const MAX_FROM_PHONE: usize = 256 * 1024;
+
+pub(super) const BAD_PROOF: u16 = 4001;
+pub(super) const TIMEOUT: u16 = 4002;
+pub(super) const GONE: u16 = 4003;
+pub(super) const OFFER: u16 = 4004;
+
+type Sink = SplitSink<WebSocketStream<TcpStream>, Message>;
+type Stream = SplitStream<WebSocketStream<TcpStream>>;
+
+/// The phone's first sealed message.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum First {
+	Auth { device_id: String, sig: String },
+	Redeem {},
+}
+
+/// Not a browser (no `Origin`), and only on the protocol's path.
+#[allow(clippy::result_large_err)] // tungstenite's callback signature, as in `client.rs`.
+fn check(req: &Request, res: Response) -> Result<Response, ErrorResponse> {
+	let status = if req.headers().contains_key(ORIGIN) {
+		StatusCode::FORBIDDEN
+	} else if req.uri().path() != PATH {
+		StatusCode::NOT_FOUND
+	} else {
+		return Ok(res);
+	};
+	let mut err = ErrorResponse::new(None);
+	*err.status_mut() = status;
+	Err(err)
+}
+
+/// Counts a connection as pending until it signs in or ends.
+struct Pending(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for Pending {
+	fn drop(&mut self) {
+		self.0.fetch_sub(1, Ordering::SeqCst);
+	}
+}
+
+pub(super) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
+	let counter = shared.phone.pending.clone();
+	if counter.fetch_add(1, Ordering::SeqCst) >= MAX_PENDING {
+		counter.fetch_sub(1, Ordering::SeqCst);
+		return debug!("too many phone handshakes at once; closed one");
+	}
+	let pending = Pending(counter);
+	let mut config = WebSocketConfig::default();
+	config.max_message_size = Some(MAX_MESSAGE);
+	config.max_frame_size = Some(MAX_MESSAGE);
+	let Ok(Ok(ws)) =
+		tokio::time::timeout(HANDSHAKE, accept_hdr_async_with_config(stream, check, Some(config)))
+			.await
+	else {
+		return debug!("phone websocket handshake failed");
+	};
+	let (mut sink, mut stream) = ws.split();
+	let signed_in = tokio::time::timeout(HANDSHAKE, sign_in(&shared, &mut sink, &mut stream)).await;
+	let (transport, session, device) = match signed_in {
+		Ok(Ok(done)) => done,
+		Ok(Err((code, transport))) => return refuse(&mut sink, transport, code).await,
+		Err(_) => return refuse(&mut sink, None, TIMEOUT).await,
+	};
+	drop(pending);
+	run(shared, sink, stream, transport, session, device).await;
+}
+
+type Refused = (u16, Option<Mutex<TransportState>>);
+
+/// The Noise handshake, then the proof. On refusal, the transport if one exists,
+/// so the reason can be sent sealed.
+async fn sign_in(
+	shared: &Arc<Shared>,
+	sink: &mut Sink,
+	stream: &mut Stream,
+) -> Result<(Mutex<TransportState>, Arc<Session>, phones::Device), Refused> {
+	let (private, _) = shared.phone.key().map_err(|_| (GONE, None))?;
+	let mut hs = noise::responder(&shared.host_id, &private).map_err(|_| (BAD_PROOF, None))?;
+	let mut buf = vec![0u8; MAX_MESSAGE];
+	let first = next_binary(stream).await.ok_or((BAD_PROOF, None))?;
+	// Both handshake payloads are empty (locus_wire::noise): a first payload
+	// could be replayed.
+	match hs.read_message(&first, &mut buf) {
+		Ok(0) => {}
+		_ => return Err((BAD_PROOF, None)),
+	}
+	let n = hs.write_message(&[], &mut buf).map_err(|_| (BAD_PROOF, None))?;
+	sink.send(Message::Binary(buf[..n].to_vec().into())).await.map_err(|_| (BAD_PROOF, None))?;
+	let hash = hs.get_handshake_hash().to_vec();
+	let transport = Mutex::new(hs.into_transport_mode().map_err(|_| (BAD_PROOF, None))?);
+	let mut joiner = Joiner::new(MAX_FROM_PHONE);
+	let msg = loop {
+		let Some(sealed) = next_binary(stream).await else {
+			return Err((BAD_PROOF, Some(transport)));
+		};
+		match open(&transport, &mut joiner, &sealed) {
+			Ok(Some(m)) => break m,
+			Ok(None) => continue,
+			Err(()) => return Err((BAD_PROOF, Some(transport))),
+		}
+	};
+	let first: Option<First> = msg
+		.split_first()
+		.filter(|(b, _)| **b == JSON)
+		.and_then(|(_, j)| serde_json::from_slice(j).ok());
+	let (device_id, sig) = match first {
+		Some(First::Auth { device_id, sig }) => (device_id, sig),
+		// Pairing is the next slice.
+		Some(First::Redeem {}) => return Err((OFFER, Some(transport))),
+		None => return Err((BAD_PROOF, Some(transport))),
+	};
+	let db = shared.core.db.clone();
+	let now = chrono::Utc::now().timestamp();
+	let id = device_id.clone();
+	let known = super::blocking(move || db.read(|c| phones::get(c, &id))).await.ok().flatten();
+	let Some(known) = known else { return Err((GONE, Some(transport))) };
+	let sig = B64.decode(sig).unwrap_or_default();
+	if !proof::verify(&known.conn_key, Purpose::Auth, &hash, &[], &sig) {
+		return Err((BAD_PROOF, Some(transport)));
+	}
+	let db = shared.core.db.clone();
+	let admitted = super::blocking(move || db.with(|c| phones::admit(c, &device_id, now))).await;
+	let device = match admitted {
+		Ok(Ok(d)) => d,
+		Ok(Err(Refusal::Unknown | Refusal::Revoked | Refusal::Expired)) | Err(_) => {
+			return Err((GONE, Some(transport)))
+		}
+	};
+	let session =
+		Arc::new(Session { device_id: device.id.clone(), kick: tokio::sync::Notify::new() });
+	Ok((transport, session, device))
+}
+
+async fn next_binary(stream: &mut Stream) -> Option<Vec<u8>> {
+	loop {
+		match stream.next().await? {
+			Ok(Message::Binary(b)) => return Some(b.to_vec()),
+			Ok(Message::Ping(_) | Message::Pong(_)) => continue,
+			_ => return None,
+		}
+	}
+}
+
+/// Decrypts one Noise message and joins it; `Err` closes the connection.
+fn open(
+	transport: &Mutex<TransportState>,
+	joiner: &mut Joiner,
+	sealed: &[u8],
+) -> Result<Option<Vec<u8>>, ()> {
+	let mut piece = vec![0u8; sealed.len()];
+	let n = transport.lock().read_message(sealed, &mut piece).map_err(|_| ())?;
+	joiner.push(&piece[..n]).map_err(|_| ())
+}
+
+/// One logical message, sealed piece by piece.
+fn seal(transport: &Mutex<TransportState>, message: &[u8]) -> Result<Vec<Message>, snow::Error> {
+	let mut out = Vec::new();
+	let mut t = transport.lock();
+	for piece in codec::split(message) {
+		let mut buf = vec![0u8; piece.len() + 16];
+		let n = t.write_message(&piece, &mut buf)?;
+		buf.truncate(n);
+		out.push(Message::Binary(buf.into()));
+	}
+	Ok(out)
+}
+
+async fn refuse(sink: &mut Sink, transport: Option<Mutex<TransportState>>, code: u16) {
+	debug!(code, "refused a phone");
+	if let Some(t) = transport {
+		let reason = json!({ "type": "authError", "code": code }).to_string();
+		if let Ok(messages) = seal(&t, &codec::json(&reason)) {
+			for m in messages {
+				let _ = sink.send(m).await;
+			}
+		}
+	}
+	let frame = CloseFrame { code: CloseCode::from(code), reason: "".into() };
+	let _ = sink.send(Message::Close(Some(frame))).await;
+}
+
+async fn run(
+	shared: Arc<Shared>,
+	mut sink: Sink,
+	mut stream: Stream,
+	transport: Mutex<TransportState>,
+	session: Arc<Session>,
+	device: phones::Device,
+) {
+	let (tx, mut rx) = mpsc::unbounded_channel();
+	let client = Arc::new(Client::new(ClientType::Cli, tx, Some(session.clone())));
+	let Some(id) = shared.joined(client.clone()) else { return };
+	let ready = json!({ "type": "ready", "hostId": shared.host_id, "version": env!("CARGO_PKG_VERSION"), "device": device });
+	client.send(Message::Text(ready.to_string().into()));
+	let mut stop = shared.stop.subscribe();
+	let write = async {
+		while let Some(msg) = rx.recv().await {
+			let len = msg.len();
+			let plain = match msg {
+				Message::Text(t) => codec::json(&t),
+				Message::Binary(b) => b.to_vec(),
+				_ => continue,
+			};
+			let Ok(sealed) = seal(&transport, &plain) else { break };
+			for m in sealed {
+				if sink.send(m).await.is_err() {
+					return;
+				}
+			}
+			client.sent(len);
+		}
+	};
+	let read = async {
+		let mut joiner = Joiner::new(MAX_FROM_PHONE);
+		loop {
+			let msg = match tokio::time::timeout(SILENCE, stream.next()).await {
+				Ok(Some(Ok(Message::Binary(b)))) => b,
+				Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => continue,
+				Ok(_) => break,
+				Err(_) => break debug!("phone silent for two ping windows; closing"),
+			};
+			let message = match open(&transport, &mut joiner, &msg) {
+				Ok(Some(m)) => m,
+				Ok(None) => continue,
+				Err(()) => break warn!("a phone sent a message that does not open; closing"),
+			};
+			on_message(&shared, &client, &message);
+		}
+	};
+	tokio::select! {
+		_ = write => {}
+		_ = read => {}
+		_ = client.dropped() => {}
+		_ = session.kick.notified() => {}
+		_ = stop.wait_for(|s| *s) => {}
+	}
+	client.forget_visible(&shared);
+	shared.left(id);
+}
+
+fn on_message(shared: &Arc<Shared>, client: &Arc<Client>, message: &[u8]) {
+	let Some((&first, rest)) = message.split_first() else { return };
+	if first != JSON {
+		// Terminal frames: input waits for the lease (ADR-0139 §5), and the
+		// desktop sets the size. Both arrive in later slices.
+		return debug!(op = first, "ignored a terminal frame from a phone");
+	}
+	match serde_json::from_slice::<ClientMsg>(rest) {
+		Ok(ClientMsg::Ping) => client.reply(&ServerMsg::Pong),
+		Ok(ClientMsg::Request { request_id, method, params }) => {
+			let (shared, client) = (shared.clone(), client.clone());
+			tokio::spawn(async move {
+				let reply = match shared.phone_rpc(&client, &method, params).await {
+					Ok(result) => ServerMsg::Response { request_id, result },
+					Err(error) => ServerMsg::RpcError { request_id, error },
+				};
+				client.reply(&reply);
+			});
+		}
+		Ok(ClientMsg::Hello { .. }) | Err(_) => debug!("ignored a phone message"),
+	}
+}

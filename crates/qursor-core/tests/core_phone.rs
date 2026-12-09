@@ -1,0 +1,297 @@
+//! The phone listener (F52, ADR-0140), against a service core in-process. A
+//! test client plays Locus: Noise NK to the host key, then a signed first
+//! message.
+
+use std::time::Duration;
+
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
+use futures_util::{SinkExt, StreamExt};
+use locus_wire::codec::{self, Joiner};
+use locus_wire::noise::{self, MAX_MESSAGE};
+use locus_wire::p256::ecdsa::SigningKey;
+use locus_wire::proof::{self, Purpose};
+use locus_wire::scopes::Scopes;
+use locus_wire::snow::TransportState;
+use qursor_core::server::{self, Config, Server, Service};
+use qursor_core::services::phones::{self, NewDevice, Role};
+use serde_json::{json, Value};
+use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::WebSocketStream;
+
+type Ws = WebSocketStream<TcpStream>;
+
+struct Host {
+	server: Server,
+	dir: tempfile::TempDir,
+	desk: Ws,
+	host_id: String,
+}
+
+async fn start(service: bool) -> Host {
+	let dir = tempfile::TempDir::new().unwrap();
+	qursor_core::db::Db::open(dir.path()).unwrap();
+	let config = Config {
+		data_dir: dir.path().to_path_buf(),
+		grace: Duration::from_secs(600),
+		idle_exit: Duration::from_secs(600),
+		parent_pid: None,
+		service: service.then_some(Service { port: 0, herdr: None }),
+	};
+	let server = server::start(config).await.expect("server starts");
+	let stream = TcpStream::connect(("127.0.0.1", server.port)).await.unwrap();
+	let req = format!("ws://127.0.0.1:{}/", server.port).into_client_request().unwrap();
+	let mut desk = tokio_tungstenite::client_async(req, stream).await.unwrap().0;
+	let hello = json!({"type":"hello","secret":server.secret,"clientId":"t","clientType":"app",
+		"protocolVersion":1,"appVersion":"test","capabilities":[]});
+	desk.send(Message::Text(hello.to_string().into())).await.unwrap();
+	let info = next_json(&mut desk).await;
+	let host_id = info["hostId"].as_str().unwrap().to_string();
+	Host { server, dir, desk, host_id }
+}
+
+async fn next_json(ws: &mut Ws) -> Value {
+	loop {
+		match tokio::time::timeout(Duration::from_secs(10), ws.next()).await {
+			Ok(Some(Ok(Message::Text(t)))) => return serde_json::from_str(&t).unwrap(),
+			Ok(Some(Ok(_))) => continue,
+			other => panic!("no JSON frame: {other:?}"),
+		}
+	}
+}
+
+async fn desk(host: &mut Host, method: &str, params: Value) -> Value {
+	let msg = json!({"type":"request","requestId":1,"method":method,"params":params});
+	host.desk.send(Message::Text(msg.to_string().into())).await.unwrap();
+	loop {
+		let v = next_json(&mut host.desk).await;
+		if v["requestId"] == 1 {
+			return v;
+		}
+	}
+}
+
+/// Opens the listener on loopback; returns its port.
+async fn listen(host: &mut Host) -> u16 {
+	let r = desk(host, "phone.listen", json!({"bind":"127.0.0.1","port":0})).await;
+	assert_eq!(r["type"], "response", "{r}");
+	assert_eq!(r["result"]["listening"], true);
+	r["result"]["port"].as_u64().unwrap() as u16
+}
+
+fn host_public(host: &Host) -> [u8; 32] {
+	let raw = std::fs::read(host.dir.path().join("core/phone-host.json")).unwrap();
+	let v: Value = serde_json::from_slice(&raw).unwrap();
+	let hex = v["public"].as_str().unwrap();
+	let mut out = [0u8; 32];
+	for (i, b) in out.iter_mut().enumerate() {
+		*b = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap();
+	}
+	out
+}
+
+fn device_key() -> SigningKey {
+	SigningKey::from_slice(&[7; 32]).unwrap()
+}
+
+fn pair(host: &Host, scopes: Scopes) -> String {
+	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+	let key = proof::public_sec1(&device_key());
+	db.with(|c| {
+		phones::insert(
+			c,
+			&NewDevice { name: "Pixel", role: Role::Owner, scopes, conn_key: &key, use_key: &key },
+			now(),
+		)
+	})
+	.unwrap()
+	.id
+}
+
+fn now() -> i64 {
+	std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
+}
+
+struct Phone {
+	ws: Ws,
+	t: TransportState,
+	j: Joiner,
+	hash: Vec<u8>,
+}
+
+async fn phone(host: &Host, port: u16) -> Phone {
+	let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+	let req = format!("ws://127.0.0.1:{port}/locus/1").into_client_request().unwrap();
+	let mut ws = tokio_tungstenite::client_async(req, stream).await.unwrap().0;
+	let mut hs = noise::initiator(&host.host_id, &host_public(host)).unwrap();
+	let mut buf = vec![0u8; MAX_MESSAGE];
+	let n = hs.write_message(&[], &mut buf).unwrap();
+	ws.send(Message::Binary(buf[..n].to_vec().into())).await.unwrap();
+	let Some(Ok(Message::Binary(m2))) = ws.next().await else {
+		panic!("no second handshake message")
+	};
+	hs.read_message(&m2, &mut buf).unwrap();
+	let hash = hs.get_handshake_hash().to_vec();
+	Phone { ws, t: hs.into_transport_mode().unwrap(), j: Joiner::new(1 << 20), hash }
+}
+
+impl Phone {
+	async fn send_json(&mut self, v: Value) {
+		for piece in codec::split(&codec::json(&v.to_string())) {
+			let mut buf = vec![0u8; piece.len() + 16];
+			let n = self.t.write_message(&piece, &mut buf).unwrap();
+			self.ws.send(Message::Binary(buf[..n].to_vec().into())).await.unwrap();
+		}
+	}
+
+	/// The next sealed JSON message, or the close code.
+	async fn next(&mut self) -> Result<Value, Option<u16>> {
+		loop {
+			match tokio::time::timeout(Duration::from_secs(10), self.ws.next()).await.unwrap() {
+				Some(Ok(Message::Binary(b))) => {
+					let mut piece = vec![0u8; b.len()];
+					let n = self.t.read_message(&b, &mut piece).unwrap();
+					if let Some(m) = self.j.push(&piece[..n]).unwrap() {
+						if m[0] == codec::JSON {
+							return Ok(serde_json::from_slice(&m[1..]).unwrap());
+						}
+					}
+				}
+				Some(Ok(Message::Close(f))) => return Err(f.map(|f| u16::from(f.code))),
+				Some(Ok(_)) => continue,
+				_ => return Err(None),
+			}
+		}
+	}
+
+	async fn auth(&mut self, device_id: &str, purpose: Purpose) {
+		let sig = proof::sign(&device_key(), purpose, &self.hash, &[]);
+		self.send_json(json!({"type":"auth","deviceId":device_id,"sig":B64.encode(sig)})).await;
+	}
+
+	async fn request(&mut self, id: u64, method: &str) -> Value {
+		self.send_json(json!({"type":"request","requestId":id,"method":method,"params":{}})).await;
+		loop {
+			let v = self.next().await.expect("connection open");
+			if v["requestId"] == id {
+				return v;
+			}
+		}
+	}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_desk_cannot_open_the_listener_on_a_public_or_wildcard_address() {
+	let mut host = start(true).await;
+	let status = desk(&mut host, "phone.status", json!({})).await;
+	assert_eq!(status["result"]["listening"], false, "closed until the desk opens it: {status}");
+	for bind in ["0.0.0.0", "8.8.8.8", "::"] {
+		let r = desk(&mut host, "phone.listen", json!({"bind": bind})).await;
+		assert_eq!(r["type"], "rpc_error", "{bind}: {r}");
+	}
+	drop(host.server);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_servers_core_serves_phones() {
+	let mut host = start(false).await;
+	let r = desk(&mut host, "phone.listen", json!({"bind":"127.0.0.1"})).await;
+	assert_eq!(r["type"], "rpc_error", "{r}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_device_signs_in_over_nk_and_its_requests_are_audited() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let id = pair(&host, Scopes::full_control());
+	let mut p = phone(&host, port).await;
+	p.auth(&id, Purpose::Auth).await;
+	let ready = p.next().await.unwrap();
+	assert_eq!(ready["type"], "ready", "{ready}");
+	assert_eq!(ready["device"]["id"], id.as_str());
+	let me = p.request(2, "device.self").await;
+	assert_eq!(me["type"], "response", "{me}");
+	assert_eq!(me["result"]["name"], "Pixel");
+	// Not in the phone's table: a desk method is refused, and so is phone.*.
+	for (n, method) in [(3, "terminal.list"), (4, "phone.status"), (5, "vault.list")] {
+		let r = p.request(n, method).await;
+		assert_eq!(r["type"], "rpc_error", "{method}: {r}");
+	}
+	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+	let audit = db.read(|c| phones::audit_list(c, Some(&id), None, 10)).unwrap();
+	let rows: Vec<_> = audit.iter().map(|r| (r.method.as_str(), r.result.as_str())).collect();
+	assert_eq!(
+		rows,
+		[
+			("vault.list", "error:NotFound"),
+			("phone.status", "error:NotFound"),
+			("terminal.list", "error:NotFound"),
+			("device.self", "ok")
+		]
+	);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proof_for_another_purpose_or_handshake_is_refused() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let id = pair(&host, Scopes::full_control());
+	let mut p = phone(&host, port).await;
+	p.auth(&id, Purpose::Redeem).await;
+	assert_eq!(p.next().await.unwrap()["code"], 4001);
+	// A proof signed on one connection, replayed on another.
+	let old = phone(&host, port).await;
+	let mut p = phone(&host, port).await;
+	let sig = proof::sign(&device_key(), Purpose::Auth, &old.hash, &[]);
+	p.send_json(json!({"type":"auth","deviceId":id,"sig":B64.encode(sig)})).await;
+	assert_eq!(p.next().await.unwrap()["code"], 4001);
+	assert_eq!(p.next().await, Err(Some(4001)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revoked_or_unknown_device_is_told_to_pair_again() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let id = pair(&host, Scopes::full_control());
+	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+	db.with(|c| phones::revoke(c, &id, "desk", now())).unwrap();
+	let mut p = phone(&host, port).await;
+	p.auth(&id, Purpose::Auth).await;
+	assert_eq!(p.next().await.unwrap()["code"], 4003);
+	let mut p = phone(&host, port).await;
+	p.auth("nobody", Purpose::Auth).await;
+	assert_eq!(p.next().await.unwrap()["code"], 4003);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_or_another_path_is_refused_before_noise() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+	let mut req = format!("ws://127.0.0.1:{port}/locus/1").into_client_request().unwrap();
+	req.headers_mut().insert("Origin", "https://evil.example".parse().unwrap());
+	assert!(tokio_tungstenite::client_async(req, stream).await.is_err());
+	let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+	let req = format!("ws://127.0.0.1:{port}/").into_client_request().unwrap();
+	assert!(tokio_tungstenite::client_async(req, stream).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_with_another_host_key_cannot_finish_the_handshake() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+	let req = format!("ws://127.0.0.1:{port}/locus/1").into_client_request().unwrap();
+	let mut ws = tokio_tungstenite::client_async(req, stream).await.unwrap().0;
+	let (_, wrong) = noise::generate_keypair().unwrap();
+	let mut hs = noise::initiator(&host.host_id, &wrong).unwrap();
+	let mut buf = vec![0u8; MAX_MESSAGE];
+	let n = hs.write_message(&[], &mut buf).unwrap();
+	ws.send(Message::Binary(buf[..n].to_vec().into())).await.unwrap();
+	match tokio::time::timeout(Duration::from_secs(10), ws.next()).await.unwrap() {
+		Some(Ok(Message::Close(Some(f)))) => assert_eq!(u16::from(f.code), 4001),
+		other => panic!("expected a close: {other:?}"),
+	}
+}
