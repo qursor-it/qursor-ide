@@ -141,11 +141,18 @@ pub fn transcript_path_by_key(claude_dir: &Path, key: &str, session_id: &str) ->
 /// location then names the directory it left. Session ids are uuids, so a file
 /// with this name anywhere in the store is this session's.
 pub fn transcript_exists_anywhere(claude_dir: &Path, session_id: &str) -> bool {
+	find_transcript(claude_dir, session_id).is_some()
+}
+
+/// The transcript file for this session in whichever directory of the store
+/// holds it: [`transcript_exists_anywhere`], with the path.
+pub fn find_transcript(claude_dir: &Path, session_id: &str) -> Option<PathBuf> {
 	let file = format!("{session_id}.jsonl");
-	let Ok(dirs) = std::fs::read_dir(claude_dir.join("projects")) else {
-		return false;
-	};
-	dirs.filter_map(Result::ok).any(|d| d.path().join(&file).is_file())
+	std::fs::read_dir(claude_dir.join("projects"))
+		.ok()?
+		.filter_map(Result::ok)
+		.map(|d| d.path().join(&file))
+		.find(|p| p.is_file())
 }
 
 /// The transcript file for a **sub-agent** run, which Claude Code nests inside

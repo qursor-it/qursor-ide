@@ -379,7 +379,7 @@ pub fn launch_command(binary: &Path, args: &[OsString]) -> AppResult<(OsString, 
 }
 
 #[cfg(windows)]
-fn is_batch_wrapper(binary: &Path) -> bool {
+pub(crate) fn is_batch_wrapper(binary: &Path) -> bool {
 	binary.extension().is_some_and(|extension| {
 		let extension = extension.to_string_lossy();
 		extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")

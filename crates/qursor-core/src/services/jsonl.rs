@@ -477,24 +477,35 @@ pub fn strip_image_markers(text: &str) -> String {
 /// removed, so what the user actually wrote is left to title by. A tag with no
 /// closing partner is left in place rather than swallowing the rest of the text.
 fn strip_context_tags(text: &str) -> String {
-	const CONTEXT_TAGS: [&str; 6] = [
+	const CONTEXT_TAGS: [&str; 7] = [
 		"local-command-caveat",
 		"local-command-stdout",
 		"local-command-stderr",
 		"system-reminder",
 		"ide_opened_file",
 		"ide_selection",
+		// A handed-over transcript (F53, ADR-0150): the session titles by the
+		// `Continued from …` line written after it.
+		"qursor-handoff",
 	];
 	let mut out = text.to_owned();
 	for tag in CONTEXT_TAGS {
-		let open = format!("<{tag}>");
+		// `<tag>` or `<tag attr="…">`, never `<tag-longer>`.
+		let open = format!("<{tag}");
 		let close = format!("</{tag}>");
-		while let Some(start) = out.find(&open) {
-			let Some(rel) = out[start + open.len()..].find(&close) else {
+		let mut from = 0;
+		while let Some(rel) = out[from..].find(&open) {
+			let start = from + rel;
+			let after = start + open.len();
+			if !out[after..].starts_with(|c: char| c == '>' || c.is_whitespace()) {
+				from = after;
+				continue;
+			}
+			let Some(rel) = out[after..].find(&close) else {
 				break;
 			};
-			let end = start + open.len() + rel + close.len();
-			out.replace_range(start..end, "");
+			out.replace_range(start..after + rel + close.len(), "");
+			from = start;
 		}
 	}
 	out
@@ -675,6 +686,15 @@ mod tests {
 		let reminder =
 			"<system-reminder>\nThe user named this session \"my session\".\n</system-reminder>";
 		assert_eq!(title_display(reminder), None);
+	}
+
+	/// A handoff (F53) titles by the line after its block, attributes and all.
+	#[test]
+	fn title_display_strips_a_handoff_block() {
+		let text = "<qursor-handoff from=\"Codex\" session=\"x\">\n[user]\nfix it\n</qursor-handoff>\nContinued from Codex: fix it";
+		assert_eq!(title_display(text).as_deref(), Some("Continued from Codex: fix it"));
+		let other = "<qursor-handoffs>a</qursor-handoffs> b";
+		assert_eq!(title_display(other).as_deref(), Some(other));
 	}
 
 	/// Plain prose that merely mentions a tag name (no closing tag) is not a

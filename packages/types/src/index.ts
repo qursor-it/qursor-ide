@@ -1262,6 +1262,25 @@ export interface DelegationList {
 	retired: RetiredDelegate[];
 }
 
+/** What `session.handoff` returns (F53, ADR-0150): the new session's id and
+ *  the first message the target agent starts with, in the source's folder. */
+export interface HandoffResult {
+	sessionId: string;
+	agent: AgentId;
+	prompt: string;
+	cwd: string;
+	worktree: string | null;
+	/** Transcript entries left out of the summary to fit its budget. */
+	omitted: number;
+}
+
+/** What `session.handoffOrigin` returns for a continued session (F53). */
+export interface HandoffOrigin {
+	fromSessionId: string;
+	fromAgent: AgentId;
+	createdAt: number;
+}
+
 /** `routines:changed` — a project's routine list is no longer what the renderer
  *  has (F22 slice 3, ADR-0028).
  *

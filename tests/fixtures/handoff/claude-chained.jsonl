@@ -1,0 +1,3 @@
+{"type": "user", "uuid": "u1", "sessionId": "s2", "cwd": "/home/alice/code/shop", "message": {"role": "user", "content": "<qursor-handoff from=\"Codex\" session=\"01b0c975\">\nWhat follows is a record of a session Codex ran in this folder.\n\n[user]\nship the CSV importer\n\n</qursor-handoff>\nContinued from Codex: ship the CSV importer"}}
+{"type": "assistant", "uuid": "a1", "message": {"role": "assistant", "content": [{"type": "text", "text": "Picking up the importer where Codex left it."}]}}
+{"type": "user", "uuid": "u2", "message": {"role": "user", "content": "Now add a test for empty files."}}

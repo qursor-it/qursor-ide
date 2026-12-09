@@ -678,6 +678,71 @@ fn a_host_project_runs_an_agent_found_again_by_its_key() {
 	});
 }
 
+/// "Continue with…" (F53): a Claude transcript becomes a Codex session's first
+/// message under a fresh id, and the new id remembers where it came from.
+#[test]
+fn a_session_is_handed_over_to_another_agent() {
+	use qursor_core::services::profiles;
+	runtime().block_on(async {
+		let dir = tempfile::TempDir::new().unwrap();
+		let db = qursor_core::db::Db::open(dir.path()).unwrap();
+		let store = dir.path().join("claude-store");
+		profiles::ensure_default(&db, &store).unwrap();
+		let project_dir = dir.path().join("repo");
+		std::fs::create_dir(&project_dir).unwrap();
+		let config = Config {
+			data_dir: dir.path().to_path_buf(),
+			grace: NO_GRACE,
+			idle_exit: NO_GRACE,
+			parent_pid: None,
+			service: None,
+		};
+		let server = server::start(config).await.expect("server starts");
+		let mut ws = client(&server).await;
+		let project = request(&mut ws, 1, "project.add", json!({"path": project_dir})).await;
+		let project_id = project["id"].as_str().unwrap();
+		let folder =
+			db.with(|c| qursor_core::services::workspace::project_path(c, project_id)).unwrap();
+		let source = "33333333-2222-3333-4444-555555555555";
+		let transcript = qursor_core::agents::claude::transcript_path(&store, &folder, source);
+		std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+		let fixture = concat!(
+			env!("CARGO_MANIFEST_DIR"),
+			"/../../tests/fixtures/intelligence/claude-session-a.jsonl"
+		);
+		std::fs::copy(fixture, &transcript).unwrap();
+
+		let params = json!({"projectId": project_id, "sessionId": source, "agent": "codex"});
+		let h = request(&mut ws, 2, "session.handoff", params).await;
+		let prompt = h["prompt"].as_str().unwrap();
+		assert!(prompt.contains("Implement the importer for CSV files"), "{prompt}");
+		assert!(prompt.ends_with("Continued from Claude Code: Implement the importer for CSV files. Always keep the functions small."));
+		assert_eq!(h["agent"], "codex");
+		assert_eq!(h["omitted"], 0);
+		assert_eq!(h["worktree"], Value::Null);
+		assert_eq!(h["cwd"], json!(folder));
+		let id = h["sessionId"].as_str().unwrap();
+		assert_ne!(id, source);
+
+		let origin = request(&mut ws, 3, "session.handoffOrigin", json!({"sessionId": id})).await;
+		assert_eq!(origin["fromSessionId"], source);
+		assert_eq!(origin["fromAgent"], "claude");
+		assert!(origin["createdAt"].as_i64().is_some(), "{origin}");
+		let none = request(&mut ws, 4, "session.handoffOrigin", json!({"sessionId": source})).await;
+		assert_eq!(none, Value::Null);
+
+		let same = json!({"projectId": project_id, "sessionId": source, "agent": "claude"});
+		let v = reply(&mut ws, 5, "session.handoff", same).await;
+		assert_eq!(v["error"]["kind"], "InvalidInput", "{v}");
+		assert!(v.to_string().contains("already runs in Claude Code"), "{v}");
+		let missing = json!({"projectId": project_id, "sessionId": "nope", "agent": "codex"});
+		let v = reply(&mut ws, 6, "session.handoff", missing).await;
+		assert_eq!(v["error"]["kind"], "InvalidInput", "{v}");
+		assert!(v.to_string().contains("no transcript to hand over"), "{v}");
+		shutdown(&mut ws, server).await;
+	});
+}
+
 /// With nothing to kill the core stops at once: the reply must still come first.
 #[test]
 fn the_reply_to_a_stopping_request_always_arrives() {

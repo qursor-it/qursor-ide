@@ -15,7 +15,8 @@
 //!
 //! **What counts as a person.** A Claude `user` record is often not one: it is
 //! how a tool result is delivered, or an injected caveat, or a compaction
-//! summary. Only text a human typed becomes [`Ev::Human`]; see [`human_text`].
+//! summary. Only text a human typed becomes [`Ev::Human`]; see
+//! [`human_text`].
 //!
 //! Everything that leaves this module is bounded (a handful of signals per
 //! session, 280-character excerpts) and redacted ([`super::redact`]).
@@ -29,7 +30,10 @@ use serde_json::Value;
 
 use super::{dedupe, redact, sha256_hex};
 use crate::models::intelligence::{EvidenceLocator, SignalType};
-use crate::services::jsonl::{flatten_message_text, title_display};
+use crate::services::jsonl::flatten_message_text;
+use qursor_core::services::transcript_text::{
+	codex_command, codex_result, command_from_value, human_text,
+};
 
 /// Longest excerpt, in characters.
 pub const EXCERPT_CHARS: usize = 280;
@@ -218,7 +222,7 @@ fn claude_event(line: u64, value: &Value, ex: &mut Extractor) {
 			}
 			match value.pointer("/message/content") {
 				Some(Value::String(text)) => {
-					if let Some(text) = human_text(text) {
+					if let Some(text) = human_text(text, HUMAN_TEXT_CHARS) {
 						ex.feed(Ev::Human { text, loc });
 					}
 				}
@@ -256,7 +260,7 @@ fn claude_event(line: u64, value: &Value, ex: &mut Extractor) {
 					// A record that carries a tool result is the tool's reply, whatever
 					// else is in it.
 					if !had_result {
-						if let Some(text) = human_text(&texts.join("\n")) {
+						if let Some(text) = human_text(&texts.join("\n"), HUMAN_TEXT_CHARS) {
 							ex.feed(Ev::Human { text, loc });
 						}
 					}
@@ -329,7 +333,7 @@ fn codex_event(line: u64, value: &Value, ex: &mut Extractor) {
 						{
 							return;
 						}
-						if let Some(text) = human_text(&texts.join("\n")) {
+						if let Some(text) = human_text(&texts.join("\n"), HUMAN_TEXT_CHARS) {
 							ex.feed(Ev::Human { text, loc });
 						}
 					}
@@ -403,114 +407,7 @@ fn codex_event(line: u64, value: &Value, ex: &mut Extractor) {
 	}
 }
 
-/// The command a Codex tool call runs, from its JSON `arguments`.
-fn codex_command(payload: &Value) -> Option<String> {
-	let parsed: Value = match payload.get("arguments") {
-		Some(Value::String(text)) => serde_json::from_str(text).ok()?,
-		Some(object @ Value::Object(_)) => object.clone(),
-		_ => return None,
-	};
-	command_from_value(parsed.get("command").or_else(|| parsed.get("cmd")))
-}
-
-/// `"cargo test"`, or `["bash", "-lc", "cargo test"]`, as one command line.
-fn command_from_value(value: Option<&Value>) -> Option<String> {
-	match value? {
-		Value::String(text) => Some(text.clone()),
-		Value::Array(parts) => {
-			let parts: Vec<&str> = parts.iter().filter_map(Value::as_str).collect();
-			match parts.as_slice() {
-				[] => None,
-				[_, flag, rest @ ..] if matches!(*flag, "-lc" | "-c") && !rest.is_empty() => {
-					Some(rest.join(" "))
-				}
-				all => Some(all.join(" ")),
-			}
-		}
-		_ => None,
-	}
-}
-
-/// Whether a Codex tool call failed, and its text.
-///
-/// Where the exit code is not stated, the call is **not** called failed: absence
-/// of evidence is not a failure any more than it is a success.
-fn codex_result(payload: &Value) -> (bool, String) {
-	match payload.get("output") {
-		Some(Value::String(text)) => match serde_json::from_str::<Value>(text) {
-			Ok(Value::Object(object)) => {
-				let body = object.get("output").and_then(Value::as_str).unwrap_or_default();
-				let code =
-					object.get("metadata").and_then(|m| m.get("exit_code")).and_then(Value::as_i64);
-				(code.is_some_and(|c| c != 0), body.to_string())
-			}
-			_ => (exit_code_in_text(text).is_some_and(|c| c != 0), text.clone()),
-		},
-		Some(Value::Object(object)) => {
-			let failed = object.get("success").and_then(Value::as_bool) == Some(false);
-			let text = object.get("content").and_then(Value::as_str).unwrap_or_default();
-			(failed, text.to_string())
-		}
-		Some(other @ Value::Array(_)) => (false, flatten_message_text(other)),
-		_ => (false, String::new()),
-	}
-}
-
-/// `Exit code: 2`, `exited with code 1`.
-fn exit_code_in_text(text: &str) -> Option<i64> {
-	let lower: String = text.chars().take(400).collect::<String>().to_lowercase();
-	for marker in ["exit code:", "exit code ", "exited with code "] {
-		if let Some(at) = lower.find(marker) {
-			let digits: String = lower[at + marker.len()..]
-				.trim_start()
-				.chars()
-				.take_while(|c| c.is_ascii_digit() || *c == '-')
-				.collect();
-			if let Ok(code) = digits.parse() {
-				return Some(code);
-			}
-		}
-	}
-	None
-}
-
 // ── What is a person, and what is a correction ─────────────────────────────
-
-/// The text of a message a human typed, or `None` when the record only looks
-/// like one: a slash command, a shell escape, a caveat, an interrupt marker, a
-/// compaction summary, or text that is nothing but injected context.
-pub(crate) fn human_text(raw: &str) -> Option<String> {
-	let text = raw.trim();
-	if text.is_empty() {
-		return None;
-	}
-	const MACHINERY: [&str; 7] = [
-		"<command-name>",
-		"<command-message>",
-		"<bash-input>",
-		"<bash-stdout>",
-		"<local-command-stdout>",
-		"<local-command-stderr>",
-		"<local-command-caveat>",
-	];
-	if MACHINERY.iter().any(|m| text.contains(m))
-		|| text.starts_with("[Request interrupted by user")
-		|| text.starts_with("This session is being continued from a previous conversation")
-	{
-		return None;
-	}
-	let stripped = title_display(text)?;
-	let stripped = stripped.trim();
-	// Whatever still opens with a tag we did not strip is a harness message.
-	if let Some(rest) = stripped.strip_prefix('<') {
-		let name: String =
-			rest.chars().take_while(|c| c.is_ascii_lowercase() || matches!(c, '-' | '_')).collect();
-		if name.len() >= 3 && rest[name.len()..].starts_with('>') {
-			return None;
-		}
-	}
-	Some(stripped.chars().take(HUMAN_TEXT_CHARS).collect())
-}
 
 const NOT_CORRECTIONS: &[&str] = &[
 	"no problem",
@@ -1246,23 +1143,6 @@ mod tests {
 		}
 		assert_eq!(verification_class("pnpm test").as_deref(), Some("pnpm test"));
 		assert_eq!(verification_class("sudo cargo clippy").as_deref(), Some("cargo clippy"));
-	}
-
-	#[test]
-	fn human_text_rejects_what_only_looks_like_a_person() {
-		assert!(human_text("<command-name>/clear</command-name>").is_none());
-		assert!(human_text("<bash-input>git pull</bash-input>").is_none());
-		assert!(human_text("[Request interrupted by user for tool use]").is_none());
-		assert!(human_text("<system-reminder>be careful</system-reminder>").is_none());
-		assert!(human_text("<task-notification>done</task-notification>").is_none());
-		assert!(
-			human_text("This session is being continued from a previous conversation").is_none()
-		);
-		assert_eq!(
-			human_text("<system-reminder>x</system-reminder>No, use pnpm").as_deref(),
-			Some("No, use pnpm")
-		);
-		assert_eq!(human_text("  plain words ").as_deref(), Some("plain words"));
 	}
 
 	#[test]

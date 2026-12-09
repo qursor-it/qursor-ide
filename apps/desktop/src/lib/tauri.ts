@@ -60,6 +60,8 @@ import type {
 	RoutineFireEvent,
 	AgentSessionStartEvent,
 	DelegationList,
+	HandoffOrigin,
+	HandoffResult,
 	GoKeySource,
 	GoKeyUpdate,
 	RoutinesChangedEvent,
@@ -540,6 +542,12 @@ export const cmd = {
 		core<AgentSessionStartEvent | null>('delegations.resolve', { id, approve }),
 	startSession: (projectId: string, agent?: AgentId, fresh?: boolean) =>
 		core<string>('session.start', { projectId, agent, fresh }),
+	/** "Continue with…" (F53, ADR-0150): a new session for `agent`, started
+	 *  from a summary of this one's transcript. The source is left untouched. */
+	handoffSession: (projectId: string, sessionId: string, agent: AgentId) =>
+		core<HandoffResult>('session.handoff', { projectId, sessionId, agent }),
+	handoffOrigin: (sessionId: string) =>
+		core<HandoffOrigin | null>('session.handoffOrigin', { sessionId }),
 	terminalSpawn: (opts: SpawnOpts) => core<Spawned>('terminal.spawn', opts),
 	terminalWrite: async (id: TerminalId, data: string) =>
 		coreClient().write(await terminalSlot(id), new TextEncoder().encode(data)),
@@ -1133,6 +1141,12 @@ interface TestFixture {
 	openCodeGoKeySource?: GoKeySource | null;
 	/** Session id `start_session` hands back for a new-session click. */
 	newSessionId?: string;
+	/** What `session.handoff` answers (F53); absent, one built from its args. */
+	handoff?: HandoffResult;
+	/** What `session.handoffOrigin` answers, by session id (F53). */
+	handoffOrigins?: Record<string, HandoffOrigin>;
+	/** Make `session.handoff` reject with this `AppError`, as a busy source does. */
+	handoffFails?: { kind: string; message: string };
 	searchHits?: SearchHit[];
 	/** What `list_running_subagents` answers, for every session (F23). */
 	runningSubagents?: RunningSubagent[];
@@ -2562,6 +2576,18 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			return (args?.approve && fx?.delegationRequest?.delegationId === args.id
 				? fx?.delegationRequest
 				: null) as unknown as T;
+		case 'session_handoff':
+			if (fx?.handoffFails) throw fx.handoffFails;
+			return (fx?.handoff ?? {
+				sessionId: fx?.newSessionId ?? '00000000-0000-4000-8000-000000000000',
+				agent: args?.agent,
+				prompt: `Continuing session ${String(args?.sessionId)}`,
+				cwd: '/',
+				worktree: null,
+				omitted: 0,
+			}) as unknown as T;
+		case 'session_handoff_origin':
+			return (fx?.handoffOrigins?.[String(args?.sessionId)] ?? null) as unknown as T;
 		case 'start_session':
 			// The real command may hand back a live never-messaged session instead
 			// of a fresh id (it probes the transcript on disk). The mock always
