@@ -18,7 +18,6 @@ use super::super::client::Client;
 use super::super::{blocking, parse, Shared};
 use super::Phone;
 use crate::error::{AppError, AppResult};
-use crate::protocol::messages::ClientType;
 use crate::protocol::messages::ServerMsg;
 use crate::services::event_sink::{CoreEvent, PhonePairRequest, PhonePaired};
 use crate::services::phones::{self, Device, NewDevice, Role};
@@ -316,11 +315,11 @@ impl Shared {
 		Ok(value)
 	}
 
-	/// Every app connected now, whoever made the request.
+	/// Every desktop connection now, whoever made the request.
 	fn tell_apps(&self, event: CoreEvent) {
 		let msg = ServerMsg::Event(event);
 		for c in self.clients.lock().values() {
-			if c.client_type == ClientType::App {
+			if c.is_desktop() {
 				c.reply(&msg);
 			}
 		}
@@ -340,7 +339,7 @@ mod tests {
 		let dir = tempfile::tempdir().unwrap();
 		let phone = Phone::new(dir.path().to_path_buf());
 		let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-		let desk = Arc::new(Client::new(ClientType::App, tx, None));
+		let desk = Arc::new(Client::new(crate::protocol::messages::ClientType::App, tx, None));
 		let add = |ticket: [u8; 32], expires: Instant| {
 			let pending = Pending {
 				ticket_hash: Sha256::digest(ticket).into(),

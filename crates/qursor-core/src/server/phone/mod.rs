@@ -24,7 +24,6 @@ use tracing::{info, warn};
 use super::client::Client;
 use super::{blocking, parse, Shared};
 use crate::error::{AppError, AppResult};
-use crate::protocol::messages::ClientType;
 use crate::services::phones;
 use locus_wire::scopes::{Scope, Scopes};
 
@@ -50,6 +49,55 @@ pub fn bind_allowed(ip: IpAddr) -> bool {
 		}
 		IpAddr::V6(v6) => v6.is_loopback() || v6.segments()[0] & 0xff00 == 0xfd00,
 	}
+}
+
+/// This machine's addresses a listener may bind, with their interface, for the
+/// desk to offer (F52). Empty off Unix: the desk then takes a typed address.
+fn candidates() -> Vec<Value> {
+	#[cfg(unix)]
+	{
+		let mut out: Vec<Value> = Vec::new();
+		let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
+		// SAFETY: getifaddrs fills `head` with a list we only read and then
+		// free once; each `ifa_addr` is checked for null and its family before
+		// it is read as that family's sockaddr.
+		unsafe {
+			if libc::getifaddrs(&mut head) != 0 {
+				return out;
+			}
+			let mut cur = head;
+			while !cur.is_null() {
+				let ifa = &*cur;
+				cur = ifa.ifa_next;
+				if ifa.ifa_addr.is_null() {
+					continue;
+				}
+				let ip: IpAddr = match i32::from((*ifa.ifa_addr).sa_family) {
+					libc::AF_INET => {
+						let sa = &*(ifa.ifa_addr as *const libc::sockaddr_in);
+						IpAddr::from(u32::from_be(sa.sin_addr.s_addr).to_be_bytes())
+					}
+					libc::AF_INET6 => {
+						let sa = &*(ifa.ifa_addr as *const libc::sockaddr_in6);
+						IpAddr::from(sa.sin6_addr.s6_addr)
+					}
+					_ => continue,
+				};
+				if !bind_allowed(ip) {
+					continue;
+				}
+				let iface = std::ffi::CStr::from_ptr(ifa.ifa_name).to_string_lossy().into_owned();
+				let entry = json!({ "ip": ip.to_string(), "iface": iface });
+				if !out.contains(&entry) {
+					out.push(entry);
+				}
+			}
+			libc::freeifaddrs(head);
+		}
+		out
+	}
+	#[cfg(not(unix))]
+	Vec::new()
 }
 
 pub(crate) struct Phone {
@@ -232,6 +280,7 @@ impl Shared {
 			"port": addr.map(|a| a.port()).or(choice.map(|c| c.1)),
 			"hostKeyFingerprint": phones::fingerprint(&public),
 			"cap": cap,
+			"candidates": candidates(),
 		}))
 	}
 
@@ -320,11 +369,12 @@ impl Shared {
 		method: &str,
 		params: Value,
 	) -> Option<AppResult<Value>> {
-		// Only an app may see or change what can reach this host. `clientType`
-		// is self-declared, so this is friction against an agent that holds the
-		// core's secret, not a boundary: the server's user is trusted (ADR-0142).
+		// Only the desktop may see or change what can reach this host.
+		// `clientType` is self-declared, so this is friction against an agent
+		// that holds the core's secret, not a boundary: the server's user is
+		// trusted (ADR-0142, ADR-0143).
 		let desk_only = method != "phone.status" && method.starts_with("phone.");
-		if desk_only && client.client_type != ClientType::App {
+		if desk_only && !client.is_desktop() {
 			return Some(Err(AppError::Unauthenticated(format!(
 				"{method} is for the desktop app"
 			))));
@@ -488,6 +538,16 @@ async fn accept(listener: TcpListener, shared: Arc<Shared>) {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn the_candidates_are_bindable_and_include_loopback() {
+		let found = candidates();
+		for c in &found {
+			assert!(bind_allowed(c["ip"].as_str().unwrap().parse().unwrap()), "{c}");
+		}
+		#[cfg(unix)]
+		assert!(found.iter().any(|c| c["ip"] == "127.0.0.1"), "{found:?}");
+	}
 
 	#[test]
 	fn only_loopback_private_and_tailscale_binds_are_allowed() {

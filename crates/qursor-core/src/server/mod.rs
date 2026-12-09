@@ -329,12 +329,7 @@ async fn update_tray(shared: Arc<Shared>) {
 	let mut stop = shared.stop.subscribe();
 	let started = tokio::time::Instant::now();
 	loop {
-		let clients = shared
-			.clients
-			.lock()
-			.values()
-			.filter(|c| matches!(c.client_type, ClientType::App | ClientType::Renderer))
-			.count();
+		let clients = shared.clients.lock().values().filter(|c| c.is_desktop()).count();
 		let terminals = &shared.core.terminals;
 		let (active, suspended) = (terminals.live_count(), terminals.suspended().len());
 		let warm = tray_warmed_up(shared.joins.load(Ordering::SeqCst) > 0, started.elapsed());
@@ -465,7 +460,7 @@ impl Shared {
 	}
 
 	fn left(self: &Arc<Self>, id: u64) {
-		let shows = |c: &Client| matches!(c.client_type, ClientType::App | ClientType::Renderer);
+		let shows = |c: &Client| c.is_desktop();
 		let mut clients = self.clients.lock();
 		let gone = clients.remove(&id);
 		if let Some(gone) = &gone {

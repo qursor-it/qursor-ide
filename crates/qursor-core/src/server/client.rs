@@ -69,6 +69,12 @@ struct Slots {
 }
 
 impl Client {
+	/// The desktop: the Tauri process (`app`) or a window (`renderer`), as
+	/// against the CLI and the agents that script it (ADR-0143).
+	pub(crate) fn is_desktop(&self) -> bool {
+		matches!(self.client_type, ClientType::App | ClientType::Renderer)
+	}
+
 	pub(crate) fn new(
 		client_type: ClientType,
 		tx: mpsc::UnboundedSender<Message>,
