@@ -1,0 +1,16 @@
+[package]
+name = "locus-wire"
+version.workspace = true
+description = "Locus's wire format, shared by the host core and the phone app (ADR-0140)"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+thiserror = "1"
+# The phone's keys are P-256 because the Android Keystore binds that curve to a
+# strong biometric (ADR-0141 §2). The same version russh already pulls in.
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+# Noise NK (ADR-0140 §2). Only the ChaChaPoly / SHA-256 / 25519 suite.
+snow = { version = "0.10", default-features = false, features = ["std", "use-chacha20poly1305", "use-sha2", "use-curve25519", "use-getrandom"] }
