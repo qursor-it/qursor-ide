@@ -9586,11 +9586,13 @@ one notice instead. **Phones…** marks the phones not on the list and offers
 answer is lost stays on the list by its key. Deleting the server forgets it.
 
 **The app (M2, `apps/mobile`).** A Tauri 2 app, `it.qursor.locus`, Android 12
-or later. Its screens: **Hosts** (empty: how to pair), **Pair a host** (paste
-the `locus://pair?code=` link, the phone's name, its own key fingerprint while
-it waits), **a host** (its terminals), **a terminal** (read only until the
+or later. Its screens: **Hosts** (empty: how to pair), **Pair a host** (scan
+the desk's code on a phone, or paste the `locus://pair?code=` link; the phone's
+name; its own key fingerprint while it waits), **a host** (its terminals), **a terminal** (read only until the
 input lease), **This phone** (`device.self`, and Unpair with a confirmation,
-which calls `device.revokeSelf`). Android's back gesture goes back one screen.
+which calls `device.revokeSelf`). Android's back gesture goes back one screen. A `locus://pair` link the system opens
+(a camera app reading the code, a tapped link) opens Pair with it filled in; the
+human still taps Pair.
 It talks to the host through `@factorai/core-client` over a phone transport
 (no `hello`; `ready` ends the handshake): Rust (`crates/locus-client`) holds the
 Noise session and passes each message to the WebView with its type byte. Rust
