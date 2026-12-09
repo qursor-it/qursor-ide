@@ -69,7 +69,9 @@ What a neighbouring product could not truthfully copy without becoming this one:
 ## Operating Context
 
 - **Where it runs.** A native desktop app: Tauri 2 (Rust) shell around a React 19
-  renderer. macOS and Linux only for v1. Everything is local; there is no server.
+  renderer. macOS and Linux only for v1. Everything is local, except the servers
+  the human adds and makes hosts (F45, F51) and the phones paired to them (F52),
+  whose push goes through Firebase, encrypted to the phone.
   The one network read is a project's pull requests, made by the user's `gh` on
   request (ADR-0077).
 - **What it reads.** `~/.claude/projects/` for projects and session transcripts,

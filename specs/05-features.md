@@ -9527,3 +9527,39 @@ A dropped connection is retried with backoff.
 **Methods.** On the host's core: `terminal.list`, `shell.spawn` (an empty `cwd`
 is the login directory), `terminal.kill`, `project.add`, `project.list`, `session.start`,
 `terminal.spawn`. On the local core: `host.connect`, `sftp.list`.
+
+## F52 — Locus: a phone that controls a host
+
+**Decision.** ADR-0139, ADR-0140, ADR-0141. Not built yet; files and git are v2.
+
+Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
+
+- **Pairing.** On the desktop, a host's menu has **Pair a phone…**. It asks for a
+  preset and whether the device is the owner's or a teammate's ("Full control"
+  for the owner's, "Watch and answer" for a teammate's; typing for a teammate is
+  a separate box with a warning that it runs as the owner's user). It shows a
+  QR code, valid once, for 10 minutes, until the dialog closes. When Locus scans
+  it, the dialog shows the device's name and key fingerprint and **Allow**.
+- **Phones…** on a host lists each device, its scopes, last use and audit log,
+  with **Revoke**. **Revoke everywhere** reaches every host now connected and
+  stays pending for the others.
+- **Reaching a host.** The phone listener is on loopback until the human chooses
+  a private or Tailscale address on the desk, or uses `tailscale serve`.
+- **Opening Locus** asks for a strong biometric (fingerprint, or a face unlock
+  of Class 3). It then lists the paired hosts, their sessions and the agents
+  waiting for an answer, and opens the input lease (10 minutes, extended by
+  activity, 60 at most; it ends after 60 s disconnected).
+- **A terminal** shows the host's terminal. With `input`, a composer sends a line
+  (Send = paste + Enter); live mode sends each key. A key row has Esc, Tab,
+  Shift-Tab, Ctrl and Alt (sticky), arrows, PgUp/PgDn, Home/End, ^C, ^D, F1-F12.
+  The desktop shows "typing on {device}" while a phone types. Send refuses when
+  another client left text on the prompt line ("Send anyway"); a paste over
+  64 KiB is refused; several lines into a program without bracketed paste ask
+  "Run N lines?".
+- **An agent's request** (a yes/no menu) shows as a card; Yes and No need no
+  further check. "Yes, and don't ask again" is not offered.
+- **Ending a session, killing a shell, or "Run" on a server whose policy is
+  `confirm`** shows the host's own summary and asks for the biometric again.
+- **Notifications** come when an agent waits for an answer or ends, collapsed per
+  terminal, with no text on the lock screen. A tap opens that terminal.
+- Locus never shows the vault, server settings, policies or other phones.
