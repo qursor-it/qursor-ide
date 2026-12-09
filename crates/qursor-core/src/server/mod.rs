@@ -31,7 +31,6 @@ use zeroize::Zeroizing;
 
 use self::client::Client;
 use crate::error::{AppError, AppResult};
-use crate::protocol::frame::{self, Op};
 use crate::protocol::messages::{ClientType, ServerMsg};
 use crate::services::agent_policy::Answer;
 use crate::services::event_sink::{CoreEvent, EventSink};
@@ -173,10 +172,7 @@ impl EventSink for WsSink {
 			// Terminal bytes are binary frames, and only for the clients attached.
 			CoreEvent::TerminalData { terminal_id, bytes } => {
 				for client in clients {
-					if let Some(slot) = client.slot_of(&terminal_id) {
-						client
-							.send(Message::Binary(frame::encode(Op::Output, slot, &bytes).into()));
-					}
+					client.output(&terminal_id, &bytes);
 				}
 			}
 			event => {
@@ -692,14 +688,7 @@ impl Shared {
 						)));
 					}
 					let slot = client.attach(&terminal_id)?;
-					let send = |op, payload: &[u8]| {
-						client.send(Message::Binary(frame::encode(op, slot, payload).into()));
-					};
-					send(Op::SnapshotBegin, &[]);
-					for chunk in bytes.chunks(frame::SNAPSHOT_CHUNK) {
-						send(Op::SnapshotData, chunk);
-					}
-					send(Op::SnapshotEnd, &[]);
+					client.snapshot(slot, &bytes);
 					Ok(slot)
 				})?;
 				Ok(json!({ "slot": slot }))
