@@ -326,9 +326,11 @@ async fn baseline_the_same_flood_to_the_desk() {
 	println!("desk: {bytes} bytes in {:?}", t.elapsed());
 }
 
-/// Not ignored: a smaller flood than `a_phone_on_a_slow_network_during_a_flood`,
-/// so every `cargo test` checks a slow phone is caught up, not closed.
+/// A smaller flood than `a_phone_on_a_slow_network_during_a_flood`. Ignored:
+/// whether 16 MiB outruns the link depends on the host's speed; the unit tests
+/// in the core's `client.rs` check the catch-up itself.
 #[tokio::test(flavor = "multi_thread")]
+#[ignore = "measurement; run with --ignored --nocapture"]
 async fn a_slow_phone_is_caught_up_not_closed() {
 	let mut host = start().await;
 	let (paired, first) = pair(&mut host).await;

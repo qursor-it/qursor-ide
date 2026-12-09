@@ -382,6 +382,30 @@ pub struct TerminalExitEvent {
 	/// True when the suspend tick killed it: an idle session, resumable
 	/// (docs/superpowers/specs/2026-12-01-session-suspend-design.md §3).
 	pub suspended: bool,
+	/// The last screen, drawn only if a client that fell behind needs it
+	/// (ADR-0147): by now the terminal is out of the map.
+	#[serde(skip)]
+	pub final_screen: Option<FinalScreen>,
+}
+
+/// A terminal's last screen as a snapshot, computed on demand.
+#[derive(Clone)]
+pub struct FinalScreen(Arc<dyn Fn() -> Vec<u8> + Send + Sync>);
+
+impl FinalScreen {
+	pub fn new(f: impl Fn() -> Vec<u8> + Send + Sync + 'static) -> FinalScreen {
+		FinalScreen(Arc::new(f))
+	}
+
+	pub fn snapshot(&self) -> Vec<u8> {
+		(self.0)()
+	}
+}
+
+impl std::fmt::Debug for FinalScreen {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str("FinalScreen")
+	}
 }
 
 /// A session the suspend tick killed, until it is spawned again.
@@ -3776,11 +3800,13 @@ fn spawn_waiter(
 			// Out of the map before the exit is announced: whoever hears it (the
 			// tray's count, a respawn of the session) sees it gone.
 			terminals.remove(&id);
+			let last = handle.clone();
 			(on_exit)(TerminalExitEvent {
 				id: id.clone(),
 				code: exit_code,
 				killed: handle.killed.load(Ordering::Relaxed),
 				suspended,
+				final_screen: Some(FinalScreen::new(move || last.screen.lock().snapshot())),
 			});
 		})
 		.expect("spawn term-wait thread");

@@ -176,6 +176,17 @@ impl EventSink for WsSink {
 				}
 			}
 			event => {
+				// A client that fell behind gets the last screen before the exit.
+				if let CoreEvent::TerminalExit(exit) = &event {
+					if let Some(screen) = &exit.final_screen {
+						let drawn = std::cell::OnceCell::new();
+						for client in &clients {
+							if let Some(slot) = client.ended(&exit.id) {
+								client.snapshot(slot, drawn.get_or_init(|| screen.snapshot()));
+							}
+						}
+					}
+				}
 				let phones_see = phone::sees(&event);
 				let text = match serde_json::to_string(&ServerMsg::Event(event)) {
 					Ok(text) => tokio_tungstenite::tungstenite::Utf8Bytes::from(text),
