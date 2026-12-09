@@ -84,6 +84,8 @@ su Windows e macOS ([15](15-poc-results.md) § "Cosa non è stato provato").
 | [18](18-phone-app-proposal.md) | App per telefono: proposta, da decidere |
 | [19](19-phone-app-orca-style.md) | App per telefono come Orca: proposta rivista |
 | [20](20-orca-or-qursor.md) | Passare a Orca o tenere Qursor: raccomandazione |
+| [21](21-phone-full-control.md) | Telefono come controllo completo: permessi, scrittura, conferme |
+| [22](22-phone-android-stack.md) | Telefono: app Android con Tauri 2 (APK) |
 
 Convenzione di lingua: i documenti di decisione sono in italiano; i rapporti di
 analisi (01-05, 06a, 11a) restano in inglese, con una sintesi italiana in
