@@ -197,3 +197,39 @@ async fn the_desk_is_told_which_phone_types() {
 	conn.sender().send(input(slot, "x")).await.unwrap();
 	assert!(host_saw(&mut host, "phoneTyping").await, "the desk heard of the typing");
 }
+
+/// `confirm.prepare`, then `confirm.run` signed with the key of `use_seed`.
+async fn confirm(
+	conn: &mut locus_client::Conn,
+	id: u64,
+	method: &str,
+	params: serde_json::Value,
+	use_seed: u8,
+) -> serde_json::Value {
+	use base64::Engine;
+	let b64 = base64::engine::general_purpose::STANDARD;
+	let p = request(conn, id, "confirm.prepare", json!({"method": method, "params": params})).await;
+	let nonce = b64.decode(p["result"]["nonce"].as_str().unwrap_or_else(|| panic!("{p}"))).unwrap();
+	let summary = p["result"]["summary"].as_str().unwrap().to_string();
+	let sig = conn.proofs().confirm(&key(use_seed), &nonce, &summary).await.unwrap();
+	request(conn, id + 1, "confirm.run", json!({ "sig": b64.encode(sig) })).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_ends_a_shell_with_a_confirmation_its_use_key_signed() {
+	let mut host = start().await;
+	let (_, mut conn) = pair(&mut host).await;
+	let id = desk_shell(&mut host).await;
+	let wrong = confirm(&mut conn, 1, "terminal.kill", json!({ "id": id }), 7).await;
+	assert_eq!(wrong["error"]["kind"], "Unauthenticated", "the connection key: {wrong}");
+	let done = confirm(&mut conn, 3, "terminal.kill", json!({ "id": id }), 8).await;
+	assert_eq!(done["type"], "response", "{done}");
+	for n in 0..50 {
+		let list = request(&mut conn, 10 + n, "terminal.list", json!({})).await;
+		if !list["result"].as_array().unwrap().iter().any(|t| t["id"] == id.as_str()) {
+			return;
+		}
+		tokio::time::sleep(Duration::from_millis(100)).await;
+	}
+	panic!("the shell was not ended");
+}

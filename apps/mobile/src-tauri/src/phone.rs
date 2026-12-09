@@ -200,6 +200,15 @@ impl Phone {
 		Ok(proofs.lease(&*self.keys()?.per_use, nonce).await?)
 	}
 
+	pub async fn confirm_proof(
+		&self,
+		proofs: &Proofs,
+		nonce: &[u8],
+		summary: &str,
+	) -> Result<[u8; 64], Error> {
+		Ok(proofs.confirm(&*self.keys()?.per_use, nonce, summary).await?)
+	}
+
 	/// Forgets a host here; the host is told first by `device.revokeSelf`.
 	pub fn forget(&self, host_id: &str) -> Result<(), Error> {
 		self.change(|hosts| hosts.retain(|h| h.host_id != host_id))
