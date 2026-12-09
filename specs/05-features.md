@@ -9564,10 +9564,15 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
   the per-use key signing the nonce bound to the session; input sent without
   one is dropped and the phone gets `leaseEnded`, and gives back a line sent
   in the last 5 s. Ctrl and Alt are sticky, for live keys.
-- **An agent's request** (a yes/no menu) shows as a card; Yes and No need no
-  further check. "Yes, and don't ask again" is not offered.
+- **Waiting for you** heads a host's screen (ADR-0148): an agent command on a
+  server whose policy is `confirm` (Run, No), a delegation waiting for approval
+  (Yes, No), and each terminal whose agent waits for input (a row that opens
+  it). Yes and No need no further check; the buttons need `answer`. "Yes, and
+  don't ask again" is not offered.
 - **Ending a session, killing a shell, or "Run" on a server whose policy is
-  `confirm`** shows the host's own summary and asks for the biometric again.
+  `confirm`** shows the host's own summary and asks for the biometric again:
+  `confirm.prepare {method, params}` → `{nonce, summary}`, then
+  `confirm.run {sig}`, which runs the call the host stored (ADR-0148).
 - **Notifications** come when an agent waits for an answer or ends, collapsed per
   terminal, with no text on the lock screen. A tap opens that terminal.
 - Locus never shows the vault, server settings, policies or other phones.
@@ -9593,8 +9598,8 @@ answer is lost stays on the list by its key. Deleting the server forgets it.
 **The app (M2, `apps/mobile`).** A Tauri 2 app, `it.qursor.locus`, Android 12
 or later. Its screens: **Hosts** (empty: how to pair), **Pair a host** (scan
 the desk's code on a phone, or paste the `locus://pair?code=` link; the phone's
-name; its own key fingerprint while it waits), **a host** (its terminals), **a terminal** (read only until the
-input lease), **This phone** (`device.self`, and Unpair with a confirmation,
+name; its own key fingerprint while it waits), **a host** (Waiting for you, then its terminals), **a terminal** (read only until the
+input lease; End session or Kill shell with `lifecycle`), **This phone** (`device.self`, and Unpair with a confirmation,
 which calls `device.revokeSelf`). Android's back gesture goes back one screen. A `locus://pair` link the system opens
 (a camera app reading the code, a tapped link) opens Pair with it filled in; the
 human still taps Pair.
@@ -9623,11 +9628,13 @@ biometric prompt before the phone signs); close codes 4001 bad proof, 4002 timeo
 
 **What a phone may call (M1).** The allowlist maps each method to one scope:
 `read` (`terminal.list`, `terminal.attach`, `terminal.detach`, `project.list`,
-`delegations.list`), `answer` (`agentTerminal.answer`, `delegations.resolve`),
+`delegations.list`, `agentTerminal.pending`), `answer` (`agentTerminal.answer`, `delegations.resolve`),
 `lifecycle` (`session.start`, `terminal.spawn`; not `shell.spawn`, ADR-0145
 §8), `device-self`
 (`device.self`, `device.revokeSelf`), `input` (`lease.challenge`,
-`lease.open`). Typing is an input frame under the lease, at most 64 KiB, 60 a
+`lease.open`). Through a signed confirmation only (`confirm.prepare`,
+`confirm.run`): `terminal.kill` (`lifecycle`) and `agentTerminal.answer` with
+Run (`answer`); a plain answer may only say No. Typing is an input frame under the lease, at most 64 KiB, 60 a
 second (bursts of 120) per device, into a terminal the connection attached; a
 phone's resize is dropped (ADR-0145). Anything else is "not found". An edited
 command in an answer, and a first message (`initialPrompt`) in a spawn, are
