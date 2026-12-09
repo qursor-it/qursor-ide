@@ -9580,3 +9580,23 @@ the phones it allowed and marks any other as "Paired without this desktop".
 window) and `phonePaired` (to every app). Phone, on `/locus/1` over Noise NK:
 first message `auth` or `redeem`; close codes 4001 bad proof, 4002 timeout,
 4003 pair again, 4004 code not valid, 4005 denied, 4011 try again.
+
+**What a phone may call (M1).** The allowlist maps each method to one scope:
+`read` (`terminal.list`, `terminal.attach`, `terminal.detach`, `project.list`,
+`delegations.list`), `answer` (`agentTerminal.answer`, `delegations.resolve`),
+`lifecycle` (`session.start`, `terminal.spawn`, `shell.spawn`), `device-self`
+(`device.self`, `device.revokeSelf`). Anything else is "not found". An edited
+command in an answer, and a first message (`initialPrompt`) in a spawn, are
+typing and need `input` as well; a spawn's `clientKey` is dropped, since that
+key belongs to a desktop tab (ADR-0136). A terminal a phone starts is attached
+to it, so its output reaches the phone even without `read`; events need `read`.
+A phone may not launch a delegated session. Every call leaves an audit row
+(method and result, never the params). Calls are limited per device: 20 a
+second, bursts of 40, at most 16 running per connection; the extra calls are
+refused with one audit row per run of refusals. Desk: `phone.devices`,
+`phone.revoke {deviceId | fingerprint}`, `phone.setScopes {deviceId, scopes}`,
+`phone.setCap {cap}`, `phone.audit {deviceId?, before?, limit?}`, all for the
+desktop app only (as are the pairing methods; `phone.status` is for any client).
+A revoke, new scopes or a new cap closes the phones they touch; the phone signs
+in again under the new ones. `device.revokeSelf` closes every connection of the
+device.

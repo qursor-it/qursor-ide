@@ -303,6 +303,15 @@ impl Shared {
 				.await?;
 			return Err(AppError::Conflict("the phone left before it was allowed".into()));
 		}
+		// A revoke between the insert and `register` found no phone to close.
+		let (db, id) = (self.core.db.clone(), paired.device.id.clone());
+		if blocking(move || db.read(|c| phones::get(c, &id)))
+			.await?
+			.is_none_or(|d| d.revoked_at.is_some())
+		{
+			self.phone.kick(Some(&paired.device.id));
+			return Err(AppError::Conflict("the phone was revoked while it paired".into()));
+		}
 		self.tell_apps(CoreEvent::PhonePaired(paired));
 		Ok(value)
 	}
