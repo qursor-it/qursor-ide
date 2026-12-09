@@ -9688,8 +9688,10 @@ The old session is not changed and can be resumed as before.
   for an `.exe`, and 6,000 on one line for a `.cmd` shim (ADR-0150 §3).
 - **Folder.** The source's live folder, else its worktree (pinned to the new
   session too, F21), else the project.
-- **Marker.** The new session's title is "Continued from <Agent>: <title>", and
-  a strip above it says "Continued from <Agent> · Back to <title>", with a link.
+- **Marker.** A strip above the new session says "Continued from <Agent> ·
+  Back to <title>", with a link. Its title is "Continued from <Agent>: <title>"
+  where Qursor titles it from the first message (Claude Code); Codex and
+  OpenCode may title it themselves.
 - **Logins.** Each agent uses its own login and the project's profile for it
   (F30, F50). Qursor passes no credential.
 - **Not here.** Not from the phone (F52) and not on a host's sessions
