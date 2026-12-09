@@ -23,6 +23,8 @@ export interface Bridge {
 	fingerprint(): Promise<string>;
 	/** Redeems a `locus://pair?code=` link; resolves once the desk allowed it. */
 	pair(link: string, deviceName: string): Promise<PairedHost>;
+	/** Gives up a pairing that waits for the desk; its code is spent. */
+	cancelPair(): void;
 	/** One session per host, kept while the app runs. */
 	client(hostId: string): CoreClient;
 	/** Forgets the host here, after `device.revokeSelf` there. */

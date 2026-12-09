@@ -14,23 +14,29 @@ export function Pair({ back, done }: { back: () => void; done: (host: PairedHost
 	const [error, setError] = useState('');
 	// A pairing resolves when the desk decides, maybe after the human left.
 	const left = useRef(false);
+	const pending = useRef(false);
 	useEffect(() => {
 		left.current = false;
-		void bridge.fingerprint().then(setFingerprint);
+		bridge.fingerprint().then(setFingerprint, (e: unknown) => setError(formatError(e)));
 		return () => {
 			left.current = true;
+			// Leaving gives the code up rather than pairing behind the human's back.
+			if (pending.current) bridge.cancelPair();
 		};
 	}, []);
 
 	const pair = async () => {
 		setError('');
 		setWaiting(true);
+		pending.current = true;
 		try {
 			const host = await bridge.pair(link.trim(), name.trim());
 			if (!left.current) done(host);
 		} catch (e) {
-			setError(formatError(e));
+			if (!left.current) setError(formatError(e));
 			setWaiting(false);
+		} finally {
+			pending.current = false;
 		}
 	};
 

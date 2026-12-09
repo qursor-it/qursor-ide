@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex};
 use phone::{Error, PairedHost, Phone};
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::webview::PageLoadEvent;
 use tauri::{Manager, State};
+use tokio::sync::Notify;
 
 type Open = (Option<locus_client::Sender>, JoinHandle<()>);
 
@@ -21,11 +23,30 @@ struct Sessions {
 	next: AtomicU32,
 	/// The sender is `None` until the session signed in.
 	open: Mutex<HashMap<u32, Open>>,
+	/// Rings to give up the pairing that waits for the desk, if any.
+	pairing: Mutex<Option<Arc<Notify>>>,
 }
 
 impl Sessions {
 	fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u32, Open>> {
 		self.open.lock().unwrap_or_else(|p| p.into_inner())
+	}
+
+	/// Gives up a waiting pairing; `next` takes its place.
+	fn swap_pairing(&self, next: Option<Arc<Notify>>) {
+		let old =
+			std::mem::replace(&mut *self.pairing.lock().unwrap_or_else(|p| p.into_inner()), next);
+		if let Some(old) = old {
+			old.notify_one();
+		}
+	}
+
+	/// Everything the page held: a reloaded page cannot reach it again.
+	fn drop_all(&self) {
+		self.swap_pairing(None);
+		for (_, (_, task)) in self.lock().drain() {
+			task.abort();
+		}
 	}
 }
 
@@ -39,13 +60,26 @@ fn locus_fingerprint(phone: State<'_, Arc<Phone>>) -> Result<String, Error> {
 	phone.fingerprint()
 }
 
+/// Waits for the desk's Allow; a newer pairing, `locus_cancel_pair` or a page
+/// load gives it up, which closes its socket and spends the code.
 #[tauri::command]
 async fn locus_pair(
 	phone: State<'_, Arc<Phone>>,
+	sessions: State<'_, Arc<Sessions>>,
 	link: String,
 	device_name: String,
 ) -> Result<PairedHost, Error> {
-	phone.pair(&link, &device_name).await
+	let cancel = Arc::new(Notify::new());
+	sessions.swap_pairing(Some(cancel.clone()));
+	tokio::select! {
+		paired = phone.pair(&link, &device_name) => paired,
+		_ = cancel.notified() => Err(Error::cancelled()),
+	}
+}
+
+#[tauri::command]
+fn locus_cancel_pair(sessions: State<'_, Arc<Sessions>>) {
+	sessions.swap_pairing(None);
 }
 
 #[tauri::command]
@@ -124,10 +158,16 @@ pub fn run() {
 			app.manage(Arc::new(Sessions::default()));
 			Ok(())
 		})
+		.on_page_load(|webview, load| {
+			if load.event() == PageLoadEvent::Started {
+				webview.state::<Arc<Sessions>>().drop_all();
+			}
+		})
 		.invoke_handler(tauri::generate_handler![
 			locus_hosts,
 			locus_fingerprint,
 			locus_pair,
+			locus_cancel_pair,
 			locus_forget,
 			locus_open,
 			locus_send,

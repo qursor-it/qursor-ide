@@ -61,7 +61,14 @@ export function tauriBridge(): Bridge {
 	return {
 		hosts,
 		fingerprint: () => invoke<string>('locus_fingerprint'),
-		pair: (link, deviceName) => invoke<PairedHost>('locus_pair', { link, deviceName }),
+		async pair(link, deviceName) {
+			const host = await invoke<PairedHost>('locus_pair', { link, deviceName });
+			// A client that stopped on the old pairing's refusal would stay stopped.
+			clients.get(host.hostId)?.close();
+			clients.delete(host.hostId);
+			return host;
+		},
+		cancelPair: () => void invoke('locus_cancel_pair').catch(() => undefined),
 		client(hostId) {
 			let client = clients.get(hostId);
 			if (!client) {

@@ -43,6 +43,10 @@ impl Error {
 	fn new(kind: &'static str, message: impl Into<String>) -> Error {
 		Error { kind, message: message.into() }
 	}
+
+	pub fn cancelled() -> Error {
+		Error::new("Process", "Pairing cancelled")
+	}
 }
 
 impl From<locus_client::Error> for Error {
@@ -83,7 +87,7 @@ pub struct Phone {
 	keys: Option<Keys>,
 }
 
-const NO_KEY: &str = "This build cannot pair yet: it has no Keystore key (ADR-0144)";
+const NO_KEY: &str = "This build cannot pair yet: it has no Keystore key";
 
 impl Phone {
 	/// Reads `dir/hosts.json`; a missing file is no host yet.
@@ -91,8 +95,11 @@ impl Phone {
 		std::fs::create_dir_all(dir).map_err(io)?;
 		let file = dir.join("hosts.json");
 		let hosts = match std::fs::read(&file) {
-			Ok(bytes) => serde_json::from_slice(&bytes)
-				.map_err(|e| Error::new("Process", format!("hosts.json is damaged: {e}")))?,
+			// A damaged list is set aside, not fatal: its hosts pair again.
+			Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+				let _ = std::fs::rename(&file, file.with_extension("json.damaged"));
+				Vec::new()
+			}),
 			Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
 			Err(e) => return Err(io(e)),
 		};
@@ -114,7 +121,11 @@ impl Phone {
 		let keys = self.keys()?;
 		let offer =
 			Offer::from_url(link.trim()).map_err(|e| Error::new("InvalidInput", e.to_string()))?;
-		let name = marked(device_name.trim(), keys.kind);
+		let name = device_name.trim();
+		if name.is_empty() {
+			return Err(Error::new("InvalidInput", "Give this phone a name"));
+		}
+		let name = marked(name, keys.kind);
 		let (conn, ready) =
 			locus_client::redeem(&offer, &name, &*keys.conn, &*keys.per_use).await?;
 		drop(conn);
@@ -170,7 +181,11 @@ impl Phone {
 		match locus_client::connect(&paired, &*keys.conn).await {
 			Err(e @ locus_client::Error::Refused(Refused::BadProof | Refused::PairAgain)) => {
 				self.change(|hosts| {
-					for h in hosts.iter_mut().filter(|h| h.host_id == host_id) {
+					// Only this pairing: a newer one of the same host is not refused.
+					for h in hosts
+						.iter_mut()
+						.filter(|h| h.host_id == host_id && h.device_id == host.device_id)
+					{
 						h.pair_again = true;
 					}
 				})?;
@@ -201,7 +216,7 @@ impl Phone {
 		let tmp = self.file.with_extension("json.tmp");
 		let json =
 			serde_json::to_vec_pretty(&next).map_err(|e| Error::new("Process", e.to_string()))?;
-		std::fs::write(&tmp, json).map_err(io)?;
+		write_synced(&tmp, &json, false)?;
 		std::fs::rename(&tmp, &self.file).map_err(io)?;
 		*hosts = next;
 		Ok(())
@@ -230,18 +245,20 @@ fn keys(dir: &Path) -> Result<Option<Keys>, Error> {
 	use locus_client::SoftSigner;
 	let soft = |name: &str| -> Result<Box<dyn Signer>, Error> {
 		let path = dir.join(name);
-		let secret = match std::fs::read(&path) {
-			Ok(bytes) => bytes,
-			Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-				let mut bytes = vec![0u8; 32];
-				getrandom::fill(&mut bytes).map_err(|e| Error::new("Process", e.to_string()))?;
-				write_private(&path, &bytes)?;
-				bytes
-			}
+		match std::fs::read(&path) {
+			Ok(bytes) => match SigningKey::from_slice(&bytes) {
+				Ok(key) => return Ok(Box::new(SoftSigner(key))),
+				// Set aside: hosts refuse the new key, and say to pair again.
+				Err(_) => std::fs::rename(&path, path.with_extension("damaged")).map_err(io)?,
+			},
+			Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
 			Err(e) => return Err(io(e)),
-		};
-		let key = SigningKey::from_slice(&secret)
-			.map_err(|_| Error::new("Process", format!("{name} is damaged")))?;
+		}
+		let mut bytes = vec![0u8; 32];
+		getrandom::fill(&mut bytes).map_err(|e| Error::new("Process", e.to_string()))?;
+		let key =
+			SigningKey::from_slice(&bytes).map_err(|e| Error::new("Process", e.to_string()))?;
+		write_synced(&path, &bytes, true)?;
 		Ok(Box::new(SoftSigner(key)))
 	};
 	Ok(Some(Keys { conn: soft("dev-conn.key")?, per_use: soft("dev-use.key")?, kind: "software" }))
@@ -252,15 +269,26 @@ fn keys(_dir: &Path) -> Result<Option<Keys>, Error> {
 	Ok(None)
 }
 
-/// Readable by this app's user only.
-#[cfg(debug_assertions)]
-fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+/// Written and on disk before it is used, so a power loss leaves no short file.
+/// `private`: a new file, readable by this app's user only.
+fn write_synced(path: &Path, bytes: &[u8], private: bool) -> Result<(), Error> {
 	use std::io::Write;
 	let mut options = std::fs::OpenOptions::new();
-	options.write(true).create_new(true);
-	#[cfg(unix)]
-	std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-	options.open(path).and_then(|mut f| f.write_all(bytes)).map_err(io)
+	options.write(true);
+	if private {
+		options.create_new(true);
+		#[cfg(unix)]
+		std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+	} else {
+		options.create(true).truncate(true);
+	}
+	options
+		.open(path)
+		.and_then(|mut f| {
+			f.write_all(bytes)?;
+			f.sync_all()
+		})
+		.map_err(io)
 }
 
 #[cfg(test)]
@@ -273,6 +301,18 @@ mod tests {
 		assert_eq!(marked("Pixel", "keystore"), "Pixel");
 		let long = "x".repeat(80);
 		assert_eq!(marked(&long, "software").chars().count(), MAX_NAME);
+	}
+
+	#[test]
+	fn damaged_files_are_set_aside_and_the_app_still_opens() {
+		let dir = tempfile::tempdir().unwrap();
+		std::fs::write(dir.path().join("hosts.json"), b"{trunc").unwrap();
+		std::fs::write(dir.path().join("dev-conn.key"), b"").unwrap();
+		let phone = Phone::open(dir.path()).unwrap();
+		assert!(phone.hosts().is_empty());
+		assert!(phone.fingerprint().is_ok());
+		assert!(dir.path().join("hosts.json.damaged").exists());
+		assert!(dir.path().join("dev-conn.damaged").exists());
 	}
 
 	#[test]
