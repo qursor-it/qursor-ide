@@ -23,47 +23,59 @@ struct Lease {
 	away: Option<Instant>,
 }
 
-/// Every open lease, by device.
+/// Every open lease, and every device's live connections, by device. Both
+/// under one lock, so a connection ending and a lease opening cannot cross.
 #[derive(Default)]
-pub(super) struct Leases(HashMap<String, Lease>);
+pub(super) struct Leases {
+	leases: HashMap<String, Lease>,
+	live: HashMap<String, usize>,
+}
 
 impl Leases {
-	/// Opens (or opens again, with a new cap) the device's lease: when it ends
-	/// without typing, and at the latest.
-	pub(super) fn open(&mut self, device: &str, now: Instant) -> (Instant, Instant) {
-		let lease = Lease { cap: now + CAP, until: now + IDLE, away: None };
-		self.0.insert(device.to_string(), lease);
-		(lease.until, lease.cap)
+	/// Opens (or opens again, with a new cap) the device's lease: how long it
+	/// lasts without typing, and at the most.
+	pub(super) fn open(&mut self, device: &str, now: Instant) -> (Duration, Duration) {
+		let away = (self.live.get(device).copied().unwrap_or(0) == 0).then_some(now);
+		let lease = Lease { cap: now + CAP, until: now + IDLE, away };
+		self.leases.insert(device.to_string(), lease);
+		(IDLE, CAP)
 	}
 
 	/// Whether the device may type now; a yes counts as activity and extends
 	/// the lease. An ended lease is forgotten.
 	pub(super) fn type_(&mut self, device: &str, now: Instant) -> bool {
-		let Some(lease) = self.0.get_mut(device) else { return false };
+		let Some(lease) = self.leases.get_mut(device) else { return false };
 		if now >= lease.until || now >= lease.cap || lease.away.is_some() {
-			self.0.remove(device);
+			self.leases.remove(device);
 			return false;
 		}
 		lease.until = (now + IDLE).min(lease.cap);
 		true
 	}
 
-	/// The device's last connection ended.
-	pub(super) fn left(&mut self, device: &str, now: Instant) {
-		if let Some(lease) = self.0.get_mut(device) {
-			lease.away = Some(now);
+	/// One more live connection of the device: its lease is kept if the device
+	/// was gone under [`AWAY`], else ended.
+	pub(super) fn back(&mut self, device: &str, now: Instant) {
+		*self.live.entry(device.to_string()).or_default() += 1;
+		let Some(lease) = self.leases.get_mut(device) else { return };
+		match lease.away {
+			Some(at) if now.duration_since(at) >= AWAY => {
+				self.leases.remove(device);
+			}
+			_ => lease.away = None,
 		}
 	}
 
-	/// The device connected again: its lease is kept if it was gone under
-	/// [`AWAY`], else ended.
-	pub(super) fn back(&mut self, device: &str, now: Instant) {
-		let Some(lease) = self.0.get_mut(device) else { return };
-		match lease.away {
-			Some(at) if now.duration_since(at) >= AWAY => {
-				self.0.remove(device);
-			}
-			_ => lease.away = None,
+	/// One of the device's connections ended; its last starts the 60 s.
+	pub(super) fn left(&mut self, device: &str, now: Instant) {
+		let Some(n) = self.live.get_mut(device) else { return };
+		*n -= 1;
+		if *n > 0 {
+			return;
+		}
+		self.live.remove(device);
+		if let Some(lease) = self.leases.get_mut(device) {
+			lease.away = Some(now);
 		}
 	}
 
@@ -72,9 +84,9 @@ impl Leases {
 	pub(super) fn end(&mut self, device: Option<&str>) {
 		match device {
 			Some(id) => {
-				self.0.remove(id);
+				self.leases.remove(id);
 			}
-			None => self.0.clear(),
+			None => self.leases.clear(),
 		}
 	}
 }
@@ -85,11 +97,19 @@ mod tests {
 
 	const MIN: Duration = Duration::from_secs(60);
 
+	/// A lease for a device with one live connection.
+	fn leased(t: Instant) -> Leases {
+		let mut l = Leases::default();
+		l.back("d", t);
+		l.open("d", t);
+		l
+	}
+
 	#[test]
 	fn a_lease_lasts_ten_minutes_without_typing_and_typing_extends_it() {
-		let (mut l, t) = (Leases::default(), Instant::now());
-		assert!(!l.type_("d", t), "no lease, no typing");
-		l.open("d", t);
+		let t = Instant::now();
+		assert!(!Leases::default().type_("d", t), "no lease, no typing");
+		let mut l = leased(t);
 		assert!(l.type_("d", t + 9 * MIN));
 		// Extended from the last keystroke, not from the opening.
 		assert!(l.type_("d", t + 18 * MIN));
@@ -99,9 +119,8 @@ mod tests {
 
 	#[test]
 	fn typing_never_carries_a_lease_past_an_hour_from_its_opening() {
-		let (mut l, t) = (Leases::default(), Instant::now());
-		let (_, cap) = l.open("d", t);
-		assert_eq!(cap, t + CAP);
+		let t = Instant::now();
+		let mut l = leased(t);
 		for m in (5..60).step_by(5) {
 			assert!(l.type_("d", t + m * MIN), "at {m} minutes");
 		}
@@ -113,11 +132,11 @@ mod tests {
 
 	#[test]
 	fn a_device_gone_a_minute_loses_its_lease_and_one_back_sooner_keeps_it() {
-		let (mut l, t) = (Leases::default(), Instant::now());
-		l.open("d", t);
+		let t = Instant::now();
+		let mut l = leased(t);
 		l.left("d", t);
 		assert!(!l.type_("d", t + Duration::from_secs(1)), "no typing while away");
-		l.open("d", t);
+		let mut l = leased(t);
 		l.left("d", t);
 		l.back("d", t + Duration::from_secs(59));
 		assert!(l.type_("d", t + Duration::from_secs(60)));
@@ -127,10 +146,32 @@ mod tests {
 	}
 
 	#[test]
+	fn only_the_last_connection_of_a_device_leaving_starts_the_minute() {
+		let t = Instant::now();
+		let mut l = leased(t);
+		l.back("d", t);
+		l.left("d", t);
+		assert!(l.type_("d", t), "another connection of the device is still live");
+		l.left("d", t);
+		assert!(!l.type_("d", t + Duration::from_secs(1)));
+	}
+
+	#[test]
+	fn a_lease_opened_with_no_live_connection_is_already_away() {
+		let t = Instant::now();
+		let mut l = Leases::default();
+		l.open("d", t);
+		assert!(!l.type_("d", t));
+	}
+
+	#[test]
 	fn an_end_touches_its_device_or_every_device() {
-		let (mut l, t) = (Leases::default(), Instant::now());
-		l.open("a", t);
-		l.open("b", t);
+		let t = Instant::now();
+		let mut l = Leases::default();
+		for d in ["a", "b"] {
+			l.back(d, t);
+			l.open(d, t);
+		}
 		l.end(Some("a"));
 		assert!(!l.type_("a", t));
 		assert!(l.type_("b", t));

@@ -24,7 +24,6 @@ pub(super) const TABLE: &[(&str, Scope)] = &[
 	("delegations.resolve", Scope::Answer),
 	("session.start", Scope::Lifecycle),
 	("terminal.spawn", Scope::Lifecycle),
-	("shell.spawn", Scope::Lifecycle),
 	("device.self", Scope::DeviceSelf),
 	("device.revokeSelf", Scope::DeviceSelf),
 	("lease.challenge", Scope::Input),

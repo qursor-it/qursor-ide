@@ -1,5 +1,5 @@
 import { formatError } from '@factorai/core-client';
-import type { PhoneLease, TerminalStatusDto } from '@factorai/types';
+import type { TerminalStatusDto } from '@factorai/types';
 import { Button, Textarea } from '@factorai/ui';
 import { Terminal as Xterm } from '@xterm/xterm';
 import { useEffect, useRef, useState } from 'react';
@@ -8,7 +8,16 @@ import { KEYS, linesToRun, MAX_SEND, modified, sendBytes } from '../lib/keys';
 import { Page } from './Page';
 
 const IDLE_MS = 10 * 60 * 1000;
+/** A line the host refused for want of a lease within this long after Send is
+ *  the one given back. */
+const IN_DOUBT_MS = 5000;
 const encoder = new TextEncoder();
+
+/** The lease as this phone counts it, on its own clock from the answer. */
+interface Lease {
+	until: number;
+	cap: number;
+}
 
 /** A terminal of the host (F52): read only until the input lease, which a
  *  phone with `input` opens with Type. Then a composer sends a line (Send =
@@ -26,14 +35,15 @@ export function Terminal({
 	const box = useRef<HTMLDivElement>(null);
 	const term = useRef<Xterm | null>(null);
 	const slot = useRef<{ readonly slot: number } | null>(null);
-	const [lease, setLease] = useState<PhoneLease | null>(null);
+	const [lease, setLease] = useState<Lease | null>(null);
 	const [text, setText] = useState('');
 	const [live, setLive] = useState(false);
 	const [ctrl, setCtrl] = useState(false);
 	const [alt, setAlt] = useState(false);
 	const [ask, setAsk] = useState(0);
 	const [error, setError] = useState('');
-	const lastSent = useRef('');
+	/** The last Send, while the host could still refuse it. */
+	const lastSent = useRef<{ text: string; at: number } | null>(null);
 	const canType = host.scopes.includes('input');
 	const client = bridge.client(host.hostId);
 
@@ -68,7 +78,10 @@ export function Terminal({
 			client.on('leaseEnded', () => {
 				setLease(null);
 				setLive(false);
-				if (lastSent.current) setText(lastSent.current);
+				const sent = lastSent.current;
+				lastSent.current = null;
+				// Only a line just sent, and never over a new draft.
+				if (sent && Date.now() - sent.at < IN_DOUBT_MS) setText((t) => t || sent.text);
 				setError('The lease ended. Unlock to type again.');
 			}),
 		[client],
@@ -84,8 +97,9 @@ export function Terminal({
 			return false;
 		}
 		const s = slot.current;
-		if (!s) {
-			setError('Not attached to the terminal yet.');
+		// The client drops a frame while it reconnects: say so, keep the text.
+		if (!s || client.status().state !== 'connected') {
+			setError('Not connected to the terminal: nothing was sent.');
 			return false;
 		}
 		client.write(s.slot, encoder.encode(data));
@@ -114,7 +128,9 @@ export function Terminal({
 	const unlock = async () => {
 		setError('');
 		try {
-			setLease(await bridge.lease(host.hostId));
+			const { idleMs, capMs } = await bridge.lease(host.hostId);
+			const now = Date.now();
+			setLease({ until: now + idleMs, cap: now + capMs });
 		} catch (e) {
 			setError(`Could not unlock typing: ${formatError(e)}`);
 		}
@@ -125,14 +141,17 @@ export function Terminal({
 
 	const send = (confirmed: boolean) => {
 		setError('');
-		if (encoder.encode(text).length > MAX_SEND) {
+		const bytes = sendBytes(text, bracketed());
+		if (encoder.encode(bytes).length > MAX_SEND) {
 			return setError('Over 64 KiB: too long to send from the phone.');
 		}
 		const n = linesToRun(text, bracketed());
 		if (n > 1 && !confirmed) return setAsk(n);
 		setAsk(0);
-		lastSent.current = text;
-		if (write(sendBytes(text, bracketed()))) setText('');
+		if (write(bytes)) {
+			lastSent.current = { text, at: Date.now() };
+			setText('');
+		}
 	};
 
 	const key = (seq: string) => {
@@ -152,22 +171,27 @@ export function Terminal({
 				{canType && leased && (
 					<>
 						<div className="flex gap-1 overflow-x-auto" role="toolbar" aria-label="Keys">
-							<Button
-								variant={ctrl ? 'default' : 'outline'}
-								aria-pressed={ctrl}
-								className="h-12 shrink-0"
-								onClick={() => setCtrl(!ctrl)}
-							>
-								Ctrl
-							</Button>
-							<Button
-								variant={alt ? 'default' : 'outline'}
-								aria-pressed={alt}
-								className="h-12 shrink-0"
-								onClick={() => setAlt(!alt)}
-							>
-								Alt
-							</Button>
+							{/* Sticky: they change the next live key, so only in live mode. */}
+							{live && (
+								<>
+									<Button
+										variant={ctrl ? 'default' : 'outline'}
+										aria-pressed={ctrl}
+										className="h-12 shrink-0"
+										onClick={() => setCtrl(!ctrl)}
+									>
+										Ctrl
+									</Button>
+									<Button
+										variant={alt ? 'default' : 'outline'}
+										aria-pressed={alt}
+										className="h-12 shrink-0"
+										onClick={() => setAlt(!alt)}
+									>
+										Alt
+									</Button>
+								</>
+							)}
 							{KEYS.map((k) => (
 								<Button
 									key={k.label}
@@ -190,7 +214,7 @@ export function Terminal({
 						{ask > 0 ? (
 							<div role="alertdialog" aria-label="Confirm" className="flex items-center gap-2">
 								<p className="flex-1 text-sm">Run {ask} lines, one after another?</p>
-								<Button className="h-12" onClick={() => send(true)}>
+								<Button autoFocus className="h-12" onClick={() => send(true)}>
 									Run {ask} lines
 								</Button>
 								<Button variant="outline" className="h-12" onClick={() => setAsk(0)}>

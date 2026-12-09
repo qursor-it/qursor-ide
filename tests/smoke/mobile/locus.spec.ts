@@ -162,7 +162,7 @@ test('@smoke a link that arrives on a host goes to Pair, one back above the list
 /** Opens TERMINAL on a host with these scopes; `lease` answers `lease.open`. */
 async function openTerminal(page: Page, scopes: string[], lease = true) {
 	const calls: Record<string, unknown> = { 'terminal.list': [TERMINAL] };
-	if (lease) calls['lease.open'] = { until: Date.now() + 600_000, cap: Date.now() + 3_600_000 };
+	if (lease) calls['lease.open'] = { idleMs: 600_000, capMs: 3_600_000 };
 	await open(page, { hosts: [{ ...HOST, scopes }], calls: { h1: calls }, screens: { t1: '$ ' } });
 	await page.getByRole('button', { name: /build-box/ }).click();
 	await page.getByRole('button', { name: /claude · shop/ }).click();
@@ -186,9 +186,14 @@ test('@smoke Type opens the lease, then Send types the line and Enter', async ({
 	await expect(page.getByLabel('Line to send')).toHaveValue('');
 	// The key row sends what a phone keyboard lacks.
 	await page.getByRole('button', { name: '^C' }).click();
+	expect(await written(page)).toEqual(['ls -la\r', '\x03']);
+	// Live keys: each key as typed, under the sticky Ctrl and Alt.
+	await page.getByRole('button', { name: 'Live keys' }).click();
+	await page.getByRole('button', { name: 'Ctrl', exact: true }).click();
+	await page.keyboard.type('c');
 	await page.getByRole('button', { name: 'Alt', exact: true }).click();
 	await page.getByRole('button', { name: 'Esc' }).click();
-	expect(await written(page)).toEqual(['ls -la\r', '\x03', '\x1b\x1b']);
+	expect(await written(page)).toEqual(['ls -la\r', '\x03', '\x03', '\x1b\x1b']);
 });
 
 test('@smoke several lines ask first, and a paste over 64 KiB is refused', async ({ page }) => {

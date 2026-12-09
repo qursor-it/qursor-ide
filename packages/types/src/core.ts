@@ -70,11 +70,11 @@ export interface PhoneTyping {
 	terminalId: string;
 }
 
-/** What `lease.open` answers (ADR-0145), in unix ms: when the lease ends
- *  without typing, and at the latest. */
+/** What `lease.open` answers (ADR-0145): how long the lease lasts without
+ *  typing, and at the most, in ms from the answer, so no clock is compared. */
 export interface PhoneLease {
-	until: number;
-	cap: number;
+	idleMs: number;
+	capMs: number;
 }
 
 /** A phone paired to a host, told to every app connected (ADR-0142). */

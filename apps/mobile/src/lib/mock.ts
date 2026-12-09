@@ -86,7 +86,7 @@ export function mockBridge(): Bridge {
 		async lease(hostId) {
 			const calls = mock().calls?.[hostId] ?? {};
 			if (!('lease.open' in calls)) throw { kind: 'Unauthenticated', message: 'no lease' };
-			return calls['lease.open'] as { until: number; cap: number };
+			return calls['lease.open'] as { idleMs: number; capMs: number };
 		},
 		client(hostId) {
 			let client = clients.get(hostId);

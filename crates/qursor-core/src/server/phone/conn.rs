@@ -330,13 +330,14 @@ async fn run(
 		Err(_) => return,
 	};
 	session.set_scopes(device.scopes.capped(cap));
-	shared.phone.lease_back(&device.id);
 	let (tx, mut rx) = mpsc::unbounded_channel();
 	let client = Arc::new(Client::new(ClientType::Cli, tx, Some(session.clone())));
 	// Queued before joining, so no event can reach the phone ahead of it.
 	let ready = json!({ "type": "ready", "hostId": shared.host_id, "version": env!("CARGO_PKG_VERSION"), "device": device });
 	client.send(Message::Text(ready.to_string().into()));
 	let Some(id) = shared.joined(client.clone()) else { return };
+	// Paired with `lease_left` below: nothing between returns early.
+	shared.phone.lease_back(&device.id);
 	let mut stop = shared.stop.subscribe();
 	let write = async {
 		while let Some(msg) = rx.recv().await {
@@ -384,7 +385,7 @@ async fn run(
 	}
 	client.forget_visible(&shared);
 	shared.left(id);
-	shared.phone.lease_left(&session);
+	shared.phone.lease_left(&session.device_id);
 }
 
 /// The most a phone may type in one frame: a paste over it is refused on the
@@ -410,12 +411,13 @@ fn on_frame(shared: &Arc<Shared>, client: &Arc<Client>, bytes: &[u8]) {
 	if !session.input.lock().take(Instant::now()) {
 		return debug!("a phone types faster than its input limit; dropped a frame");
 	}
-	if !session.scopes().has(Scope::Input) || !shared.phone.may_type(&session.device_id) {
-		return client.reply(&ServerMsg::Event(CoreEvent::LeaseEnded {}));
-	}
 	let Some(id) = client.terminal(slot) else {
 		return debug!(slot, "a phone's input for a slot not attached");
 	};
+	// Last before the write: only an accepted frame extends the lease.
+	if !session.scopes().has(Scope::Input) || !shared.phone.may_type(&session.device_id) {
+		return client.reply(&ServerMsg::Event(CoreEvent::LeaseEnded {}));
+	}
 	if let Err(error) = shared.core.terminals.write(&id, payload) {
 		return debug!(%error, "a phone's input not written");
 	}

@@ -153,7 +153,12 @@ async fn locus_lease_proof(
 ) -> Result<String, Error> {
 	use base64::Engine;
 	let b64 = base64::engine::general_purpose::STANDARD;
-	let nonce = b64.decode(nonce).map_err(|_| Error::new("InvalidInput", "not a nonce"))?;
+	// The host's nonces are 32 bytes: nothing else is signed.
+	let nonce = b64
+		.decode(nonce)
+		.ok()
+		.filter(|n| n.len() == 32)
+		.ok_or_else(|| Error::new("InvalidInput", "not a nonce"))?;
 	let proofs = sessions.lock().get(&conn).and_then(|(s, _)| s.as_ref().map(|s| s.1.clone()));
 	let Some(proofs) = proofs else {
 		return Err(locus_client::Error::Unreachable("session ended".into()).into());

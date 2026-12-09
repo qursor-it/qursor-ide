@@ -688,7 +688,7 @@ fn a_phone_with_read_attaches_to_a_terminal_and_gets_its_screen() {
 		let r = p
 			.call(
 				4,
-				"shell.spawn",
+				"session.start",
 				json!({"clientKey":"shell:p","projectId":"p1","cwd":cwd.path(),"cols":80,"rows":24}),
 			)
 			.await;

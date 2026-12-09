@@ -123,14 +123,8 @@ async fn open_lease(conn: &mut locus_client::Conn, id: u64, use_seed: u8) -> ser
 async fn a_phone_types_only_under_a_lease_its_use_key_signed() {
 	let mut host = start().await;
 	let (paired, mut conn) = pair(&mut host).await;
-	let r = request(
-		&mut conn,
-		1,
-		"shell.spawn",
-		json!({"clientKey":"x","projectId":"p","cwd":"","cols":80,"rows":24}),
-	)
-	.await;
-	let slot = r["result"]["slot"].as_u64().unwrap_or_else(|| panic!("{r}")) as u16;
+	let id = desk_shell(&mut host).await;
+	let slot = attach(&mut conn, 1, &id).await;
 
 	// No lease: dropped, and the phone is told.
 	conn.sender().send(input(slot, "echo n''o-lease\r")).await.unwrap();
@@ -144,20 +138,40 @@ async fn a_phone_types_only_under_a_lease_its_use_key_signed() {
 	assert_eq!(reused["error"]["kind"], "InvalidInput", "no challenge left: {reused}");
 
 	let opened = open_lease(&mut conn, 20, 8).await;
-	assert!(
-		opened["result"]["until"].as_i64().unwrap() < opened["result"]["cap"].as_i64().unwrap()
-	);
+	assert_eq!(opened["result"], json!({"idleMs": 600_000, "capMs": 3_600_000}), "{opened}");
 	conn.sender().send(input(slot, "echo l''eased\r")).await.unwrap();
 	assert!(wait_for(&mut conn, "leased").await, "the shell ran what the phone typed");
 
 	// A reconnect within a minute keeps the lease.
 	drop(conn);
 	let (mut conn, _) = connect(&paired, &key(7)).await.unwrap();
-	let id = r["result"]["id"].as_str().unwrap();
-	let a = request(&mut conn, 30, "terminal.attach", json!({ "terminalId": id })).await;
-	let slot = a["result"]["slot"].as_u64().unwrap() as u16;
+	let slot = attach(&mut conn, 30, &id).await;
 	conn.sender().send(input(slot, "echo a''gain\r")).await.unwrap();
 	assert!(wait_for(&mut conn, "again").await, "the lease outlived the reconnect");
+
+	// New scopes, even the same ones, end it with the connection.
+	let scopes = json!(["read", "answer", "input", "lifecycle", "device-self"]);
+	host.call("phone.setScopes", json!({"deviceId": paired.device_id, "scopes": scopes})).await;
+	let (mut conn, _) = connect(&paired, &key(7)).await.unwrap();
+	let slot = attach(&mut conn, 40, &id).await;
+	conn.sender().send(input(slot, "echo s''copes\r")).await.unwrap();
+	assert!(wait_for(&mut conn, "{leaseEnded").await, "a scope change ended the lease");
+}
+
+/// A shell the desk starts, for a phone to attach.
+async fn desk_shell(host: &mut common::Host) -> String {
+	let r = host
+		.call(
+			"shell.spawn",
+			json!({"clientKey":"shell:t","projectId":"p","cwd":"","cols":80,"rows":24}),
+		)
+		.await;
+	r["id"].as_str().unwrap().to_string()
+}
+
+async fn attach(conn: &mut locus_client::Conn, id: u64, terminal: &str) -> u16 {
+	let a = request(conn, id, "terminal.attach", json!({ "terminalId": terminal })).await;
+	a["result"]["slot"].as_u64().unwrap_or_else(|| panic!("{a}")) as u16
 }
 
 /// Whether the desk's own view of its events mentions `text` (it is told when
@@ -177,14 +191,8 @@ async fn host_saw(host: &mut common::Host, text: &str) -> bool {
 async fn the_desk_is_told_which_phone_types() {
 	let mut host = start().await;
 	let (_, mut conn) = pair(&mut host).await;
-	let r = request(
-		&mut conn,
-		1,
-		"shell.spawn",
-		json!({"clientKey":"x","projectId":"p","cwd":"","cols":80,"rows":24}),
-	)
-	.await;
-	let slot = r["result"]["slot"].as_u64().unwrap_or_else(|| panic!("{r}")) as u16;
+	let id = desk_shell(&mut host).await;
+	let slot = attach(&mut conn, 1, &id).await;
 	open_lease(&mut conn, 2, 8).await;
 	conn.sender().send(input(slot, "x")).await.unwrap();
 	assert!(host_saw(&mut host, "phoneTyping").await, "the desk heard of the typing");
