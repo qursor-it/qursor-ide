@@ -822,3 +822,64 @@ describe('a phone session (F52)', () => {
 		expect(json().filter((m) => m.type === 'request')).toEqual([]);
 	});
 });
+
+describe('a custom transport', () => {
+	function transport(phone: boolean, onOpen?: (on: SocketEvents) => void) {
+		const sockets: Array<{ on: SocketEvents; sent: Array<string | Uint8Array> }> = [];
+		const client = connectCore(async () => ({ url: 'x', secret: 's', hostId: 'h' }), {
+			phone,
+			openSocket: (_ep, on) => {
+				const sent: Array<string | Uint8Array> = [];
+				sockets.push({ on, sent });
+				onOpen?.(on);
+				return { send: (d) => void sent.push(d), close: () => undefined };
+			},
+		});
+		return { client, sockets };
+	}
+
+	it('an_event_from_inside_open_socket_is_not_lost', async () => {
+		const { sockets } = transport(false, (on) => on.open());
+		await flush();
+		expect(JSON.parse(sockets[0].sent[0] as string)).toMatchObject({ type: 'hello' });
+	});
+
+	it('a_sync_failure_inside_open_socket_retries', async () => {
+		let first = true;
+		const { sockets } = transport(false, (on) => {
+			if (first) on.error();
+			first = false;
+		});
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(sockets.length).toBe(2);
+	});
+
+	it('a_late_close_of_an_old_socket_is_not_a_refusal', async () => {
+		const { client, sockets } = transport(false);
+		await flush();
+		for (let i = 0; i < 3; i++) {
+			const cur = sockets[sockets.length - 1];
+			cur.on.open();
+			cur.on.closed();
+			// The old socket reports its close again, late.
+			cur.on.error();
+			await vi.advanceTimersByTimeAsync(2_000);
+		}
+		// Three real refusals fail it; the late reports added none.
+		expect(sockets.length).toBe(3);
+		expect(client.status().state).toBe('failed');
+	});
+
+	it('a_phone_closed_before_ready_retries_and_never_fails', async () => {
+		const { client, sockets } = transport(true);
+		await flush();
+		for (let i = 0; i < 5; i++) {
+			const cur = sockets[sockets.length - 1];
+			cur.on.open();
+			cur.on.closed();
+			await vi.advanceTimersByTimeAsync(2_000);
+		}
+		expect(client.status().state).toBe('connecting');
+		expect(sockets.length).toBe(6);
+	});
+});

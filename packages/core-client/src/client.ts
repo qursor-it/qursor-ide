@@ -480,12 +480,22 @@ export function connectCore(
 		if (closed) return;
 		setStatus(status.state, { url: ep.url });
 		let opened = false;
-		// Assigned before any event can arrive: a transport calls `on` later.
-		let sock!: CoreSocket;
-		const dropped = (why: string) => (opened && !handshaken ? refused(sock) : lost(sock, why));
+		let sock: CoreSocket | undefined;
+		// An event from inside `openSocket` waits until it returned, in order.
+		const after =
+			<A extends unknown[]>(fn: (...a: A) => void) =>
+			(...a: A) =>
+				sock ? fn(...a) : queueMicrotask(() => fn(...a));
+		const dropped = (why: string) => {
+			// A late close of an old socket is not this one's refusal.
+			if (!sock || sock !== ws) return;
+			// A phone signed in inside its transport: no secret to be wrong.
+			if (opened && !handshaken && !phone) refused(sock);
+			else lost(sock, why);
+		};
 		try {
 			sock = openSocket(ep, {
-				open() {
+				open: after(() => {
 					if (sock !== ws) return;
 					opened = true;
 					if (phone) return;
@@ -498,8 +508,8 @@ export function connectCore(
 						appVersion,
 						capabilities: [],
 					});
-				},
-				message(data) {
+				}),
+				message: after((data: string | ArrayBuffer) => {
 					if (sock !== ws) return;
 					lastHeard = Date.now();
 					if (typeof data === 'string') return onText(JSON.parse(data) as ServerMsg);
@@ -516,10 +526,10 @@ export function connectCore(
 						if (att) att.onOutput(frame.payload);
 						else hold(frame.slot, frame.payload);
 					}
-				},
+				}),
 				// A browser may report a refusal as an error before the close.
-				closed: () => dropped('the connection to the core closed'),
-				error: () => dropped('the connection to the core failed'),
+				closed: after(() => dropped('the connection to the core closed')),
+				error: after(() => dropped('the connection to the core failed')),
 			});
 		} catch (e) {
 			return retry(`could not open a connection to the core: ${formatError(e)}`);
