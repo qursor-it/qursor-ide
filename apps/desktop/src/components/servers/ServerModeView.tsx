@@ -46,9 +46,11 @@ import {
 	FolderPlus,
 	ListTree,
 	MoreHorizontal,
+	QrCode,
 	Server as ServerIcon,
 	ServerCog,
 	ShieldAlert,
+	Smartphone,
 	TerminalSquare,
 	TriangleAlert,
 	X,
@@ -60,6 +62,7 @@ import {
 	HostSessionsDialog,
 	NewHostAgentDialog,
 } from '@components/servers/HostAgents';
+import { PairPhoneDialog, PhonesDialog } from '@components/servers/Phones';
 import { ServerDialog } from '@components/servers/ServerDialog';
 import { SftpPanel } from '@components/servers/SftpPanel';
 import { TunnelsMenu } from '@components/servers/TunnelsMenu';
@@ -453,6 +456,8 @@ export function ServerBook() {
 	const [deleting, setDeleting] = useState<Server | null>(null);
 	const [startingAgent, setStartingAgent] = useState<Server | null>(null);
 	const [listing, setListing] = useState<Server | null>(null);
+	const [pairing, setPairing] = useState<Server | null>(null);
+	const [phones, setPhones] = useState<Server | null>(null);
 	const [newFolder, setNewFolder] = useState<{ projectId: string | null; name: string } | null>(
 		null,
 	);
@@ -587,6 +592,16 @@ export function ServerBook() {
 							{s.coreHost && (
 								<DropdownMenuItem data-testid="host-sessions" onSelect={() => setListing(s)}>
 									<ListTree /> Sessions on this server…
+								</DropdownMenuItem>
+							)}
+							{s.coreHost && (
+								<DropdownMenuItem data-testid="host-pair-phone" onSelect={() => setPairing(s)}>
+									<QrCode /> Pair a phone…
+								</DropdownMenuItem>
+							)}
+							{s.coreHost && (
+								<DropdownMenuItem data-testid="host-phones" onSelect={() => setPhones(s)}>
+									<Smartphone /> Phones…
 								</DropdownMenuItem>
 							)}
 							<DropdownMenuItem onSelect={() => open(s.id)}>
@@ -865,6 +880,8 @@ export function ServerBook() {
 				onClose={() => setStartingAgent(null)}
 			/>
 			<HostSessionsDialog server={listing} onClose={() => setListing(null)} />
+			<PairPhoneDialog server={pairing} onClose={() => setPairing(null)} />
+			<PhonesDialog server={phones} onClose={() => setPhones(null)} />
 		</div>
 	);
 }

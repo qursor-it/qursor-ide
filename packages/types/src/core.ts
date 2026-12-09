@@ -72,12 +72,47 @@ export interface PhoneDevice {
 	id: string;
 	name: string;
 	role: 'owner' | 'teammate';
-	scopes: Array<'read' | 'answer' | 'input' | 'lifecycle' | 'device-self'>;
+	scopes: PhoneScope[];
 	fingerprint: string;
 	pairedAt: number;
 	lastUsedAt: number;
 	revokedAt: number | null;
 	revokedReason: string | null;
+}
+
+export type PhoneScope = 'read' | 'answer' | 'input' | 'lifecycle' | 'device-self';
+
+/** An address a host's phone listener may bind (F52). */
+export interface PhoneBindCandidate {
+	ip: string;
+	iface: string;
+}
+
+/** `phone.status`: whether a host serves phones, and where (F52). */
+export interface PhoneStatus {
+	available: boolean;
+	listening: boolean;
+	bind?: string | null;
+	port?: number | null;
+	hostKeyFingerprint?: string;
+	cap?: PhoneScope[];
+	candidates?: PhoneBindCandidate[];
+}
+
+/** `phone.offer`: a pairing code, valid once, until `expiresAt` (seconds). */
+export interface PhoneOffer {
+	offerId: string;
+	url: string;
+	expiresAt: number;
+}
+
+/** One phone call, as audited: never its params (ADR-0139 §7). */
+export interface PhoneAuditRow {
+	id: number;
+	at: number;
+	deviceId: string;
+	method: string;
+	result: string;
 }
 
 /** A phone scanned a pairing code and waits for Allow (F52). */
