@@ -215,7 +215,7 @@ async fn a_paired_device_signs_in_over_nk_and_its_requests_are_audited() {
 	assert_eq!(me["type"], "response", "{me}");
 	assert_eq!(me["result"]["name"], "Pixel");
 	// Not in the phone's table: a desk method is refused, and so is phone.*.
-	for (n, method) in [(3, "terminal.list"), (4, "phone.status"), (5, "vault.list")] {
+	for (n, method) in [(3, "core.shutdown"), (4, "phone.status"), (5, "vault.list")] {
 		let r = p.request(n, method).await;
 		assert_eq!(r["type"], "rpc_error", "{method}: {r}");
 	}
@@ -225,9 +225,9 @@ async fn a_paired_device_signs_in_over_nk_and_its_requests_are_audited() {
 	assert_eq!(
 		rows,
 		[
-			("vault.list", "error:NotFound"),
-			("phone.status", "error:NotFound"),
-			("terminal.list", "error:NotFound"),
+			("vault.list", "denied:unknown"),
+			("phone.status", "denied:unknown"),
+			("core.shutdown", "denied:unknown"),
 			("device.self", "ok")
 		]
 	);
@@ -613,4 +613,143 @@ async fn a_phone_that_leaves_while_waiting_spends_the_offer_and_pairs_nothing() 
 	assert_eq!(r["type"], "rpc_error", "{r}");
 	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
 	assert!(db.read(phones::list).unwrap().is_empty());
+}
+
+impl Phone {
+	/// The next sealed terminal frame: `(op, slot, payload)`.
+	async fn next_frame(&mut self) -> (u8, u16, Vec<u8>) {
+		loop {
+			match tokio::time::timeout(Duration::from_secs(10), self.ws.next()).await.unwrap() {
+				Some(Ok(Message::Binary(b))) => {
+					let mut piece = vec![0u8; b.len()];
+					let n = self.t.read_message(&b, &mut piece).unwrap();
+					if let Some(m) = self.j.push(&piece[..n]).unwrap() {
+						if m[0] != codec::JSON {
+							return (m[0], u16::from_be_bytes([m[1], m[2]]), m[3..].to_vec());
+						}
+					}
+				}
+				Some(Ok(_)) => continue,
+				other => panic!("no frame: {other:?}"),
+			}
+		}
+	}
+
+	async fn call(&mut self, id: u64, method: &str, params: Value) -> Value {
+		self.send_json(json!({"type":"request","requestId":id,"method":method,"params":params}))
+			.await;
+		loop {
+			let v = self.next().await.expect("connection open");
+			if v["requestId"] == id {
+				return v;
+			}
+		}
+	}
+}
+
+async fn signed_in(host: &Host, port: u16, id: &str) -> Phone {
+	let mut p = phone(host, port).await;
+	p.auth(id, Purpose::Auth).await;
+	assert_eq!(p.next().await.unwrap()["type"], "ready");
+	p
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_with_read_attaches_to_a_terminal_and_gets_its_screen() {
+	let _lock = qursor_core::test_support::spawn_lock();
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let cwd = tempfile::tempdir().unwrap();
+	let shell = desk(
+		&mut host,
+		"shell.spawn",
+		json!({"clientKey":"shell:t","projectId":"p1","cwd":cwd.path(),"cols":80,"rows":24}),
+	)
+	.await;
+	let terminal_id = shell["result"]["id"].as_str().unwrap().to_string();
+	let id = pair(&host, Scopes::watch_and_answer());
+	let mut p = signed_in(&host, port, &id).await;
+	let list = p.call(2, "terminal.list", json!({})).await;
+	assert!(
+		list["result"].as_array().unwrap().iter().any(|t| t["id"] == terminal_id.as_str()),
+		"{list}"
+	);
+	p.send_json(json!({"type":"request","requestId":3,"method":"terminal.attach",
+		"params":{"terminalId":terminal_id,"snapshot":true}}))
+		.await;
+	let (op, _, _) = p.next_frame().await;
+	assert_eq!(op, 4, "the snapshot begins before anything else");
+	// Watch and answer cannot start anything.
+	let r = p
+		.call(
+			4,
+			"shell.spawn",
+			json!({"clientKey":"shell:p","projectId":"p1","cwd":cwd.path(),"cols":80,"rows":24}),
+		)
+		.await;
+	assert_eq!(r["error"]["kind"], "Unauthenticated", "{r}");
+	let kill = p.call(5, "terminal.kill", json!({"terminalId": terminal_id})).await;
+	assert_eq!(kill["type"], "rpc_error", "killing needs a confirmation: {kill}");
+	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+	let audit = db.read(|c| phones::audit_list(c, Some(&id), None, 2)).unwrap();
+	assert_eq!(audit[1].result, "denied:scope");
+	assert_eq!(audit[0].result, "denied:unknown");
+	desk(&mut host, "terminal.kill", json!({"terminalId": terminal_id})).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revoke_or_a_new_cap_closes_the_phone_and_applies_on_its_next_sign_in() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let id = pair(&host, Scopes::full_control());
+	let mut p = signed_in(&host, port, &id).await;
+	let devices = desk(&mut host, "phone.devices", json!({})).await;
+	assert_eq!(devices["result"][0]["id"], id.as_str(), "{devices}");
+	let r = desk(&mut host, "phone.setCap", json!({"cap": ["device-self"]})).await;
+	assert_eq!(r["type"], "response", "{r}");
+	assert!(p.next().await.is_err(), "a new cap closes the phone");
+	let mut p = signed_in(&host, port, &id).await;
+	let r = p.call(2, "terminal.list", json!({})).await;
+	assert_eq!(r["error"]["kind"], "Unauthenticated", "under the cap: {r}");
+	let r = desk(&mut host, "phone.revoke", json!({"deviceId": id})).await;
+	assert_eq!(r["result"]["revoked"][0], id.as_str(), "{r}");
+	assert!(p.next().await.is_err(), "a revoke closes the phone");
+	let mut again = phone(&host, port).await;
+	again.auth(&id, Purpose::Auth).await;
+	assert_eq!(again.next().await.unwrap()["code"], 4003);
+	let audit = desk(&mut host, "phone.audit", json!({"deviceId": id})).await;
+	assert_eq!(audit["result"][0]["method"], "terminal.list", "{audit}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_can_revoke_itself_and_is_rate_limited() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let id = pair(&host, Scopes::full_control());
+	let mut p = signed_in(&host, port, &id).await;
+	for n in 0..60u64 {
+		p.send_json(
+			json!({"type":"request","requestId":100 + n,"method":"device.self","params":{}}),
+		)
+		.await;
+	}
+	let mut limited = 0;
+	let mut answered = 0;
+	while answered < 60 {
+		let v = p.next().await.unwrap();
+		if v["requestId"].as_u64().is_some_and(|n| n >= 100) {
+			answered += 1;
+			if v["error"]["kind"] == "Conflict" {
+				limited += 1;
+			}
+		}
+	}
+	assert!(limited >= 15, "{limited} of 60 refused");
+	tokio::time::sleep(Duration::from_secs(1)).await;
+	let r = p.call(2, "device.revokeSelf", json!({})).await;
+	assert_eq!(r["type"], "response", "{r}");
+	assert!(p.next().await.is_err(), "closed after revoking itself");
+	let mut again = phone(&host, port).await;
+	again.auth(&id, Purpose::Auth).await;
+	assert_eq!(again.next().await.unwrap()["code"], 4003);
 }

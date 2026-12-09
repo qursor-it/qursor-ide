@@ -185,7 +185,7 @@ impl EventSink for WsSink {
 					Err(error) => return warn!(%error, "could not encode an event"),
 				};
 				for client in clients {
-					if client.phone.is_none() || phones_see {
+					if client.phone.as_ref().is_none_or(|s| s.sees(phones_see)) {
 						client.send(Message::Text(text.clone()));
 					}
 				}

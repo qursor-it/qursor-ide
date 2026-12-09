@@ -318,6 +318,13 @@ async fn run(
 	session: Arc<Session>,
 	device: phones::Device,
 ) {
+	// The device's scopes under the host's cap, fixed for this connection.
+	let db = shared.core.db.clone();
+	let cap = match super::super::blocking(move || db.read(phones::cap)).await {
+		Ok(cap) => cap,
+		Err(_) => return,
+	};
+	session.set_scopes(device.scopes.capped(cap));
 	let (tx, mut rx) = mpsc::unbounded_channel();
 	let client = Arc::new(Client::new(ClientType::Cli, tx, Some(session.clone())));
 	// Queued before joining, so no event can reach the phone ahead of it.
