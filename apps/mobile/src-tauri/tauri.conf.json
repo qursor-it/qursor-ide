@@ -11,8 +11,16 @@
 	},
 	"app": {
 		"withGlobalTauri": false,
-		"windows": [{ "title": "Locus", "width": 412, "height": 915 }],
-		"security": { "csp": null }
+		"windows": [
+			{
+				"title": "Locus",
+				"width": 412,
+				"height": 915
+			}
+		],
+		"security": {
+			"csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+		}
 	},
 	"bundle": {
 		"active": true,
@@ -22,6 +30,8 @@
 			"icons/128x128@2x.png",
 			"icons/icon.png"
 		],
-		"android": { "minSdkVersion": 31 }
+		"android": {
+			"minSdkVersion": 31
+		}
 	}
 }
