@@ -50,7 +50,8 @@ impl EventSink for TauriSink {
 			| CoreEvent::AgentTerminalRun(_)
 			| CoreEvent::AgentTerminalConfirm(_)
 			| CoreEvent::Attention(_)
-			| CoreEvent::PhonePairRequest(_) => warn!("the app's sink got an event only the core emits"),
+			| CoreEvent::PhonePairRequest(_)
+			| CoreEvent::PhonePaired(_) => warn!("the app's sink got an event only the core emits"),
 		}
 	}
 }

@@ -29,7 +29,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{accept_hdr_async_with_config, WebSocketStream};
 use tracing::{debug, warn};
 
-use super::pairing::{NotClaimed, Redeem};
+use super::pairing::{Allowed, NotClaimed, Redeem};
 use super::{Session, Shared, PATH};
 use crate::protocol::messages::{ClientMsg, ClientType, ServerMsg};
 use crate::server::client::Client;
@@ -55,9 +55,10 @@ pub(super) const BAD_PROOF: u16 = 4001;
 pub(super) const TIMEOUT: u16 = 4002;
 pub(super) const GONE: u16 = 4003;
 pub(super) const OFFER: u16 = 4004;
+/// The desk said no, cancelled the code, or closed the listener.
+pub(super) const DENIED: u16 = 4005;
 /// Something failed on the host (its key, its database): try again later. Never
 /// "pair again", so a passing failure does not unpair a phone.
-pub(super) const DENIED: u16 = 4005;
 pub(super) const RETRY: u16 = 4011;
 
 type Sink = SplitSink<WebSocketStream<TcpStream>, Message>;
@@ -84,7 +85,7 @@ enum First {
 /// A signed-in phone, or one that waits for the desk's Allow.
 enum SignedIn {
 	Device(Mutex<TransportState>, Arc<Session>, phones::Device),
-	Claimed(Mutex<TransportState>, oneshot::Receiver<Option<phones::Device>>, Instant, String),
+	Claimed(Mutex<TransportState>, oneshot::Receiver<Option<Allowed>>, Instant, String),
 }
 
 /// Not a browser (no `Origin`), and only on the protocol's path.
@@ -135,7 +136,7 @@ pub(super) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 		Ok(Ok(SignedIn::Device(t, session, device))) => (t, session, device),
 		Ok(Ok(SignedIn::Claimed(t, decision, until, offer_id))) => {
 			match wait_for_desk(&shared, &mut stream, decision, until, &offer_id).await {
-				Some(device) => (t, shared.phone.register(&device.id), device),
+				Some((device, session)) => (t, session, device),
 				None => return refuse(&mut sink, Some(t), DENIED).await,
 			}
 		}
@@ -244,10 +245,10 @@ async fn sign_in(
 async fn wait_for_desk(
 	shared: &Arc<Shared>,
 	stream: &mut Stream,
-	decision: oneshot::Receiver<Option<phones::Device>>,
+	decision: oneshot::Receiver<Option<Allowed>>,
 	until: Instant,
 	offer_id: &str,
-) -> Option<phones::Device> {
+) -> Option<Allowed> {
 	let outcome = tokio::select! {
 		d = decision => d.ok().flatten(),
 		_ = next_binary(stream) => None,

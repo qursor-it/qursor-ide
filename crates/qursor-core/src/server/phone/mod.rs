@@ -21,6 +21,7 @@ use tracing::{info, warn};
 use super::client::Client;
 use super::{blocking, parse, Shared};
 use crate::error::{AppError, AppResult};
+use crate::protocol::messages::ClientType;
 use crate::services::event_sink::CoreEvent;
 use crate::services::phones;
 
@@ -135,6 +136,7 @@ impl Phone {
 			r.task.abort();
 			let _ = r.task.await;
 		}
+		self.end_offers();
 		self.kick(None);
 	}
 }
@@ -258,12 +260,22 @@ impl Shared {
 		method: &str,
 		params: Value,
 	) -> Option<AppResult<Value>> {
+		// Only an app may change what can reach this host. `clientType` is
+		// self-declared, so this is friction against an agent that holds the
+		// core's secret, not a boundary: the server's user is trusted (ADR-0142).
+		let changes =
+			matches!(method, "phone.listen" | "phone.offer" | "phone.cancelOffer" | "phone.allow");
+		if changes && client.client_type != ClientType::App {
+			return Some(Err(AppError::Unauthenticated(format!(
+				"{method} is for the desktop app"
+			))));
+		}
 		Some(match method {
 			"phone.status" => self.phone_status().await,
 			"phone.listen" => self.phone_listen(params).await,
 			"phone.offer" => self.phone_offer(client, params),
-			"phone.cancelOffer" => self.phone_cancel_offer(params),
-			"phone.allow" => self.phone_allow(params).await,
+			"phone.cancelOffer" => self.phone_cancel_offer(client, params),
+			"phone.allow" => self.phone_allow(client, params).await,
 			_ => return None,
 		})
 	}

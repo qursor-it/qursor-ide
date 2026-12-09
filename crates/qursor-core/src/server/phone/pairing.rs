@@ -18,13 +18,20 @@ use super::super::client::Client;
 use super::super::{blocking, parse, Shared};
 use super::Phone;
 use crate::error::{AppError, AppResult};
+use crate::protocol::messages::ClientType;
 use crate::protocol::messages::ServerMsg;
-use crate::services::event_sink::{CoreEvent, PhonePairRequest};
+use crate::services::event_sink::{CoreEvent, PhonePairRequest, PhonePaired};
 use crate::services::phones::{self, Device, NewDevice, Role};
 
 /// ADR-0140 §3, as Orca's `pairing-offer-expiry.ts`.
 pub(super) const OFFER_TTL: Duration = Duration::from_secs(10 * 60);
 const MAX_NAME: usize = 64;
+/// Open offers per desk connection: a dialog shows one.
+const MAX_OFFERS_PER_DESK: usize = 8;
+
+/// The desk's yes: the new device, its session already registered so a revoke
+/// or a closed listener reaches it from the first moment.
+pub(super) type Allowed = (Device, Arc<super::Session>);
 
 pub(super) struct Offers(HashMap<String, Pending>);
 
@@ -42,7 +49,7 @@ struct Claim {
 	conn_key: Vec<u8>,
 	use_key: Vec<u8>,
 	/// The desk's decision: the new device, or `None` for no.
-	decide: oneshot::Sender<Option<Device>>,
+	decide: oneshot::Sender<Option<Allowed>>,
 }
 
 impl Offers {
@@ -72,15 +79,23 @@ pub(super) enum NotClaimed {
 	Name,
 }
 
+/// Control characters and the format characters that reorder or hide text.
+fn hidden(c: char) -> bool {
+	c.is_control()
+		|| matches!(c, '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+}
+
 impl Phone {
 	/// Claims the offer of `ticket` and tells its desk. Returns the decision to
 	/// wait for, and until when.
 	pub(super) fn claim(
 		&self,
 		r: Redeem,
-	) -> Result<(oneshot::Receiver<Option<Device>>, Instant, String), NotClaimed> {
+	) -> Result<(oneshot::Receiver<Option<Allowed>>, Instant, String), NotClaimed> {
 		let name = r.name.trim().to_string();
-		if name.is_empty() || name.chars().count() > MAX_NAME {
+		// No control or bidi characters: the name sits beside the fingerprint the
+		// human compares, and must not be able to fake or reorder it.
+		if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(hidden) {
 			return Err(NotClaimed::Name);
 		}
 		let hash: [u8; 32] = Sha256::digest(r.ticket).into();
@@ -106,6 +121,11 @@ impl Phone {
 	/// The phone left before the desk decided: the offer is spent.
 	pub(super) fn withdraw(&self, offer_id: &str) {
 		self.offers.lock().0.remove(offer_id);
+	}
+
+	/// Every offer ends, and a phone waiting on one is refused: the listener closed.
+	pub(super) fn end_offers(&self) {
+		self.offers.lock().0.clear();
 	}
 
 	/// The desk connection that made these offers is gone; so are they.
@@ -141,6 +161,10 @@ struct AllowParams {
 	allow: bool,
 }
 
+fn not_yours() -> AppError {
+	AppError::Unauthenticated("this pairing code belongs to another window".into())
+}
+
 impl Shared {
 	/// `phone.offer`: a pairing code for one phone, valid 10 minutes.
 	pub(super) fn phone_offer(&self, desk: &Arc<Client>, params: Value) -> AppResult<Value> {
@@ -156,6 +180,12 @@ impl Shared {
 				"typing for a teammate's phone is a separate choice: it runs as this server's user"
 					.into(),
 			));
+		}
+		// The host's cap (ADR-0139 §2) bounds what a phone may be given.
+		let db = self.core.db.clone();
+		let cap = db.read(phones::cap)?;
+		if p.scopes.capped(cap) != p.scopes {
+			return Err(AppError::InvalidInput("these scopes are above this server's cap".into()));
 		}
 		let (_, public) = self.phone.key()?;
 		let mut ticket = [0u8; 32];
@@ -184,14 +214,22 @@ impl Shared {
 		};
 		let mut offers = self.phone.offers.lock();
 		offers.sweep();
+		let gone = Arc::downgrade(desk);
+		if offers.0.values().filter(|o| o.desk.ptr_eq(&gone)).count() >= MAX_OFFERS_PER_DESK {
+			return Err(AppError::Conflict("too many open pairing codes".into()));
+		}
 		offers.0.insert(offer_id.clone(), pending);
 		Ok(json!({ "offerId": offer_id, "url": url, "expiresAt": expires_at }))
 	}
 
 	/// `phone.cancelOffer`: the code stops working; a phone waiting is refused.
-	pub(super) fn phone_cancel_offer(&self, params: Value) -> AppResult<Value> {
+	pub(super) fn phone_cancel_offer(&self, desk: &Arc<Client>, params: Value) -> AppResult<Value> {
 		let p: OfferIdParams = parse(params)?;
-		if let Some(pending) = self.phone.offers.lock().0.remove(&p.offer_id) {
+		let mut offers = self.phone.offers.lock();
+		if offers.0.get(&p.offer_id).is_some_and(|o| !o.desk.ptr_eq(&Arc::downgrade(desk))) {
+			return Err(not_yours());
+		}
+		if let Some(pending) = offers.0.remove(&p.offer_id) {
 			if let Some(claim) = pending.claim {
 				let _ = claim.decide.send(None);
 			}
@@ -201,7 +239,7 @@ impl Shared {
 
 	/// `phone.allow {offerId, allow}`: the human's decision on the device a phone
 	/// presented. The offer is spent either way.
-	pub(super) async fn phone_allow(&self, params: Value) -> AppResult<Value> {
+	pub(super) async fn phone_allow(&self, desk: &Arc<Client>, params: Value) -> AppResult<Value> {
 		let p: AllowParams = parse(params)?;
 		let pending = {
 			let mut offers = self.phone.offers.lock();
@@ -210,6 +248,8 @@ impl Shared {
 				None => {
 					return Err(AppError::NotFound("this pairing code expired or was used".into()))
 				}
+				// Only the connection that showed the code decides it (ADR-0142).
+				Some(o) if !o.desk.ptr_eq(&Arc::downgrade(desk)) => return Err(not_yours()),
 				Some(o) if o.claim.is_none() => {
 					return Err(AppError::Conflict("no phone has scanned this code yet".into()))
 				}
@@ -247,15 +287,40 @@ impl Shared {
 		})
 		.await?;
 		let value = super::super::to_value(&device)?;
-		let _ = claim.decide.send(Some(device));
+		let paired = PhonePaired {
+			device: device.clone(),
+			allowed_by: format!("{:?}", desk.client_type).to_lowercase(),
+			at: now,
+		};
+		let session = self.phone.register(&device.id);
+		let id = device.id.clone();
+		if claim.decide.send(Some((device, session))).is_err() {
+			// The phone left during the insert: it never learned its id, so the
+			// row would be a paired phone that does not exist.
+			let db = self.core.db.clone();
+			let now = chrono::Utc::now().timestamp();
+			blocking(move || db.with(|c| phones::revoke(c, &id, "left before pairing", now)))
+				.await?;
+			return Err(AppError::Conflict("the phone left before it was allowed".into()));
+		}
+		self.tell_apps(CoreEvent::PhonePaired(paired));
 		Ok(value)
+	}
+
+	/// Every app connected now, whoever made the request.
+	fn tell_apps(&self, event: CoreEvent) {
+		let msg = ServerMsg::Event(event);
+		for c in self.clients.lock().values() {
+			if c.client_type == ClientType::App {
+				c.reply(&msg);
+			}
+		}
 	}
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::protocol::messages::ClientType;
 
 	fn redeem(ticket: [u8; 32]) -> Redeem {
 		Redeem { ticket, name: "Pixel".into(), conn_key: vec![4; 65], use_key: vec![4; 65] }
@@ -283,6 +348,9 @@ mod tests {
 		add([2; 32], Instant::now() + OFFER_TTL);
 		assert!(phone.claim(redeem([2; 32])).is_ok());
 		assert!(matches!(phone.claim(redeem([2; 32])), Err(NotClaimed::Offer)), "used once");
+		let mut bidi = redeem([3; 32]);
+		bidi.name = "Pixel\u{202E}4:652AHS".into();
+		assert!(matches!(phone.claim(bidi), Err(NotClaimed::Name)));
 		let mut long = redeem([3; 32]);
 		long.name = "x".repeat(65);
 		assert!(matches!(phone.claim(long), Err(NotClaimed::Name)));

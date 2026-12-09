@@ -517,3 +517,100 @@ async fn a_redeem_with_a_bad_signature_never_reaches_the_desk() {
 	good.redeem(&url, "Pixel").await;
 	assert_eq!(pair_request(&mut host.desk).await["deviceName"], "Pixel");
 }
+
+async fn request_on(ws: &mut Ws, id: u64, method: &str, params: Value) -> Value {
+	let msg = json!({"type":"request","requestId":id,"method":method,"params":params});
+	ws.send(Message::Text(msg.to_string().into())).await.unwrap();
+	loop {
+		let v = next_json(ws).await;
+		if v["requestId"] == id {
+			return v;
+		}
+	}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_offering_app_decides_and_every_app_is_told() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let mut other = second_desk(&host).await;
+	// A client that is not the app cannot offer or open the listener.
+	let stream = TcpStream::connect(("127.0.0.1", host.server.port)).await.unwrap();
+	let req = format!("ws://127.0.0.1:{}/", host.server.port).into_client_request().unwrap();
+	let mut cli = tokio_tungstenite::client_async(req, stream).await.unwrap().0;
+	let hello = json!({"type":"hello","secret":host.server.secret,"clientId":"agent","clientType":"cli",
+		"protocolVersion":1,"appVersion":"test","capabilities":[]});
+	cli.send(Message::Text(hello.to_string().into())).await.unwrap();
+	next_json(&mut cli).await;
+	let params = json!({"role":"owner","scopes":["read"],"hostName":"vps",
+		"endpoints":[format!("ws://127.0.0.1:{port}/locus/1")]});
+	for (method, p) in
+		[("phone.offer", params.clone()), ("phone.listen", json!({"bind":"127.0.0.1"}))]
+	{
+		let r = request_on(&mut cli, 5, method, p).await;
+		assert_eq!(r["error"]["kind"], "Unauthenticated", "{method}: {r}");
+	}
+	let o = offer(&mut host, "owner", json!(["read"]), port).await;
+	let url = o["result"]["url"].as_str().unwrap().to_string();
+	let offer_id = o["result"]["offerId"].as_str().unwrap().to_string();
+	let mut p = phone(&host, port).await;
+	p.redeem(&url, "Pixel").await;
+	pair_request(&mut host.desk).await;
+	// Another window cannot decide or cancel it.
+	for (method, params) in [
+		("phone.allow", json!({"offerId": offer_id, "allow": true})),
+		("phone.cancelOffer", json!({"offerId": offer_id})),
+	] {
+		let r = request_on(&mut other, 7, method, params).await;
+		assert_eq!(r["error"]["kind"], "Unauthenticated", "{method}: {r}");
+	}
+	let allowed = desk(&mut host, "phone.allow", json!({"offerId": offer_id, "allow": true})).await;
+	let id = allowed["result"]["id"].as_str().unwrap().to_string();
+	// The other window is told, so a pairing it did not make is seen.
+	let told = loop {
+		let v = next_json(&mut other).await;
+		if v["type"] == "event" && v["event"] == "phonePaired" {
+			break v["payload"].clone();
+		}
+	};
+	assert_eq!(told["device"]["id"], id.as_str());
+	assert_eq!(told["allowedBy"], "app");
+	assert!(told["device"].get("connKey").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_offer_cannot_exceed_the_hosts_cap() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+	db.with(|c| {
+		phones::set_cap(
+			c,
+			Scopes::of(&[locus_wire::scopes::Scope::Read, locus_wire::scopes::Scope::Answer]),
+		)
+	})
+	.unwrap();
+	let r = offer(&mut host, "owner", json!(["read", "answer", "input"]), port).await;
+	assert_eq!(r["type"], "rpc_error", "{r}");
+	let r = offer(&mut host, "owner", json!(["read", "answer"]), port).await;
+	assert_eq!(r["type"], "response", "{r}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_that_leaves_while_waiting_spends_the_offer_and_pairs_nothing() {
+	let mut host = start(true).await;
+	let port = listen(&mut host).await;
+	let o = offer(&mut host, "owner", json!(["read"]), port).await;
+	let url = o["result"]["url"].as_str().unwrap().to_string();
+	let offer_id = o["result"]["offerId"].as_str().unwrap().to_string();
+	let mut p = phone(&host, port).await;
+	p.redeem(&url, "Pixel").await;
+	pair_request(&mut host.desk).await;
+	p.ws.close(None).await.unwrap();
+	drop(p);
+	tokio::time::sleep(Duration::from_millis(200)).await;
+	let r = desk(&mut host, "phone.allow", json!({"offerId": offer_id, "allow": true})).await;
+	assert_eq!(r["type"], "rpc_error", "{r}");
+	let db = qursor_core::db::Db::open(host.dir.path()).unwrap();
+	assert!(db.read(phones::list).unwrap().is_empty());
+}
