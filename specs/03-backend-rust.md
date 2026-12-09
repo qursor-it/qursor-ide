@@ -19,7 +19,7 @@ JSON envelopes; terminal bytes are binary frames `op u8 | slot u16 BE |
 payload` (Output 1, Input 2, Resize 3; SnapshotBegin 4, SnapshotData 5 (at most 64 KiB), SnapshotEnd 6, sent by
 slot before any Output after a `terminal.attach {snapshot: true}`). A client
 that can be caught up (a phone, or a hello with the capability `catchUp`)
-stops getting a terminal's output past 4 MiB queued and gets a fresh snapshot
+stops getting a terminal's output past 6 MiB queued and gets a fresh snapshot
 of it once under 1 MiB (ADR-0147); any client whose queue passes 8 MiB is
 closed. Output flushes every 16 ms for a visible
 client and 100 ms otherwise. Clients ping every 10 s and the core drops one
