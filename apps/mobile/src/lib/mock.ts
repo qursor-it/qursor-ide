@@ -21,6 +21,10 @@ interface LocusMock {
 	requested?: { method: string; params: unknown }[];
 	/** The calls the human confirmed and the phone ran. */
 	confirmed?: { method: string; params: unknown }[];
+	/** What the biometric check fails with; absent, it passes. */
+	unlock?: { kind: string; message: string };
+	/** How many times the app asked for the biometric. */
+	unlocks?: number;
 	/** What `confirm.run` fails with, as the host's error. */
 	confirmFails?: { kind: string; message: string };
 }
@@ -74,6 +78,16 @@ export function mockBridge(): Bridge {
 	const clients = new Map<string, CoreClient>();
 	let forgotten = new Set<string>();
 	return {
+		async unlock() {
+			const m = mock();
+			m.unlocks = (m.unlocks ?? 0) + 1;
+			if (m.unlock) throw m.unlock;
+		},
+		lock: async () => undefined,
+		onLocked(cb) {
+			window.addEventListener('locus-mock-locked', cb);
+			return () => window.removeEventListener('locus-mock-locked', cb);
+		},
 		hosts: async () => (mock().hosts ?? []).filter((h) => !forgotten.has(h.hostId)),
 		fingerprint: async () => mock().fingerprint ?? 'SHA256:unknown',
 		async pair(link) {

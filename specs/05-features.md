@@ -9549,7 +9549,7 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
   one) or a typed one. On loopback, the human gives the `tailscale serve` URL
   the phone uses; the QR never carries a loopback endpoint.
 - **Opening Locus** asks for a strong biometric (fingerprint, or a face unlock
-  of Class 3). It then lists the paired hosts, their sessions and the agents
+  of Class 3; ADR-0149). It then lists the paired hosts, their sessions and the agents
   waiting for an answer, and opens the input lease (10 minutes, extended by
   activity, 60 at most; it ends after 60 s disconnected).
 - **A terminal** shows the host's terminal. With `input`, a composer sends a line
@@ -9574,8 +9574,8 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
   `confirm.prepare {method, params}` → `{nonce, summary}`, then
   `confirm.run {nonce, sig}`, which runs the call the host stored (ADR-0148).
   The summary is shown verbatim; Cancel has the focus. A card the host no
-  longer has (answered at the desk) drops itself. The biometric is S8; until
-  then the per-use key signs without one.
+  longer has (answered at the desk) drops itself. The per-use key asks for
+  the biometric (ADR-0149).
 - **Notifications** come when an agent waits for an answer or ends, collapsed per
   terminal, with no text on the lock screen. A tap opens that terminal.
 - Locus never shows the vault, server settings, policies or other phones.
@@ -9609,9 +9609,10 @@ human still taps Pair.
 It talks to the host through `@factorai/core-client` over a phone transport
 (no `hello`; `ready` ends the handshake): Rust (`crates/locus-client`) holds the
 Noise session and passes each message to the WebView with its type byte. Rust
-keeps the paired hosts in `hosts.json` and the keys (ADR-0144: a debug build
-signs with a software key and says " (dev key)" in its name; a release build
-cannot pair until the Keystore plugin). A host that refuses the phone's key is
+keeps the paired hosts in `hosts.json`; the keys are in the Android Keystore
+behind a strong biometric (ADR-0149), asked for at opening, pairing, the lease
+and each confirmation, and again after 5 minutes hidden. Off Android, a debug
+build signs with a software key and says " (dev key)" in its name (ADR-0144). A host that refuses the phone's key is
 marked "Pair again" and not tried again. Leaving the Pair screen while it waits
 gives the code up (its socket closes, so the desk's request ends). A damaged
 `hosts.json` or key file is set aside and the app opens with no host. In a browser, and only there, it runs

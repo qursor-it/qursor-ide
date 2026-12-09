@@ -1,7 +1,8 @@
 //! Locus (F52): the screens are the WebView's; Rust keeps the hosts and keys
-//! (`phone`) and carries each session, so the WebView's `@factorai/core-client`
+//! (`phone`, the Keystore's in `keystore`) and carries each session, so the WebView's `@factorai/core-client`
 //! sees one socket per host.
 
+pub mod keystore;
 pub mod phone;
 
 use std::collections::HashMap;
@@ -12,7 +13,7 @@ use phone::{Error, PairedHost, Phone};
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::webview::PageLoadEvent;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Notify;
 
 /// A session's sender and proofs once it signed in, and its task.
@@ -51,20 +52,55 @@ impl Sessions {
 	}
 }
 
+/// Tells the WebView to ask for the biometric again (ADR-0149 §3).
+fn locked(app: &AppHandle, e: Error) -> Error {
+	if e.is_locked() {
+		let _ = app.emit("locus://locked", ());
+	}
+	e
+}
+
+/// The biometric check when Locus opens; it also loads the Keystore's keys.
+/// Off Android there is nothing to check.
+#[tauri::command]
+async fn locus_unlock(app: AppHandle, phone: State<'_, Arc<Phone>>) -> Result<(), Error> {
+	#[cfg(target_os = "android")]
+	{
+		let keys = keystore::unlock(&app)
+			.await
+			.map_err(|code| Error::from(locus_client::Error::Sign(code)))?;
+		phone.unlocked(keys.conn, keys.per_use, keys.created)?;
+	}
+	#[cfg(not(target_os = "android"))]
+	let _ = (app, phone);
+	Ok(())
+}
+
 #[tauri::command]
 fn locus_hosts(phone: State<'_, Arc<Phone>>) -> Vec<PairedHost> {
 	phone.hosts()
 }
 
 #[tauri::command]
-fn locus_fingerprint(phone: State<'_, Arc<Phone>>) -> Result<String, Error> {
-	phone.fingerprint()
+fn locus_fingerprint(app: AppHandle, phone: State<'_, Arc<Phone>>) -> Result<String, Error> {
+	phone.fingerprint().map_err(|e| locked(&app, e))
+}
+
+/// Locus is locked (hidden too long): no key signs until the next unlock.
+/// Off Android the development keys stay; there is no biometric to ask.
+#[tauri::command]
+fn locus_lock(phone: State<'_, Arc<Phone>>) {
+	#[cfg(target_os = "android")]
+	phone.lock_keys();
+	#[cfg(not(target_os = "android"))]
+	let _ = phone;
 }
 
 /// Waits for the desk's Allow; a newer pairing, `locus_cancel_pair` or a page
 /// load gives it up, which closes its socket and spends the code.
 #[tauri::command]
 async fn locus_pair(
+	app: AppHandle,
 	phone: State<'_, Arc<Phone>>,
 	sessions: State<'_, Arc<Sessions>>,
 	link: String,
@@ -73,7 +109,7 @@ async fn locus_pair(
 	let cancel = Arc::new(Notify::new());
 	sessions.swap_pairing(Some(cancel.clone()));
 	tokio::select! {
-		paired = phone.pair(&link, &device_name) => paired,
+		paired = phone.pair(&link, &device_name) => paired.map_err(|e| locked(&app, e)),
 		_ = cancel.notified() => Err(Error::cancelled()),
 	}
 }
@@ -93,6 +129,7 @@ fn locus_forget(phone: State<'_, Arc<Phone>>, host_id: String) -> Result<(), Err
 /// is the core's `ready`. An empty message says the session ended.
 #[tauri::command]
 fn locus_open(
+	app: AppHandle,
 	phone: State<'_, Arc<Phone>>,
 	sessions: State<'_, Arc<Sessions>>,
 	host_id: String,
@@ -106,7 +143,13 @@ fn locus_open(
 		let ended = |on: &Channel<InvokeResponseBody>| {
 			let _ = on.send(InvokeResponseBody::Raw(Vec::new()));
 		};
-		let Ok((mut conn, ready)) = phone.connect(&host_id).await else { return ended(&on) };
+		let (mut conn, ready) = match phone.connect(&host_id).await {
+			Ok(signed_in) => signed_in,
+			Err(e) => {
+				locked(&app, e);
+				return ended(&on);
+			}
+		};
 		if let Some(entry) = all.lock().get_mut(&id) {
 			entry.0 = Some((conn.sender(), conn.proofs()));
 		} else {
@@ -146,6 +189,7 @@ async fn locus_send(
 /// session (ADR-0145): base64 in, base64 out, for `lease.open`.
 #[tauri::command]
 async fn locus_lease_proof(
+	app: AppHandle,
 	phone: State<'_, Arc<Phone>>,
 	sessions: State<'_, Arc<Sessions>>,
 	conn: u32,
@@ -163,13 +207,15 @@ async fn locus_lease_proof(
 	let Some(proofs) = proofs else {
 		return Err(locus_client::Error::Unreachable("session ended".into()).into());
 	};
-	Ok(b64.encode(phone.lease_proof(&proofs, &nonce).await?))
+	let sig = phone.lease_proof(&proofs, &nonce).await.map_err(|e| locked(&app, e))?;
+	Ok(b64.encode(sig))
 }
 
 /// Signs what the human confirmed (ADR-0148): the host's 32-byte nonce and the
 /// summary it wrote, as shown.
 #[tauri::command]
 async fn locus_confirm_proof(
+	app: AppHandle,
 	phone: State<'_, Arc<Phone>>,
 	sessions: State<'_, Arc<Sessions>>,
 	conn: u32,
@@ -190,7 +236,8 @@ async fn locus_confirm_proof(
 	let Some(proofs) = proofs else {
 		return Err(locus_client::Error::Unreachable("session ended".into()).into());
 	};
-	Ok(b64.encode(phone.confirm_proof(&proofs, &nonce, &summary).await?))
+	let sig = phone.confirm_proof(&proofs, &nonce, &summary).await.map_err(|e| locked(&app, e))?;
+	Ok(b64.encode(sig))
 }
 
 #[tauri::command]
@@ -206,6 +253,8 @@ pub fn run() {
 	let builder = tauri::Builder::default().plugin(tauri_plugin_deep_link::init());
 	#[cfg(mobile)]
 	let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+	#[cfg(target_os = "android")]
+	let builder = builder.plugin(keystore::init());
 	let built = builder
 		.setup(|app| {
 			let dir = app.path().app_data_dir()?;
@@ -219,6 +268,8 @@ pub fn run() {
 			}
 		})
 		.invoke_handler(tauri::generate_handler![
+			locus_unlock,
+			locus_lock,
 			locus_hosts,
 			locus_fingerprint,
 			locus_pair,
