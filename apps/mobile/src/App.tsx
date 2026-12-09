@@ -6,6 +6,7 @@ import { Host } from './screens/Host';
 import { Hosts } from './screens/Hosts';
 import { Pair } from './screens/Pair';
 import { Terminal } from './screens/Terminal';
+import { Unlock } from './screens/Unlock';
 
 type Screen =
 	| { name: 'hosts' }
@@ -16,6 +17,9 @@ type Screen =
 
 export type Go = (next: Screen) => void;
 
+/** Hidden longer than this, Locus asks for the biometric again (ADR-0149). */
+const RELOCK_MS = 5 * 60_000;
+
 /** How many screens sit above Hosts, as the history entry records it. */
 const depthOf = (state: unknown) => (state as { depth?: number } | null)?.depth ?? 0;
 
@@ -23,6 +27,23 @@ const depthOf = (state: unknown) => (state as { depth?: number } | null)?.depth 
  *  gesture pops one rather than closing the app. */
 export function App() {
 	const [stack, setStack] = useState<Screen[]>([{ name: 'hosts' }]);
+	const [unlocked, setUnlocked] = useState(false);
+	useEffect(() => {
+		let hiddenAt = 0;
+		const seen = () => {
+			if (document.hidden) hiddenAt = Date.now();
+			else if (hiddenAt && Date.now() - hiddenAt > RELOCK_MS) {
+				setUnlocked(false);
+				void bridge.lock();
+			}
+		};
+		document.addEventListener('visibilitychange', seen);
+		const unlisten = bridge.onLocked(() => setUnlocked(false));
+		return () => {
+			document.removeEventListener('visibilitychange', seen);
+			unlisten();
+		};
+	}, []);
 	// A link waiting for the history to unwind to Hosts before Pair opens on it.
 	const pending = useRef<string | null>(null);
 	// A pairing link the system opened the app with goes to Pair, filled in, one
@@ -60,6 +81,8 @@ export function App() {
 	const home = () => history.go(-depthOf(history.state));
 	const back = () => history.back();
 
+	// The stack is kept under the lock; its screens mount again after it.
+	if (!unlocked) return <Unlock done={() => setUnlocked(true)} />;
 	const screen = stack[stack.length - 1];
 	switch (screen.name) {
 		case 'hosts':

@@ -2,7 +2,7 @@
 //! pairing and signing in. No Tauri here, so the tests run it against a core.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
@@ -11,6 +11,8 @@ use locus_client::locus_wire::offer::Offer;
 use locus_client::{Conn, Paired, Proofs, Refused, Signer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::keystore;
 
 /// A host this phone is paired to. Nothing secret: the keys are elsewhere.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,7 +29,7 @@ pub struct PairedHost {
 	pub scopes: Vec<String>,
 	/// The host refused this phone's key (4001 or 4003): only a new code helps.
 	pub pair_again: bool,
-	/// `software` for a development key (ADR-0144); the Keystore's later.
+	/// `software` for a development key (ADR-0144), `keystore` (ADR-0149).
 	pub key_kind: String,
 }
 
@@ -47,7 +49,16 @@ impl Error {
 	pub fn cancelled() -> Error {
 		Error::new("Process", "Pairing cancelled")
 	}
+
+	/// No key to sign with until the biometric passes again: the hour is
+	/// over, the app locked, or new keys must be made.
+	pub fn is_locked(&self) -> bool {
+		self.message == LOCKED || self.message == INVALIDATED_TEXT
+	}
 }
+
+const LOCKED: &str = "Locked: unlock Locus again";
+const INVALIDATED_TEXT: &str = "Biometrics changed: pair each host again";
 
 impl From<locus_client::Error> for Error {
 	fn from(e: locus_client::Error) -> Error {
@@ -58,6 +69,15 @@ impl From<locus_client::Error> for Error {
 			E::Refused(Refused::BadProof | Refused::PairAgain) => "Unauthenticated",
 			E::Unreachable(_) | E::TimedOut | E::Refused(_) => "Disconnected",
 			E::Invalid(_) => "InvalidInput",
+			E::Sign(code) if code == "cancelled" => "Process",
+			E::Sign(code)
+				if matches!(
+					code.as_str(),
+					"noBiometric" | "lockout" | keystore::LOCKED | keystore::INVALIDATED
+				) =>
+			{
+				"Unauthenticated"
+			}
 			E::Protocol(_) | E::Sign(_) => "Process",
 		};
 		let message = match &e {
@@ -68,6 +88,18 @@ impl From<locus_client::Error> for Error {
 			E::Refused(Refused::BadProof | Refused::PairAgain) => {
 				"The host no longer knows this phone: pair it again".to_string()
 			}
+			E::Sign(code) => match code.as_str() {
+				"cancelled" => "Biometric check cancelled".to_string(),
+				"noBiometric" => {
+					"Enrol a fingerprint or Class 3 face unlock in Android settings".to_string()
+				}
+				"lockout" => {
+					"Too many tries: unlock the phone with its PIN, then try again".to_string()
+				}
+				keystore::LOCKED => LOCKED.to_string(),
+				keystore::INVALIDATED => INVALIDATED_TEXT.to_string(),
+				other => format!("Signing {other}"),
+			},
 			other => other.to_string(),
 		};
 		Error::new(kind, message)
@@ -84,10 +116,14 @@ struct Keys {
 pub struct Phone {
 	file: PathBuf,
 	hosts: Mutex<Vec<PairedHost>>,
-	keys: Option<Keys>,
+	/// On Android, set by `unlocked` once the biometric passed (ADR-0149).
+	keys: Mutex<Option<Arc<Keys>>>,
 }
 
-const NO_KEY: &str = "This build cannot pair yet: it has no Keystore key";
+#[cfg(target_os = "android")]
+const NO_KEY: &str = LOCKED;
+#[cfg(not(target_os = "android"))]
+const NO_KEY: &str = "This build cannot pair: it has no key";
 
 impl Phone {
 	/// Reads `dir/hosts.json`; a missing file is no host yet.
@@ -103,7 +139,64 @@ impl Phone {
 			Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
 			Err(e) => return Err(io(e)),
 		};
-		Ok(Phone { file, hosts: Mutex::new(hosts), keys: keys(dir)? })
+		let phone = Phone { file, hosts: Mutex::new(hosts), keys: Mutex::new(keys(dir)?) };
+		#[cfg(target_os = "android")]
+		phone.leave_dev_keys(dir)?;
+		Ok(phone)
+	}
+
+	/// Android signs with the Keystore only: a host paired with a development
+	/// key pairs again, and the key files go (ADR-0149 §4).
+	#[cfg(target_os = "android")]
+	fn leave_dev_keys(&self, dir: &Path) -> Result<(), Error> {
+		if self.lock().iter().any(|h| h.key_kind == "software" && !h.pair_again) {
+			self.change(|hosts| {
+				for h in hosts.iter_mut().filter(|h| h.key_kind == "software") {
+					h.pair_again = true;
+				}
+			})?;
+		}
+		for name in ["dev-conn.key", "dev-use.key"] {
+			let _ = std::fs::remove_file(dir.join(name));
+		}
+		Ok(())
+	}
+
+	/// The Keystore's keys, once the biometric passed. New keys are unknown to
+	/// every host, so each pairs again.
+	pub fn unlocked(
+		&self,
+		conn: Box<dyn Signer>,
+		per_use: Box<dyn Signer>,
+		created: bool,
+	) -> Result<(), Error> {
+		if created {
+			self.every_host_pairs_again()?;
+		}
+		*self.keys.lock().unwrap_or_else(|p| p.into_inner()) =
+			Some(Arc::new(Keys { conn, per_use, kind: "keystore" }));
+		Ok(())
+	}
+
+	/// Forgets the keys until the next unlock: the lock is Rust's too.
+	pub fn lock_keys(&self) {
+		*self.keys.lock().unwrap_or_else(|p| p.into_inner()) = None;
+	}
+
+	fn every_host_pairs_again(&self) -> Result<(), Error> {
+		self.change(|hosts| hosts.iter_mut().for_each(|h| h.pair_again = true))
+	}
+
+	/// A signing error as the WebView sees it. Keys a new biometric made
+	/// unusable are gone: every host pairs again (ADR-0141 §2).
+	fn signed<T>(&self, r: Result<T, locus_client::Error>) -> Result<T, Error> {
+		if let Err(locus_client::Error::Sign(code)) = &r {
+			if code == crate::keystore::INVALIDATED {
+				self.lock_keys();
+				self.every_host_pairs_again()?;
+			}
+		}
+		Ok(r?)
 	}
 
 	pub fn hosts(&self) -> Vec<PairedHost> {
@@ -127,7 +220,7 @@ impl Phone {
 		}
 		let name = marked(name, keys.kind);
 		let (conn, ready) =
-			locus_client::redeem(&offer, &name, &*keys.conn, &*keys.per_use).await?;
+			self.signed(locus_client::redeem(&offer, &name, &*keys.conn, &*keys.per_use).await)?;
 		drop(conn);
 		let device = &ready["device"];
 		let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
@@ -191,13 +284,13 @@ impl Phone {
 				})?;
 				Err(e.into())
 			}
-			other => Ok(other?),
+			other => self.signed(other),
 		}
 	}
 
 	/// The per-use key's proof that opens a session's input lease (ADR-0145).
 	pub async fn lease_proof(&self, proofs: &Proofs, nonce: &[u8]) -> Result<[u8; 64], Error> {
-		Ok(proofs.lease(&*self.keys()?.per_use, nonce).await?)
+		self.signed(proofs.lease(&*self.keys()?.per_use, nonce).await)
 	}
 
 	pub async fn confirm_proof(
@@ -206,7 +299,7 @@ impl Phone {
 		nonce: &[u8],
 		summary: &str,
 	) -> Result<[u8; 64], Error> {
-		Ok(proofs.confirm(&*self.keys()?.per_use, nonce, summary).await?)
+		self.signed(proofs.confirm(&*self.keys()?.per_use, nonce, summary).await)
 	}
 
 	/// Forgets a host here; the host is told first by `device.revokeSelf`.
@@ -214,8 +307,9 @@ impl Phone {
 		self.change(|hosts| hosts.retain(|h| h.host_id != host_id))
 	}
 
-	fn keys(&self) -> Result<&Keys, Error> {
-		self.keys.as_ref().ok_or_else(|| Error::new("Unauthenticated", NO_KEY))
+	fn keys(&self) -> Result<Arc<Keys>, Error> {
+		let keys = self.keys.lock().unwrap_or_else(|p| p.into_inner()).clone();
+		keys.ok_or_else(|| Error::new("Unauthenticated", NO_KEY))
 	}
 
 	fn lock(&self) -> std::sync::MutexGuard<'_, Vec<PairedHost>> {
@@ -251,10 +345,10 @@ fn marked(name: &str, kind: &str) -> String {
 	format!("{}{MARK}", name.chars().take(room).collect::<String>())
 }
 
-/// Development builds only: software keys in the app's data (ADR-0144). A
-/// release build has none and refuses to pair.
-#[cfg(debug_assertions)]
-fn keys(dir: &Path) -> Result<Option<Keys>, Error> {
+/// Development builds off Android only: software keys in the app's data
+/// (ADR-0144). Android waits for `unlocked`; another release has none.
+#[cfg(all(debug_assertions, not(target_os = "android")))]
+fn keys(dir: &Path) -> Result<Option<Arc<Keys>>, Error> {
 	use locus_client::locus_wire::p256::ecdsa::SigningKey;
 	use locus_client::SoftSigner;
 	let soft = |name: &str| -> Result<Box<dyn Signer>, Error> {
@@ -275,11 +369,13 @@ fn keys(dir: &Path) -> Result<Option<Keys>, Error> {
 		write_synced(&path, &bytes, true)?;
 		Ok(Box::new(SoftSigner(key)))
 	};
-	Ok(Some(Keys { conn: soft("dev-conn.key")?, per_use: soft("dev-use.key")?, kind: "software" }))
+	let keys =
+		Keys { conn: soft("dev-conn.key")?, per_use: soft("dev-use.key")?, kind: "software" };
+	Ok(Some(Arc::new(keys)))
 }
 
-#[cfg(not(debug_assertions))]
-fn keys(_dir: &Path) -> Result<Option<Keys>, Error> {
+#[cfg(any(not(debug_assertions), target_os = "android"))]
+fn keys(_dir: &Path) -> Result<Option<Arc<Keys>>, Error> {
 	Ok(None)
 }
 
@@ -327,6 +423,45 @@ mod tests {
 		assert!(phone.fingerprint().is_ok());
 		assert!(dir.path().join("hosts.json.damaged").exists());
 		assert!(dir.path().join("dev-conn.damaged").exists());
+	}
+
+	fn host(id: &str) -> PairedHost {
+		PairedHost {
+			host_id: id.into(),
+			host_name: "vps".into(),
+			host_key: "k".into(),
+			endpoints: vec![],
+			device_id: "d".into(),
+			device_name: "p".into(),
+			role: "owner".into(),
+			scopes: vec![],
+			pair_again: false,
+			key_kind: "keystore".into(),
+		}
+	}
+
+	#[test]
+	fn new_or_invalidated_keys_make_every_host_pair_again() {
+		use locus_client::locus_wire::p256::ecdsa::SigningKey;
+		use locus_client::SoftSigner;
+		let dir = tempfile::tempdir().unwrap();
+		let phone = Phone::open(dir.path()).unwrap();
+		phone.change(|h| h.extend([host("a"), host("b")])).unwrap();
+		let soft = |b| -> Box<dyn Signer> {
+			Box::new(SoftSigner(SigningKey::from_slice(&[b; 32]).unwrap()))
+		};
+		phone.unlocked(soft(1), soft(2), false).unwrap();
+		assert!(phone.hosts().iter().all(|h| !h.pair_again), "the same keys keep the hosts");
+		phone.unlocked(soft(1), soft(2), true).unwrap();
+		assert!(phone.hosts().iter().all(|h| h.pair_again));
+		phone.change(|h| h.iter_mut().for_each(|h| h.pair_again = false)).unwrap();
+		let e =
+			phone.signed::<()>(Err(locus_client::Error::Sign("invalidated".into()))).unwrap_err();
+		assert_eq!(e.kind, "Unauthenticated");
+		assert!(phone.hosts().iter().all(|h| h.pair_again));
+		assert!(phone.fingerprint().is_err(), "the keys are gone until the next unlock");
+		let e = phone.signed::<()>(Err(locus_client::Error::Sign("locked".into()))).unwrap_err();
+		assert!(e.is_locked());
 	}
 
 	#[test]

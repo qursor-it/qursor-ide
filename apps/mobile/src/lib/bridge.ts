@@ -24,6 +24,12 @@ export interface Confirmation {
 /** What the screens need from the phone's side: Rust in the app, a mock in a
  *  browser. */
 export interface Bridge {
+	/** The biometric check when Locus opens (ADR-0149); it loads the keys. */
+	unlock(): Promise<void>;
+	/** Locks the keys until the next `unlock`. */
+	lock(): Promise<void>;
+	/** The keys locked again (the connection key's hour ended). */
+	onLocked(cb: () => void): () => void;
 	hosts(): Promise<PairedHost[]>;
 	/** This phone's key, as the desk shows it at Allow. */
 	fingerprint(): Promise<string>;

@@ -348,3 +348,32 @@ test('@smoke End session shows the summary and Cancel sends nothing', async ({ p
 		{ method: 'terminal.kill', params: { id: 't1' } },
 	]);
 });
+
+test('@smoke a failed biometric check keeps Locus locked until Unlock passes', async ({ page }) => {
+	await open(page, { unlock: { kind: 'Process', message: 'Biometric check cancelled' } });
+	await expect(page.getByRole('alert')).toContainText('Biometric check cancelled');
+	await expect(page.getByText('No host yet')).toHaveCount(0);
+	expect(await page.evaluate(() => window.__LOCUS_MOCK__?.unlocks)).toBe(1);
+	await page.evaluate(() => {
+		if (window.__LOCUS_MOCK__) window.__LOCUS_MOCK__.unlock = undefined;
+	});
+	await page.getByRole('button', { name: 'Unlock' }).click();
+	await expect(page.getByText('No host yet')).toBeVisible();
+});
+
+test('@smoke when the keys lock again, Unlock returns to the same screen', async ({ page }) => {
+	await openHost(page, {});
+	await expect(page.getByRole('heading', { name: 'build-box' })).toBeVisible();
+	await page.evaluate(() => {
+		if (window.__LOCUS_MOCK__) window.__LOCUS_MOCK__.unlock = { kind: 'Process', message: 'No' };
+		window.dispatchEvent(new Event('locus-mock-locked'));
+	});
+	await expect(page.getByRole('heading', { name: 'build-box' })).toHaveCount(0);
+	await expect(page.getByRole('alert')).toContainText('No');
+	expect(await page.evaluate(() => window.__LOCUS_MOCK__?.unlocks)).toBe(2);
+	await page.evaluate(() => {
+		if (window.__LOCUS_MOCK__) window.__LOCUS_MOCK__.unlock = undefined;
+	});
+	await page.getByRole('button', { name: 'Unlock' }).click();
+	await expect(page.getByRole('heading', { name: 'build-box' })).toBeVisible();
+});

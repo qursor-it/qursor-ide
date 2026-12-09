@@ -6,6 +6,7 @@ import {
 } from '@factorai/core-client';
 import type { AppError, CoreEndpoint, PhoneLease } from '@factorai/types';
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import {
 	checkPermissions,
 	Format,
@@ -70,6 +71,12 @@ export function tauriBridge(): Bridge {
 	const clients = new Map<string, CoreClient>();
 	const hosts = () => invoke<PairedHost[]>('locus_hosts');
 	return {
+		unlock: () => invoke('locus_unlock'),
+		lock: () => invoke('locus_lock'),
+		onLocked(cb) {
+			const stop = listen('locus://locked', () => cb());
+			return () => void stop.then((off) => off());
+		},
 		hosts,
 		fingerprint: () => invoke<string>('locus_fingerprint'),
 		async pair(link, deviceName) {

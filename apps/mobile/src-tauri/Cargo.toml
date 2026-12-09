@@ -25,6 +25,8 @@ tokio = { version = "1", features = ["sync", "macros"] }
 # The development key's 32 random bytes (ADR-0144). Already in the tree.
 getrandom = "0.4"
 base64 = "0.22"
+# The Keystore's SPKI keys and DER signatures (ADR-0149). Already in the tree.
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8"] }
 
 # `locus://pair?code=` opens the app on Pair (F52).
 tauri-plugin-deep-link = "~2.4.10"
@@ -32,6 +34,10 @@ tauri-plugin-deep-link = "~2.4.10"
 # Scanning the desk's code: a phone has the camera; the Linux window pastes.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "~2.4.6"
+
+# `Signer` is an async trait; the Keystore's signer is Android's only.
+[target.'cfg(target_os = "android")'.dependencies]
+async-trait = "0.1"
 
 [dev-dependencies]
 qursor-core = { path = "../../../crates/qursor-core" }
