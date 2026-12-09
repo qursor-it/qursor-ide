@@ -20,6 +20,8 @@ use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::Message;
 
 const OUTPUT: u8 = 1;
+const SNAPSHOT_BEGIN: u8 = 4;
+const SNAPSHOT_DATA: u8 = 5;
 const INPUT: u8 = 2;
 /// What the flood prints, in bytes.
 const FLOOD: usize = 20 << 20;
@@ -147,14 +149,25 @@ async fn type_and_leave(host: &mut Host, slot: u16, line: &str) {
 /// The flood: `FLOOD` bytes, then a marker the echoed command line cannot
 /// contain.
 fn flood_line() -> String {
-	format!("head -c {FLOOD} /dev/zero | tr '\\0' 'x'; echo; echo __E''ND__\r")
+	flood_of(FLOOD)
 }
 
-/// Reads a phone's output frames until the marker; bytes and time taken, or
-/// `None` when the host closed it first. `pause` slows the reader per frame.
-async fn drain(conn: &mut Conn, pause: Duration) -> Option<(usize, Duration)> {
+fn flood_of(bytes: usize) -> String {
+	format!("head -c {bytes} /dev/zero | tr '\\0' 'x'; echo; echo __E''ND__\r")
+}
+
+struct Drained {
+	bytes: usize,
+	took: Duration,
+	/// Fresh screens the host sent to catch the phone up (ADR-0147).
+	snapshots: usize,
+}
+
+/// Reads a phone's output and snapshot frames until the marker, or `None` when
+/// the host closed it first. `pause` slows the reader per frame.
+async fn drain(conn: &mut Conn, pause: Duration) -> Option<Drained> {
 	let t = Instant::now();
-	let mut bytes = 0;
+	let (mut bytes, mut snapshots) = (0, 0);
 	let mut tail = Vec::new();
 	loop {
 		let m = match tokio::time::timeout(Duration::from_secs(60), conn.recv()).await {
@@ -162,13 +175,16 @@ async fn drain(conn: &mut Conn, pause: Duration) -> Option<(usize, Duration)> {
 			Ok(_) => return None,
 			Err(_) => panic!("no output for 60 s after {bytes} bytes"),
 		};
-		if m[0] != OUTPUT {
+		if m[0] == SNAPSHOT_BEGIN {
+			snapshots += 1;
+		}
+		if m[0] != OUTPUT && m[0] != SNAPSHOT_DATA {
 			continue;
 		}
 		bytes += m.len() - 3;
 		tail.extend_from_slice(&m[3..]);
 		if tail.windows(7).any(|w| w == b"__END__") {
-			return Some((bytes, t.elapsed()));
+			return Some(Drained { bytes, took: t.elapsed(), snapshots });
 		}
 		let keep = tail.len().saturating_sub(8);
 		tail.drain(..keep);
@@ -202,9 +218,10 @@ async fn a_flooding_terminal_reaches_several_phones() {
 		.map(|mut c| tokio::spawn(async move { drain(&mut c, Duration::ZERO).await }));
 	let mut slowest = Duration::ZERO;
 	for run in runs {
-		let (bytes, took) = run.await.unwrap().expect("a reading phone is kept");
-		assert!(bytes >= FLOOD, "{bytes} bytes");
-		slowest = slowest.max(took);
+		let d = run.await.unwrap().expect("a reading phone is kept");
+		// A phone that fell behind was caught up with the screen instead.
+		assert!(d.bytes >= FLOOD || d.snapshots > 0, "{} bytes", d.bytes);
+		slowest = slowest.max(d.took);
 	}
 	let mib = FLOOD as f64 / (1 << 20) as f64;
 	println!(
@@ -266,10 +283,9 @@ async fn a_phone_on_a_slow_network_during_a_flood() {
 	let t = Instant::now();
 	let outcome = drain(&mut conn, Duration::ZERO).await;
 	let peak = rss_kib();
-	match outcome {
-		Some((bytes, took)) => println!("slow network: kept, {bytes} bytes in {took:?}"),
-		None => println!("slow network: closed by the host after {:?}", t.elapsed()),
-	}
+	let d = outcome.unwrap_or_else(|| panic!("closed by the host after {:?}", t.elapsed()));
+	println!("slow network: kept, {} bytes, {} catch-ups, in {:?}", d.bytes, d.snapshots, d.took);
+	assert!(d.snapshots > 0, "a 20 MiB flood over 1 MiB/s needs a catch-up");
 	println!("RSS {} -> {} MiB", before / 1024, peak / 1024);
 	assert!(peak.saturating_sub(before) < 200 * 1024, "RSS grew {} MiB", (peak - before) / 1024);
 	// It signs in again afterwards.
@@ -308,4 +324,28 @@ async fn baseline_the_same_flood_to_the_desk() {
 		tail.drain(..keep);
 	}
 	println!("desk: {bytes} bytes in {:?}", t.elapsed());
+}
+
+/// A smaller flood than `a_phone_on_a_slow_network_during_a_flood`. Ignored:
+/// whether 16 MiB outruns the link depends on the host's speed; the unit tests
+/// in the core's `client.rs` check the catch-up itself.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "measurement; run with --ignored --nocapture"]
+async fn a_slow_phone_is_caught_up_not_closed() {
+	let mut host = start().await;
+	let (paired, first) = pair(&mut host).await;
+	drop(first);
+	let port: u16 =
+		paired.endpoints[0].rsplit(':').next().unwrap().split('/').next().unwrap().parse().unwrap();
+	let mut slow = paired.clone();
+	slow.endpoints = vec![format!("ws://127.0.0.1:{}/locus/1", slow_link(port, 2 << 20).await)];
+	let (mut conn, _) = connect(&slow, &key(7)).await.expect("signs in through the slow link");
+	let (id, slot) = shell(&mut host).await;
+	attach(&mut conn, &id).await;
+	type_and_leave(&mut host, slot, &flood_of(16 << 20)).await;
+	let d = drain(&mut conn, Duration::ZERO).await.expect("the host keeps a slow phone");
+	assert!(d.snapshots > 0, "{} bytes and no catch-up", d.bytes);
+	assert!(d.bytes < 16 << 20, "caught up, so not every byte: {}", d.bytes);
+	let r = request(&mut conn, 1, "device.self", json!({})).await;
+	assert_eq!(r["type"], "response", "the same connection still answers: {r}");
 }

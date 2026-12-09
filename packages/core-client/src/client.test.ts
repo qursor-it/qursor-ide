@@ -449,6 +449,26 @@ describe('core client', () => {
 		expect(ws.json()[0]).toMatchObject({ type: 'hello', capabilities: ['catchUp'] });
 	});
 
+	it('a_catch_up_on_a_slot_not_bound_yet_replaces_what_was_held', async () => {
+		const { client, ws } = await connected();
+		const out: Uint8Array[] = [];
+		const pending = client.attach('t1', (b) => out.push(b.slice()), { snapshot: true });
+		ws.receiveBinary(encodeFrame(Op.SnapshotBegin, 3, new Uint8Array()));
+		ws.receiveBinary(encodeFrame(Op.SnapshotData, 3, new Uint8Array([1])));
+		ws.receiveBinary(encodeFrame(Op.SnapshotEnd, 3, new Uint8Array()));
+		ws.receiveBinary(encodeFrame(Op.Output, 3, new Uint8Array([2])));
+		// Caught up before the attach answer: a screen larger than the early cap.
+		ws.receiveBinary(encodeFrame(Op.SnapshotBegin, 3, new Uint8Array()));
+		for (let i = 0; i < 32; i++) {
+			ws.receiveBinary(encodeFrame(Op.SnapshotData, 3, new Uint8Array(64 << 10)));
+		}
+		ws.receiveBinary(encodeFrame(Op.SnapshotEnd, 3, new Uint8Array()));
+		ws.answer('terminal.attach', { slot: 3 });
+		await pending;
+		expect(out[0]).toEqual(new Uint8Array([0x1b, 0x63]));
+		expect(out.slice(1).reduce((n, b) => n + b.length, 0)).toBe(2 << 20);
+	});
+
 	it('reattaches_run_one_at_a_time_and_snapshot_each_terminal_once', async () => {
 		const { client, ws } = await connected();
 		await attach(client, ws, 't1', 1);

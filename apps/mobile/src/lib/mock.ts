@@ -17,6 +17,12 @@ interface LocusMock {
 	link?: string;
 	/** What the phone typed, each write decoded, for a test to read. */
 	written?: string[];
+	/** Every request with its params, for a test to read. */
+	requested?: { method: string; params: unknown }[];
+	/** The calls the human confirmed and the phone ran. */
+	confirmed?: { method: string; params: unknown }[];
+	/** What `confirm.run` fails with, as the host's error. */
+	confirmFails?: { kind: string; message: string };
 }
 
 declare global {
@@ -32,12 +38,22 @@ function mockClient(hostId: string, mock: LocusMock): CoreClient {
 	return {
 		status: () => status,
 		onStatus: () => () => undefined,
-		async request<T>(method: string) {
+		async request<T>(method: string, params?: unknown) {
+			mock.requested = [...(mock.requested ?? []), { method, params }];
 			const calls = mock.calls?.[hostId] ?? {};
 			if (!(method in calls)) throw { kind: 'NotFound', message: `unknown method ${method}` };
 			return calls[method] as T;
 		},
-		on: () => () => undefined,
+		// A test pushes an event with `locus-mock-event` ({event, payload}).
+		on(event, cb) {
+			const each = (e: Event) => {
+				const { event: name, payload } = (e as CustomEvent<{ event: string; payload: unknown }>)
+					.detail;
+				if (name === event) (cb as (p: unknown) => void)(payload);
+			};
+			window.addEventListener('locus-mock-event', each);
+			return () => window.removeEventListener('locus-mock-event', each);
+		},
 		async attach(terminalId, onOutput) {
 			const screen = mock.screens?.[terminalId];
 			if (screen) queueMicrotask(() => onOutput(new TextEncoder().encode(screen)));
@@ -87,6 +103,20 @@ export function mockBridge(): Bridge {
 			const calls = mock().calls?.[hostId] ?? {};
 			if (!('lease.open' in calls)) throw { kind: 'Unauthenticated', message: 'no lease' };
 			return calls['lease.open'] as { idleMs: number; capMs: number };
+		},
+		async confirm(hostId, method, params) {
+			const calls = mock().calls?.[hostId] ?? {};
+			const prepared = calls['confirm.prepare'] as { summary: string } | undefined;
+			if (!prepared) throw { kind: 'NotFound', message: 'no confirmation' };
+			return {
+				summary: prepared.summary,
+				async run() {
+					const m = mock();
+					if (m.confirmFails) throw m.confirmFails;
+					m.confirmed = [...(m.confirmed ?? []), { method, params }];
+					return null;
+				},
+			};
 		},
 		client(hostId) {
 			let client = clients.get(hostId);

@@ -25,11 +25,21 @@ use crate::protocol::messages::{ClientMsg, ClientType, ServerMsg};
 use crate::protocol::PROTOCOL_VERSION;
 use crate::services::agent_tools::tokens_match;
 use crate::services::ide::ui_state::UiState;
-use crate::services::terminal::TerminalId;
+use crate::services::terminal::{TerminalId, TerminalManager};
 
 /// Past this much waiting to be written, the connection is closed: the PTY
 /// never waits for a slow client (§4).
 pub(crate) const MAX_QUEUED: usize = 8 * 1024 * 1024;
+
+/// Past this much queued, a client that can be caught up stops getting a
+/// slot's live output; under [`CAUGHT_UP_AT`] it gets the screen afresh
+/// (ADR-0147). Room for a whole snapshot between the two, so a catch-up never
+/// puts the client behind again on its own.
+pub(crate) const CATCH_UP_AT: usize =
+	CAUGHT_UP_AT + crate::services::screen::SNAPSHOT_MAX + 1024 * 1024;
+const CAUGHT_UP_AT: usize = 1024 * 1024;
+// The backstop stays above the mark, or nobody is ever caught up.
+const _: () = assert!(CATCH_UP_AT < MAX_QUEUED);
 
 /// Two of the client's 10 s ping windows with nothing arriving (§3).
 const SILENCE: Duration = Duration::from_secs(20);
@@ -55,6 +65,11 @@ pub(crate) struct Client {
 	closed: AtomicBool,
 	dropped: Notify,
 	slots: Mutex<Slots>,
+	/// Caught up rather than closed when it falls behind (ADR-0147).
+	catch_up: bool,
+	/// Some slot is behind: the writer wakes the catch-up once the queue drains.
+	lagging: AtomicBool,
+	catch_up_due: Notify,
 	/// A paired phone (F52): its own dispatcher, its own events.
 	pub(crate) phone: Option<Arc<super::phone::Session>>,
 }
@@ -66,6 +81,11 @@ struct Slots {
 	by_slot: HashMap<u16, TerminalId>,
 	by_terminal: HashMap<TerminalId, u16>,
 	visible: HashSet<TerminalId>,
+	/// Slots whose live output stopped until a fresh snapshot (ADR-0147).
+	behind: HashSet<u16>,
+	/// Slots that were behind when their terminal left the map: their last
+	/// screen comes with the exit.
+	ended: HashSet<u16>,
 }
 
 impl Client {
@@ -87,13 +107,115 @@ impl Client {
 			closed: AtomicBool::new(false),
 			dropped: Notify::new(),
 			slots: Mutex::default(),
+			catch_up: false,
+			lagging: AtomicBool::new(false),
+			catch_up_due: Notify::new(),
 			phone,
 		}
 	}
 
+	pub(crate) fn caught_up_when_behind(mut self) -> Client {
+		self.catch_up = true;
+		self
+	}
+
 	/// Bytes taken off the queue by the writer.
 	pub(crate) fn sent(&self, len: usize) {
-		self.queued.fetch_sub(len, Ordering::Relaxed);
+		let left = self.queued.fetch_sub(len, Ordering::Relaxed).saturating_sub(len);
+		if left < CAUGHT_UP_AT && self.lagging.load(Ordering::Relaxed) {
+			self.catch_up_due.notify_one();
+		}
+	}
+
+	/// A terminal's live output, if this client reads it. Called under the
+	/// terminal's screen lock, as [`Client::catch_up`]'s snapshot is, so a slot
+	/// marked behind here is never caught up with a screen older than the bytes
+	/// dropped.
+	pub(crate) fn output(&self, terminal_id: &str, bytes: &[u8]) {
+		let slot = {
+			let mut slots = self.slots.lock();
+			let Some(&slot) = slots.by_terminal.get(terminal_id) else { return };
+			if self.catch_up {
+				if slots.behind.contains(&slot) {
+					return;
+				}
+				if self.queued.load(Ordering::Relaxed) > CATCH_UP_AT {
+					slots.behind.insert(slot);
+					self.lagging.store(true, Ordering::Relaxed);
+					return;
+				}
+			}
+			slot
+		};
+		self.send(Message::Binary(frame::encode(Op::Output, slot, bytes).into()));
+	}
+
+	/// Sends each slot behind a fresh snapshot once the queue drains; never
+	/// returns. A client that is never behind never wakes.
+	pub(crate) async fn catch_up(&self, terminals: &TerminalManager) {
+		loop {
+			self.catch_up_due.notified().await;
+			let behind: Vec<(u16, TerminalId)> = {
+				let slots = self.slots.lock();
+				slots
+					.behind
+					.iter()
+					.filter_map(|slot| slots.by_slot.get(slot).map(|id| (*slot, id.clone())))
+					.collect()
+			};
+			for (slot, id) in behind {
+				if self.queued.load(Ordering::Relaxed) >= CAUGHT_UP_AT {
+					break;
+				}
+				let done = terminals.attach_with_snapshot(&id, |bytes| {
+					{
+						let mut slots = self.slots.lock();
+						if slots.by_slot.get(&slot) != Some(&id) || !slots.behind.remove(&slot) {
+							return Ok(());
+						}
+					}
+					self.snapshot(slot, &bytes);
+					Ok(())
+				});
+				if done.is_err() {
+					// Gone from the map: its exit brings the last screen.
+					let mut slots = self.slots.lock();
+					if slots.behind.remove(&slot) {
+						slots.ended.insert(slot);
+					}
+				}
+			}
+			let mut slots = self.slots.lock();
+			let Slots { behind, by_slot, .. } = &mut *slots;
+			behind.retain(|slot| by_slot.contains_key(slot));
+			if behind.is_empty() {
+				self.lagging.store(false, Ordering::Relaxed);
+			} else if self.queued.load(Ordering::Relaxed) < CAUGHT_UP_AT {
+				// Still behind with room: go round again.
+				self.catch_up_due.notify_one();
+			}
+		}
+	}
+
+	/// The slot that needs `terminal_id`'s last screen as it exits, because it
+	/// fell behind; it is caught up from then on.
+	pub(crate) fn ended(&self, terminal_id: &str) -> Option<u16> {
+		let mut slots = self.slots.lock();
+		let slot = *slots.by_terminal.get(terminal_id)?;
+		let behind = slots.behind.remove(&slot);
+		(slots.ended.remove(&slot) || behind).then_some(slot)
+	}
+
+	/// A slot's screen as `SnapshotBegin`, `SnapshotData`..., `SnapshotEnd`.
+	pub(crate) fn snapshot(&self, slot: u16, bytes: &[u8]) {
+		let send = |op, payload: &[u8]| {
+			self.send(Message::Binary(frame::encode(op, slot, payload).into()));
+		};
+		send(Op::SnapshotBegin, &[]);
+		for chunk in bytes.chunks(frame::SNAPSHOT_CHUNK) {
+			send(Op::SnapshotData, chunk);
+		}
+		send(Op::SnapshotEnd, &[]);
 	}
 
 	/// Resolves once the client fell too far behind.
@@ -149,6 +271,8 @@ impl Client {
 		if let Some(id) = slots.by_slot.remove(&slot) {
 			slots.by_terminal.remove(&id);
 		}
+		slots.behind.remove(&slot);
+		slots.ended.remove(&slot);
 	}
 
 	pub(crate) fn terminal(&self, slot: u16) -> Option<TerminalId> {
@@ -200,7 +324,7 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	else {
 		return debug!("a client sent no hello");
 	};
-	let Ok(ClientMsg::Hello { secret, client_type, protocol_version, .. }) =
+	let Ok(ClientMsg::Hello { secret, client_type, protocol_version, capabilities, .. }) =
 		serde_json::from_str::<ClientMsg>(&text)
 	else {
 		return warn!("a client's first frame was not a hello");
@@ -226,7 +350,11 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	};
 	let Ok(info) = serde_json::to_string(&info) else { return };
 	let (tx, mut rx) = mpsc::unbounded_channel();
-	let client = Arc::new(Client::new(client_type, tx, None));
+	let mut client = Client::new(client_type, tx, None);
+	if capabilities.iter().any(|c| c == "catchUp") {
+		client = client.caught_up_when_behind();
+	}
+	let client = Arc::new(client);
 	// Joined before `server_info`: a core already shutting down answers nothing,
 	// so no client is told it has terminals that are about to die.
 	let Some(id) = shared.joined(client.clone()) else {
@@ -257,7 +385,7 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 			if sink.send(msg).await.is_err() {
 				break;
 			}
-			client.queued.fetch_sub(len, Ordering::Relaxed);
+			client.sent(len);
 		}
 	};
 	let read = async {
@@ -287,6 +415,7 @@ pub(crate) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 		_ = write => {}
 		_ = read => {}
 		_ = client.dropped.notified() => {}
+		_ = client.catch_up(&shared.core.terminals) => {}
 		_ = flush_cap => {}
 	}
 
@@ -343,5 +472,56 @@ fn on_binary(shared: &Shared, client: &Client, bytes: &[u8]) {
 	};
 	if let Err(error) = result {
 		debug!(%error, "terminal frame not applied");
+	}
+}
+
+#[cfg(test)]
+mod catch_up_tests {
+	use futures_util::FutureExt;
+
+	use super::*;
+
+	fn client(catch_up: bool) -> (Client, mpsc::UnboundedReceiver<Message>) {
+		let (tx, rx) = mpsc::unbounded_channel();
+		let c = Client::new(ClientType::Cli, tx, None);
+		(if catch_up { c.caught_up_when_behind() } else { c }, rx)
+	}
+
+	fn drained(rx: &mut mpsc::UnboundedReceiver<Message>) -> Vec<Message> {
+		std::iter::from_fn(|| rx.try_recv().ok()).collect()
+	}
+
+	#[test]
+	fn past_the_mark_output_stops_until_a_drain_or_an_exit_catches_the_slot_up() {
+		let (c, mut rx) = client(true);
+		let slot = c.attach("t").unwrap();
+		let filler = CATCH_UP_AT + 1;
+		c.send(Message::Binary(vec![0; filler].into()));
+		c.output("t", b"lost");
+		c.output("t", b"lost too");
+		assert_eq!(drained(&mut rx).len(), 1, "only the filler was queued");
+		assert!(c.slots.lock().behind.contains(&slot));
+		assert!(c.catch_up_due.notified().now_or_never().is_none(), "not drained yet");
+		c.sent(filler);
+		assert!(c.catch_up_due.notified().now_or_never().is_some(), "the drain wakes it");
+		// The terminal exits before the catch-up ran: its last screen goes then.
+		assert_eq!(c.ended("t"), Some(slot));
+		assert_eq!(c.ended("t"), None, "once");
+		c.output("t", b"live");
+		let out = drained(&mut rx);
+		assert_eq!(out.len(), 1);
+		assert_eq!(
+			frame::decode(&out[0].clone().into_data()).unwrap(),
+			(Op::Output, slot, &b"live"[..])
+		);
+	}
+
+	#[test]
+	fn a_client_that_did_not_ask_gets_every_byte_until_the_backstop() {
+		let (c, mut rx) = client(false);
+		c.attach("t").unwrap();
+		c.send(Message::Binary(vec![0; CATCH_UP_AT + 1].into()));
+		c.output("t", b"kept");
+		assert_eq!(drained(&mut rx).len(), 2);
 	}
 }

@@ -148,6 +148,20 @@ impl Proofs {
 			.await
 			.map_err(Error::Sign)
 	}
+
+	/// The proof that confirms an action (ADR-0148): the per-use key's
+	/// signature over the host's nonce and the summary the human was shown.
+	pub async fn confirm(
+		&self,
+		use_key: &dyn Signer,
+		nonce: &[u8],
+		summary: &str,
+	) -> Result<[u8; 64], Error> {
+		use_key
+			.sign(&proof::message(Purpose::Confirm, &self.hash, &[nonce, summary.as_bytes()]))
+			.await
+			.map_err(Error::Sign)
+	}
 }
 
 impl Conn {

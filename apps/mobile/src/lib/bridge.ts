@@ -15,6 +15,12 @@ export interface PairedHost {
 	pairAgain: boolean;
 }
 
+/** A call the host summarised, waiting for the human's yes. */
+export interface Confirmation {
+	summary: string;
+	run(): Promise<unknown>;
+}
+
 /** What the screens need from the phone's side: Rust in the app, a mock in a
  *  browser. */
 export interface Bridge {
@@ -33,6 +39,10 @@ export interface Bridge {
 	/** Opens the input lease on the host's current session (ADR-0145): the
 	 *  host's challenge, signed by this phone's per-use key. */
 	lease(hostId: string): Promise<PhoneLease>;
+	/** Asks the host to summarise a call that needs a signed confirmation
+	 *  (ADR-0148); `run` signs exactly that summary with the per-use key and
+	 *  runs the call. */
+	confirm(hostId: string, method: string, params: unknown): Promise<Confirmation>;
 	/** One session per host, kept while the app runs. */
 	client(hostId: string): CoreClient;
 	/** Forgets the host here, after `device.revokeSelf` there. */

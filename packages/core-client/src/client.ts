@@ -527,7 +527,13 @@ export function connectCore(
 					else if (frame.op === Op.SnapshotBegin) {
 						const att = bySlot.get(frame.slot);
 						if (att) att.onOutput(RESET);
-						else hold(frame.slot, RESET);
+						else if (early.has(frame.slot)) {
+							// Not bound yet: what is held is superseded, and the snapshot is
+							// held whole, as an attach's is.
+							takeEarly(frame.slot);
+							snapshots.add(frame.slot);
+							hold(frame.slot, RESET);
+						}
 					}
 					if (frame.op === Op.Output || frame.op === Op.SnapshotData) {
 						const att = bySlot.get(frame.slot);

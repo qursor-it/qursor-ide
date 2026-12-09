@@ -39,4 +39,23 @@ describe('the mock bridge', () => {
 		await expect(client.request('terminal.list')).resolves.toEqual([]);
 		await expect(client.request('vault.list')).rejects.toMatchObject({ kind: 'NotFound' });
 	});
+
+	it('records requests and runs a confirmation only once the summary is known', async () => {
+		window.__LOCUS_MOCK__ = { calls: { h1: { 'confirm.prepare': { summary: 'Kill it' } } } };
+		const bridge = mockBridge();
+		await expect(bridge.client('h1').request('confirm.prepare', { a: 1 })).resolves.toBeTruthy();
+		expect(window.__LOCUS_MOCK__.requested).toEqual([
+			{ method: 'confirm.prepare', params: { a: 1 } },
+		]);
+		const c = await bridge.confirm('h1', 'terminal.kill', { id: 't' });
+		expect(c.summary).toBe('Kill it');
+		expect(window.__LOCUS_MOCK__.confirmed).toBeUndefined();
+		await c.run();
+		expect(window.__LOCUS_MOCK__.confirmed).toEqual([
+			{ method: 'terminal.kill', params: { id: 't' } },
+		]);
+		await expect(bridge.confirm('h2', 'terminal.kill', {})).rejects.toMatchObject({
+			kind: 'NotFound',
+		});
+	});
 });

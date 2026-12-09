@@ -331,7 +331,9 @@ async fn run(
 	};
 	session.set_scopes(device.scopes.capped(cap));
 	let (tx, mut rx) = mpsc::unbounded_channel();
-	let client = Arc::new(Client::new(ClientType::Cli, tx, Some(session.clone())));
+	// A phone on a slow network is caught up, never closed for it (ADR-0147).
+	let client =
+		Arc::new(Client::new(ClientType::Cli, tx, Some(session.clone())).caught_up_when_behind());
 	// Queued before joining, so no event can reach the phone ahead of it.
 	let ready = json!({ "type": "ready", "hostId": shared.host_id, "version": env!("CARGO_PKG_VERSION"), "device": device });
 	client.send(Message::Text(ready.to_string().into()));
@@ -380,6 +382,7 @@ async fn run(
 		_ = write => {}
 		_ = read => {}
 		_ = client.dropped() => {}
+		_ = client.catch_up(&shared.core.terminals) => {}
 		_ = session.kicked() => {}
 		_ = stop.wait_for(|s| *s) => {}
 	}

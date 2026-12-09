@@ -166,6 +166,33 @@ async fn locus_lease_proof(
 	Ok(b64.encode(phone.lease_proof(&proofs, &nonce).await?))
 }
 
+/// Signs what the human confirmed (ADR-0148): the host's 32-byte nonce and the
+/// summary it wrote, as shown.
+#[tauri::command]
+async fn locus_confirm_proof(
+	phone: State<'_, Arc<Phone>>,
+	sessions: State<'_, Arc<Sessions>>,
+	conn: u32,
+	nonce: String,
+	summary: String,
+) -> Result<String, Error> {
+	use base64::Engine;
+	let b64 = base64::engine::general_purpose::STANDARD;
+	let nonce = b64
+		.decode(nonce)
+		.ok()
+		.filter(|n| n.len() == 32)
+		.ok_or_else(|| Error::new("InvalidInput", "not a nonce"))?;
+	if summary.is_empty() || summary.len() > 4096 {
+		return Err(Error::new("InvalidInput", "not a summary"));
+	}
+	let proofs = sessions.lock().get(&conn).and_then(|(s, _)| s.as_ref().map(|s| s.1.clone()));
+	let Some(proofs) = proofs else {
+		return Err(locus_client::Error::Unreachable("session ended".into()).into());
+	};
+	Ok(b64.encode(phone.confirm_proof(&proofs, &nonce, &summary).await?))
+}
+
 #[tauri::command]
 fn locus_close(sessions: State<'_, Arc<Sessions>>, conn: u32) {
 	if let Some((_, task)) = sessions.lock().remove(&conn) {
@@ -196,6 +223,7 @@ pub fn run() {
 			locus_fingerprint,
 			locus_pair,
 			locus_lease_proof,
+			locus_confirm_proof,
 			locus_cancel_pair,
 			locus_forget,
 			locus_open,
