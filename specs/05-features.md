@@ -9678,8 +9678,10 @@ The old session is not changed and can be resumed as before.
 - **Where.** The session row's menu, "Continue with", lists the installed agents
   other than the session's own. While the agent is working, an item reads
   "Continue with <Agent> when this turn ends": the wish is kept until the turn
-  ends, then sent once; the same item cancels it (ADR-0153). The core still
-  refuses a session that works or waits on a request with `Conflict`.
+  ends, then sent once; the same item, deleting or closing the session cancels
+  it (ADR-0153). The core still refuses a session that works or waits on a
+  request with `Conflict`; a waiting wish shows why and tries again every 15
+  seconds.
 - **What crosses.** The core reads the source transcript (Claude's JSONL,
   Codex's rollout, OpenCode's store, ADR-0151) and renders a handoff: the first message, the latest
   message from each side, then as much of the rest as fits, newest first, shown
@@ -9701,8 +9703,8 @@ The old session is not changed and can be resumed as before.
 - **Back to an earlier agent** (ADR-0152). When the chain of origins has a
   session of the chosen agent, that session continues instead of a new one,
   and only what it has not seen crosses. Codex takes it into its live session;
-  an idle Claude Code or OpenCode session restarts with it; a working one is
-  refused.
+  an idle Claude Code or OpenCode session restarts with it; a working one, or
+  one open on screen or used recently, is refused.
 
 **Methods.** `session.handoff {projectId, sessionId, agent}` →
 `{sessionId, agent, prompt, cwd, worktree, omitted, resumed, delivered}`;

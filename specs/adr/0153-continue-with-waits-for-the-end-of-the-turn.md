@@ -8,10 +8,13 @@ is refused), for F53. As Orca's pending harness switch.
 1. While the source agent works, "Continue with <Agent> when this turn ends"
    records the wish in the renderer's memory only, and the row shows it.
 2. At the next status change to waiting or stopped, the renderer asks once.
-   The core still decides: a `Conflict` (for example a permission prompt, which
-   also shows as waiting) keeps the wish until the next change.
-3. The same item cancels it. No timeout. Quitting the app drops it: a switch
-   that fires after the human left would surprise them.
+   The core still decides: a `Conflict` (a permission prompt, which also shows
+   as waiting, or a busy target, ADR-0152) keeps the wish, shows the reason
+   under the row, and asks again every 15 seconds.
+3. The same item cancels it, and so does deleting or closing the session. No
+   timeout. Quitting the app drops it: a switch that fires after the human left
+   would surprise them. A wish that fires while the human looks elsewhere does
+   not move the view.
 4. The core keeps no pending state and no row.
 
 ## Consequences
