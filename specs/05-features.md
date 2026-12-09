@@ -9543,8 +9543,11 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
 - **Phones…** on a host lists each device, its scopes, last use and audit log,
   with **Revoke**. **Revoke everywhere** reaches every host now connected and
   stays pending for the others.
-- **Reaching a host.** The phone listener is on loopback until the human chooses
-  a private or Tailscale address on the desk, or uses `tailscale serve`.
+- **Reaching a host.** The phone listener is closed until the human opens it on
+  the desk, on one of the host's private or Tailscale addresses (listed with
+  their interface; a Tailscale interface is suggested first, then a private
+  one) or a typed one. On loopback, the human gives the `tailscale serve` URL
+  the phone uses; the QR never carries a loopback endpoint.
 - **Opening Locus** asks for a strong biometric (fingerprint, or a face unlock
   of Class 3). It then lists the paired hosts, their sessions and the agents
   waiting for an answer, and opens the input lease (10 minutes, extended by
@@ -9564,8 +9567,9 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
   terminal, with no text on the lock screen. A tap opens that terminal.
 - Locus never shows the vault, server settings, policies or other phones.
 
-**Pairing rules (ADR-0142).** Only the desktop app may open the listener and
-pair; only the window that showed the code may allow or cancel it; every app
+**Pairing rules (ADR-0142, ADR-0143).** Only the desktop (the app or a window)
+may open the listener and
+pair; only the window that showed the code may allow or cancel it; every desktop
 connected is told when a phone pairs. The name a phone gives has no control or
 bidi characters, at most 64 characters. A window has at most 8 open codes. An
 offer cannot give scopes above the host's cap. Closing the listener ends every
@@ -9577,7 +9581,7 @@ the phones it allowed and marks any other as "Paired without this desktop".
 `phone.offer {role, scopes, hostName, endpoints, teammateInput?}` →
 `{offerId, url, expiresAt}`, `phone.cancelOffer {offerId}`,
 `phone.allow {offerId, allow}`; events `phonePairRequest` (to the offering
-window) and `phonePaired` (to every app). Phone, on `/locus/1` over Noise NK:
+window) and `phonePaired` (to every desktop connection). Phone, on `/locus/1` over Noise NK:
 first message `auth` or `redeem`; close codes 4001 bad proof, 4002 timeout,
 4003 pair again, 4004 code not valid, 4005 denied, 4011 try again.
 
@@ -9596,7 +9600,8 @@ second, bursts of 40, at most 16 running per connection; the extra calls are
 refused with one audit row per run of refusals. Desk: `phone.devices`,
 `phone.revoke {deviceId | fingerprint}`, `phone.setScopes {deviceId, scopes}`,
 `phone.setCap {cap}`, `phone.audit {deviceId?, before?, limit?}`, all for the
-desktop app only (as are the pairing methods; `phone.status` is for any client).
+desktop only (as are the pairing methods; `phone.status` is for any client and
+lists `candidates: [{ip, iface}]`, the addresses a listener may bind).
 A revoke, new scopes or a new cap closes the phones they touch; the phone signs
 in again under the new ones. `device.revokeSelf` closes every connection of the
 device.
