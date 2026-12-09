@@ -2,7 +2,7 @@ import { NewSessionAgentMenu, ProjectMenu } from '@components/layout/ProjectMenu
 import { DropLine } from '@components/layout/DropLine';
 import { DwellRing } from '@components/layout/DwellRing';
 import { AgentMark } from '@components/layout/AgentMark';
-import { agentIndexesSessions } from '@lib/agents';
+import { agentIndexesSessions, agentName } from '@lib/agents';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { StatusDot } from '@components/layout/StatusDot';
 import { RoutineOrigin } from '@components/routines/RoutineOrigin';
@@ -12,7 +12,7 @@ import { useSortable } from '@dnd-kit/sortable';
 // shadows the global one at module scope, and a file that ever calls
 // `CSS.escape` gets a runtime error instead of a transform.
 import { CSS as DndCss } from '@dnd-kit/utilities';
-import type { Project, SessionSummary, TerminalStatus } from '@factorai/types';
+import type { AgentId, Project, SessionSummary, TerminalStatus } from '@factorai/types';
 import {
 	Button,
 	ContextMenu,
@@ -31,7 +31,9 @@ import {
 	DialogTitle,
 	IconButton,
 } from '@factorai/ui';
+import { useContinueSession } from '@hooks/useContinueSession';
 import { useDeleteSession } from '@hooks/useDeleteSession';
+import { useInstalledAgents } from '@hooks/useInstalledAgents';
 import { useSetSessionPinned } from '@hooks/useSetSessionPinned';
 import { useSessionMarks } from '@hooks/useSessionMarks';
 import { useStartSession } from '@hooks/useStartSession';
@@ -53,6 +55,7 @@ import {
 	ArrowUp,
 	Check,
 	ChevronRight,
+	CornerUpRight,
 	FolderInput,
 	FolderOutput,
 	FolderPlus,
@@ -719,6 +722,7 @@ function SessionList({
 					<SessionRow
 						session={session}
 						projectId={project.id}
+						projectPath={project.realPath}
 						mark={open[session.id]}
 						subagentCount={subagentCounts[session.id] ?? 0}
 						clock24={clock24}
@@ -790,6 +794,7 @@ function Subtree({
 interface SessionRowProps {
 	session: SessionSummary;
 	projectId: string;
+	projectPath: string;
 	/** This session's entry in the marks record, when it has one — open, or
 	 *  running with no tab (F16, F22). Undefined for every other row. */
 	mark?: SessionMark;
@@ -815,7 +820,15 @@ interface SessionRowProps {
  * no index row; there is nothing to delete, and closing its tab is what disposes
  * of it.
  */
-function SessionRow({ session, projectId, mark, subagentCount, clock24, pad }: SessionRowProps) {
+function SessionRow({
+	session,
+	projectId,
+	projectPath,
+	mark,
+	subagentCount,
+	clock24,
+	pad,
+}: SessionRowProps) {
 	const unseen = useAttentionStore((s) => s.unseen);
 	const deleteSession = useDeleteSession();
 	const setPinned = useSetSessionPinned();
@@ -839,6 +852,11 @@ function SessionRow({ session, projectId, mark, subagentCount, clock24, pad }: S
 	// anything itself. Same transient mark the file tree's rows use, and for the
 	// same missing toast (roadmap item 7 (#17)).
 	const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
+	const continueWith = useContinueSession(projectId, projectPath);
+	const others = useInstalledAgents().filter((a) => a !== session.agent);
+	// Why a hand-off was refused, on the row for a few seconds: the menu has
+	// closed by then, as for a failed pin (F53).
+	const [continueFailed, setContinueFailed] = useState<string | null>(null);
 
 	const title = session.title.trim() || session.id.slice(0, 8);
 	const running = mark !== undefined && mark.status !== 'stopped';
@@ -865,6 +883,16 @@ function SessionRow({ session, projectId, mark, subagentCount, clock24, pad }: S
 			setCopied('failed');
 		}
 		setTimeout(() => setCopied(null), 1400);
+	}
+
+	async function continueSession(agent: AgentId) {
+		setContinueFailed(null);
+		try {
+			await continueWith(session.id, agent);
+		} catch (e) {
+			setContinueFailed(formatError(e));
+			setTimeout(() => setContinueFailed(null), 4000);
+		}
 	}
 
 	async function confirmDelete() {
@@ -938,6 +966,16 @@ function SessionRow({ session, projectId, mark, subagentCount, clock24, pad }: S
 								className="size-3.5 shrink-0 text-destructive"
 							/>
 						)}
+						{continueFailed && (
+							<span
+								data-testid={`continue-session-failed-${session.id}`}
+								title={continueFailed}
+								role="img"
+								aria-label={continueFailed}
+							>
+								<X className="size-3.5 shrink-0 text-destructive" />
+							</span>
+						)}
 						{mark && (
 							// Smaller than the standalone dot: down a column of nested rows the
 							// full-size dot is the loudest thing on screen. It stayed at 6px when
@@ -978,6 +1016,34 @@ function SessionRow({ session, projectId, mark, subagentCount, clock24, pad }: S
 								<Route />
 								Copy transcript path
 							</ContextMenuItem>
+							{/* F53, ADR-0150: the same work, another agent. Refused while
+							    this one is mid-turn, whose summary would miss its answer. */}
+							{others.length > 0 && (
+								<ContextMenuSub>
+									<ContextMenuSubTrigger
+										disabled={mark?.status === 'working'}
+										data-testid={`continue-session-${session.id}`}
+									>
+										<CornerUpRight />
+										Continue with
+										{mark?.status === 'working' && (
+											<span className="text-muted-foreground text-xs">· agent is working</span>
+										)}
+									</ContextMenuSubTrigger>
+									<ContextMenuSubContent className="w-44">
+										{others.map((agent) => (
+											<ContextMenuItem
+												key={agent}
+												data-testid={`continue-session-${session.id}-${agent}`}
+												onSelect={() => void continueSession(agent)}
+											>
+												<AgentMark agent={agent} aria-hidden />
+												{agentName(agent)}
+											</ContextMenuItem>
+										))}
+									</ContextMenuSubContent>
+								</ContextMenuSub>
+							)}
 							<ContextMenuSeparator />
 							<ContextMenuItem
 								variant="destructive"

@@ -1,3 +1,4 @@
+import { HandoffOriginStrip } from '@components/session/HandoffOriginStrip';
 import type { SessionSummary, TerminalId } from '@factorai/types';
 import { Button, IconButton } from '@factorai/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -268,6 +269,11 @@ function SessionView() {
 				sessionId={sessionId}
 				projectId={projectId}
 				parentTitle={(id) => sessionLabel(id, sessionsQ.data)}
+			/>
+			<HandoffOriginStrip
+				sessionId={sessionId}
+				projectId={projectId}
+				sourceTitle={(id) => sessionLabel(id, sessionsQ.data)}
 			/>
 			{/* Two rows (F3, ADR-0090): where the session is, then what it is and
 			    what you can do to it. */}

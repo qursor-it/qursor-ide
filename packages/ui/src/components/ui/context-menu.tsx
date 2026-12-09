@@ -44,7 +44,7 @@ const ContextMenuSubTrigger = React.forwardRef<
 	<ContextMenuPrimitive.SubTrigger
 		ref={ref}
 		className={cn(
-			'flex select-none items-center gap-2 rounded-md px-2 py-1 text-sm outline-none focus:bg-accent data-[state=open]:bg-accent [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+			'flex select-none items-center gap-2 rounded-md px-2 py-1 text-sm outline-none focus:bg-accent data-[state=open]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
 			inset && 'pl-7',
 			className,
 		)}

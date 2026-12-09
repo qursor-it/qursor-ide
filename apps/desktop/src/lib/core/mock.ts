@@ -11,6 +11,8 @@ import type { CoreClient, CoreStatus } from './client';
 /** Methods whose params are the command's arguments unchanged. */
 const COMMANDS: Record<string, string> = {
 	'session.start': 'start_session',
+	'session.handoff': 'session_handoff',
+	'session.handoffOrigin': 'session_handoff_origin',
 	'project.add': 'core_project_add',
 	'project.list': 'core_project_list',
 	'terminal.kill': 'terminal_kill',

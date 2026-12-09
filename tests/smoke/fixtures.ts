@@ -147,6 +147,10 @@ export interface TestFixture {
 	 *  mock falls back to a fixed uuid, so a spec only sets this when it wants
 	 *  to talk about the id. */
 	newSessionId?: string;
+	/** What `session.handoff` answers (F53); absent, one built from its args. */
+	handoff?: import('@factorai/types').HandoffResult;
+	/** What `session.handoffOrigin` answers, by session id (F53). */
+	handoffOrigins?: Record<string, import('@factorai/types').HandoffOrigin>;
 	searchHits?: SearchHit[];
 	/** What `list_running_subagents` answers (F23). */
 	runningSubagents?: RunningSubagent[];
