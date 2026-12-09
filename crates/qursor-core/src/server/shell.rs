@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::{anyhow, bail, Context};
+use anyhow::bail;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::net::TcpStream;
@@ -15,7 +15,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::record;
-use crate::db::Db;
+use crate::db::{Db, NotReady};
 use crate::protocol::messages::{ClientMsg, ClientType};
 use crate::protocol::PROTOCOL_VERSION;
 use crate::services::phones;
@@ -23,7 +23,8 @@ use crate::services::phones;
 /// What a revoke from here records (ADR-0146 §2).
 pub const REASON: &str = "revoked from the server's shell";
 
-const WAIT: Duration = Duration::from_secs(10);
+/// For the whole exchange with a running core.
+const WAIT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -39,16 +40,26 @@ pub struct Unreachable(pub String);
 
 /// Runs `cmd` and writes its result to `out`.
 pub fn phones(data_dir: &Path, cmd: &Command, out: &mut dyn Write) -> anyhow::Result<()> {
+	// Never create a folder a mistyped path names.
+	if !data_dir.join("factorai.db").is_file() {
+		return Err(NotReady::Missing(data_dir.join("factorai.db").display().to_string()).into());
+	}
 	let dir = record::core_dir(data_dir)?;
 	let devices = match record::lock(&dir)? {
 		Some(_lock) => offline(data_dir, cmd)?,
 		None => {
-			let rec = record::read(&dir)?
-				.ok_or_else(|| Unreachable("it has written no core.json yet".into()))?;
-			tokio::runtime::Builder::new_current_thread()
-				.enable_all()
-				.build()?
-				.block_on(online(rec, cmd))?
+			let rec = record::read(&dir)?.ok_or_else(|| {
+				Unreachable(
+					"it has written no core.json (it may be starting, or another `phones` \
+					 command holds the folder)"
+						.into(),
+				)
+			})?;
+			tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
+				tokio::time::timeout(WAIT, online(rec, cmd))
+					.await
+					.map_err(|_| Unreachable("it did not answer in time".into()))?
+			})?
 		}
 	};
 	match cmd {
@@ -87,15 +98,13 @@ fn offline(data_dir: &Path, cmd: &Command) -> anyhow::Result<Value> {
 	}
 }
 
+/// Every failure to reach the core is [`Unreachable`]; only a refusal from the
+/// core itself is another error.
 async fn online(rec: record::Record, cmd: &Command) -> anyhow::Result<Value> {
-	let unreachable = |e: &dyn std::fmt::Display| Unreachable(e.to_string());
-	let stream = tokio::time::timeout(WAIT, TcpStream::connect(("127.0.0.1", rec.port)))
-		.await
-		.map_err(|e| unreachable(&e))?
-		.map_err(|e| unreachable(&e))?;
+	let lost = |e: &dyn std::fmt::Display| Unreachable(e.to_string());
+	let stream = TcpStream::connect(("127.0.0.1", rec.port)).await.map_err(|e| lost(&e))?;
 	let req = format!("ws://127.0.0.1:{}/", rec.port).into_client_request()?;
-	let (mut ws, _) =
-		tokio_tungstenite::client_async(req, stream).await.map_err(|e| unreachable(&e))?;
+	let (mut ws, _) = tokio_tungstenite::client_async(req, stream).await.map_err(|e| lost(&e))?;
 	let hello = ClientMsg::Hello {
 		secret: rec.secret,
 		client_id: format!("shell-{}", std::process::id()),
@@ -104,23 +113,38 @@ async fn online(rec: record::Record, cmd: &Command) -> anyhow::Result<Value> {
 		app_version: env!("CARGO_PKG_VERSION").into(),
 		capabilities: vec![],
 	};
-	ws.send(Message::Text(serde_json::to_string(&hello)?.into())).await?;
+	ws.send(Message::Text(serde_json::to_string(&hello)?.into())).await.map_err(|e| lost(&e))?;
 	let mut next_id = 0;
 	let mut call = async |method: &str, params: Value| -> anyhow::Result<Value> {
 		next_id += 1;
 		let msg = ClientMsg::Request { request_id: next_id, method: method.into(), params };
-		ws.send(Message::Text(serde_json::to_string(&msg)?.into())).await?;
+		ws.send(Message::Text(serde_json::to_string(&msg)?.into())).await.map_err(|e| lost(&e))?;
 		loop {
-			let msg = tokio::time::timeout(WAIT, ws.next())
-				.await
-				.context("the core did not answer")?
-				.ok_or_else(|| anyhow!("the core closed the connection"))??;
-			let Message::Text(text) = msg else { continue };
+			let text = match ws.next().await {
+				Some(Ok(Message::Text(text))) => text,
+				Some(Ok(Message::Close(frame))) => {
+					let why = frame.map(|f| f.reason.to_string()).unwrap_or_default();
+					return Err(Unreachable(format!("it closed the connection: {why}")).into());
+				}
+				Some(Ok(_)) => continue,
+				Some(Err(e)) => return Err(lost(&e).into()),
+				// A wrong secret is closed without a word.
+				None => {
+					return Err(
+						Unreachable("it closed the connection (a stale core.json?)".into()).into()
+					)
+				}
+			};
 			let mut v: Value = serde_json::from_str(&text)?;
 			if v["requestId"] != next_id {
 				continue;
 			}
 			if v["type"] == "rpc_error" {
+				if v["error"]["kind"] == "Unauthenticated" {
+					bail!(
+						"this core is older than this command; restart it, or revoke at the desk"
+					);
+				}
 				bail!("{method}: {}", v["error"]);
 			}
 			return Ok(v["result"].take());
@@ -130,13 +154,16 @@ async fn online(rec: record::Record, cmd: &Command) -> anyhow::Result<Value> {
 	match cmd {
 		Command::List => Ok(list),
 		Command::Revoke(target) => {
-			let targets = matching(&list, target)?;
-			let mut revoked = vec![];
-			for id in targets {
-				call("phone.revoke", json!({ "deviceId": id })).await?;
-				revoked.push(id);
+			if matching(&list, target)?.is_empty() {
+				return Ok(json!([]));
 			}
-			Ok(json!(revoked))
+			// One call for a fingerprint, so a device paired meanwhile goes too.
+			let params = if target.starts_with("SHA256:") {
+				json!({ "fingerprint": target })
+			} else {
+				json!({ "deviceId": target })
+			};
+			Ok(call("phone.revoke", params).await?["revoked"].take())
 		}
 	}
 }
@@ -161,7 +188,8 @@ fn matching(list: &Value, target: &str) -> anyhow::Result<Vec<String>> {
 
 /// `id name role fingerprint last-used live|revoked`, tab-separated.
 fn line(d: &Value) -> String {
-	let text = |k: &str| d[k].as_str().unwrap_or_default().to_string();
+	// Names are checked at pairing; a hand-edited database is not.
+	let text = |k: &str| d[k].as_str().unwrap_or_default().replace(char::is_control, "");
 	let used = d["lastUsedAt"]
 		.as_i64()
 		.and_then(|s| chrono::DateTime::from_timestamp(s, 0))

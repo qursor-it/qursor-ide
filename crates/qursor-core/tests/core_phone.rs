@@ -849,6 +849,21 @@ async fn the_servers_shell_lists_and_revokes_a_phone_and_its_connection_closes()
 	std::fs::remove_file(host.dir.path().join("core/core.json")).unwrap();
 	let err = shell_run(&host, Command::List).await.unwrap_err();
 	assert!(err.downcast_ref::<shell::Unreachable>().is_some(), "{err:#}");
+	// A stale record: a wrong secret, or a port nobody listens on.
+	let core = host.dir.path().join("core");
+	for (secret, port) in [("wrong".to_string(), host.server.port), (host.server.secret.clone(), 1)]
+	{
+		let rec = record::Record {
+			pid: 1,
+			protocol_version: 1,
+			app_version: "test".into(),
+			port,
+			secret,
+		};
+		record::write(&core, &rec).unwrap();
+		let err = shell_run(&host, Command::List).await.unwrap_err();
+		assert!(err.downcast_ref::<shell::Unreachable>().is_some(), "{err:#}");
+	}
 	drop(lock);
 	let _lock = as_running(&host);
 	let listed = shell_run(&host, Command::List).await.unwrap();

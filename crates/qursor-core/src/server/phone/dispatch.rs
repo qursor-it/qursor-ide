@@ -124,6 +124,8 @@ mod tests {
 			"phone.offer",
 			"phone.allow",
 			"phone.listen",
+			"phone.devices",
+			"phone.revoke",
 		] {
 			assert_eq!(scope_of(m), None, "{m}");
 		}
