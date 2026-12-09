@@ -22,6 +22,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
+	toast,
 } from '@factorai/ui';
 import { coreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
@@ -29,15 +30,15 @@ import {
 	endpointFor,
 	FULL_CONTROL,
 	isLoopback,
-	markAllowedHere,
 	PHONE_PORT,
 	servedEndpoint,
 	suggestBind,
 	WATCH_AND_ANSWER,
 } from '@lib/phones';
+import { keepPhones, recordAllow, settleAllow, unknownDevices } from '@lib/phoneLedger';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useReducer, useRef, useState } from 'react';
 
 const statusKey = (hostId: string) => ['phone-status', hostId] as const;
 const devicesKey = (hostId: string) => ['phone-devices', hostId] as const;
@@ -325,15 +326,19 @@ function CodeStep({
 	const decide = useMutation({
 		mutationFn: (allow: boolean) => {
 			open.current = null;
-			// Before the call: the core tells every desktop, this one too, before
-			// it answers, and this window must not warn about its own Allow.
-			if (allow && request) markAllowedHere(request.fingerprint);
+			// Into this desktop's ledger before the call: the core tells every
+			// desktop, this one too, before it answers (ADR-0142 §5).
+			if (allow && request) recordAllow(hostId, request.fingerprint);
 			return coreClient(hostId).request<PhoneDevice | null>('phone.allow', {
 				offerId: offer.offerId,
 				allow,
 			});
 		},
-		onSuccess: () => {
+		// Only an answer settles it: after an error the phone may be paired.
+		onSuccess: (device) => {
+			if (request) settleAllow(hostId, request.fingerprint, device?.id ?? null);
+		},
+		onSettled: () => {
 			void qc.invalidateQueries({ queryKey: devicesKey(hostId) });
 		},
 	});
@@ -441,6 +446,9 @@ function PhonesBody({ server }: { server: Server }) {
 	});
 	const live = (devices.data ?? []).filter((d) => d.revokedAt === null);
 	const revoked = (devices.data ?? []).filter((d) => d.revokedAt !== null);
+	// The ledger is not React state: a keep re-renders by hand.
+	const [, kept] = useReducer((n: number) => n + 1, 0);
+	const unknown = new Set(unknownDevices(server.id, devices.data ?? []).map((d) => d.id));
 	return (
 		<>
 			<DialogHeader>
@@ -476,11 +484,36 @@ function PhonesBody({ server }: { server: Server }) {
 			) : live.length === 0 && revoked.length === 0 ? (
 				<p className="text-sm text-muted-foreground">No phone is paired.</p>
 			) : (
-				<ul className="max-h-96 space-y-2 overflow-y-auto">
-					{[...live, ...revoked].map((d) => (
-						<DeviceRow key={d.id} hostId={server.id} device={d} />
-					))}
-				</ul>
+				<>
+					{unknown.size > 0 && (
+						<div
+							className="flex items-center justify-between gap-2 rounded border border-destructive/40 p-2 text-sm"
+							data-testid="phones-unknown"
+						>
+							<span>
+								{unknown.size === 1 ? 'One phone was' : `${unknown.size} phones were`} paired
+								without this desktop. Revoke any you do not recognise.
+							</span>
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={() => {
+									keepPhones(server.id, devices.data ?? []);
+									toast.dismiss(`unknown-phones-${server.id}`);
+									for (const id of unknown) toast.dismiss(`unknown-phone-${server.id}-${id}`);
+									kept();
+								}}
+							>
+								Keep these phones
+							</Button>
+						</div>
+					)}
+					<ul className="max-h-96 space-y-2 overflow-y-auto">
+						{[...live, ...revoked].map((d) => (
+							<DeviceRow key={d.id} hostId={server.id} device={d} unknown={unknown.has(d.id)} />
+						))}
+					</ul>
+				</>
 			)}
 		</>
 	);
@@ -488,13 +521,24 @@ function PhonesBody({ server }: { server: Server }) {
 
 const when = (seconds: number) => new Date(seconds * 1000).toLocaleString();
 
-function DeviceRow({ hostId, device }: { hostId: string; device: PhoneDevice }) {
+function DeviceRow({
+	hostId,
+	device,
+	unknown,
+}: {
+	hostId: string;
+	device: PhoneDevice;
+	unknown: boolean;
+}) {
 	const qc = useQueryClient();
 	const [confirming, setConfirming] = useState(false);
 	const [showAudit, setShowAudit] = useState(false);
 	const revoke = useMutation({
 		mutationFn: () => coreClient(hostId).request('phone.revoke', { deviceId: device.id }),
-		onSuccess: () => qc.invalidateQueries({ queryKey: devicesKey(hostId) }),
+		onSuccess: () => {
+			toast.dismiss(`unknown-phone-${hostId}-${device.id}`);
+			return qc.invalidateQueries({ queryKey: devicesKey(hostId) });
+		},
 	});
 	const audit = useQuery({
 		queryKey: ['phone-audit', hostId, device.id],
@@ -518,6 +562,11 @@ function DeviceRow({ hostId, device }: { hostId: string; device: PhoneDevice }) 
 						<span className="text-xs font-normal text-muted-foreground">
 							{device.role === 'owner' ? 'yours' : "a teammate's"}
 						</span>
+						{unknown && (
+							<span className="ml-2 text-xs font-normal text-destructive">
+								Paired without this desktop
+							</span>
+						)}
 					</div>
 					<div className="text-xs text-muted-foreground">
 						{revoked
