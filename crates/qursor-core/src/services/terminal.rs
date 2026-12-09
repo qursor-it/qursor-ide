@@ -2163,8 +2163,8 @@ impl TerminalManager {
 
 	/// A session's transcript file and the folder it ran in, under one store:
 	/// the probe a spawn uses to pick its cwd and a handoff (F53) uses to read
-	/// what was said. `None` for OpenCode, whose sessions have no transcript
-	/// file, and for a session the store does not hold.
+	/// what was said. For OpenCode, the "file" is its SQLite store, which holds
+	/// every session (ADR-0151). `None` for a session the store does not hold.
 	fn locate_transcript(
 		&self,
 		agent: &AgentDescriptor,
@@ -2182,6 +2182,10 @@ impl TerminalManager {
 			agents::CLAUDE => {
 				let cwd = self.resume_cwd(session_id, store)?;
 				Some((claude::transcript_path(store, &cwd, session_id), Some(cwd)))
+			}
+			agents::OPENCODE => {
+				let cwd = opencode::session_directory(store, session_id)?;
+				Some((opencode::database_path(store), Some(PathBuf::from(cwd))))
 			}
 			_ => None,
 		}
@@ -2231,6 +2235,72 @@ impl TerminalManager {
 			}
 		}
 		Err(no_transcript())
+	}
+
+	/// Make a session ready to take `prompt` as a handoff back to it (F53,
+	/// ADR-0152). Not running: the renderer resumes it with the prompt. A live
+	/// Codex takes it through `codex queue`. A live Claude or OpenCode at its
+	/// prompt is stopped as suspended, so the renderer can resume it with the
+	/// prompt as its first message: a live session refuses one (`spawn`).
+	///
+	/// **Refused while it is mid-turn**, has an open request or, for Claude,
+	/// background work: the rule the source of a handoff is held to.
+	pub fn restart_for_prompt(&self, session_id: &str, prompt: &str) -> AppResult<Delivery> {
+		let live = self
+			.terminals
+			.iter()
+			.find(|t| {
+				let h = t.value();
+				h.kind == TerminalKind::Agent
+					&& !h.killed.load(Ordering::Relaxed)
+					&& h.is_session(session_id)
+			})
+			.map(|t| (t.key().clone(), t.value().clone()));
+		let Some((id, h)) = live else { return Ok(Delivery::NotLive) };
+		let agent = h.agent.unwrap_or_else(claude_desc);
+		let status = *h.status.lock();
+		let hooks = *h.hooks.lock();
+		let refuse = |what: &str| {
+			Err(AppError::Conflict(format!(
+				"{} is {what}; continue when its turn ends",
+				agent.display_name
+			)))
+		};
+		if status == TerminalStatus::Working
+			|| hooks.open_request
+			|| (agent.id == agents::CLAUDE && hooks.busy)
+		{
+			return refuse("still working");
+		}
+		// What `suspend::should_suspend` asks of the state, without its timing.
+		let at_prompt = match agent.id {
+			agents::CODEX => {
+				let thread = h.effective_id().unwrap_or_else(|| session_id.to_string());
+				self.codex_queue(&h, &thread, prompt)?;
+				return Ok(Delivery::Queued);
+			}
+			agents::CLAUDE => {
+				status == TerminalStatus::WaitingInput && hooks.seen && hooks.turn_finished
+			}
+			_ => status == TerminalStatus::WaitingInput,
+		};
+		if !at_prompt {
+			return refuse("not at its prompt yet");
+		}
+		info!(terminal = %id, session = session_id, "stopping a session to hand work back to it");
+		h.suspended.store(true, Ordering::Relaxed);
+		signal(&h);
+		let deadline = Instant::now() + Duration::from_secs(5);
+		while self.terminals.contains_key(&id) {
+			if Instant::now() >= deadline {
+				return Err(AppError::Process(format!(
+					"{} did not stop in time to take the handoff",
+					agent.display_name
+				)));
+			}
+			std::thread::sleep(Duration::from_millis(20));
+		}
+		Ok(Delivery::Restarted)
 	}
 
 	/// How many bytes of first message a handoff (F53) may put in this agent's
@@ -3800,6 +3870,17 @@ pub struct HandoffSource {
 	pub transcript: PathBuf,
 	/// The live PTY's folder; `None` when the session is not running.
 	pub cwd: Option<PathBuf>,
+}
+
+/// What [`TerminalManager::restart_for_prompt`] did with the session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+	/// It was not running: the renderer resumes it with the prompt.
+	NotLive,
+	/// It was stopped, as suspended, for the renderer to resume with the prompt.
+	Restarted,
+	/// The running Codex thread was given the prompt; nothing is spawned.
+	Queued,
 }
 
 /// A Claude transcript wherever the store holds it: for a session the index
@@ -6060,6 +6141,26 @@ mod tests {
 		mgr.kill(&id).unwrap();
 	}
 
+	/// OpenCode's store is a source too (ADR-0151): a session that is not
+	/// running is found there when no other agent's store holds it.
+	#[test]
+	fn a_handoff_finds_an_opencode_session() {
+		let tmp = tempfile::TempDir::new().unwrap();
+		let root = tmp.path().to_path_buf();
+		crate::services::handoff::tests::opencode_store(
+			&root,
+			"ses_abc",
+			&[("msg_1", "user", serde_json::json!({"type":"text","text":"hi"}))],
+		);
+		let mgr = make_manager()
+			.0
+			.with_profile_dir(Arc::new(move |_agent, _project, _session| Some(root.clone())));
+		let found = mgr.handoff_source("p", "ses_abc").expect("found");
+		assert_eq!(found.agent.id, agents::OPENCODE);
+		assert_eq!(found.transcript, opencode::database_path(tmp.path()));
+		assert!(matches!(mgr.handoff_source("p", "ses_nope"), Err(AppError::InvalidInput(_))));
+	}
+
 	#[test]
 	fn a_shown_session_is_not_suspended_until_it_is_hidden() {
 		let (mgr, _data, exit) = make_manager();
@@ -6125,6 +6226,40 @@ mod tests {
 		let restarted = make_manager().0.with_suspended_dir(dir.path().to_path_buf());
 		assert_eq!(restarted.suspended().len(), 2);
 		mgr.kill(&shell).unwrap();
+	}
+
+	#[test]
+	fn an_idle_live_target_is_restarted() {
+		let (mgr, _data, exit) = make_manager();
+		let session = opts(80, 24).session_id;
+		assert_eq!(mgr.restart_for_prompt(&session, "p").unwrap(), Delivery::NotLive);
+		let id = idle_claude(&mgr);
+		assert_eq!(mgr.restart_for_prompt(&session, "p").unwrap(), Delivery::Restarted);
+		assert!(mgr.terminals.get(&id).is_none(), "gone before it answers");
+		assert!(wait_exit(&mgr, &exit, &id).suspended);
+		// The renderer's resume with the handoff is not refused as a second spawn.
+		let mut again = opts(80, 24);
+		again.initial_prompt = Some("p".into());
+		let respawned = mgr.spawn_with_argv(again, sleeper(30)).expect("resume");
+		mgr.kill(&respawned).unwrap();
+	}
+
+	#[test]
+	fn a_busy_target_is_refused() {
+		let (mgr, _data, _exit) = make_manager();
+		let session = opts(80, 24).session_id;
+		let id = idle_claude(&mgr);
+		mgr.terminals.get(&id).unwrap().hooks.lock().busy = true;
+		let err = mgr.restart_for_prompt(&session, "p").unwrap_err();
+		assert!(matches!(err, AppError::Conflict(_)), "{err}");
+		*mgr.terminals.get(&id).unwrap().hooks.lock() = suspend::HookState::default();
+		*mgr.terminals.get(&id).unwrap().status.lock() = TerminalStatus::Working;
+		assert!(matches!(mgr.restart_for_prompt(&session, "p"), Err(AppError::Conflict(_))));
+		// Not working, but its turn never finished: not at its prompt either.
+		*mgr.terminals.get(&id).unwrap().status.lock() = TerminalStatus::WaitingInput;
+		assert!(matches!(mgr.restart_for_prompt(&session, "p"), Err(AppError::Conflict(_))));
+		assert!(!mgr.terminals.get(&id).unwrap().killed.load(Ordering::Relaxed));
+		mgr.kill(&id).unwrap();
 	}
 
 	#[test]

@@ -133,7 +133,7 @@ pub struct HandoffOrigin {
 }
 
 /// Record that `session_id` was handed over from `from_session_id`, whose
-/// transcript was `from_bytes` long then.
+/// transcript reached `from_bytes` then: a `handoff::position` (ADR-0152).
 pub fn record_handoff(
 	db: &Db,
 	session_id: &str,
@@ -180,14 +180,81 @@ pub fn handoff_origin(db: &Db, session_id: &str) -> AppResult<Option<HandoffOrig
 }
 
 /// A handed-over session took its agent's id (ADR-0062): the origin moves to
-/// it. A move, unlike [`adopt_worktree`]: the provisional id of a Codex or
-/// OpenCode session names no conversation once adopted. The caller does not
+/// it, and so do the marks of what it has seen and been seen up to
+/// (ADR-0152). A move, unlike [`adopt_worktree`]: the provisional id of a Codex
+/// or OpenCode session names no conversation once adopted. The caller does not
 /// call this for a Claude `/clear`, whose new conversation was handed nothing.
 pub fn adopt_handoff(db: &Db, provisional: &str, adopted: &str) -> AppResult<()> {
 	db.with(|conn| {
-		conn.execute(
+		for sql in [
 			"UPDATE OR REPLACE session_handoffs SET session_id = ?2 WHERE session_id = ?1",
-			rusqlite::params![provisional, adopted],
+			"UPDATE OR REPLACE session_handoff_seen SET session_id = ?2 WHERE session_id = ?1",
+			"UPDATE OR REPLACE session_handoff_seen SET seen_session_id = ?2
+			 WHERE seen_session_id = ?1",
+		] {
+			conn.execute(sql, rusqlite::params![provisional, adopted])?;
+		}
+		Ok(())
+	})
+}
+
+/// How many handoffs back [`handoff_target`] looks.
+const MAX_HOPS: usize = 32;
+
+/// The session a handoff from `source` to `agent` goes back to (ADR-0152):
+/// the nearest session up `source`'s chain of handoffs that ran in `agent`.
+/// `None` when no earlier session did, or the chain loops or runs past
+/// [`MAX_HOPS`] first.
+pub fn handoff_target(db: &Db, source: &str, agent: &str) -> AppResult<Option<String>> {
+	let mut seen = std::collections::HashSet::from([source.to_string()]);
+	let mut at = source.to_string();
+	for _ in 0..MAX_HOPS {
+		let Some(origin) = handoff_origin(db, &at)? else { return Ok(None) };
+		if origin.from_agent == agent {
+			return Ok(Some(origin.from_session_id));
+		}
+		if !seen.insert(origin.from_session_id.clone()) {
+			return Ok(None);
+		}
+		at = origin.from_session_id;
+	}
+	Ok(None)
+}
+
+/// How far `session_id` has seen `seen_session_id`'s transcript, if a handoff
+/// back has recorded it (ADR-0152).
+pub fn seen_to(db: &Db, session_id: &str, seen_session_id: &str) -> AppResult<Option<u64>> {
+	db.with(|conn| {
+		let to: Option<i64> = conn
+			.query_row(
+				"SELECT seen_to FROM session_handoff_seen
+				 WHERE session_id = ?1 AND seen_session_id = ?2",
+				[session_id, seen_session_id],
+				|row| row.get(0),
+			)
+			.optional()?;
+		Ok(to.map(|to| u64::try_from(to).unwrap_or(0)))
+	})
+}
+
+/// Record that `session_id` has now seen `seen_session_id` up to `to`.
+pub fn record_seen(
+	db: &Db,
+	session_id: &str,
+	seen_session_id: &str,
+	to: u64,
+	now_ms: i64,
+) -> AppResult<()> {
+	db.with(|conn| {
+		conn.execute(
+			"INSERT OR REPLACE INTO session_handoff_seen
+			 (session_id, seen_session_id, seen_to, created_at) VALUES (?1, ?2, ?3, ?4)",
+			rusqlite::params![
+				session_id,
+				seen_session_id,
+				i64::try_from(to).unwrap_or(i64::MAX),
+				now_ms
+			],
 		)?;
 		Ok(())
 	})
@@ -259,5 +326,50 @@ mod tests {
 		assert_eq!(handoff_origin(&db, "s-agent").unwrap(), Some(want));
 		assert_eq!(handoff_origin(&db, "s-spawn").unwrap(), None);
 		assert_eq!(title(&db, "s-agent").unwrap(), None);
+	}
+
+	#[test]
+	fn the_chain_finds_the_nearest_ancestor_of_the_agent() {
+		let tmp = TempDir::new().unwrap();
+		let db = Db::open(&tmp.path().join("data")).expect("open db");
+		// A (claude) -> B (codex) -> C (claude) -> D (opencode)
+		record_handoff(&db, "b", "a", "claude", 1, 1).unwrap();
+		record_handoff(&db, "c", "b", "codex", 1, 1).unwrap();
+		record_handoff(&db, "d", "c", "claude", 1, 1).unwrap();
+		assert_eq!(handoff_target(&db, "d", "claude").unwrap().as_deref(), Some("c"));
+		assert_eq!(handoff_target(&db, "d", "codex").unwrap().as_deref(), Some("b"));
+		assert_eq!(handoff_target(&db, "b", "claude").unwrap().as_deref(), Some("a"));
+		assert_eq!(handoff_target(&db, "d", "opencode").unwrap(), None);
+		assert_eq!(handoff_target(&db, "a", "codex").unwrap(), None);
+	}
+
+	#[test]
+	fn a_cycle_ends_the_walk() {
+		let tmp = TempDir::new().unwrap();
+		let db = Db::open(&tmp.path().join("data")).expect("open db");
+		record_handoff(&db, "a", "b", "codex", 1, 1).unwrap();
+		record_handoff(&db, "b", "a", "codex", 1, 1).unwrap();
+		assert_eq!(handoff_target(&db, "a", "claude").unwrap(), None);
+		// A chain longer than the walk.
+		for n in 0..40 {
+			record_handoff(&db, &format!("n{}", n + 1), &format!("n{n}"), "codex", 1, 1).unwrap();
+		}
+		record_handoff(&db, "n0", "root", "claude", 1, 1).unwrap();
+		assert_eq!(handoff_target(&db, "n40", "claude").unwrap(), None);
+		assert_eq!(handoff_target(&db, "n10", "claude").unwrap().as_deref(), Some("root"));
+	}
+
+	#[test]
+	fn seen_marks_move_on_adoption() {
+		let tmp = TempDir::new().unwrap();
+		let db = Db::open(&tmp.path().join("data")).expect("open db");
+		assert_eq!(seen_to(&db, "a", "spawn").unwrap(), None);
+		record_seen(&db, "a", "spawn", 10, 1).unwrap();
+		record_seen(&db, "a", "spawn", 20, 2).unwrap();
+		record_seen(&db, "spawn", "a", 5, 3).unwrap();
+		adopt_handoff(&db, "spawn", "ses_real").unwrap();
+		assert_eq!(seen_to(&db, "a", "ses_real").unwrap(), Some(20));
+		assert_eq!(seen_to(&db, "ses_real", "a").unwrap(), Some(5));
+		assert_eq!(seen_to(&db, "a", "spawn").unwrap(), None);
 	}
 }

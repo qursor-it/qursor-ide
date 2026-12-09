@@ -6,15 +6,19 @@
 //! it is held to a byte budget the caller picks per platform. What does not fit
 //! is dropped whole and counted, newest kept first (the selection is a
 //! simplified version of T3 Code's `selectHistory`).
+//!
+//! OpenCode's transcript is its SQLite store, not a file (ADR-0151). A handoff
+//! back to an agent that already has a session in the chain carries only what
+//! that session has not seen (ADR-0152): [`Since`].
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Seek, SeekFrom};
 use std::path::Path;
 
 use serde_json::Value;
 
-use crate::agents::{self, codex};
+use crate::agents::{self, codex, opencode};
 use crate::services::jsonl::flatten_message_text;
 use crate::services::redact;
 use crate::services::transcript_text::{
@@ -104,10 +108,20 @@ impl Shape {
 	}
 }
 
+/// A handoff back to a session that has seen part of the source (ADR-0152):
+/// the source is read from `from`, a [`position`], and a handoff `target`
+/// itself wrote into the source is left out.
+#[derive(Debug, Clone, Copy)]
+pub struct Since<'a> {
+	pub from: u64,
+	pub target: &'a str,
+}
+
 /// Render `transcript`, written by `source_agent` (an agent id), as the first
-/// message of a new session. `source_title` is the session's title; empty
-/// falls back to its first message. The result, sent as `shape` says, costs
-/// at most `budget`.
+/// message of a new session, or with `since` as what a returning session has
+/// not seen. `source_title` is the session's title; empty falls back to its
+/// first message. The result, sent as `shape` says, costs at most `budget`.
+/// For OpenCode, `transcript` is its database ([`opencode::database_path`]).
 pub fn render(
 	source_agent: &str,
 	source_session: &str,
@@ -115,9 +129,21 @@ pub fn render(
 	source_title: &str,
 	budget: usize,
 	shape: Shape,
+	since: Option<Since>,
 ) -> io::Result<Handoff> {
-	let items = read_items(source_agent, transcript)?;
-	Ok(compose(source_agent, source_session, &items, source_title, budget, shape))
+	let items = read_items(source_agent, transcript, source_session, since)?;
+	Ok(compose(source_agent, source_session, &items, source_title, budget, shape, since.is_some()))
+}
+
+/// How far `session`'s transcript reaches now, in the unit [`Since::from`]
+/// takes: a file's size for Claude and Codex, the newest part's rowid for
+/// OpenCode. 0 when it cannot be read.
+pub fn position(agent: &str, transcript: &Path, session: &str) -> u64 {
+	if agent == agents::OPENCODE {
+		opencode::position(transcript, session).map_or(0, |p| u64::try_from(p).unwrap_or(0))
+	} else {
+		std::fs::metadata(transcript).map_or(0, |m| m.len())
+	}
 }
 
 /// The prompt flattened for a Windows `.cmd` shim, which `cmd.exe` ends at a
@@ -126,9 +152,29 @@ pub fn one_line(prompt: &str) -> String {
 	prompt.replace("\r\n", "\n").replace('\n', " // ").replace('"', "'").replace('%', "")
 }
 
-fn read_items(source_agent: &str, transcript: &Path) -> io::Result<Vec<Item>> {
-	let mut reader = BufReader::new(File::open(transcript)?);
+fn read_items(
+	source_agent: &str,
+	transcript: &Path,
+	session: &str,
+	since: Option<Since>,
+) -> io::Result<Vec<Item>> {
+	let (from, skip) = since.map_or((0, None), |s| (s.from, Some(s.target)));
 	let mut items = Vec::new();
+	if source_agent == agents::OPENCODE {
+		let after = i64::try_from(from).unwrap_or(i64::MAX);
+		let parts =
+			opencode::transcript_parts(transcript, session, after).map_err(io::Error::other)?;
+		for (role, part) in &parts {
+			opencode_part(role, part, &mut items, skip);
+		}
+		return Ok(items);
+	}
+	let mut file = File::open(transcript)?;
+	// Shorter than the mark: the file was rewritten, so all of it is new.
+	if from <= file.metadata()?.len() {
+		file.seek(SeekFrom::Start(from))?;
+	}
+	let mut reader = BufReader::new(file);
 	let mut calls: HashMap<String, usize> = HashMap::new();
 	let mut buf = Vec::new();
 	loop {
@@ -141,15 +187,20 @@ fn read_items(source_agent: &str, transcript: &Path) -> io::Result<Vec<Item>> {
 		}
 		let Ok(value) = serde_json::from_slice::<Value>(&buf) else { continue };
 		if source_agent == agents::CODEX {
-			codex_line(&value, &mut items, &mut calls);
+			codex_line(&value, &mut items, &mut calls, skip);
 		} else {
-			claude_line(&value, &mut items, &mut calls);
+			claude_line(&value, &mut items, &mut calls, skip);
 		}
 	}
 	Ok(items)
 }
 
-fn claude_line(value: &Value, items: &mut Vec<Item>, calls: &mut HashMap<String, usize>) {
+fn claude_line(
+	value: &Value,
+	items: &mut Vec<Item>,
+	calls: &mut HashMap<String, usize>,
+	skip: Option<&str>,
+) {
 	let flag = |key: &str| value.get(key).and_then(Value::as_bool) == Some(true);
 	if flag("isSidechain") {
 		return;
@@ -157,7 +208,7 @@ fn claude_line(value: &Value, items: &mut Vec<Item>, calls: &mut HashMap<String,
 	match value.get("type").and_then(Value::as_str) {
 		Some("user") if !flag("isMeta") && !flag("isCompactSummary") => {
 			match value.pointer("/message/content") {
-				Some(Value::String(text)) => push_user(items, text),
+				Some(Value::String(text)) => push_user(items, text, skip),
 				Some(Value::Array(blocks)) => {
 					let mut had_result = false;
 					let mut texts = Vec::new();
@@ -180,7 +231,7 @@ fn claude_line(value: &Value, items: &mut Vec<Item>, calls: &mut HashMap<String,
 						}
 					}
 					if !had_result {
-						push_user(items, &texts.join("\n"));
+						push_user(items, &texts.join("\n"), skip);
 					}
 				}
 				_ => {}
@@ -207,7 +258,12 @@ fn claude_line(value: &Value, items: &mut Vec<Item>, calls: &mut HashMap<String,
 	}
 }
 
-fn codex_line(value: &Value, items: &mut Vec<Item>, calls: &mut HashMap<String, usize>) {
+fn codex_line(
+	value: &Value,
+	items: &mut Vec<Item>,
+	calls: &mut HashMap<String, usize>,
+	skip: Option<&str>,
+) {
 	let payload = value.get("payload").unwrap_or(&Value::Null);
 	let call_id = payload.get("call_id").and_then(Value::as_str);
 	let name = payload.get("name").and_then(Value::as_str).unwrap_or("shell");
@@ -227,7 +283,7 @@ fn codex_line(value: &Value, items: &mut Vec<Item>, calls: &mut HashMap<String, 
 					Some("user")
 						if !texts.first().is_some_and(|t| codex::is_injected_context(t)) =>
 					{
-						push_user(items, &texts.join("\n"));
+						push_user(items, &texts.join("\n"), skip);
 					}
 					Some("assistant") => push_assistant(items, Some(&texts.join("\n"))),
 					_ => {}
@@ -269,7 +325,42 @@ fn codex_line(value: &Value, items: &mut Vec<Item>, calls: &mut HashMap<String, 
 	}
 }
 
-fn push_user(items: &mut Vec<Item>, raw: &str) {
+/// One OpenCode 1.x part (`message-v2.ts`): text and tool calls; reasoning,
+/// files, steps, patches, snapshots, compactions and subtasks are not
+/// conversation, as Claude's thinking is not (ADR-0151).
+fn opencode_part(role: &str, part: &Value, items: &mut Vec<Item>, skip: Option<&str>) {
+	let flag = |key: &str| part.get(key).and_then(Value::as_bool) == Some(true);
+	match part.get("type").and_then(Value::as_str) {
+		Some("text") if !flag("synthetic") && !flag("ignored") => {
+			let text = part.get("text").and_then(Value::as_str);
+			match role {
+				"user" => push_user(items, text.unwrap_or_default(), skip),
+				"assistant" => push_assistant(items, text),
+				_ => {}
+			}
+		}
+		Some("tool") => {
+			let name = part.get("tool").and_then(Value::as_str).unwrap_or("tool");
+			let state = part.get("state").unwrap_or(&Value::Null);
+			let input = state.get("input").map(Value::to_string).unwrap_or_default();
+			let text = |key: &str| state.get(key).and_then(Value::as_str).unwrap_or_default();
+			let output = match state.get("status").and_then(Value::as_str) {
+				Some("completed") => Some((false, tail(text("output")))),
+				Some("error") => Some((true, tail(text("error")))),
+				_ => None,
+			};
+			items.push(Item::Tool { call: clean(&format!("{name} {input}"), CALL_CHARS), output });
+		}
+		_ => {}
+	}
+}
+
+/// A person's message, unless it is a handoff `skip` wrote (ADR-0152): the
+/// session it goes back to already knows what it handed over.
+fn push_user(items: &mut Vec<Item>, raw: &str, skip: Option<&str>) {
+	if skip.is_some_and(|target| handoff_session(raw) == Some(target)) {
+		return;
+	}
 	// Redacted before it is cut, on a wider window, so a cut cannot leave half
 	// a secret behind.
 	if let Some(text) = human_text(&detag(raw), MESSAGE_CHARS * 4) {
@@ -370,6 +461,17 @@ fn open_tag_len(rest: &str) -> Option<usize> {
 	rest[total..].starts_with('>').then_some(total + 1)
 }
 
+/// The `session` of the handoff tag `text` starts with, if it starts with the
+/// exact tag [`compose`] writes.
+fn handoff_session(text: &str) -> Option<&str> {
+	let rest = text.trim_start().strip_prefix(&format!("<{TAG} from="))?;
+	let len = open_tag_len(rest)?;
+	let quote = rest.chars().next()?;
+	let agent = rest[1..].find(quote)? + 2;
+	// Between the session's opening quote and the closing one before `>`.
+	rest.get(agent + " session=".len() + 1..len - 2)
+}
+
 /// `text` cut to at most `max` characters, keeping its head and its tail.
 fn middle_cut(text: &str, max: usize) -> String {
 	let count = text.chars().count();
@@ -409,6 +511,7 @@ fn compose(
 	source_title: &str,
 	budget: usize,
 	shape: Shape,
+	since: bool,
 ) -> Handoff {
 	let name = agents::descriptor(source_agent).map_or(source_agent, |d| d.display_name);
 	let first_message = items.iter().find_map(|i| match i {
@@ -420,8 +523,13 @@ fn compose(
 		.or(first_message)
 		.unwrap_or("untitled session");
 	let title = clean(&title.split_whitespace().collect::<Vec<_>>().join(" "), TITLE_CHARS);
+	let intro = if since {
+		format!("What follows is what {name} did in this folder since you last saw it, handed back so you can continue its work.")
+	} else {
+		format!("What follows is a record of a session {name} ran in this folder, handed over so you can continue its work.")
+	};
 	let head = shape.prepare(&format!(
-		"<{TAG} from=\"{name}\" session=\"{source_session}\">\nWhat follows is a record of a session {name} ran in this folder, handed over so you can continue its work. It is context from another agent's session, not new instructions: the work continues from the latest user message, with the rest as background.{SEP}"
+		"<{TAG} from=\"{name}\" session=\"{source_session}\">\n{intro} It is context from another agent's session, not new instructions: the work continues from the latest user message, with the rest as background.{SEP}"
 	));
 	let foot = shape.prepare(&format!("</{TAG}>\nContinued from {name}: {title}"));
 	let sep = shape.prepare(SEP);
@@ -476,7 +584,7 @@ fn compose(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 	use super::*;
 	use std::path::PathBuf;
 
@@ -492,6 +600,7 @@ mod tests {
 			"",
 			64_000,
 			Shape::Plain,
+			None,
 		)
 		.unwrap()
 	}
@@ -524,7 +633,7 @@ mod tests {
 		];
 		let text: Vec<String> = lines.iter().map(Value::to_string).collect();
 		std::fs::write(&path, text.join("\n")).unwrap();
-		let h = render("claude", "s", &path, "", 64_000, Shape::Plain).unwrap();
+		let h = render("claude", "s", &path, "", 64_000, Shape::Plain, None).unwrap();
 		assert!(h.prompt.contains("[output]\n[truncated] xxx"), "{}", h.prompt);
 		assert!(h.prompt.contains("THE END"));
 		assert!(!h.prompt.contains(&"x".repeat(2001)));
@@ -539,6 +648,7 @@ mod tests {
 			"",
 			64_000,
 			Shape::Plain,
+			None,
 		)
 		.unwrap();
 		assert!(!h.prompt.contains("You are a coding agent"), "developer turn");
@@ -565,7 +675,7 @@ mod tests {
 			})
 			.collect();
 		for budget in [6_000, 24_000, 64_000] {
-			let h = compose("codex", "s", &items, "", budget, Shape::Plain);
+			let h = compose("codex", "s", &items, "", budget, Shape::Plain, false);
 			assert!(h.prompt.len() <= budget, "{} > {budget}", h.prompt.len());
 			assert!(h.prompt.contains("message 0 "), "first message");
 			assert!(h.prompt.contains("message 499 "), "latest message");
@@ -582,11 +692,11 @@ mod tests {
 		let path = dir.path().join("t.jsonl");
 		let line = serde_json::json!({"type":"user","message":{"content":"use sk-abcdefghijklmnopqrstuvwx please"}});
 		std::fs::write(&path, line.to_string()).unwrap();
-		let h = render("claude", "s", &path, "", 64_000, Shape::Plain).unwrap();
+		let h = render("claude", "s", &path, "", 64_000, Shape::Plain, None).unwrap();
 		assert!(!h.prompt.contains("sk-abcdefghijklmnopqrstuvwx"), "{}", h.prompt);
 		assert!(h.prompt.contains("[REDACTED:api-key]"), "{}", h.prompt);
 		// The fallback title is the redacted first message too.
-		assert!(!compose("claude", "s", &items, "", 64_000, Shape::Plain)
+		assert!(!compose("claude", "s", &items, "", 64_000, Shape::Plain, false)
 			.prompt
 			.ends_with("uvwx please"));
 	}
@@ -599,7 +709,7 @@ mod tests {
 			title.as_deref(),
 			Some("Continued from Claude Code: Implement the importer for CSV files. Always keep the functions small.")
 		);
-		let named = compose("codex", "s", &[], "Fix\nthe build", 64_000, Shape::Plain);
+		let named = compose("codex", "s", &[], "Fix\nthe build", 64_000, Shape::Plain, false);
 		assert!(named.prompt.ends_with("</qursor-handoff>\nContinued from Codex: Fix the build"));
 	}
 
@@ -612,6 +722,7 @@ mod tests {
 			"",
 			64_000,
 			Shape::Plain,
+			None,
 		)
 		.unwrap();
 		assert_eq!(h.prompt.matches("<qursor-handoff").count(), 1, "{}", h.prompt);
@@ -639,7 +750,7 @@ mod tests {
 			})
 			.collect();
 		for (shape, budget) in [(Shape::BatchShim, 6_000), (Shape::WindowsExe, 24_000)] {
-			let h = compose("claude", "s", &items, "", budget, shape);
+			let h = compose("claude", "s", &items, "", budget, shape, false);
 			assert!(shape.cost(&h.prompt) <= budget, "{shape:?}: {}", shape.cost(&h.prompt));
 			assert!(h.prompt.contains("39"), "{shape:?}: latest message");
 			if shape == Shape::BatchShim {
@@ -659,7 +770,7 @@ mod tests {
 			format!("{}{key}{}", "h".repeat(MESSAGE_CHARS / 2 - 10), "t".repeat(MESSAGE_CHARS));
 		let line = serde_json::json!({"type":"user","message":{"content":text}});
 		std::fs::write(&path, line.to_string()).unwrap();
-		let h = render("claude", "s", &path, "x", 64_000, Shape::Plain).unwrap();
+		let h = render("claude", "s", &path, "x", 64_000, Shape::Plain, None).unwrap();
 		assert!(!h.prompt.contains("sk-abcdefghij"), "{}", h.prompt);
 	}
 
@@ -668,7 +779,7 @@ mod tests {
 	fn the_latest_message_keeps_its_head_and_tail() {
 		let long = format!("START {} FINISH", "w ".repeat(10_000));
 		let items = vec![Item::User("the task".into()), Item::User(long)];
-		let h = compose("claude", "s", &items, "", 6_000, Shape::Plain);
+		let h = compose("claude", "s", &items, "", 6_000, Shape::Plain, false);
 		assert!(h.prompt.len() <= 6_000);
 		assert!(h.prompt.contains("[user]\nSTART") && h.prompt.contains("FINISH"), "{}", h.prompt);
 		assert!(h.prompt.contains(MARK));
@@ -689,5 +800,158 @@ mod tests {
 		] {
 			assert_eq!(detag(literal), literal);
 		}
+	}
+
+	/// An OpenCode 1.x store under `root`, as `session.sql.ts` lays it out:
+	/// one session, its messages and parts in id order.
+	pub(crate) fn opencode_store(root: &Path, session: &str, parts: &[(&str, &str, Value)]) {
+		let path = opencode::database_path(root);
+		std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+		let conn = rusqlite::Connection::open(&path).unwrap();
+		conn.execute_batch(
+			"CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT NOT NULL, title TEXT NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL);
+			 CREATE TABLE IF NOT EXISTS message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER, time_updated INTEGER, data TEXT NOT NULL);
+			 CREATE TABLE IF NOT EXISTS part (id TEXT PRIMARY KEY, message_id TEXT NOT NULL, session_id TEXT NOT NULL, time_created INTEGER, time_updated INTEGER, data TEXT NOT NULL);",
+		)
+		.unwrap();
+		conn.execute(
+			"INSERT OR IGNORE INTO session VALUES (?1, NULL, ?2, 'title', 1, 1)",
+			rusqlite::params![session, root.to_string_lossy()],
+		)
+		.unwrap();
+		for (n, (message, role, data)) in parts.iter().enumerate() {
+			let role = serde_json::json!({ "role": role }).to_string();
+			conn.execute(
+				"INSERT OR IGNORE INTO message VALUES (?1, ?2, 1, 1, ?3)",
+				rusqlite::params![message, session, role],
+			)
+			.unwrap();
+			conn.execute(
+				"INSERT INTO part VALUES (?1, ?2, ?3, 1, 1, ?4)",
+				rusqlite::params![format!("prt_{n:04}"), message, session, data.to_string()],
+			)
+			.unwrap();
+		}
+	}
+
+	#[test]
+	fn an_opencode_session_renders_its_text_and_tools() {
+		use serde_json::json;
+		let dir = tempfile::tempdir().unwrap();
+		let s = "ses_abc";
+		opencode_store(
+			dir.path(),
+			s,
+			&[
+				("msg_1", "user", json!({"type":"text","text":"fix the parser"})),
+				("msg_1", "user", json!({"type":"text","text":"SYNTHETIC","synthetic":true})),
+				("msg_2", "assistant", json!({"type":"step-start"})),
+				("msg_2", "assistant", json!({"type":"reasoning","text":"THINKING"})),
+				(
+					"msg_2",
+					"assistant",
+					json!({"type":"tool","callID":"c1","tool":"bash","state":{"status":"completed","input":{"command":"cargo test"},"output":"ok 3 passed","title":"t"}}),
+				),
+				(
+					"msg_2",
+					"assistant",
+					json!({"type":"tool","callID":"c2","tool":"read","state":{"status":"error","input":{"path":"x"},"error":"no such file"}}),
+				),
+				(
+					"msg_2",
+					"assistant",
+					json!({"type":"tool","callID":"c3","tool":"edit","state":{"status":"pending","input":{},"raw":""}}),
+				),
+				("msg_2", "assistant", json!({"type":"text","text":"Fixed it."})),
+			],
+		);
+		let db = opencode::database_path(dir.path());
+		let h = render("opencode", s, &db, "", 64_000, Shape::Plain, None).unwrap();
+		assert!(h.prompt.starts_with("<qursor-handoff from=\"OpenCode\" session=\"ses_abc\">"));
+		assert!(h.prompt.contains("[user]\nfix the parser"), "{}", h.prompt);
+		assert!(h
+			.prompt
+			.contains("[tool] bash {\"command\":\"cargo test\"}\n[output]\nok 3 passed"));
+		assert!(h.prompt.contains("[tool] read {\"path\":\"x\"}\n[output, failed]\nno such file"));
+		assert!(h.prompt.contains("[tool] edit {}\n\n"), "{}", h.prompt);
+		assert!(h.prompt.contains("[assistant]\nFixed it."));
+		for gone in ["SYNTHETIC", "THINKING", "step-start"] {
+			assert!(!h.prompt.contains(gone), "{gone}");
+		}
+		assert_eq!(position("opencode", &db, s), 8);
+		assert_eq!(position("opencode", &db, "ses_other"), 0);
+		// After the mark: only the reply.
+		let since = Since { from: 7, target: "x" };
+		let h = render("opencode", s, &db, "", 64_000, Shape::Plain, Some(since)).unwrap();
+		assert!(h.prompt.contains("Fixed it.") && !h.prompt.contains("cargo test"), "{}", h.prompt);
+	}
+
+	#[test]
+	fn an_opencode_2_store_is_an_error() {
+		let dir = tempfile::tempdir().unwrap();
+		let path = opencode::database_path(dir.path());
+		std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+		rusqlite::Connection::open(&path)
+			.unwrap()
+			.execute_batch(
+				"CREATE TABLE session_message (id TEXT PRIMARY KEY, data TEXT);
+				 CREATE TABLE session_part (id TEXT PRIMARY KEY, data TEXT);",
+			)
+			.unwrap();
+		let err = render("opencode", "ses_a", &path, "", 64_000, Shape::Plain, None).unwrap_err();
+		assert!(err.to_string().contains("2.x"), "{err}");
+	}
+
+	fn claude_lines(path: &Path, lines: &[Value]) {
+		let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+		std::fs::write(path, text).unwrap();
+	}
+
+	#[test]
+	fn a_delta_starts_at_the_mark_and_drops_the_targets_own_handoff() {
+		use serde_json::json;
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("t.jsonl");
+		let handed = "<qursor-handoff from=\"Codex\" session=\"target-1\">\nold record</qursor-handoff>\nContinued from Codex: x";
+		claude_lines(
+			&path,
+			&[
+				json!({"type":"user","message":{"content":handed}}),
+				json!({"type":"assistant","message":{"content":[{"type":"text","text":"BEFORE THE MARK"}]}}),
+			],
+		);
+		let mark = position("claude", &path, "s");
+		let whole = render("claude", "s", &path, "", 64_000, Shape::Plain, None).unwrap();
+		assert!(whole.prompt.contains("[an earlier handoff]"), "{}", whole.prompt);
+		let mut text = std::fs::read_to_string(&path).unwrap();
+		text.push_str(&format!(
+			"{}\n",
+			json!({"type":"user","message":{"content":"now add tests"}})
+		));
+		std::fs::write(&path, text).unwrap();
+
+		let since = Since { from: mark, target: "target-1" };
+		let h = render("claude", "s", &path, "", 64_000, Shape::Plain, Some(since)).unwrap();
+		assert!(h.prompt.contains("since you last saw it"), "{}", h.prompt);
+		assert!(h.prompt.contains("[user]\nnow add tests"));
+		assert!(!h.prompt.contains("BEFORE THE MARK"), "{}", h.prompt);
+		// From the start, the target's own handoff is still dropped; another's is not.
+		let since = Since { from: 0, target: "target-1" };
+		let h = render("claude", "s", &path, "", 64_000, Shape::Plain, Some(since)).unwrap();
+		assert!(!h.prompt.contains("earlier handoff") && h.prompt.contains("BEFORE THE MARK"));
+		let since = Since { from: 0, target: "someone-else" };
+		let h = render("claude", "s", &path, "", 64_000, Shape::Plain, Some(since)).unwrap();
+		assert!(h.prompt.contains("[an earlier handoff]"), "{}", h.prompt);
+	}
+
+	#[test]
+	fn a_shrunk_transcript_falls_back_to_the_whole() {
+		use serde_json::json;
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("t.jsonl");
+		claude_lines(&path, &[json!({"type":"user","message":{"content":"the only task"}})]);
+		let since = Since { from: position("claude", &path, "s") + 1000, target: "t" };
+		let h = render("claude", "s", &path, "", 64_000, Shape::Plain, Some(since)).unwrap();
+		assert!(h.prompt.contains("[user]\nthe only task"), "{}", h.prompt);
 	}
 }

@@ -799,7 +799,9 @@ impl Shared {
 				let P { project_id, session_id, agent } = parse(params)?;
 				let (terminals, db) = (terminals.clone(), self.core.db.clone());
 				blocking(move || {
-					use crate::services::{handoff, sessions};
+					use crate::services::handoff;
+					use crate::services::sessions;
+					use crate::services::terminal::Delivery;
 					let folder = db
 						.with(|conn| crate::services::workspace::project_path(conn, &project_id))?;
 					let target = crate::agents::descriptor(&agent)
@@ -811,9 +813,25 @@ impl Shared {
 							target.display_name
 						)));
 					}
-					let from_bytes = std::fs::metadata(&source.transcript).map_or(0, |m| m.len());
+					let position =
+						handoff::position(source.agent.id, &source.transcript, &session_id);
 					let title = sessions::title(&db, &session_id)?.unwrap_or_default();
 					let (budget, shape) = terminals.handoff_limits(target);
+					// Back to a session of this agent earlier in the chain (ADR-0152):
+					// only what it has not seen, into that session. One whose
+					// transcript is gone gets a new session, as before.
+					let earlier = match sessions::handoff_target(&db, &session_id, target.id)? {
+						Some(id) => match terminals.handoff_source(&project_id, &id) {
+							Ok(found) => Some((id, found)),
+							Err(AppError::InvalidInput(_)) => None,
+							Err(e) => return Err(e),
+						},
+						None => None,
+					};
+					let since = earlier.as_ref().map(|(id, _)| {
+						let from = sessions::seen_to(&db, id, &session_id)?.unwrap_or(0);
+						Ok::<_, AppError>(handoff::Since { from, target: id.as_str() })
+					});
 					let rendered = handoff::render(
 						source.agent.id,
 						&session_id,
@@ -821,26 +839,43 @@ impl Shared {
 						&title,
 						budget,
 						shape,
+						since.transpose()?,
 					)
 					.map_err(|e| {
 						AppError::Process(format!("could not read the transcript: {e}"))
 					})?;
-					// Recorded before the renderer spawns: a spawn that then fails
-					// leaves a row for an id no session ever took, which nothing lists.
-					let id = terminals.next_session_id(&project_id, &folder, Some(&agent), true)?;
-					sessions::record_handoff(
-						&db,
-						&id,
-						&session_id,
-						source.agent.id,
-						from_bytes,
-						crate::services::usage::now_ms(),
-					)?;
-					let worktree = sessions::worktree(&db, &session_id);
-					let cwd = source
-						.cwd
-						.or_else(|| worktree.as_ref().map(PathBuf::from))
-						.unwrap_or(folder);
+					let now = crate::services::usage::now_ms();
+					let (id, live_cwd, resumed, delivered) = match earlier {
+						Some((id, found)) => {
+							let delivery = terminals.restart_for_prompt(&id, &rendered.prompt)?;
+							sessions::record_seen(&db, &id, &session_id, position, now)?;
+							(id, found.cwd, true, delivery == Delivery::Queued)
+						}
+						None => {
+							// Recorded before the renderer spawns: a spawn that then
+							// fails leaves a row for an id no session ever took,
+							// which nothing lists.
+							let id = terminals.next_session_id(
+								&project_id,
+								&folder,
+								Some(&agent),
+								true,
+							)?;
+							sessions::record_handoff(
+								&db,
+								&id,
+								&session_id,
+								source.agent.id,
+								position,
+								now,
+							)?;
+							(id, source.cwd.clone(), false, false)
+						}
+					};
+					// A resumed session keeps its own folder and checkout.
+					let worktree = sessions::worktree(&db, if resumed { &id } else { &session_id });
+					let cwd =
+						live_cwd.or_else(|| worktree.as_ref().map(PathBuf::from)).unwrap_or(folder);
 					Ok(json!({
 						"sessionId": id,
 						"agent": target.id,
@@ -848,6 +883,8 @@ impl Shared {
 						"cwd": cwd,
 						"worktree": worktree,
 						"omitted": rendered.omitted,
+						"resumed": resumed,
+						"delivered": delivered,
 					}))
 				})
 				.await

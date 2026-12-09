@@ -91,8 +91,12 @@ pub fn database_path(root: &Path) -> PathBuf {
 }
 
 fn open(root: &Path) -> rusqlite::Result<Connection> {
+	open_database(&database_path(root))
+}
+
+fn open_database(path: &Path) -> rusqlite::Result<Connection> {
 	let connection = Connection::open_with_flags(
-		database_path(root),
+		path,
 		OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
 	)?;
 	connection.busy_timeout(Duration::from_millis(250))?;
@@ -150,6 +154,63 @@ pub fn session_directory(root: &Path, id: &str) -> Option<String> {
 		.optional()
 		.ok()
 		.flatten()
+}
+
+/// A session's message parts after `after_rowid`, oldest first: each with the
+/// role of its message and its `data` JSON, for a handoff (F53, ADR-0151).
+/// `database` is [`database_path`]. Read-only, like [`sessions`]; the 2.x
+/// store (`session_message`, `session_part`) is refused, as [`supports_version`]
+/// refuses its CLI.
+pub fn transcript_parts(
+	database: &Path,
+	session: &str,
+	after_rowid: i64,
+) -> rusqlite::Result<Vec<(String, Value)>> {
+	let connection = open_v1(database)?;
+	let mut stmt = connection.prepare(
+		"SELECT json_extract(m.data, '$.role'), p.data
+		 FROM part p JOIN message m ON m.id = p.message_id
+		 WHERE p.session_id = ?1 AND p.rowid > ?2
+		 ORDER BY m.id, p.id",
+	)?;
+	let rows = stmt.query_map(rusqlite::params![session, after_rowid], |r| {
+		Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?))
+	})?;
+	let mut parts = Vec::new();
+	for row in rows {
+		let (role, data) = row?;
+		// A part that is not JSON is skipped, as a transcript line is.
+		if let Ok(data) = serde_json::from_str(&data) {
+			parts.push((role.unwrap_or_default(), data));
+		}
+	}
+	Ok(parts)
+}
+
+/// How far a session's transcript reaches: its newest part's rowid, 0 for none.
+/// What a later delta starts after (ADR-0152).
+pub fn position(database: &Path, session: &str) -> rusqlite::Result<i64> {
+	open_v1(database)?.query_row(
+		"SELECT COALESCE(MAX(rowid), 0) FROM part WHERE session_id = ?1",
+		[session],
+		|r| r.get(0),
+	)
+}
+
+fn open_v1(database: &Path) -> rusqlite::Result<Connection> {
+	let connection = open_database(database)?;
+	let v2: bool = connection.query_row(
+		"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'session_message')",
+		[],
+		|r| r.get(0),
+	)?;
+	if v2 {
+		return Err(rusqlite::Error::SqliteFailure(
+			rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ERROR),
+			Some("an OpenCode 2.x store, which Qursor does not read".into()),
+		));
+	}
+	Ok(connection)
 }
 
 pub const SESSION_SIGNAL_ENV: &str = "QURSOR_OPENCODE_SESSION_SIGNAL";
