@@ -82,6 +82,8 @@ su Windows e macOS ([15](15-poc-results.md) § "Cosa non è stato provato").
 | [16](16-open-questions.md) | Decisioni aperte |
 | [17](17-handoff.md) | Handoff: stato, come provare, prossimi passi |
 | [18](18-phone-app-proposal.md) | App per telefono: proposta, da decidere |
+| [19](19-phone-app-orca-style.md) | App per telefono come Orca: proposta rivista |
+| [20](20-orca-or-qursor.md) | Passare a Orca o tenere Qursor: raccomandazione |
 
 Convenzione di lingua: i documenti di decisione sono in italiano; i rapporti di
 analisi (01-05, 06a, 11a) restano in inglese, con una sintesi italiana in
