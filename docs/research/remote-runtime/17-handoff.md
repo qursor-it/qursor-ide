@@ -82,7 +82,7 @@ Il gate completo è in `AGENTS.md`. In più, per questo lavoro:
    [14](14-poc-plan.md).
 2. Il primo tag `v*`, solo con il permesso del proprietario.
 3. La PR `develop` → `main`, solo con il permesso del proprietario.
-4. Da decidere: un'app per telefono, proposta in [18](18-phone-app-proposal.md) (vedi anche [04](04-orca-analysis.md) §5 e
+4. Da decidere: un'app per telefono, proposta in [18](18-phone-app-proposal.md), rivista come Orca in [19](19-phone-app-orca-style.md); Orca o Qursor in [20](20-orca-or-qursor.md) (vedi anche [04](04-orca-analysis.md) §5 e
    [03](03-t3-code-analysis.md)).
 
 ## Regole di lavoro usate
