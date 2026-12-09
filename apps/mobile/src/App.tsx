@@ -1,6 +1,6 @@
 import type { TerminalStatusDto } from '@factorai/types';
 import { useEffect, useState } from 'react';
-import type { PairedHost } from './lib/bridge';
+import { bridge, type PairedHost } from './lib/bridge';
 import { Device } from './screens/Device';
 import { Host } from './screens/Host';
 import { Hosts } from './screens/Hosts';
@@ -9,7 +9,7 @@ import { Terminal } from './screens/Terminal';
 
 type Screen =
 	| { name: 'hosts' }
-	| { name: 'pair' }
+	| { name: 'pair'; link?: string }
 	| { name: 'host'; host: PairedHost }
 	| { name: 'terminal'; host: PairedHost; terminal: TerminalStatusDto }
 	| { name: 'device'; host: PairedHost };
@@ -23,6 +23,16 @@ const depthOf = (state: unknown) => (state as { depth?: number } | null)?.depth 
  *  gesture pops one rather than closing the app. */
 export function App() {
 	const [stack, setStack] = useState<Screen[]>([{ name: 'hosts' }]);
+	// A pairing link the system opened the app with goes to Pair, filled in.
+	useEffect(
+		() =>
+			bridge.links((link) => {
+				if (!link.startsWith('locus://pair')) return;
+				history.pushState({ depth: 1 }, '');
+				setStack([{ name: 'hosts' }, { name: 'pair', link }]);
+			}),
+		[],
+	);
 	useEffect(() => {
 		const moved = (e: PopStateEvent) => setStack((s) => s.slice(0, depthOf(e.state) + 1));
 		window.addEventListener('popstate', moved);
@@ -42,7 +52,12 @@ export function App() {
 			return <Hosts go={go} />;
 		case 'pair':
 			return (
-				<Pair back={back} done={(host) => setStack([{ name: 'hosts' }, { name: 'host', host }])} />
+				<Pair
+					key={screen.link}
+					link={screen.link}
+					back={back}
+					done={(host) => setStack([{ name: 'hosts' }, { name: 'host', host }])}
+				/>
 			);
 		case 'host':
 			return <Host host={screen.host} go={go} back={back} />;

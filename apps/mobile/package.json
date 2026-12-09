@@ -17,6 +17,8 @@
 		"@factorai/types": "workspace:*",
 		"@factorai/ui": "workspace:*",
 		"@tauri-apps/api": "2.11.0",
+		"@tauri-apps/plugin-barcode-scanner": "2.5.3",
+		"@tauri-apps/plugin-deep-link": "2.6.3",
 		"@xterm/xterm": "5.5.0",
 		"lucide-react": "1.7.0",
 		"react": "19.2.4",

@@ -11,6 +11,10 @@ interface LocusMock {
 	calls?: Record<string, Record<string, unknown>>;
 	/** What each terminal shows on attach. */
 	screens?: Record<string, string>;
+	/** What a scan reads; absent, the phone has no scanner. */
+	scan?: string;
+	/** The link the app is opened with. */
+	link?: string;
 }
 
 declare global {
@@ -62,6 +66,15 @@ export function mockBridge(): Bridge {
 			return host;
 		},
 		cancelPair: () => undefined,
+		scan: mock().scan === undefined ? undefined : async () => mock().scan ?? '',
+		links(cb) {
+			const link = mock().link;
+			let live = true;
+			if (link) queueMicrotask(() => live && cb(link));
+			return () => {
+				live = false;
+			};
+		},
 		client(hostId) {
 			let client = clients.get(hostId);
 			if (!client) clients.set(hostId, (client = mockClient(hostId, mock())));

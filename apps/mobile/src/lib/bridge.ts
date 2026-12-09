@@ -25,6 +25,11 @@ export interface Bridge {
 	pair(link: string, deviceName: string): Promise<PairedHost>;
 	/** Gives up a pairing that waits for the desk; its code is spent. */
 	cancelPair(): void;
+	/** Scans the desk's QR code for its link; absent where there is no camera. */
+	scan?: () => Promise<string>;
+	/** Each `locus://pair` link the system opens the app with, the one it was
+	 *  started with first. */
+	links(cb: (link: string) => void): () => void;
 	/** One session per host, kept while the app runs. */
 	client(hostId: string): CoreClient;
 	/** Forgets the host here, after `device.revokeSelf` there. */
