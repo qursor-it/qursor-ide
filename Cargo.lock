@@ -3068,8 +3068,19 @@ dependencies = [
 name = "locus"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "getrandom 0.4.2",
+ "locus-client",
+ "qursor-core",
+ "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
+ "tempfile",
+ "thiserror 1.0.69",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

@@ -61,6 +61,7 @@ export function mockBridge(): Bridge {
 			mock().hosts = [...(mock().hosts ?? []).filter((h) => h.hostId !== host.hostId), host];
 			return host;
 		},
+		cancelPair: () => undefined,
 		client(hostId) {
 			let client = clients.get(hostId);
 			if (!client) clients.set(hostId, (client = mockClient(hostId, mock())));
