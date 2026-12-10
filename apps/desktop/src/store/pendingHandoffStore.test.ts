@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	CONFLICT_RETRY_MS,
 	retryAfterConflict,
+	runChosenHandoff,
 	runPendingHandoff,
 	usePendingHandoffStore,
 } from './pendingHandoffStore';
@@ -38,6 +39,40 @@ describe('pending hand-off (F53, ADR-0153)', () => {
 			}),
 		).rejects.toBe(err);
 		expect(pending().s1).toBe('claude');
+	});
+
+	describe('a choice made at the turn end (F53)', () => {
+		const conflict = { kind: 'Conflict', message: 'Claude Code is still working' };
+
+		it('waits when the core refuses it with a Conflict', async () => {
+			await expect(
+				runChosenHandoff('s1', 'codex', async () => {
+					throw conflict;
+				}),
+			).rejects.toBe(conflict);
+			expect(pending().s1).toBe('codex');
+		});
+
+		it('does not replace another wish', async () => {
+			usePendingHandoffStore.getState().set('s1', 'opencode');
+			await expect(
+				runChosenHandoff('s1', 'codex', async () => {
+					throw conflict;
+				}),
+			).rejects.toBe(conflict);
+			expect(pending().s1).toBe('opencode');
+		});
+
+		it('keeps nothing on another error or on success', async () => {
+			const other = { kind: 'InvalidInput', message: 'no transcript' };
+			await expect(
+				runChosenHandoff('s1', 'codex', async () => {
+					throw other;
+				}),
+			).rejects.toBe(other);
+			await runChosenHandoff('s1', 'codex', async () => undefined);
+			expect(pending().s1).toBeUndefined();
+		});
 	});
 
 	describe('retry after a Conflict', () => {

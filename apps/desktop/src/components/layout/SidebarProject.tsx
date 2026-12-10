@@ -38,6 +38,7 @@ import { useSetSessionPinned } from '@hooks/useSetSessionPinned';
 import { useSessionMarks } from '@hooks/useSessionMarks';
 import {
 	retryAfterConflict,
+	runChosenHandoff,
 	runPendingHandoff,
 	turnEnded,
 	usePendingHandoffStore,
@@ -915,7 +916,10 @@ function SessionRow({
 		const pending = usePendingHandoffStore.getState();
 		if (pendingAgent === agent) pending.cancel(session.id);
 		else if (working) pending.set(session.id, agent);
-		else void withContinuing(() => continueWith(session.id, agent));
+		else
+			void withContinuing(() =>
+				runChosenHandoff(session.id, agent, (a) => continueWith(session.id, a)),
+			);
 	}
 
 	// Each status change of this session; the store makes it fire once. On mount
