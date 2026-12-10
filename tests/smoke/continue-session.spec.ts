@@ -275,6 +275,30 @@ test.describe('continue a session with another agent', () => {
 		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
 	});
 
+	test('@smoke a choice the core refuses as busy waits and retries', async ({ page }) => {
+		await page.clock.install();
+		const busy = 'Claude Code has background shells or loops running; continue when they end';
+		await installMockBridge(page, {
+			...fixture(),
+			liveTerminals: [{ ...working(), status: 'waiting_input' as const }],
+			handoffFails: { kind: 'Conflict', message: busy },
+		});
+		await openRowMenu(page);
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		await page.getByTestId(`continue-session-${SESSION_ID}-codex`).click();
+
+		const alert = page.getByRole('alert').filter({ hasText: 'Could not continue' });
+		await expect(alert).toContainText('background shells');
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toBeVisible();
+
+		await page.evaluate(() => {
+			delete window.__FACTORAI_TEST__!.handoffFails;
+		});
+		await page.clock.fastForward(15_000);
+		await expect.poll(async () => (await calls(page, 'session_handoff')).length).toBe(2);
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
+	});
+
 	test('@smoke dismissing a refused waiting hand-off cancels it', async ({ page }) => {
 		await page.clock.install();
 		await installMockBridge(page, {
