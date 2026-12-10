@@ -505,6 +505,15 @@ fn strip_context_tags(text: &str) -> String {
 				break;
 			};
 			out.replace_range(start..after + rel + close.len(), "");
+			// Flattened for a `.cmd` shim (ADR-0150 §3), the title line comes
+			// after a ` // ` that stands for the line break.
+			if tag == "qursor-handoff" {
+				let rest = &out[start..];
+				if let Some(title) = rest.trim_start().strip_prefix("//") {
+					let cut = rest.len() - title.trim_start().len();
+					out.replace_range(start..start + cut, "");
+				}
+			}
 			from = start;
 		}
 	}
@@ -693,6 +702,8 @@ mod tests {
 	fn title_display_strips_a_handoff_block() {
 		let text = "<qursor-handoff from=\"Codex\" session=\"x\">\n[user]\nfix it\n</qursor-handoff>\nContinued from Codex: fix it";
 		assert_eq!(title_display(text).as_deref(), Some("Continued from Codex: fix it"));
+		let flat = crate::services::handoff::one_line(text);
+		assert_eq!(title_display(&flat).as_deref(), Some("Continued from Codex: fix it"));
 		let other = "<qursor-handoffs>a</qursor-handoffs> b";
 		assert_eq!(title_display(other).as_deref(), Some(other));
 	}

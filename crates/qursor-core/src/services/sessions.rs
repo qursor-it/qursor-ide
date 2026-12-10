@@ -1,10 +1,15 @@
 //! Reads and writes of a session's own rows that something outside the command
 //! layer needs.
 //!
-//! Both callers are `TerminalManager`, and both exist for the same reason
-//! `settings::claude_binary_override` does: the manager needs a database it
-//! should not hold, so it takes callbacks and these are what they close over.
-//! See its `session_cwd` and `session_worktree` fields.
+//! `TerminalManager` reads a session's cwd and worktree through callbacks that
+//! close over these, for the reason `settings::claude_binary_override` exists:
+//! the manager needs a database it should not hold. See its `session_cwd` and
+//! `session_worktree` fields.
+//!
+//! The server calls the rest directly. `session.handoff` reads titles, earlier
+//! targets and seen positions, records handoffs, and holds a [`PendingSeen`]
+//! that the spawn commits once it succeeds (F53, ADR-0152); the wiring adopts a
+//! provisional session's rows when the agent names the real one.
 
 use std::path::PathBuf;
 

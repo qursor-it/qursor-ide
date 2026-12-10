@@ -2208,9 +2208,20 @@ impl TerminalManager {
 			|| AppError::InvalidInput("this session has no transcript to hand over".into());
 		if let Some(h) = live {
 			let agent = h.agent.unwrap_or_else(claude_desc);
-			if *h.status.lock() == TerminalStatus::Working || h.hooks.lock().open_request {
+			// The rule `restart_for_prompt` holds a target to: background work
+			// (Claude's `busy`) is part of the turn, or the summary misses it.
+			let hooks = *h.hooks.lock();
+			if *h.status.lock() == TerminalStatus::Working || hooks.open_request {
 				return Err(AppError::Conflict(format!(
 					"{} is still working; continue when its turn ends",
+					agent.display_name
+				)));
+			}
+			// Said apart: the session looks idle, and a dev server or a loop may
+			// never end by itself.
+			if agent.id == agents::CLAUDE && hooks.busy {
+				return Err(AppError::Conflict(format!(
+					"{} has background shells or loops running; continue when they end",
 					agent.display_name
 				)));
 			}
@@ -6158,6 +6169,14 @@ mod tests {
 		mgr.terminals.get(&id).unwrap().hooks.lock().open_request = false;
 		*mgr.terminals.get(&id).unwrap().status.lock() = TerminalStatus::Working;
 		assert!(busy(&mgr));
+		*mgr.terminals.get(&id).unwrap().status.lock() = TerminalStatus::WaitingInput;
+		// A background shell or cron: the turn ended, the work did not.
+		mgr.terminals.get(&id).unwrap().hooks.lock().busy = true;
+		assert!(
+			matches!(mgr.handoff_source("p", &sid), Err(AppError::Conflict(m)) if m == "Claude Code has background shells or loops running; continue when they end")
+		);
+		mgr.terminals.get(&id).unwrap().hooks.lock().busy = false;
+		assert!(!busy(&mgr));
 		mgr.kill(&id).unwrap();
 	}
 

@@ -691,4 +691,73 @@ mod windows_tests {
 			args.iter().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>()
 		);
 	}
+
+	/// A Node CLI that writes its arguments to `argv.json` beside it.
+	fn argv_writer(dir: &Path) -> PathBuf {
+		let script = dir.join("node_modules").join("fake").join("cli.js");
+		std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+		std::fs::write(
+			&script,
+			"require('fs').writeFileSync(require('path').join(__dirname, '..', '..', 'argv.json'), JSON.stringify(process.argv.slice(2)))",
+		)
+		.unwrap();
+		script
+	}
+
+	fn run_and_read(program: OsString, launched: Vec<OsString>, dir: &Path) -> Vec<String> {
+		let output = Command::new(program).args(launched).output().unwrap();
+		assert!(
+			output.status.success(),
+			"launch failed: stdout={} stderr={}",
+			String::from_utf8_lossy(&output.stdout),
+			String::from_utf8_lossy(&output.stderr)
+		);
+		serde_json::from_slice(&std::fs::read(dir.join("argv.json")).unwrap()).unwrap()
+	}
+
+	/// A handoff text with characters a command line mangles. The `.cmd` test
+	/// flattens it first, so `"` and `%` reach that shim already replaced.
+	fn hostile(budget: usize) -> String {
+		let unit = "line \"quoted\" C:\\path\\ & | < > ^ ! %PATH% `x` Zoë 東京\n";
+		unit.repeat(budget / unit.len() + 1)
+	}
+
+	/// ADR-0150 §3 on a real `cmd.exe`: a handoff flattened to its 6,000 bytes
+	/// reaches a CLI behind npm's own `.cmd` shim (Codex's) whole, as one value.
+	#[test]
+	fn a_handoff_at_its_budget_reaches_an_npm_shim_intact() {
+		let _spawn = crate::test_support::spawn_lock();
+		let dir = tempfile::TempDir::new().unwrap();
+		argv_writer(dir.path());
+		let shim = dir.path().join("fake cli.cmd");
+		std::fs::write(
+			&shim,
+			"@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n) ELSE (\r\n  SET \"_prog=node\"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\fake\\cli.js\" %*\r\n",
+		)
+		.unwrap();
+		let mut prompt = crate::services::handoff::one_line(&hostile(6_000));
+		prompt.truncate(prompt.char_indices().take_while(|(i, _)| *i < 6_000).last().unwrap().0);
+		let args = [OsString::from("--flag"), OsString::from(&prompt)];
+		let (program, launched) = launch_command(&shim, &args).unwrap();
+		let got = run_and_read(program, launched, dir.path());
+		assert_eq!(got, ["--flag".to_string(), prompt]);
+	}
+
+	/// The `.exe` budget: 24,000 bytes, line breaks, quotes and backslashes,
+	/// as one argument of a native CLI.
+	#[test]
+	fn a_handoff_at_its_budget_reaches_an_exe_intact() {
+		let _spawn = crate::test_support::spawn_lock();
+		let dir = tempfile::TempDir::new().unwrap();
+		let script = argv_writer(dir.path());
+		let mut prompt = hostile(24_000);
+		// What `Shape::WindowsExe` charges: one more byte per `"` or `\`.
+		while prompt.len() + prompt.bytes().filter(|b| matches!(b, b'"' | b'\\')).count() > 24_000 {
+			prompt.pop();
+		}
+		let args = [script.into_os_string(), OsString::from(&prompt)];
+		let (program, launched) = launch_command(Path::new("node.exe"), &args).unwrap();
+		let got = run_and_read(program, launched, dir.path());
+		assert_eq!(got, [prompt]);
+	}
 }

@@ -158,8 +158,8 @@ pub fn session_directory(root: &Path, id: &str) -> Option<String> {
 
 /// A session's message parts after `after_rowid`, oldest first: each with the
 /// role of its message and its `data` JSON, for a handoff (F53, ADR-0151).
-/// `database` is [`database_path`]. Read-only, like [`sessions`]; the 2.x
-/// store (`session_message`, `session_part`) is refused, as [`supports_version`]
+/// `database` is [`database_path`]. Read-only, like [`sessions`]; a 2.x store
+/// (one whose `session_message` has rows) is refused, as [`supports_version`]
 /// refuses its CLI.
 pub fn transcript_parts(
 	database: &Path,
@@ -197,18 +197,36 @@ pub fn position(database: &Path, session: &str) -> rusqlite::Result<i64> {
 	)
 }
 
+/// The 1.x tables, unless the store is 2.x. 1.18 creates the 2.x tables empty
+/// and still writes `message` and `part`, so rows decide, not tables: a 2.x
+/// store may keep its migrated 1.x tables, which stop changing (ADR-0154).
 fn open_v1(database: &Path) -> rusqlite::Result<Connection> {
 	let connection = open_database(database)?;
-	let v2: bool = connection.query_row(
-		"SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'session_message')",
-		[],
-		|r| r.get(0),
-	)?;
-	if v2 {
-		return Err(rusqlite::Error::SqliteFailure(
+	let tables = |names: &str| -> rusqlite::Result<i64> {
+		connection.query_row(
+			&format!(
+				"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ({names})"
+			),
+			[],
+			|r| r.get(0),
+		)
+	};
+	let v1 = tables("'message', 'part'")? == 2;
+	let v2 = tables("'session_message'")? == 1;
+	let v2_used = v2
+		&& connection
+			.query_row("SELECT EXISTS(SELECT 1 FROM session_message)", [], |r| r.get(0))?;
+	let refuse = |why: &str| {
+		Err(rusqlite::Error::SqliteFailure(
 			rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ERROR),
-			Some("an OpenCode 2.x store, which Qursor does not read".into()),
-		));
+			Some(why.into()),
+		))
+	};
+	if v2_used || (v2 && !v1) {
+		return refuse("an OpenCode 2.x store, which Qursor does not read");
+	}
+	if !v1 {
+		return refuse("an OpenCode store without its message tables");
 	}
 	Ok(connection)
 }

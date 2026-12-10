@@ -16,6 +16,7 @@ import { queryKeys } from '@lib/queryKeys';
 import { showErrorNotice } from '@lib/errorNotice';
 import { formatError, isAppError } from '@lib/errors';
 import { cmd, events } from '@lib/tauri';
+import { usePendingHandoffStore } from '@store/pendingHandoffStore';
 import { useTerminalStore } from '@store/terminalStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
@@ -88,6 +89,9 @@ export function AgentSessionStarts() {
 					const terminals = useTerminalStore.getState();
 					const here = router.state.location.pathname;
 					for (const { sessionId, parentSessionId } of retired) {
+						// A finished delegate takes no more turns (F50), so a
+						// Continue-with waiting for one would never fire.
+						usePendingHandoffStore.getState().cancel(sessionId);
 						if (!terminals.tabs.some((t) => t.sessionId === sessionId)) continue;
 						terminals.detach(sessionId);
 						disposeTerminal(sessionId);

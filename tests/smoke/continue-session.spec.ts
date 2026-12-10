@@ -174,6 +174,56 @@ test.describe('continue a session with another agent', () => {
 		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
 		// Fired while the user was elsewhere: the view stays where they are.
 		await expect(page).not.toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
+		// ...but the target still starts, headless, and its row shows it.
+		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(1);
+		const opts = (await calls(page, 'terminal_spawn'))[0]?.args?.opts as object;
+		expect(opts).toMatchObject({
+			sessionId: NEW_ID,
+			initialPrompt: PROMPT,
+			agent: 'codex',
+			cwd: '/home/alice/code/foo',
+		});
+		await expect(
+			page.getByTestId(`sidebar-sessions-${FOO_ID}`).locator(`a[href$="/sessions/${NEW_ID}"]`),
+		).toBeVisible();
+	});
+
+	test('@smoke a waiting hand-off back to an earlier session restarts it in the background', async ({
+		page,
+	}) => {
+		await installMockBridge(page, {
+			...withEarlier(fixture(), { resumed: true, delivered: false }),
+			liveTerminals: [working()],
+		});
+		await queueCodex(page);
+		await setStatus(page, 'waiting_input');
+
+		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(1);
+		const opts = (await calls(page, 'terminal_spawn'))[0]?.args?.opts as object;
+		expect(opts).toMatchObject({ sessionId: EARLIER_ID, initialPrompt: PROMPT });
+		await expect(page).not.toHaveURL(new RegExp(`/sessions/${EARLIER_ID}`));
+	});
+
+	test('@smoke a waiting hand-off from a worktree pins the checkout and spawns in it', async ({
+		page,
+	}) => {
+		const wt = '/home/alice/code/foo-wt';
+		const base = fixture();
+		await installMockBridge(page, {
+			...base,
+			liveTerminals: [working()],
+			handoff: { ...base.handoff!, cwd: wt, worktree: `${wt}/` },
+		});
+		await queueCodex(page);
+		await setStatus(page, 'waiting_input');
+
+		await expect
+			.poll(async () => (await calls(page, 'set_session_worktree'))[0]?.args)
+			.toMatchObject({ sessionId: NEW_ID, path: `${wt}/` });
+		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBe(1);
+		const opts = (await calls(page, 'terminal_spawn'))[0]?.args?.opts as { cwd?: string };
+		expect(opts.cwd).toBe(wt);
+		await expect(page).not.toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
 	});
 
 	test('@smoke a waiting hand-off goes there if the user is still on the source', async ({
@@ -222,6 +272,30 @@ test.describe('continue a session with another agent', () => {
 		await page.clock.fastForward(15_000);
 		await expect.poll(async () => (await calls(page, 'session_handoff')).length).toBe(2);
 		await expect(alert).toHaveCount(0);
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
+	});
+
+	test('@smoke a choice the core refuses as busy waits and retries', async ({ page }) => {
+		await page.clock.install();
+		const busy = 'Claude Code has background shells or loops running; continue when they end';
+		await installMockBridge(page, {
+			...fixture(),
+			liveTerminals: [{ ...working(), status: 'waiting_input' as const }],
+			handoffFails: { kind: 'Conflict', message: busy },
+		});
+		await openRowMenu(page);
+		await page.getByTestId(`continue-session-${SESSION_ID}`).click();
+		await page.getByTestId(`continue-session-${SESSION_ID}-codex`).click();
+
+		const alert = page.getByRole('alert').filter({ hasText: 'Could not continue' });
+		await expect(alert).toContainText('background shells');
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toBeVisible();
+
+		await page.evaluate(() => {
+			delete window.__FACTORAI_TEST__!.handoffFails;
+		});
+		await page.clock.fastForward(15_000);
+		await expect.poll(async () => (await calls(page, 'session_handoff')).length).toBe(2);
 		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
 	});
 

@@ -59,6 +59,28 @@ export async function runPendingHandoff(
 	return true;
 }
 
+/**
+ * A hand-off chosen now, at a turn's end. The core may still refuse it with
+ * `Conflict` (Claude's background work, an open request, a busy target), which
+ * the renderer cannot see: the choice then waits like one made mid-turn, unless
+ * another is already waiting, and the error is thrown so the row says why.
+ */
+export async function runChosenHandoff(
+	sessionId: string,
+	agent: AgentId,
+	run: (agent: AgentId) => Promise<void>,
+): Promise<void> {
+	try {
+		await run(agent);
+	} catch (e) {
+		const store = usePendingHandoffStore.getState();
+		if (isAppError(e) && e.kind === 'Conflict' && !store.pending[sessionId]) {
+			store.set(sessionId, agent);
+		}
+		throw e;
+	}
+}
+
 export const CONFLICT_RETRY_MS = 15_000;
 
 /**

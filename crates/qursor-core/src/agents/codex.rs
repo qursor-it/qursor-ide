@@ -360,7 +360,13 @@ pub fn thread_names(codex_dir: &Path) -> HashMap<String, String> {
 	for line in BufReader::new(file).lines().map_while(Result::ok) {
 		let Ok(e) = serde_json::from_str::<Entry>(line.trim()) else { continue };
 		let name = e.thread_name.map(|n| crate::services::jsonl::strip_image_markers(&n));
-		match name.filter(|n| !n.trim().is_empty()) {
+		// Codex's automatic name for a session a handoff started is the start of
+		// the handoff; the indexer's own title is better (F53 "Marker").
+		let automatic = |n: &String| {
+			let n = n.trim_start().trim_start_matches('/').trim_start();
+			n.starts_with(crate::services::handoff::INTRO_LEAD) || n.starts_with("<qursor-handoff")
+		};
+		match name.filter(|n| !n.trim().is_empty() && !automatic(n)) {
 			Some(name) => {
 				out.insert(e.id.to_ascii_lowercase(), name.trim().to_string());
 			}
@@ -734,5 +740,21 @@ mod tests {
 		);
 		assert!(messages.iter().any(|(r, t)| *r == "assistant" && t.contains("pong")));
 		assert_eq!(events.iter().filter(|e| e.event_type == "turn").count(), 1);
+	}
+
+	/// The automatic name of a session a handoff started is not a title
+	/// (ADR-0154); a name the user gives is.
+	#[test]
+	fn thread_names_ignores_a_handoff_preamble() {
+		let tmp = tempfile::tempdir().unwrap();
+		std::fs::write(
+			tmp.path().join(INDEX_FILE),
+			"{\"id\":\"A\",\"thread_name\":\"// What follows is a record of a session Claude Code ran in…\"}\n{\"id\":\"B\",\"thread_name\":\"Fix the build\"}\n{\"id\":\"C\",\"thread_name\":\"\\n<qursor-handoff from='Claude Code'>\"}\n",
+		)
+		.unwrap();
+		let names = thread_names(tmp.path());
+		assert_eq!(names.get("a"), None);
+		assert_eq!(names.get("c"), None);
+		assert_eq!(names.get("b").map(String::as_str), Some("Fix the build"));
 	}
 }

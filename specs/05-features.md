@@ -9679,22 +9679,28 @@ The old session is not changed and can be resumed as before.
   other than the session's own. While the agent is working, an item reads
   "Continue with <Agent> when this turn ends": the wish is kept until the turn
   ends, then sent once; the same item, deleting or closing the session cancels
-  it (ADR-0153). The core still refuses a session that works or waits on a
-  request with `Conflict`; a waiting wish shows why and tries again every 15
-  seconds.
+  it (ADR-0153). The core still refuses a session that works, has background
+  work (Claude's shells and crons), or waits on a request with `Conflict`; a
+  waiting wish shows why and tries again every 15 seconds, and so does a choice
+  the core refused that way (ADR-0154). A wish that fires while another
+  session is on screen starts its target in the background: the row and its
+  unseen mark show it.
 - **What crosses.** The core reads the source transcript (Claude's JSONL,
-  Codex's rollout, OpenCode's store, ADR-0151) and renders a handoff: the first message, the latest
+  Codex's rollout, OpenCode's store, ADR-0151; a store whose `session_message`
+  has rows is 2.x and is not read, ADR-0154) and renders a handoff: the first message, the latest
   message from each side, then as much of the rest as fits, newest first, shown
   oldest first, with the count left out. Tool output keeps its last 2,000
   characters, tool input 300. Secrets are redacted. The budget is the command
   line: 64,000 bytes (about 16k tokens) on macOS and Linux; on Windows 24,000
-  for an `.exe`, and 6,000 on one line for a `.cmd` shim (ADR-0150 §3).
+  for an `.exe`, and 6,000 on one line for a `.cmd` shim (ADR-0150 §3; tried on
+  Windows, ADR-0154).
 - **Folder.** The source's live folder, else its worktree (pinned to the new
   session too, F21), else the project.
 - **Marker.** A strip above the new session says "Continued from <Agent> ·
   Back to <title>", with a link. Its title is "Continued from <Agent>: <title>"
-  where Qursor titles it from the first message (Claude Code); Codex and
-  OpenCode may title it themselves.
+  where Qursor titles it from the first message (Claude Code, and Codex, whose
+  automatic name from the handoff is ignored; a name the user gives wins,
+  ADR-0154); OpenCode may title it itself.
 - **Logins.** Each agent uses its own login and the project's profile for it
   (F30, F50). Qursor passes no credential.
 - **Not here.** Not from the phone (F52) and not on a host's sessions
