@@ -46,7 +46,12 @@ preamble; and the Windows argv budgets had never been tried.
 ## Consequences
 
 - A busy Claude session waits longer before it hands over: until its
-  background work ends.
+  background work ends, which a dev server or a loop may never do by itself.
+  The row says so in its own words ("has background shells or loops
+  running"), so the human knows to stop them.
+- A store that went to 2.x and back to 1.18 keeps rows in `session_message`
+  and is refused for good. Deciding per session would read it; that waits
+  until someone has such a store.
 - A wish that fires while the human is away runs an agent nobody is watching,
   as a delegation or a routine does; the row and the unseen mark are how they
   find out.
