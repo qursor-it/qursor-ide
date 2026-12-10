@@ -715,7 +715,8 @@ mod windows_tests {
 		serde_json::from_slice(&std::fs::read(dir.join("argv.json")).unwrap()).unwrap()
 	}
 
-	/// A handoff text with every character a command line mangles.
+	/// A handoff text with characters a command line mangles. The `.cmd` test
+	/// flattens it first, so `"` and `%` reach that shim already replaced.
 	fn hostile(budget: usize) -> String {
 		let unit = "line \"quoted\" C:\\path\\ & | < > ^ ! %PATH% `x` Zoë 東京\n";
 		unit.repeat(budget / unit.len() + 1)

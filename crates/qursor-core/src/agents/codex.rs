@@ -363,7 +363,8 @@ pub fn thread_names(codex_dir: &Path) -> HashMap<String, String> {
 		// Codex's automatic name for a session a handoff started is the start of
 		// the handoff; the indexer's own title is better (F53 "Marker").
 		let automatic = |n: &String| {
-			n.trim_start_matches(['/', ' ']).starts_with(crate::services::handoff::INTRO_LEAD)
+			let n = n.trim_start().trim_start_matches('/').trim_start();
+			n.starts_with(crate::services::handoff::INTRO_LEAD) || n.starts_with("<qursor-handoff")
 		};
 		match name.filter(|n| !n.trim().is_empty() && !automatic(n)) {
 			Some(name) => {
@@ -748,11 +749,12 @@ mod tests {
 		let tmp = tempfile::tempdir().unwrap();
 		std::fs::write(
 			tmp.path().join(INDEX_FILE),
-			"{\"id\":\"A\",\"thread_name\":\"// What follows is a record of a session Claude Code ran in…\"}\n{\"id\":\"B\",\"thread_name\":\"Fix the build\"}\n",
+			"{\"id\":\"A\",\"thread_name\":\"// What follows is a record of a session Claude Code ran in…\"}\n{\"id\":\"B\",\"thread_name\":\"Fix the build\"}\n{\"id\":\"C\",\"thread_name\":\"\\n<qursor-handoff from='Claude Code'>\"}\n",
 		)
 		.unwrap();
 		let names = thread_names(tmp.path());
 		assert_eq!(names.get("a"), None);
+		assert_eq!(names.get("c"), None);
 		assert_eq!(names.get("b").map(String::as_str), Some("Fix the build"));
 	}
 }

@@ -89,7 +89,10 @@ export function useContinueSession(
 						store.setLaunch(h.sessionId, { prompt: h.prompt, cwd: h.cwd });
 						restartSession(h.sessionId);
 					} else {
-						// The pooled terminal still has its old PTY: it must go, or nothing spawns.
+						// The pooled terminal still has its old PTY: it must go, or nothing
+						// spawns. Its exit event may land after this; with no owner left it
+						// marks nothing suspended.
+						if (live) useTerminalStore.getState().removeByTerminal(live.terminalId);
 						store.clearSuspended(h.sessionId);
 						disposeTerminal(h.sessionId);
 						startInBackground();

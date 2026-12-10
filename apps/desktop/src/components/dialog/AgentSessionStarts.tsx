@@ -89,8 +89,8 @@ export function AgentSessionStarts() {
 					const terminals = useTerminalStore.getState();
 					const here = router.state.location.pathname;
 					for (const { sessionId, parentSessionId } of retired) {
-						// A finished delegate takes no more turns, so a Continue-with
-						// waiting for one would never fire (ADR-0153).
+						// A finished delegate takes no more turns (F50), so a
+						// Continue-with waiting for one would never fire.
 						usePendingHandoffStore.getState().cancel(sessionId);
 						if (!terminals.tabs.some((t) => t.sessionId === sessionId)) continue;
 						terminals.detach(sessionId);

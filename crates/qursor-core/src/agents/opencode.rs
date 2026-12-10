@@ -212,14 +212,21 @@ fn open_v1(database: &Path) -> rusqlite::Result<Connection> {
 		)
 	};
 	let v1 = tables("'message', 'part'")? == 2;
-	let v2_used = tables("'session_message'")? == 1
+	let v2 = tables("'session_message'")? == 1;
+	let v2_used = v2
 		&& connection
 			.query_row("SELECT EXISTS(SELECT 1 FROM session_message)", [], |r| r.get(0))?;
-	if !v1 || v2_used {
-		return Err(rusqlite::Error::SqliteFailure(
+	let refuse = |why: &str| {
+		Err(rusqlite::Error::SqliteFailure(
 			rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ERROR),
-			Some("an OpenCode 2.x store, which Qursor does not read".into()),
-		));
+			Some(why.into()),
+		))
+	};
+	if v2_used || (v2 && !v1) {
+		return refuse("an OpenCode 2.x store, which Qursor does not read");
+	}
+	if !v1 {
+		return refuse("an OpenCode store without its message tables");
 	}
 	Ok(connection)
 }

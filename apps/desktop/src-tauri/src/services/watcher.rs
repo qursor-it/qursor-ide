@@ -328,9 +328,10 @@ mod tests {
 	}
 
 	/// Found in real QA on a first run: the agent probe seeds Codex's default
-	/// profile without a re-arm, and its `sessions/` must still be watched.
+	/// profile without a re-arm. A reconcile takes its `sessions/` on; that one
+	/// runs unasked is what the next test pins.
 	#[test]
-	fn a_profile_written_without_a_re_arm_is_watched_on_the_next_reconcile() {
+	fn a_seeded_codex_profile_is_taken_on_by_a_reconcile() {
 		let tmp = tempfile::tempdir().unwrap();
 		let (indexer, _config_dir) = fixture(tmp.path());
 		let (tx, _rx) = std::sync::mpsc::channel();
