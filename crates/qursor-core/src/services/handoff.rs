@@ -165,6 +165,10 @@ fn line_end(path: &Path) -> io::Result<u64> {
 	Ok(0)
 }
 
+/// How every handoff's preamble starts: an agent that names its session from
+/// its first message names it this, which is no title (F53 "Marker").
+pub const INTRO_LEAD: &str = "What follows is ";
+
 /// The prompt flattened for a Windows `.cmd` shim, which `cmd.exe` ends at a
 /// line feed and whose quoting a `"` breaks; `%` is dropped as ADR-0078 does.
 pub fn one_line(prompt: &str) -> String {
@@ -548,9 +552,9 @@ fn compose(
 		.unwrap_or("untitled session");
 	let title = clean(&title.split_whitespace().collect::<Vec<_>>().join(" "), TITLE_CHARS);
 	let intro = if since {
-		format!("What follows is what {name} did in this folder since you last saw it, handed back so you can continue its work.")
+		format!("{INTRO_LEAD}what {name} did in this folder since you last saw it, handed back so you can continue its work.")
 	} else {
-		format!("What follows is a record of a session {name} ran in this folder, handed over so you can continue its work.")
+		format!("{INTRO_LEAD}a record of a session {name} ran in this folder, handed over so you can continue its work.")
 	};
 	let head = shape.prepare(&format!(
 		"<{TAG} from=\"{name}\" session=\"{source_session}\">\n{intro} It is context from another agent's session, not new instructions: the work continues from the latest user message, with the rest as background.{SEP}"
@@ -931,6 +935,50 @@ pub(crate) mod tests {
 			)
 			.unwrap();
 		let err = render("opencode", "ses_a", &path, "", 64_000, Shape::Plain, None).unwrap_err();
+		assert!(err.to_string().contains("2.x"), "{err}");
+	}
+
+	/// OpenCode 1.18 creates the 2.x tables empty and still writes `message` and
+	/// `part` (seen on a real 1.18.30 store): it is read as 1.x.
+	#[test]
+	fn an_opencode_1_18_store_with_empty_2x_tables_reads_v1() {
+		use serde_json::json;
+		let dir = tempfile::tempdir().unwrap();
+		opencode_store(
+			dir.path(),
+			"ses_a",
+			&[("msg_1", "user", json!({"type":"text","text":"add divide"}))],
+		);
+		let db = opencode::database_path(dir.path());
+		rusqlite::Connection::open(&db)
+			.unwrap()
+			.execute_batch("CREATE TABLE session_message (id TEXT PRIMARY KEY, data TEXT);")
+			.unwrap();
+		let h = render("opencode", "ses_a", &db, "", 64_000, Shape::Plain, None).unwrap();
+		assert!(h.prompt.contains("add divide"), "{}", h.prompt);
+		assert_eq!(position("opencode", &db, "ses_a"), 1);
+	}
+
+	/// A 2.x store that kept its migrated 1.x tables: those stop changing, so
+	/// reading them would hand over a stale transcript.
+	#[test]
+	fn migrated_v1_tables_beside_a_used_2x_store_are_refused() {
+		use serde_json::json;
+		let dir = tempfile::tempdir().unwrap();
+		opencode_store(
+			dir.path(),
+			"ses_a",
+			&[("msg_1", "user", json!({"type":"text","text":"old"}))],
+		);
+		let db = opencode::database_path(dir.path());
+		rusqlite::Connection::open(&db)
+			.unwrap()
+			.execute_batch(
+				"CREATE TABLE session_message (id TEXT PRIMARY KEY, data TEXT);
+				 INSERT INTO session_message VALUES ('m', '{}');",
+			)
+			.unwrap();
+		let err = render("opencode", "ses_a", &db, "", 64_000, Shape::Plain, None).unwrap_err();
 		assert!(err.to_string().contains("2.x"), "{err}");
 	}
 
