@@ -15,15 +15,17 @@ use crate::services::profiles;
 const DEBOUNCE: Duration = Duration::from_millis(1000);
 
 /// How often the thread wakes with nothing to do, to notice a re-arm. Only a
-/// flag is read on such a wake — the profile list is queried when it is set.
+/// flag is read on such a wake — the profile list is queried every [`RETRY`].
 const IDLE_TICK: Duration = Duration::from_millis(500);
 
-/// How often a wanted root that is not on disk yet is tried again.
+/// How often the watches are reconciled against the profiles table anyway.
 ///
-/// **A re-arm is not enough on its own.** `Control::rearm` fires when a profile
-/// row is written, and a profile's `projects/` directory does not exist until
-/// its first session writes a transcript into it — which happens later, with
-/// nothing to announce it. Without this retry that profile's store is watched by
+/// **A re-arm is not enough on its own.** A profile row can be written without
+/// one: the agent probe seeds a found agent's default (`check_agent_cli`), so
+/// on a first run Codex's `sessions/` was watched by nothing until the next
+/// boot. And where a re-arm does fire, a profile's `projects/` directory does
+/// not exist until its first session writes a transcript into it — which
+/// happens later, with nothing to announce it. Without this retry that profile's store is watched by
 /// nothing until the next boot, and its sessions are only ever the live one: the
 /// row that would keep them in the sidebar is written by the scan the watcher
 /// never triggers, so each one disappears when its terminal closes.
@@ -94,7 +96,7 @@ pub fn spawn(indexer: Arc<Indexer>, control: Arc<Control>) {
 			let mut watched: HashMap<PathBuf, String> = HashMap::new();
 			// No scan on this first pass: `spawn_initial_scan` is reading the same
 			// stores as we arm them.
-			let mut pending = reconcile(&indexer, &mut debouncer, &mut watched).pending;
+			reconcile(&indexer, &mut debouncer, &mut watched);
 			let mut last_try = Instant::now();
 			let mut last_opencode = Instant::now();
 
@@ -156,12 +158,10 @@ pub fn spawn(indexer: Arc<Indexer>, control: Arc<Control>) {
 					Ok(Err(e)) => warn!(error = %e, "watcher error"),
 					Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
 						let asked = control.take();
-						let due = pending && last_try.elapsed() >= RETRY;
-						if !(asked || due) {
+						if !reconcile_due(asked, last_try.elapsed()) {
 							continue;
 						}
 						let outcome = reconcile(&indexer, &mut debouncer, &mut watched);
-						pending = outcome.pending;
 						last_try = Instant::now();
 						// A root armed this late holds transcripts no event will ever
 						// mention again: the appends that wrote them happened while
@@ -227,7 +227,6 @@ fn reconcile<W: notify::Watcher>(
 			// runs, which is the ordinary case rather than a fault. `RETRY` is what
 			// makes sure the moment it appears is noticed.
 			info!(path = ?root, "watcher skipped — projects dir not there yet");
-			outcome.pending = true;
 			continue;
 		}
 		match debouncer.watcher().watch(&root, RecursiveMode::Recursive) {
@@ -241,7 +240,6 @@ fn reconcile<W: notify::Watcher>(
 			// under us, or an inotify limit that clears.
 			Err(e) => {
 				warn!(error = %e, path = ?root, "failed to watch projects dir");
-				outcome.pending = true;
 			}
 		}
 	}
@@ -255,9 +253,12 @@ struct Reconciled {
 	/// A root was taken on that was not watched before, so its store holds
 	/// transcripts nothing has read.
 	armed: bool,
-	/// A profile the table names has no directory to watch yet, so this set is
-	/// not final.
-	pending: bool,
+}
+
+/// Whether the idle tick reconciles: when asked, and every [`RETRY`] whatever
+/// happened, since a profile row can appear without a re-arm.
+fn reconcile_due(asked: bool, since_last: Duration) -> bool {
+	asked || since_last >= RETRY
 }
 
 /// Whether a watched root is a Codex `sessions/` tree rather than a Claude
@@ -313,7 +314,6 @@ mod tests {
 		let mut watched: HashMap<PathBuf, String> = HashMap::new();
 
 		let first = reconcile(&indexer, &mut debouncer, &mut watched);
-		assert!(first.pending, "a root that is not on disk leaves the set unfinished");
 		assert_eq!(watched.len(), 1, "only the default profile's root is watchable");
 
 		// The CLI's first session under this profile.
@@ -321,11 +321,40 @@ mod tests {
 
 		let second = reconcile(&indexer, &mut debouncer, &mut watched);
 		assert!(second.armed, "the root that appeared is taken on");
-		assert!(!second.pending, "nothing is left to wait for");
 		assert_eq!(watched.len(), 2);
 
 		let third = reconcile(&indexer, &mut debouncer, &mut watched);
 		assert!(!third.armed, "a root already watched is not armed twice");
-		assert!(!third.pending);
+	}
+
+	/// Found in real QA on a first run: the agent probe seeds Codex's default
+	/// profile without a re-arm, and its `sessions/` must still be watched.
+	#[test]
+	fn a_profile_written_without_a_re_arm_is_watched_on_the_next_reconcile() {
+		let tmp = tempfile::tempdir().unwrap();
+		let (indexer, _config_dir) = fixture(tmp.path());
+		let (tx, _rx) = std::sync::mpsc::channel();
+		let mut debouncer = new_debouncer(DEBOUNCE, tx).unwrap();
+		let mut watched: HashMap<PathBuf, String> = HashMap::new();
+		reconcile(&indexer, &mut debouncer, &mut watched);
+
+		let codex_dir = tmp.path().join("codex");
+		std::fs::create_dir_all(codex_dir.join(crate::agents::codex::SESSIONS_SUBDIR)).unwrap();
+		let profile =
+			profiles::ensure_default_for(indexer.db(), crate::agents::CODEX, &codex_dir).unwrap();
+
+		let next = reconcile(&indexer, &mut debouncer, &mut watched);
+		assert!(next.armed);
+		assert_eq!(
+			watched.get(&codex_dir.join(crate::agents::codex::SESSIONS_SUBDIR)),
+			Some(&profile.id)
+		);
+	}
+
+	#[test]
+	fn the_watches_are_reconciled_every_retry_even_unasked() {
+		assert!(reconcile_due(true, Duration::ZERO));
+		assert!(!reconcile_due(false, RETRY - Duration::from_millis(1)));
+		assert!(reconcile_due(false, RETRY));
 	}
 }
