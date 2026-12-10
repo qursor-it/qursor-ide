@@ -204,14 +204,17 @@ fn open_v1(database: &Path) -> rusqlite::Result<Connection> {
 	let connection = open_database(database)?;
 	let tables = |names: &str| -> rusqlite::Result<i64> {
 		connection.query_row(
-			&format!("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ({names})"),
+			&format!(
+				"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ({names})"
+			),
 			[],
 			|r| r.get(0),
 		)
 	};
 	let v1 = tables("'message', 'part'")? == 2;
 	let v2_used = tables("'session_message'")? == 1
-		&& connection.query_row("SELECT EXISTS(SELECT 1 FROM session_message)", [], |r| r.get(0))?;
+		&& connection
+			.query_row("SELECT EXISTS(SELECT 1 FROM session_message)", [], |r| r.get(0))?;
 	if !v1 || v2_used {
 		return Err(rusqlite::Error::SqliteFailure(
 			rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ERROR),
