@@ -2,7 +2,7 @@ import type { AgentId, GitWorktree } from '@factorai/types';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import { restartSession } from '@components/terminal/Terminal';
+import { disposeTerminal, restartSession, startAgentSession } from '@components/terminal/Terminal';
 import { waitForExit } from '@hooks/useDeleteSession';
 import { checkoutContaining } from '@hooks/useWorktrees';
 import { isWithin } from '@lib/paths';
@@ -46,6 +46,11 @@ export function followsHandoff(deferred: boolean, hash: string, sourceId: string
  * spawn's first message, and the session is restarted once its old process has
  * exited, since a pooled terminal that already ran never spawns again by itself.
  *
+ * **A wish that fires elsewhere** (ADR-0153, `deferred`): when the view does not
+ * follow (see {@link followsHandoff}) no Terminal is mounted for the target, so
+ * it is started in the background with `startAgentSession`, as a delegation is
+ * (F50). No tab opens and nothing navigates; the sidebar row shows it.
+ *
  * Failures propagate to the caller, which says them.
  */
 export function useContinueSession(
@@ -59,25 +64,44 @@ export function useContinueSession(
 		async (sourceId, agent, deferred = false) => {
 			const h = await cmd.handoffSession(projectId, sourceId, agent);
 			const store = useTerminalStore.getState();
+			const follow = followsHandoff(deferred, window.location.hash, sourceId);
 			const go = async () => {
-				if (!followsHandoff(deferred, window.location.hash, sourceId)) return;
+				if (!follow) return;
 				await navigate({
 					to: '/projects/$projectId/sessions/$sessionId',
 					params: { projectId, sessionId: h.sessionId },
 				});
 			};
+			// No terminal is mounted for a target the view does not follow, so it
+			// is started the way a delegation is: headless, the row shows it.
+			const startInBackground = () =>
+				startAgentSession(h.sessionId, {
+					projectId,
+					agent: h.agent,
+					cwd: h.cwd,
+					prompt: h.prompt,
+				});
 			if (h.resumed) {
 				if (!h.delivered) {
 					const live = store.bySession[h.sessionId];
 					if (live) await waitForExit(live.terminalId);
-					store.setLaunch(h.sessionId, { prompt: h.prompt, cwd: h.cwd });
-					restartSession(h.sessionId);
+					if (follow) {
+						store.setLaunch(h.sessionId, { prompt: h.prompt, cwd: h.cwd });
+						restartSession(h.sessionId);
+					} else {
+						// The pooled terminal still has its old PTY: it must go, or nothing spawns.
+						store.clearSuspended(h.sessionId);
+						disposeTerminal(h.sessionId);
+						startInBackground();
+					}
 				}
 				await go();
 				return;
 			}
-			store.setLaunchAgent(h.sessionId, h.agent);
-			store.setLaunch(h.sessionId, { prompt: h.prompt, cwd: h.cwd });
+			if (follow) {
+				store.setLaunchAgent(h.sessionId, h.agent);
+				store.setLaunch(h.sessionId, { prompt: h.prompt, cwd: h.cwd });
+			}
 			if (h.worktree) {
 				const worktrees = await queryClient
 					.fetchQuery({
@@ -91,6 +115,7 @@ export function useContinueSession(
 					.setSessionWorktree(h.sessionId, root, h.worktree)
 					.catch((e) => console.error('set_session_worktree failed', e));
 			}
+			if (!follow) startInBackground();
 			void queryClient.invalidateQueries({ queryKey: queryKeys.sessions(projectId) });
 			await go();
 		},
