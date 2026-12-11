@@ -11,6 +11,10 @@ export default defineConfig({
 		include: ['src/**/*.test.ts'],
 		environment: 'node',
 		clearMocks: true,
+		// Node 25 turns Web Storage on: without `--localstorage-file` it defines a
+		// `localStorage` with no methods, which `persist` stores then call. Off, as
+		// on Node 24, it is undefined and they keep their state in memory.
+		poolOptions: { forks: { execArgv: ['--no-experimental-webstorage'] } },
 	},
 	// `lib/buildInfo.ts` falls back to the version define when there is no
 	// release metadata (F29), which is the branch a test machine takes — and a
