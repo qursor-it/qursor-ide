@@ -5,7 +5,7 @@
 //!
 //! Needs the real binary, like `core_link.rs`: `cargo build -p qursor-core`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -17,14 +17,8 @@ use qursor_core::services::ide::lockfile::pid_is_alive;
 use qursor_core::test_support::runtime;
 use serde_json::json;
 
-/// `target/<profile>/qursor-core`, beside `target/<profile>/deps/<this test>`.
-fn core_binary() -> PathBuf {
-	let exe = std::env::current_exe().unwrap();
-	let profile = exe.parent().and_then(Path::parent).unwrap();
-	let bin = profile.join(format!("qursor-core{}", std::env::consts::EXE_SUFFIX));
-	assert!(bin.is_file(), "{} is missing: run `cargo build -p qursor-core` first", bin.display());
-	bin
-}
+mod common;
+use common::core_binary;
 
 /// A cell with its core linked, started on the test runtime.
 fn linked_cell(root: &Path) -> Arc<CoreCell> {
