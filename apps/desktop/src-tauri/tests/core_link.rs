@@ -19,14 +19,8 @@ use qursor_core::test_support::runtime;
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::Message;
 
-/// `target/<profile>/qursor-core`, beside `target/<profile>/deps/<this test>`.
-fn core_binary() -> PathBuf {
-	let exe = std::env::current_exe().unwrap();
-	let profile = exe.parent().and_then(Path::parent).unwrap();
-	let bin = profile.join(format!("qursor-core{}", std::env::consts::EXE_SUFFIX));
-	assert!(bin.is_file(), "{} is missing: run `cargo build -p qursor-core` first", bin.display());
-	bin
-}
+mod common;
+use common::core_binary;
 
 /// A data folder the app has already opened, so the database is migrated.
 fn data_dir(root: &Path) -> PathBuf {

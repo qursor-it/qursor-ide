@@ -7,6 +7,7 @@
 //! second. A process that ran `setsid` itself has left the session and is not
 //! touched, as on any terminal.
 
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 /// End every process still in session `sid`.

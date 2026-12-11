@@ -85,8 +85,8 @@ enum First {
 
 /// A signed-in phone, or one that waits for the desk's Allow.
 enum SignedIn {
-	Device(Mutex<TransportState>, Arc<Session>, phones::Device),
-	Claimed(Mutex<TransportState>, oneshot::Receiver<Option<Allowed>>, Instant, String),
+	Device(Transport, Arc<Session>, phones::Device),
+	Claimed(Transport, oneshot::Receiver<Option<Allowed>>, Instant, String),
 }
 
 /// A sign-in and the handshake hash its proofs bound, which a lease binds too.
@@ -151,7 +151,10 @@ pub(super) async fn serve(stream: TcpStream, shared: Arc<Shared>) {
 	run(shared, sink, stream, transport, session, device).await;
 }
 
-type Refused = (u16, Option<Mutex<TransportState>>);
+/// Boxed: a Noise transport is large, and it rides in `sign_in`'s error.
+type Transport = Box<Mutex<TransportState>>;
+
+type Refused = (u16, Option<Transport>);
 
 /// The Noise handshake, then the proof. On refusal, the transport if one exists,
 /// so the reason can be sent sealed.
@@ -173,7 +176,7 @@ async fn sign_in(
 	let n = hs.write_message(&[], &mut buf).map_err(|_| (BAD_PROOF, None))?;
 	sink.send(Message::Binary(buf[..n].to_vec().into())).await.map_err(|_| (BAD_PROOF, None))?;
 	let hash = hs.get_handshake_hash().to_vec();
-	let transport = Mutex::new(hs.into_transport_mode().map_err(|_| (BAD_PROOF, None))?);
+	let transport = Box::new(Mutex::new(hs.into_transport_mode().map_err(|_| (BAD_PROOF, None))?));
 	let mut joiner = Joiner::new(MAX_FIRST);
 	let msg = loop {
 		let Some(sealed) = next_binary(stream).await else {
@@ -299,7 +302,7 @@ fn seal(transport: &Mutex<TransportState>, message: &[u8]) -> Result<Vec<Message
 	Ok(out)
 }
 
-async fn refuse(sink: &mut Sink, transport: Option<Mutex<TransportState>>, code: u16) {
+async fn refuse(sink: &mut Sink, transport: Option<Transport>, code: u16) {
 	debug!(code, "refused a phone");
 	if let Some(t) = transport {
 		let reason = json!({ "type": "authError", "code": code }).to_string();
@@ -319,7 +322,7 @@ async fn run(
 	shared: Arc<Shared>,
 	mut sink: Sink,
 	mut stream: Stream,
-	transport: Mutex<TransportState>,
+	transport: Transport,
 	session: Arc<Session>,
 	device: phones::Device,
 ) {
