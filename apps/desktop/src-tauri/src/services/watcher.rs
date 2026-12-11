@@ -313,7 +313,7 @@ mod tests {
 		let mut debouncer = new_debouncer(DEBOUNCE, tx).unwrap();
 		let mut watched: HashMap<PathBuf, String> = HashMap::new();
 
-		let first = reconcile(&indexer, &mut debouncer, &mut watched);
+		reconcile(&indexer, &mut debouncer, &mut watched);
 		assert_eq!(watched.len(), 1, "only the default profile's root is watchable");
 
 		// The CLI's first session under this profile.
