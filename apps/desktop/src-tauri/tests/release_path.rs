@@ -9,10 +9,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use factorai_lib::core_link::CoreCell;
-use factorai_lib::services::usage::poller::go_step;
-use factorai_lib::services::usage::store::UsageStore;
-use factorai_lib::{close_requested, refresh_counts_at_close, QuitDecision};
+use locus_lib::core_link::CoreCell;
+use locus_lib::services::usage::poller::go_step;
+use locus_lib::services::usage::store::UsageStore;
+use locus_lib::{close_requested, refresh_counts_at_close, QuitDecision};
 use qursor_core::services::ide::lockfile::pid_is_alive;
 use qursor_core::test_support::runtime;
 use serde_json::json;

@@ -1,4 +1,4 @@
-import type { CommentableLines, DiffSide, PrComment } from '@factorai/types';
+import type { CommentableLines, DiffSide, PrComment } from '@locus/types';
 
 /**
  * Where a review comment may anchor (specs/05-features.md F31, P3). GitHub only

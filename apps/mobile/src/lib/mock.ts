@@ -1,4 +1,4 @@
-import type { CoreClient, CoreStatus } from '@factorai/core-client';
+import type { CoreClient, CoreStatus } from '@locus/core-client';
 import type { Bridge, PairedHost } from './bridge';
 
 /** What a test installs on `window.__LOCUS_MOCK__` before the app loads. */

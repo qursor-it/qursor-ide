@@ -48,7 +48,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Makes vite.config.ts stamp the exact version instead of `<version>-dev`.
-          FACTORAI_RELEASE: '1'
+          LOCUS_RELEASE: '1'
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri

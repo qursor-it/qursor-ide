@@ -1,4 +1,4 @@
-import type { UpdateChannel } from '@factorai/types';
+import type { UpdateChannel } from '@locus/types';
 import { create } from 'zustand';
 
 /**

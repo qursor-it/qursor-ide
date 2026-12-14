@@ -1,5 +1,5 @@
-import type { PhoneDevice, PhoneStatus } from '@factorai/types';
-import { toast } from '@factorai/ui';
+import type { PhoneDevice, PhoneStatus } from '@locus/types';
+import { toast } from '@locus/ui';
 import { formatError } from '@lib/errors';
 import { isKnown, markReviewed, reviewed, unknownDevices } from '@lib/phoneLedger';
 import { cmd } from '@lib/tauri';

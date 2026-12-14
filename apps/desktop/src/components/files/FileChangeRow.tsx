@@ -1,4 +1,4 @@
-import type { GitChangeKind } from '@factorai/types';
+import type { GitChangeKind } from '@locus/types';
 import { FileIcon } from '@components/files/FileIcon';
 
 interface FileChangeRowProps {

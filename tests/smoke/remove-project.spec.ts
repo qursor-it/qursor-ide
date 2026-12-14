@@ -32,7 +32,7 @@ test.describe('remove project', () => {
 		await expect(sidebar.getByText('foo')).toHaveCount(0);
 		await expect(page.getByTestId('confirm-remove-project')).toHaveCount(0);
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'remove_project' && c.args?.id === FOO_ID)).toBe(true);
 	});
 
@@ -57,7 +57,7 @@ test.describe('remove project', () => {
 		await page.getByTestId('confirm-remove-project-yes').click();
 
 		await expect(page.locator('aside').getByText('foo')).toHaveCount(0);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		// The PTY was killed, not orphaned…
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(true);
 		// …and only then was the project removed.
@@ -84,7 +84,7 @@ test.describe('remove project', () => {
 
 		await expect(page.getByTestId('confirm-remove-project')).toHaveCount(0);
 		await expect(page.locator('aside nav').getByText('foo')).toBeVisible();
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'remove_project')).toBe(false);
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(false);
 	});

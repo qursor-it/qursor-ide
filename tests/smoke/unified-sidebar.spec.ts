@@ -38,7 +38,7 @@ test.describe('unified sidebar', () => {
 		await page.getByTestId('mode-sessions').click();
 
 		await expect(page.getByTestId('shell-pane-host')).toHaveCount(1);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.filter((c) => c.name === 'shell_spawn')).toHaveLength(1);
 	});
 

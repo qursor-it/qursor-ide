@@ -16,7 +16,7 @@ use crate::services::updates;
 use crate::state::AppState;
 
 /// What the plugin's JS `Update` constructor takes, field for field. Mirrors
-/// `@factorai/types` `UpdateMetadata`.
+/// `@locus/types` `UpdateMetadata`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateMetadata {
@@ -32,7 +32,7 @@ pub struct UpdateMetadata {
 	raw_json: serde_json::Value,
 }
 
-/// Mirrors `@factorai/types` `UpdateCheck`.
+/// Mirrors `@locus/types` `UpdateCheck`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCheck {

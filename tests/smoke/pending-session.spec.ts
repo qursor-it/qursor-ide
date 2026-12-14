@@ -97,7 +97,7 @@ test.describe('when the index catches up', () => {
 async function indexSession(page: Page, title: string): Promise<void> {
 	await page.evaluate(
 		({ projectId, sessionId, sessionTitle }) => {
-			const fx = window.__FACTORAI_TEST__;
+			const fx = window.__LOCUS_TEST__;
 			if (!fx?.sessionsByProject) throw new Error('no fixture to index into');
 			fx.sessionsByProject[projectId] = [
 				{
@@ -112,7 +112,7 @@ async function indexSession(page: Page, title: string): Promise<void> {
 				},
 				...(fx.sessionsByProject[projectId] ?? []),
 			];
-			window.__FACTORAI_EMIT__?.('sessions:changed', { projectId, sessionIds: [sessionId] });
+			window.__LOCUS_EMIT__?.('sessions:changed', { projectId, sessionIds: [sessionId] });
 		},
 		{ projectId: ALPHA_ID, sessionId: NEW_ID, sessionTitle: title },
 	);
@@ -136,10 +136,10 @@ test('@smoke an OpenCode delegate starts only after the user approves its brief'
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Expand alpha' }).click();
 	const emit = () =>
-		page.evaluate((payload) => window.__FACTORAI_EMIT__?.('agent-session:start', payload), request);
+		page.evaluate((payload) => window.__LOCUS_EMIT__?.('agent-session:start', payload), request);
 	const spawnCalls = () =>
 		page.evaluate(
-			() => window.__FACTORAI_TEST_CALLS__?.filter((c) => c.name === 'terminal_spawn') ?? [],
+			() => window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'terminal_spawn') ?? [],
 		);
 	await emit();
 	const dialog = page.getByRole('dialog', { name: 'Delegate to OpenCode' });
@@ -180,7 +180,7 @@ test('@smoke starts OpenCode in the background when delegation confirmation is o
 	await confirmation.click();
 	await page.getByTestId('settings-save').click();
 	await expect(confirmation).toHaveCount(0);
-	const calls = () => page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+	const calls = () => page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 	expect(await calls()).toContainEqual({
 		name: 'set_setting',
 		args: { key: 'confirmAgentDelegations', value: 'off' },
@@ -189,7 +189,7 @@ test('@smoke starts OpenCode in the background when delegation confirmation is o
 	await page.getByRole('button', { name: 'Expand alpha' }).click();
 	await page.evaluate(
 		({ projectId, id }) =>
-			window.__FACTORAI_EMIT__?.('agent-session:start', {
+			window.__LOCUS_EMIT__?.('agent-session:start', {
 				delegationId: id,
 				autoApproved: true,
 				projectId,

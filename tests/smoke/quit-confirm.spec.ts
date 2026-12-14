@@ -10,7 +10,7 @@ import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 const requestQuit = (page: Page, keepSupported: boolean, coreSharesAppJob = false) =>
 	page.evaluate(
 		([keepSupported, coreSharesAppJob]) =>
-			window.__FACTORAI_EMIT__?.('app:quit-requested', {
+			window.__LOCUS_EMIT__?.('app:quit-requested', {
 				liveCount: 3,
 				workingCount: 0,
 				agentCount: 2,
@@ -22,10 +22,7 @@ const requestQuit = (page: Page, keepSupported: boolean, coreSharesAppJob = fals
 	);
 const JOB_NOTE = "Sessions can't outlive the app while the core runs inside its launcher's job.";
 const calls = (page: Page, name: string) =>
-	page.evaluate(
-		(name) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === name),
-		name,
-	);
+	page.evaluate((name) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === name), name);
 
 test.describe('where the core can outlive the app', () => {
 	test('@smoke leaving the sessions running, remembered', async ({ page }) => {

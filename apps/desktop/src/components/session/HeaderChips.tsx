@@ -1,5 +1,5 @@
-import type { PlanItem, TerminalStatus } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { PlanItem, TerminalStatus } from '@locus/types';
+import { Button } from '@locus/ui';
 import { Check, Circle, CircleDot } from 'lucide-react';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';

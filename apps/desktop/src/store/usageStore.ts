@@ -1,4 +1,4 @@
-import type { ProviderUsage, UsageThresholds } from '@factorai/types';
+import type { ProviderUsage, UsageThresholds } from '@locus/types';
 import { DEFAULT_THRESHOLDS } from '@lib/usage';
 import { create } from 'zustand';
 

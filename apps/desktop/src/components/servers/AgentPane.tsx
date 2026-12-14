@@ -1,4 +1,4 @@
-import type { AgentId, LinkMode, Server } from '@factorai/types';
+import type { AgentId, LinkMode, Server } from '@locus/types';
 import {
 	Button,
 	DropdownMenu,
@@ -7,7 +7,7 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -22,7 +22,7 @@ import { formatError } from '@lib/errors';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
 import { type ServerTab, type TabAgent, useServerStore } from '@store/serverStore';
-import { Input, toast } from '@factorai/ui';
+import { Input, toast } from '@locus/ui';
 import { answerConfirm } from '@hooks/useServerEvents';
 
 /**

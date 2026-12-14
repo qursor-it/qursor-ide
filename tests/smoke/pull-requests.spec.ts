@@ -48,7 +48,7 @@ async function backToList(page: Page) {
 
 function calls(page: Page, name: string) {
 	return page.evaluate(
-		(n) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n),
+		(n) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === n),
 		name,
 	);
 }
@@ -269,7 +269,7 @@ test.describe('pull requests tab', () => {
 		await page.getByTestId('pr-row-12').click();
 		await expect(page.getByTestId('session-tabs').getByRole('tab')).toHaveCount(2);
 		await expect
-			.poll(() => page.evaluate(() => localStorage.getItem('factorai.prTabs') ?? ''))
+			.poll(() => page.evaluate(() => localStorage.getItem('locus.prTabs') ?? ''))
 			.toContain('"number":12');
 
 		await page.reload();
@@ -735,7 +735,7 @@ test.describe('checking a pull request out', () => {
 
 test.describe('reviewing a pull request', () => {
 	const SLUG = 'github.com/acme/widgets';
-	const DRAFTS_KEY = 'factorai.reviewDrafts';
+	const DRAFTS_KEY = 'locus.reviewDrafts';
 
 	async function openSwitcherDiff(page: Page) {
 		await page.goto(PROJECT);
@@ -838,7 +838,7 @@ test.describe('reviewing a pull request', () => {
 		await secondLine(page).hover();
 		const glyph = page
 			.getByTestId('diff-view-editor')
-			.locator('.editor.modified .factorai-review-add');
+			.locator('.editor.modified .locus-review-add');
 		await expect(glyph).toBeVisible();
 		await glyph.click();
 

@@ -1,4 +1,4 @@
-import type { EvidenceView, ImprovementEvent } from '@factorai/types';
+import type { EvidenceView, ImprovementEvent } from '@locus/types';
 import { agentName } from '@lib/agents';
 import { formatRelative } from '@lib/format';
 import { describeEvent, SIGNAL_LABELS } from '@lib/intelligenceView';

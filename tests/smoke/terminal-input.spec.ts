@@ -5,7 +5,7 @@ import { fixtureWithFileTree, installMockBridge } from './fixtures';
  * Files and images reach the agent through the terminal (F5, ADR-0083).
  *
  * The drop is Tauri's native event, which the browser lane stands in for with
- * `__FACTORAI_EMIT__('drag-drop', …)`; the paste is a real `paste` event on the
+ * `__LOCUS_EMIT__('drag-drop', …)`; the paste is a real `paste` event on the
  * xterm textarea. Both are observed where they leave the renderer, as the
  * `terminal_write` the mock records.
  */
@@ -40,13 +40,13 @@ async function emitDrag(
 	page: Page,
 	payload: { type: string; position?: { x: number; y: number }; paths?: string[] },
 ): Promise<void> {
-	await page.evaluate((p) => window.__FACTORAI_EMIT__?.('drag-drop', p), payload);
+	await page.evaluate((p) => window.__LOCUS_EMIT__?.('drag-drop', p), payload);
 }
 
 function writes(page: Page, id: string): Promise<string[]> {
 	return page.evaluate(
 		(target) =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'terminal_write' && c.args?.id === target)
 				.map((c) => String(c.args?.data)),
 		id,

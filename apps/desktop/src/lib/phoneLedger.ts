@@ -1,10 +1,10 @@
-import type { PhoneDevice } from '@factorai/types';
+import type { PhoneDevice } from '@locus/types';
 
 /** The phones this desktop allowed, by host (ADR-0142 §5), in the desktop's
  *  own storage, which a server cannot write. Read fresh and written at once,
  *  not through a persisted store: every window shares it, and the core tells
  *  them a phone paired before `phone.allow` answers the one that allowed it. */
-const KEY = 'qursor.phoneLedger';
+const KEY = 'locus.phoneLedger';
 
 interface Entry {
 	/** Null until `phone.allow` answers: the key is known, the id not yet. */

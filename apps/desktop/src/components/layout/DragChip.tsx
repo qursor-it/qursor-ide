@@ -1,5 +1,5 @@
 import { ProjectIcon } from '@components/layout/ProjectIcon';
-import type { SidebarRow } from '@factorai/types';
+import type { SidebarRow } from '@locus/types';
 
 /**
  * What you are holding, while you hold it (DESIGN.md's Lifted-Row Rule).

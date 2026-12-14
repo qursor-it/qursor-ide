@@ -69,7 +69,7 @@ test.describe('commit questions', () => {
 			.click();
 		await expect(page.getByText('It merges the side branch, with no conflicts.')).toBeVisible();
 		const calls = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'git_ask_agent'),
+			(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'git_ask_agent'),
 		);
 		expect(calls[0]?.args).toMatchObject({ task: { kind: 'explainCommit' } });
 	});

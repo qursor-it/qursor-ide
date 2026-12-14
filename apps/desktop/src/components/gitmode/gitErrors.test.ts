@@ -1,4 +1,4 @@
-import type { GitOp, GitOpResult } from '@factorai/types';
+import type { GitOp, GitOpResult } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import { explainGitError } from './gitErrors';
 

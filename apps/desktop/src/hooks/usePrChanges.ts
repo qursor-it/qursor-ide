@@ -1,4 +1,4 @@
-import type { PrDetail, PrFile } from '@factorai/types';
+import type { PrDetail, PrFile } from '@locus/types';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback } from 'react';

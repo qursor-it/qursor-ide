@@ -1,5 +1,5 @@
 import { BrandWordmark } from '@components/brand/Brand';
-import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@factorai/ui';
+import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@locus/ui';
 import { useAddProject } from '@hooks/useAddProject';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';
 import { useSettingsModal } from '@hooks/useSettingsModal';

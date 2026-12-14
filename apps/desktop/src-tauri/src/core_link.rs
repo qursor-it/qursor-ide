@@ -55,7 +55,7 @@ const RELINK_MAX: Duration = Duration::from_secs(2);
 type Ws = tokio_tungstenite::WebSocketStream<TcpStream>;
 
 /// Where the renderer finds the core. Mirrored as `CoreEndpoint` in
-/// `@factorai/types`; the secret never goes to storage or a log (§3).
+/// `@locus/types`; the secret never goes to storage or a log (§3).
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CoreEndpoint {

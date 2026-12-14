@@ -1,5 +1,5 @@
 import { PanelEmpty } from '@components/layout/PanelEmpty';
-import { Button } from '@factorai/ui';
+import { Button } from '@locus/ui';
 import { useActiveCheckout } from '@hooks/useActiveCheckout';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';

@@ -1,4 +1,4 @@
-import type { AgentSessionStartEvent } from '@factorai/types';
+import type { AgentSessionStartEvent } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -8,7 +8,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	toast,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { disposeTerminal, startAgentSession } from '@components/terminal/Terminal';
 import { useSessionTitles } from '@hooks/useSessionTitles';
 import { agentName } from '@lib/agents';

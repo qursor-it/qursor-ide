@@ -1,7 +1,7 @@
 import { disposeTerminal } from '@components/terminal/Terminal';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd, events } from '@lib/tauri';
-import type { TerminalId } from '@factorai/types';
+import type { TerminalId } from '@locus/types';
 import { usePendingHandoffStore } from '@store/pendingHandoffStore';
 import { useTerminalStore } from '@store/terminalStore';
 import { useQueryClient } from '@tanstack/react-query';

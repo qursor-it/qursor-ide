@@ -13,7 +13,7 @@ scripts/qa/screenshot.sh /tmp/qa-1.png     # captures the active factorai window
 scripts/qa/kill.sh                         # tears down factorai + orphan claudes
 ```
 
-`FACTORAI_DEVTOOLS=1 scripts/qa/launch.sh` keeps DevTools open if you want the
+`LOCUS_DEVTOOLS=1 scripts/qa/launch.sh` keeps DevTools open if you want the
 inspector available.
 
 # What this catches
@@ -49,7 +49,7 @@ A screenshot in a commit is cheap. **A screenshot that ships — `README.md`,
 the window is full of the author's real work: client and employer project names,
 personal repositories, `~/` paths, session titles naming both. Use the
 `app-screenshot` skill, which owns that checklist along with
-`VITE_FACTORAI_SCREENSHOT=1`, `scripts/qa/doc-shot.sh` and
+`VITE_LOCUS_SCREENSHOT=1`, `scripts/qa/doc-shot.sh` and
 `scripts/qa/redact.py`.
 
 # What this loop cannot catch: the bundle
@@ -65,7 +65,7 @@ So for anything that touches a bundled library — media playback, fonts, GIO
 modules, the pixbuf loaders — QA the artifact, not the dev build:
 
 ```bash
-pnpm --filter @factorai/desktop tauri build --bundles appimage
+pnpm --filter @locus/desktop tauri build --bundles appimage
 ./apps/desktop/src-tauri/target/release/bundle/appimage/factorai_*_amd64.AppImage
 ```
 

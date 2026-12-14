@@ -1,6 +1,6 @@
 import { AppRail } from '@components/layout/AppRail';
 import { CommandPalette } from '@components/layout/CommandPalette';
-import { Toaster } from '@factorai/ui';
+import { Toaster } from '@locus/ui';
 import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 import { ImportProjects } from '@components/dialog/ImportProjects';

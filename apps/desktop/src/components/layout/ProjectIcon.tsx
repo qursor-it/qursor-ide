@@ -4,7 +4,7 @@
  * ADR-0072 (the palette, and why the name rather than the path is the seed) and
  * ADR-0073 (collisions resolved across the workspace).
  */
-import type { TerminalStatus } from '@factorai/types';
+import type { TerminalStatus } from '@locus/types';
 import { StatusDot } from '@components/layout/StatusDot';
 import { useProjectSwatch } from '@hooks/useProjectSwatch';
 import { pickInitials } from '@lib/icon';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GitWorktree } from '@factorai/types';
+import type { GitWorktree } from '@locus/types';
 import { checkoutContaining } from './useWorktrees';
 
 function wt(path: string, over: Partial<GitWorktree> = {}): GitWorktree {

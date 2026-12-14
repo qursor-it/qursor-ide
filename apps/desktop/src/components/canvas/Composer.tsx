@@ -1,4 +1,4 @@
-import { Button, Textarea } from '@factorai/ui';
+import { Button, Textarea } from '@locus/ui';
 import { type Ref, useState } from 'react';
 
 export type NodeRef = { id: string; text: string };

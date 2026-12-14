@@ -202,9 +202,9 @@ Regole:
 - all'adozione dopo un ricaricamento, `terminalSuspended()` → `markSuspended` per ognuna.
 
 - [ ] **Step 1: test che falliscono** in `terminalStore.test.ts`: `markSuspended` e `clearSuspended`; un'uscita sospesa lascia la tab e la marca.
-- [ ] **Step 2:** `pnpm --filter @factorai/desktop test terminalStore` → FAIL.
+- [ ] **Step 2:** `pnpm --filter @locus/desktop test terminalStore` → FAIL.
 - [ ] **Step 3:** implementare.
-- [ ] **Step 4:** `pnpm --filter @factorai/desktop test` e `pnpm typecheck` → PASS.
+- [ ] **Step 4:** `pnpm --filter @locus/desktop test` e `pnpm typecheck` → PASS.
 - [ ] **Step 5:** commit `feat(desktop): a suspended tab is marked, not shown as exited`.
 
 ### Task 7: Ripresa al focus, con la vecchia schermata e i tasti tenuti
@@ -233,7 +233,7 @@ Regole:
   - `keys_typed_while_resuming_are_delivered_once`: `"ab"` poi `"c"` prima di `WaitingInput` → una sola scrittura `"abc"` dopo;
   - `the_old_screen_stays_until_first_output`;
   - `a_failed_resume_clears_suspended_and_does_not_retry`.
-- [ ] **Step 2:** `pnpm --filter @factorai/desktop test resume` → FAIL.
+- [ ] **Step 2:** `pnpm --filter @locus/desktop test resume` → FAIL.
 - [ ] **Step 3:** implementare.
 - [ ] **Step 4:** test unitari → PASS. Poi uno smoke in `tests/smoke/`, con il mock che emette `terminal:exit` con `suspended: true`: tab marcata, poi focus → spawn una volta, la tab torna viva. `pnpm e2e` → PASS.
 - [ ] **Step 5:** commit `feat(desktop): a suspended session resumes when its tab is in front`.
@@ -249,7 +249,7 @@ Regole:
 Testo della riga: "Sospendi le sessioni ferme dopo (minuti)", con la descrizione "Una sessione che ha finito viene chiusa e riparte quando torni sulla sua tab. Quelle che aspettano una tua risposta restano accese. 0 = mai."
 
 - [ ] **Step 1: test che fallisce** in `settingsDraft.test.ts`: `"0"` → `0`, `"15"` → `15`, `"-1"` e `"abc"` rifiutati come le altre righe numeriche.
-- [ ] **Step 2:** `pnpm --filter @factorai/desktop test settingsDraft` → FAIL.
+- [ ] **Step 2:** `pnpm --filter @locus/desktop test settingsDraft` → FAIL.
 - [ ] **Step 3:** implementare.
 - [ ] **Step 4:** test → PASS.
 - [ ] **Step 5:** commit `feat(desktop): sessionSuspendMinutes in Settings`.

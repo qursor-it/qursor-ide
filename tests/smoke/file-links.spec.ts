@@ -46,7 +46,7 @@ test.describe('file links in a shell pane', () => {
 	async function print(page: Page, line: string): Promise<void> {
 		await page.evaluate(
 			([id, text]) => {
-				window.__FACTORAI_EMIT__?.('terminal:data', { id, bytesB64: btoa(`${text}\r\n`) });
+				window.__LOCUS_EMIT__?.('terminal:data', { id, bytesB64: btoa(`${text}\r\n`) });
 			},
 			[PTY, line] as const,
 		);
@@ -170,7 +170,7 @@ test.describe('file links in a shell pane', () => {
 		await expect(host).toBeVisible();
 
 		await page.evaluate(() => {
-			window.__FACTORAI_EMIT__?.('terminal:data', {
+			window.__LOCUS_EMIT__?.('terminal:data', {
 				id: 'agent-pty-1',
 				bytesB64: btoa('Read Cargo.toml and fixed it\r\n'),
 			});

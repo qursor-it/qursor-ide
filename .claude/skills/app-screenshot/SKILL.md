@@ -41,7 +41,7 @@ enter the repository.
 
 ## The loop
 
-**Launch with the flag.** `VITE_FACTORAI_SCREENSHOT=1` is the supported way to
+**Launch with the flag.** `VITE_LOCUS_SCREENSHOT=1` is the supported way to
 suppress the badge — it is read by `DevBadge.tsx` and passed through
 `turbo.json`'s `globalPassThroughEnv`. Nothing else changes; the window *title*
 still says DEV, which is what actually keeps a dev window distinguishable in the
@@ -49,7 +49,7 @@ switcher.
 
 ```bash
 scripts/qa/kill.sh                                   # if one is already running
-VITE_FACTORAI_SCREENSHOT=1 scripts/qa/launch.sh
+VITE_LOCUS_SCREENSHOT=1 scripts/qa/launch.sh
 ```
 
 **Or photograph a workspace with nothing to redact, which is the better

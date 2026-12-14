@@ -1,4 +1,4 @@
-import type { Routine, RoutineInput } from '@factorai/types';
+import type { Routine, RoutineInput } from '@locus/types';
 import {
 	Button,
 	IconButton,
@@ -11,7 +11,7 @@ import {
 	SelectValue,
 	Switch,
 	Textarea,
-} from '@factorai/ui';
+} from '@locus/ui';
 import {
 	cronFromPreset,
 	DEFAULT_PRESET,

@@ -1,4 +1,4 @@
-import type { Project } from '@factorai/types';
+import type { Project } from '@locus/types';
 import {
 	Button,
 	ContextMenuContent,
@@ -19,7 +19,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { liveSessionsIn, useRemoveProject } from '@hooks/useRemoveProject';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';
 import { useStartSession } from '@hooks/useStartSession';

@@ -17,7 +17,7 @@ async function printAndSelect(page: Page, word: string): Promise<void> {
 	await expect(host).toBeVisible();
 	await page.evaluate(
 		([id, text]) => {
-			window.__FACTORAI_EMIT__?.('terminal:data', { id, bytesB64: btoa(`${text}\r\n`) });
+			window.__LOCUS_EMIT__?.('terminal:data', { id, bytesB64: btoa(`${text}\r\n`) });
 		},
 		[PTY, word] as const,
 	);
@@ -46,7 +46,7 @@ test.describe('terminal copy', () => {
 		const interrupts = () =>
 			page.evaluate(
 				(id) =>
-					(window.__FACTORAI_TEST_CALLS__ ?? []).filter(
+					(window.__LOCUS_TEST_CALLS__ ?? []).filter(
 						(c) => c.name === 'terminal_write' && c.args?.id === id && c.args?.data === '\x03',
 					).length,
 				PTY,

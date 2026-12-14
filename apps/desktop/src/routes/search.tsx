@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createRoute, Link, useNavigate } from '@tanstack/react-router';
 import { AgentMark } from '@components/layout/AgentMark';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
-import { Input } from '@factorai/ui';
+import { Input } from '@locus/ui';
 import { cmd } from '@lib/tauri';
 import { queryKeys } from '@lib/queryKeys';
 import { Search } from 'lucide-react';

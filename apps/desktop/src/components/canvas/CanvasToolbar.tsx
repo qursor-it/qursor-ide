@@ -1,4 +1,4 @@
-import { IconButton, cn } from '@factorai/ui';
+import { IconButton, cn } from '@locus/ui';
 import {
 	Circle,
 	Frame,

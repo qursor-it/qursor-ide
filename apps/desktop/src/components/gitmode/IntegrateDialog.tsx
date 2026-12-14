@@ -6,7 +6,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useGitHistory } from '@hooks/useGitHistory';
 import { commitsOnlyIn } from '@lib/gitGraph';
 import { queryKeys } from '@lib/queryKeys';

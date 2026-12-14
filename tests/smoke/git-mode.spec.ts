@@ -83,13 +83,13 @@ function fixtureWithChanges(
 
 const gitOps = (page: import('@playwright/test').Page) =>
 	page.evaluate(() =>
-		(window.__FACTORAI_TEST_CALLS__ ?? [])
+		(window.__LOCUS_TEST_CALLS__ ?? [])
 			.filter((c) => c.name === 'git_op')
 			.map((c) => (c.args as { op: unknown }).op),
 	);
 const callCount = (page: import('@playwright/test').Page, name: string) =>
 	page.evaluate(
-		(n) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n).length,
+		(n) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === n).length,
 		name,
 	);
 
@@ -237,9 +237,7 @@ test.describe('git-mode', () => {
 		await page.getByTestId('git-branch').filter({ hasText: 'main' }).dblclick();
 		await expect
 			.poll(() =>
-				page.evaluate(() =>
-					(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'git_op'),
-				),
+				page.evaluate(() => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'git_op')),
 			)
 			.toEqual([
 				expect.objectContaining({
@@ -295,7 +293,7 @@ test.describe('git-mode', () => {
 		await expect
 			.poll(() =>
 				page.evaluate(() =>
-					(window.__FACTORAI_TEST_CALLS__ ?? [])
+					(window.__LOCUS_TEST_CALLS__ ?? [])
 						.filter((c) => c.name === 'git_op')
 						.map((c) => (c.args as { op: { kind: string } }).op.kind),
 				),

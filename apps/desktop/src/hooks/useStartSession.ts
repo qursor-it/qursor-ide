@@ -1,4 +1,4 @@
-import type { AgentId } from '@factorai/types';
+import type { AgentId } from '@locus/types';
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback } from 'react';
 import { cmd } from '@lib/tauri';

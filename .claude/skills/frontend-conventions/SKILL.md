@@ -1,13 +1,13 @@
 ---
 name: frontend-conventions
-description: Renderer house rules — @factorai/ui primitives, dnd-kit instead of HTML5 drag-and-drop, Zustand vs TanStack Query vs raw xterm streaming, hash routing, path aliases, and where each design rule physically lives in this repo. Use before writing or changing any React/TypeScript UI code.
+description: Renderer house rules — @locus/ui primitives, dnd-kit instead of HTML5 drag-and-drop, Zustand vs TanStack Query vs raw xterm streaming, hash routing, path aliases, and where each design rule physically lives in this repo. Use before writing or changing any React/TypeScript UI code.
 ---
 
 # Frontend
 
-- shadcn-style primitives live in `@factorai/ui`. Use them. Don't put raw
+- shadcn-style primitives live in `@locus/ui`. Use them. Don't put raw
   `<input>`, `<button>`, `<select>` elements in app code — use `Input`,
-  `Button`, `Select` from `@factorai/ui`. Icon-only controls use
+  `Button`, `Select` from `@locus/ui`. Icon-only controls use
   **`IconButton`**, not `Button variant="ghost" size="icon"`.
 
 - **No HTML5 drag-and-drop. It cannot work in this shell.** `draggable` +
@@ -45,10 +45,10 @@ does not carry:
 - The pointer-cursor base rule is one block in
   `packages/ui/src/styles/globals.css`. A new interactive role is added there,
   not patched onto the component.
-- Icon-only controls use **`IconButton`** from `@factorai/ui` — never
+- Icon-only controls use **`IconButton`** from `@locus/ui` — never
   `Button variant="ghost" size="icon"`, and never with a `hover:bg-*` added.
 - Menu metrics (`py-1`, `pl-7`, `text-xs` uppercase label) live on
-  `DropdownMenu` and `ContextMenu` in `@factorai/ui`, so every menu inherits
+  `DropdownMenu` and `ContextMenu` in `@locus/ui`, so every menu inherits
   them rather than the one whose padding somebody noticed.
 - Chrome heights are literal: top bar `h-10.5`, file panel header and sidebar
   footer `h-9`, session tab `h-7.5`.

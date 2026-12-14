@@ -1,5 +1,5 @@
-import type { CoreClient } from '@factorai/core-client';
-import type { PhoneLease, PhoneScope } from '@factorai/types';
+import type { CoreClient } from '@locus/core-client';
+import type { PhoneLease, PhoneScope } from '@locus/types';
 import { mockBridge } from './mock';
 import { tauriBridge } from './tauri';
 

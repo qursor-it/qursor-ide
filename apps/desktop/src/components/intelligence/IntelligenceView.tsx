@@ -1,5 +1,5 @@
-import type { IntelligenceProgressEvent } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { IntelligenceProgressEvent } from '@locus/types';
+import { Button } from '@locus/ui';
 import { describeIntelligenceError } from '@lib/intelligenceView';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd, events } from '@lib/tauri';

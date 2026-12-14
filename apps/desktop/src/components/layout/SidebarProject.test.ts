@@ -4,7 +4,7 @@ import {
 	countSubagents,
 	orderSessions,
 } from '@components/layout/SidebarProject';
-import type { SessionSummary } from '@factorai/types';
+import type { SessionSummary } from '@locus/types';
 import type { LiveTerminal } from '@store/terminalStore';
 import { describe, expect, it } from 'vitest';
 

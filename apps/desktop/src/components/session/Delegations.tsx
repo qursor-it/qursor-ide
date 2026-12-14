@@ -1,5 +1,5 @@
-import type { Delegation, DelegationList, TerminalStatus } from '@factorai/types';
-import { Button, cn } from '@factorai/ui';
+import type { Delegation, DelegationList, TerminalStatus } from '@locus/types';
+import { Button, cn } from '@locus/ui';
 import { ChevronDown, ChevronRight, CornerDownRight } from 'lucide-react';
 import { useState } from 'react';
 import { AgentMark } from '@components/layout/AgentMark';

@@ -1,4 +1,4 @@
-import type { AgentId, TerminalStatus } from '@factorai/types';
+import type { AgentId, TerminalStatus } from '@locus/types';
 import { isAppError } from '@lib/errors';
 import { create } from 'zustand';
 

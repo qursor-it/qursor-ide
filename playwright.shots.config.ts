@@ -40,9 +40,9 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command: `pnpm --filter @factorai/desktop vite:dev --port ${PORT} --strictPort`,
+		command: `pnpm --filter @locus/desktop vite:dev --port ${PORT} --strictPort`,
 		// Through `env`, not a `VAR=1 cmd` prefix, so it also runs under cmd.exe.
-		env: { VITE_FACTORAI_SCREENSHOT: '1' },
+		env: { VITE_LOCUS_SCREENSHOT: '1' },
 		url: `http://localhost:${PORT}`,
 		reuseExistingServer: false,
 		timeout: 60_000,

@@ -138,7 +138,7 @@ mod tests {
 				INSERT INTO messages_fts(rowid, role, body) VALUES (new.id, new.role, new.body);
 			 END;
 			 INSERT INTO projects(id, real_path, display_name)
-			   VALUES('p1', '/home/dev/factorai', 'factorai'),
+			   VALUES('p1', '/home/dev/locus', 'locus'),
 			         ('p2', '/home/dev/orchard', 'orchard');
 			 INSERT INTO discovered_projects(id, project_id) VALUES(1,'p1'),(2,'p2'),(3,NULL);
 			 INSERT INTO sessions(id, discovered_id, title)
@@ -182,8 +182,8 @@ mod tests {
 		assert!(hits.iter().all(|h| h.title == "Refactor the indexer"));
 		assert!(hits.iter().all(|h| h.project_id == "p1"));
 		// The hit says which codebase it came from, not just which session.
-		assert!(hits.iter().all(|h| h.project_name == "factorai"));
-		assert!(hits.iter().all(|h| h.project_path == "/home/dev/factorai"));
+		assert!(hits.iter().all(|h| h.project_name == "locus"));
+		assert!(hits.iter().all(|h| h.project_path == "/home/dev/locus"));
 		assert!(hits.iter().any(|h| h.snippet.contains("indexer")));
 	}
 

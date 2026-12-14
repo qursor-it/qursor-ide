@@ -1,5 +1,5 @@
 import { filterCandidates, selectAllState } from '@components/dialog/ImportProjects';
-import type { ImportCandidate } from '@factorai/types';
+import type { ImportCandidate } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 
 function candidate(realPath: string, alreadyOpen = false): ImportCandidate {

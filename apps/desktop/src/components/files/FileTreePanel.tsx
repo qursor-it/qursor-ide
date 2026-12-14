@@ -1,10 +1,10 @@
 import { ReviewView } from '@components/files/ReviewView';
-import type { DirEntry } from '@factorai/types';
+import type { DirEntry } from '@locus/types';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { ChevronsDownUp, FolderGit2, RefreshCw, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { ChangesView } from '@components/files/ChangesView';
 import { FileTreeNode } from '@components/files/FileTreeNode';
 import { FileTreeProvider } from '@components/files/fileTreeContext';

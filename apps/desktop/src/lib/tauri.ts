@@ -105,7 +105,7 @@ import type {
 	Spawned,
 	SubmittedReview,
 	VerificationInput,
-} from '@factorai/types';
+} from '@locus/types';
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { type UnlistenFn, listen as tauriListen } from '@tauri-apps/api/event';
 import { type DragDropEvent, getCurrentWebview } from '@tauri-apps/api/webview';
@@ -941,8 +941,8 @@ export function mockUpdateFailure(): { message: string; version?: string } | nul
  *  attempted. `relaunch()` and, since F31, `openExternally()`. */
 export function recordMockCall(name: string, args?: Record<string, unknown>): void {
 	if (typeof window === 'undefined' || !testFixture()) return;
-	window.__FACTORAI_TEST_CALLS__ ??= [];
-	window.__FACTORAI_TEST_CALLS__.push(args ? { name, args } : { name });
+	window.__LOCUS_TEST_CALLS__ ??= [];
+	window.__LOCUS_TEST_CALLS__.push(args ? { name, args } : { name });
 }
 
 export const events = {
@@ -1023,7 +1023,7 @@ export const events = {
 		listen<ProfilesChangedEvent>('profiles:changed', cb),
 	/** Files dragged over, or dropped on, the window: Tauri's native drag-drop,
 	 *  the only kind that works here (ADR-0016). Positions are physical pixels.
-	 *  In the browser lane `__FACTORAI_EMIT__('drag-drop', …)` stands in for it. */
+	 *  In the browser lane `__LOCUS_EMIT__('drag-drop', …)` stands in for it. */
 	onDragDrop: (cb: (p: DragDropEvent) => void): Promise<UnlistenFn> =>
 		isTauri()
 			? getCurrentWebview().onDragDropEvent((e) => cb(e.payload))
@@ -1051,7 +1051,7 @@ export const events = {
 // Lightweight stand-ins so the renderer can boot without Rust. See
 // specs/annex-A-cli-agent-patterns.md § A.7.
 //
-// Tests inject richer data via `window.__FACTORAI_TEST__` (set in
+// Tests inject richer data via `window.__LOCUS_TEST__` (set in
 // tests/smoke/fixtures.ts before the page navigates). Hand-rolling
 // fixtures avoids dragging msw/server mocks into the renderer.
 
@@ -1124,9 +1124,9 @@ interface TestFixture {
 	/** A host's phones (F52): what `phone.status`, `phone.devices` and
 	 *  `phone.audit` answer. `phone.allow` answers `devices[0]`. */
 	phones?: {
-		status?: import('@factorai/types').PhoneStatus;
-		devices?: import('@factorai/types').PhoneDevice[];
-		audit?: import('@factorai/types').PhoneAuditRow[];
+		status?: import('@locus/types').PhoneStatus;
+		devices?: import('@locus/types').PhoneDevice[];
+		audit?: import('@locus/types').PhoneAuditRow[];
 	};
 	/** The address book `list_servers` answers with (F45). */
 	serverBook?: ServerBook;
@@ -1319,20 +1319,20 @@ interface MockCall {
 
 declare global {
 	interface Window {
-		__FACTORAI_TEST__?: TestFixture;
+		__LOCUS_TEST__?: TestFixture;
 		/** Log of mocked command calls — lets smoke tests assert on the arguments
 		 *  the renderer sent, not just on what it rendered. Only populated when a
 		 *  fixture is installed. */
-		__FACTORAI_TEST_CALLS__?: MockCall[];
+		__LOCUS_TEST_CALLS__?: MockCall[];
 		/** Fire a Rust→JS event at the renderer's listeners. Browser-only, and
 		 *  only present once a fixture is installed — it is how a smoke test
 		 *  reaches behaviour that only a backend event triggers. */
-		__FACTORAI_EMIT__?: (event: string, payload: unknown) => void;
+		__LOCUS_EMIT__?: (event: string, payload: unknown) => void;
 	}
 }
 
 function testFixture(): TestFixture | undefined {
-	return typeof window !== 'undefined' ? window.__FACTORAI_TEST__ : undefined;
+	return typeof window !== 'undefined' ? window.__LOCUS_TEST__ : undefined;
 }
 
 /** What the two Claude-CLI commands answer for one path, from the fixture's
@@ -1541,10 +1541,8 @@ function mockImprovementChange(
 export async function mockInvoke<T>(name: string, args?: Record<string, unknown>): Promise<T> {
 	const fx = testFixture();
 	if (fx) {
-		window.__FACTORAI_TEST_CALLS__ ??= [];
-		window.__FACTORAI_TEST_CALLS__.push(
-			name === 'set_open_code_go_key' ? { name } : { name, args },
-		);
+		window.__LOCUS_TEST_CALLS__ ??= [];
+		window.__LOCUS_TEST_CALLS__.push(name === 'set_open_code_go_key' ? { name } : { name, args });
 	}
 	switch (name) {
 		case 'list_projects':
@@ -1902,7 +1900,7 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			}) as unknown as T;
 		// No filesystem to watch in the browser. The call is still recorded, so a
 		// spec can assert the viewer subscribes on open and releases on close, and
-		// `__FACTORAI_EMIT__('file:changed', …)` stands in for the watch firing.
+		// `__LOCUS_EMIT__('file:changed', …)` stands in for the watch firing.
 		case 'reveal_in_file_manager':
 			// There is no file manager to reach from a browser tab. Resolving
 			// rather than rejecting keeps a smoke test able to click the button
@@ -2807,7 +2805,7 @@ export async function mockListen<T>(
 	handlers.add(wrapped);
 	mockListeners.set(name, handlers);
 	if (testFixture() && typeof window !== 'undefined') {
-		window.__FACTORAI_EMIT__ = (event, payload) => {
+		window.__LOCUS_EMIT__ = (event, payload) => {
 			for (const fn of mockListeners.get(event) ?? []) fn(payload);
 		};
 	}

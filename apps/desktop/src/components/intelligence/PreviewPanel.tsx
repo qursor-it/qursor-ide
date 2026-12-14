@@ -1,5 +1,5 @@
-import type { AnalysisPreview, SignalPreview } from '@factorai/types';
-import { Button, Checkbox, Input, Label } from '@factorai/ui';
+import type { AnalysisPreview, SignalPreview } from '@locus/types';
+import { Button, Checkbox, Input, Label } from '@locus/ui';
 import { agentName } from '@lib/agents';
 import { formatBytes } from '@lib/format';
 import { intelligenceErrorCode } from '@lib/intelligence';

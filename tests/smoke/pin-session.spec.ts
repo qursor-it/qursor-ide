@@ -39,7 +39,7 @@ test.describe('pin a session', () => {
 		await expect(rows.first()).toHaveText(/Zulu task 2/);
 		await expect(rows.nth(1)).toHaveText(/Zulu task 11/);
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(
 			calls.some(
 				(c) =>

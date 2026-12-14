@@ -1,6 +1,6 @@
-import { formatError } from '@factorai/core-client';
-import type { TerminalStatusDto } from '@factorai/types';
-import { Button, Textarea } from '@factorai/ui';
+import { formatError } from '@locus/core-client';
+import type { TerminalStatusDto } from '@locus/types';
+import { Button, Textarea } from '@locus/ui';
 import { Terminal as Xterm } from '@xterm/xterm';
 import { useEffect, useRef, useState } from 'react';
 import { bridge, type PairedHost } from '../lib/bridge';

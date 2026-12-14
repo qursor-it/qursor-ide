@@ -1,7 +1,7 @@
-@import "@factorai/ui/styles";
+@import "@locus/ui/styles";
 
 /* `prose` classes for the markdown preview in the file viewer (F7). Registered
-   here rather than in @factorai/ui: the plugin is a desktop-app dependency and
+   here rather than in @locus/ui: the plugin is a desktop-app dependency and
    nothing in the primitives package renders markdown. */
 @plugin "@tailwindcss/typography";
 
@@ -37,7 +37,7 @@
 
    Two separate things were wrong. The colour was `color-scheme` — unset, so
    WebKit painted every platform-drawn widget for a white page; see the long
-   note on `:root` in `@factorai/ui`'s stylesheet, which fixes that everywhere.
+   note on `:root` in `@locus/ui`'s stylesheet, which fixes that everywhere.
    The bar's *presence* is this rule, and it is xterm's own doing:
    `xterm.css` sets `.xterm-viewport { overflow-y: scroll }`, so the bar is
    always in flow. Every other scrolling surface in the app uses
@@ -72,7 +72,7 @@
    `scrollbar-width` over `::-webkit-scrollbar`: the two cannot be combined —
    setting the standard property makes WebKit ignore the pseudo-elements — and
    it is the one that covers both the legacy bar and the overlay one. This is
-   deliberately NOT the `scrollbar-none` utility in `@factorai/ui`: that one is
+   deliberately NOT the `scrollbar-none` utility in `@locus/ui`: that one is
    the tab strip's, item 16 will collapse it into whatever it becomes, and the
    reasoning above is the terminal's alone. */
 .xterm .xterm-viewport {
@@ -140,11 +140,11 @@
    `components/viewer/monaco.ts`: the accent at full strength for where you are,
    the same hue at a tint for where else it is, and no `color` on either so the
    prose keeps its own. */
-::highlight(factorai-find) {
+::highlight(locus-find) {
 	background-color: color-mix(in oklab, var(--primary) 22%, transparent);
 }
 
-::highlight(factorai-find-current) {
+::highlight(locus-find-current) {
 	background-color: color-mix(in oklab, var(--primary) 45%, transparent);
 }
 
@@ -152,11 +152,11 @@
    the hovered line by `components/viewer/prReviewZones.tsx`; a click on it opens
    the comment composer. The accent as a small filled square, so it reads as an
    affordance and not as a breakpoint. */
-.factorai-review-add {
+.locus-review-add {
 	cursor: pointer;
 }
 
-.factorai-review-add::before {
+.locus-review-add::before {
 	content: "+";
 	display: block;
 	width: 14px;

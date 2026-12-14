@@ -1,8 +1,8 @@
 import { EmptyHero } from '@components/layout/EmptyHero';
 import { AgentTouched } from '@components/routines/AgentTouched';
 import { RoutineEditor } from '@components/routines/RoutineEditor';
-import type { Routine, RoutineInput } from '@factorai/types';
-import { Button, IconButton, Switch } from '@factorai/ui';
+import type { Routine, RoutineInput } from '@locus/types';
+import { Button, IconButton, Switch } from '@locus/ui';
 import { describeSchedule, formatFireTime } from '@lib/cron';
 import { usePrefsStore } from '@store/prefsStore';
 import { formatError } from '@lib/errors';

@@ -14,7 +14,7 @@ import {
 	SettingRow,
 	Switch,
 	Textarea,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { type RefObject, useRef, useState } from 'react';
@@ -67,7 +67,7 @@ import { useUsageStore } from '@store/usageStore';
 import { THEME_PREFS, themePrefOf } from '@lib/theme';
 import { currentPrefs, type Prefs, usePrefsStore } from '@store/prefsStore';
 import { useUpdater } from '@hooks/useUpdater';
-import type { AgentId, QuitSessions, UpdateChannel } from '@factorai/types';
+import type { AgentId, QuitSessions, UpdateChannel } from '@locus/types';
 import { OpenCodeGoKey } from './OpenCodeGoKey';
 import { AGENTS } from '@lib/agents';
 import { DEFAULT_PR_REVIEW_INSTRUCTIONS } from '@lib/prReviewPrompt';

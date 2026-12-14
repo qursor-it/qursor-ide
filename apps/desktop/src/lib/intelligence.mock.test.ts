@@ -1,4 +1,4 @@
-import type { ImprovementCandidate } from '@factorai/types';
+import type { ImprovementCandidate } from '@locus/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import { intelligenceErrorCode } from './intelligence';
 import { cmd } from './tauri';
@@ -7,7 +7,7 @@ import { cmd } from './tauri';
  *  none, so a test installs one and removes it again. */
 function installFixture(fixture: object | undefined): void {
 	Object.defineProperty(globalThis, 'window', {
-		value: fixture ? { __FACTORAI_TEST__: fixture } : {},
+		value: fixture ? { __LOCUS_TEST__: fixture } : {},
 		configurable: true,
 		writable: true,
 	});

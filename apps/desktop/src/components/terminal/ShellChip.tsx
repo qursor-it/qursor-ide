@@ -1,4 +1,4 @@
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { Columns2, SquareTerminal, X } from 'lucide-react';
 import { chipTooltip } from '@lib/shellCwd';
 import { type ShellTab, useShellStore } from '@store/shellStore';

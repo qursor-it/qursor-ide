@@ -1,4 +1,4 @@
-import type { AppError, ClientMsg, ServerMsg } from '@factorai/types';
+import type { AppError, ClientMsg, ServerMsg } from '@locus/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectCore, type SocketEvents } from './client';
 import { encodeFrame, Op } from './frames';

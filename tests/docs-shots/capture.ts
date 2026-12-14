@@ -72,7 +72,7 @@ export async function expandProjects(page: Page): Promise<void> {
 export async function agentWrites(page: Page, id: string, text: string): Promise<void> {
 	await page.evaluate(
 		({ id, text }) =>
-			window.__FACTORAI_EMIT__?.('terminal:data', {
+			window.__LOCUS_EMIT__?.('terminal:data', {
 				id,
 				bytesB64: btoa(unescape(encodeURIComponent(text))),
 			}),

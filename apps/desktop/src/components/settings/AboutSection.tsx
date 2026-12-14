@@ -1,4 +1,4 @@
-import { SettingRow } from '@factorai/ui';
+import { SettingRow } from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { useState } from 'react';

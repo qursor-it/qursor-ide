@@ -1,4 +1,4 @@
-import type { ProviderUsage } from '@factorai/types';
+import type { ProviderUsage } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import {
 	barRows,

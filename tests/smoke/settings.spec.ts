@@ -90,7 +90,7 @@ test.describe('settings', () => {
 		await page.getByTestId('settings-save').click();
 		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		const sets = calls.filter((c) => c.name === 'set_setting').map((c) => c.args);
 		expect(sets).toContainEqual({ key: 'usageClaudeEndpoint', value: 'on' });
 		expect(sets).toContainEqual({ key: 'usageStatusLine', value: 'off' });

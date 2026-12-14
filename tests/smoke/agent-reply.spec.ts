@@ -19,7 +19,7 @@ async function open(page: Page) {
 const write = (page: Page, text: string) =>
 	page.evaluate(
 		({ id, text }) =>
-			window.__FACTORAI_EMIT__?.('terminal:data', {
+			window.__LOCUS_EMIT__?.('terminal:data', {
 				id,
 				bytesB64: btoa(unescape(encodeURIComponent(text))),
 			}),
@@ -28,12 +28,12 @@ const write = (page: Page, text: string) =>
 const status = (page: Page, s: string) =>
 	page.evaluate(
 		({ id, s }) =>
-			window.__FACTORAI_EMIT__?.('terminal:status', { id, status: s, lastActivity: Date.now() }),
+			window.__LOCUS_EMIT__?.('terminal:status', { id, status: s, lastActivity: Date.now() }),
 		{ id: TERMINAL_ID, s },
 	);
 const written = (page: Page) =>
 	page.evaluate(() =>
-		(window.__FACTORAI_TEST_CALLS__ ?? [])
+		(window.__LOCUS_TEST_CALLS__ ?? [])
 			.filter((c) => c.name === 'terminal_write')
 			.map((c) => (c.args as { data: string }).data)
 			.join(''),

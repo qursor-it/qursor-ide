@@ -1,4 +1,4 @@
-import type { ImprovementCandidate } from '@factorai/types';
+import type { ImprovementCandidate } from '@locus/types';
 import { CHIP_SHAPE } from '@lib/gitGraph';
 import { statusBadge, verificationOf } from '@lib/intelligenceView';
 import type { ReactNode } from 'react';

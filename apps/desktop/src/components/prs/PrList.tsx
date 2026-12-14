@@ -1,4 +1,4 @@
-import type { GhStatus, PrStateFilter, PrSummary } from '@factorai/types';
+import type { GhStatus, PrStateFilter, PrSummary } from '@locus/types';
 import {
 	Badge,
 	Button,
@@ -7,7 +7,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { GitPullRequestArrow } from 'lucide-react';
 import { useEffect } from 'react';

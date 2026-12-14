@@ -14,7 +14,7 @@
 
 use std::path::Path;
 
-use factorai_lib::db::Db;
+use locus_lib::db::Db;
 use rusqlite::Connection;
 use tempfile::TempDir;
 

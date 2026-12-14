@@ -1,4 +1,4 @@
-import type { GitGraph, GitGraphCommit } from '@factorai/types';
+import type { GitGraph, GitGraphCommit } from '@locus/types';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { stitchPages } from '@lib/gitGraph';

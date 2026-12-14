@@ -1,4 +1,4 @@
-import type { AgentId } from '@factorai/types';
+import type { AgentId } from '@locus/types';
 import { useSessionTitles } from '@hooks/useSessionTitles';
 import { useTerminalStore } from '@store/terminalStore';
 import { useMemo } from 'react';

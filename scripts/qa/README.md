@@ -7,11 +7,11 @@ Linux/X11 + GNOME.
 
 | Script | What it does | Verified |
 | --- | --- | --- |
-| `launch.sh` | `pnpm tauri dev` in background, polls `wmctrl` until the window appears, writes pid to `/tmp/factorai-qa.pid` | ✓ window in ~4–10s |
+| `launch.sh` | `pnpm tauri dev` in background, polls `wmctrl` until the window appears, writes pid to `/tmp/locus-qa.pid` | ✓ window in ~4–10s |
 | `focus.sh` | Brings factorai to the front via `wmctrl -a` | ✓ |
 | `screenshot.sh OUT.png` | Captures the active window via `gnome-screenshot` (fallback: `import`, `scrot`) | ✓ |
 | `geometry.sh` | Prints `WIDTH HEIGHT X Y` of the content window | ✓ |
-| `doc-shot.sh OUT.png` | A documentation image: 1440x900 of the client area, no frame, no shadow, no resampling. Launch with `VITE_FACTORAI_SCREENSHOT=1` first so the DEV badge is absent | ✓ README until 2026-10-01 (now scripted, ADR-0071) |
+| `doc-shot.sh OUT.png` | A documentation image: 1440x900 of the client area, no frame, no shadow, no resampling. Launch with `VITE_LOCUS_SCREENSHOT=1` first so the DEV badge is absent | ✓ README until 2026-10-01 (now scripted, ADR-0071) |
 | `fixture-workspace.py build\|seed\|env` | Builds a **fabricated workspace** to photograph — four repositories with history, their Claude transcripts, and the workspace rows and groups that put them in the sidebar. Points the app at it with `CLAUDE_CONFIG_DIR` + `XDG_DATA_HOME`, so the real store and database are untouched | ✓ built and booted, 2026-09-21 |
 | `redact.py IN OUT X,Y,W,H…` | Blurs regions before an image ships; `--probe` writes a coordinate grid to read the boxes off | ✓ |
 | `drag.sh FX FY TX TY [STEPS]` | Press, step, release — a real pointer drag for the dnd-kit surfaces (session tabs, project rows). **Content-relative coordinates**, unlike `click.sh` — see below | ✓ project reorder, 2026-08-26 |
@@ -93,7 +93,7 @@ Two markers keep them apart, and both are set by the build itself rather than co
 
 This is enough to verify the **boot phase** — does the app start, does the first paint look right, do the projects appear in the sidebar. Catches `WebKitGTK / WebGL / PTY-flood` regressions in the boot path.
 
-Use `FACTORAI_DEVTOOLS=1` before `launch.sh` to keep DevTools auto-open — handy when you want the DOM inspector available in the same session. Without the env var, devtools stay closed (cleaner screenshots).
+Use `LOCUS_DEVTOOLS=1` before `launch.sh` to keep DevTools auto-open — handy when you want the DOM inspector available in the same session. Without the env var, devtools stay closed (cleaner screenshots).
 
 ## Synthetic input: it works here (corrected 2026-08-15)
 
@@ -151,7 +151,7 @@ scripts/qa/kill.sh
 
 ```bash
 # With devtools for debugging.
-FACTORAI_DEVTOOLS=1 scripts/qa/launch.sh
+LOCUS_DEVTOOLS=1 scripts/qa/launch.sh
 scripts/qa/screenshot.sh /tmp/qa-debug.png
 scripts/qa/kill.sh
 ```
@@ -184,10 +184,10 @@ pointed at it by two variables and writes nothing outside it:
 ```bash
 scripts/qa/fixture-workspace.py build
 eval "$(scripts/qa/fixture-workspace.py env)"     # CLAUDE_CONFIG_DIR, XDG_DATA_HOME
-VITE_FACTORAI_SCREENSHOT=1 scripts/qa/launch.sh   # first boot: creates the db
+VITE_LOCUS_SCREENSHOT=1 scripts/qa/launch.sh   # first boot: creates the db
 scripts/qa/kill.sh
 scripts/qa/fixture-workspace.py seed              # projects, groups, routine
-VITE_FACTORAI_SCREENSHOT=1 scripts/qa/launch.sh
+VITE_LOCUS_SCREENSHOT=1 scripts/qa/launch.sh
 ```
 
 Two boots, because `seed` writes into the database the migrations create. The

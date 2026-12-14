@@ -1,4 +1,4 @@
-import type { AgentId, SettingKey } from '@factorai/types';
+import type { AgentId, SettingKey } from '@locus/types';
 
 /**
  * The agents factorai knows, in the order the Agents section shows them

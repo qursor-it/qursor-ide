@@ -14,14 +14,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use factorai_lib::db::Db;
-use factorai_lib::models::intelligence::SignalType;
-use factorai_lib::models::SettingKey;
-use factorai_lib::services::intelligence::provider::{
+use locus_lib::db::Db;
+use locus_lib::models::intelligence::SignalType;
+use locus_lib::models::SettingKey;
+use locus_lib::services::intelligence::provider::{
 	AnalysisProvider, ClaudeCliProvider, EvidenceItem, ProviderError, ProviderRequest, RunControl,
 	UnavailableReason, REQUIRED_FLAGS,
 };
-use factorai_lib::services::settings;
+use locus_lib::services::settings;
 use tempfile::TempDir;
 
 const SCRIPT: &str = r#"#!/bin/sh
@@ -70,7 +70,7 @@ impl Fake {
 		.unwrap();
 		let db = Db::open(&tmp.path().join("data")).unwrap();
 		let claude_dir = tmp.path().join("claude-config");
-		factorai_lib::services::profiles::ensure_default(&db, &claude_dir).unwrap();
+		locus_lib::services::profiles::ensure_default(&db, &claude_dir).unwrap();
 		db.with(|c| settings::set(c, SettingKey::ClaudeBinaryPath, Some(script.to_str().unwrap())))
 			.unwrap();
 		Fake { _tmp: tmp, dir, claude_dir, db }

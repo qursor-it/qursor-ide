@@ -1,5 +1,5 @@
-import type { ImprovementCandidate, IntelligenceRunDetail } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { ImprovementCandidate, IntelligenceRunDetail } from '@locus/types';
+import { Button } from '@locus/ui';
 import { EmptyHero } from '@components/layout/EmptyHero';
 import { formatRelative } from '@lib/format';
 import { ACTION_LABELS, describeRunError, sectionCandidates } from '@lib/intelligenceView';

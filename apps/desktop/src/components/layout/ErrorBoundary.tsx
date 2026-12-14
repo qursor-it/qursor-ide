@@ -1,4 +1,4 @@
-import { Button } from '@factorai/ui';
+import { Button } from '@locus/ui';
 import { Copy, ExternalLink, RefreshCw } from 'lucide-react';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { type CrashContext, crashReport, issueUrl } from '@lib/crashReport';

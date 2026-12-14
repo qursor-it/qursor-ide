@@ -1,4 +1,4 @@
-import type { AgentId, GitWorktree } from '@factorai/types';
+import type { AgentId, GitWorktree } from '@locus/types';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';

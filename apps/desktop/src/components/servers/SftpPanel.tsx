@@ -1,4 +1,4 @@
-import type { RemoteEntry, Server } from '@factorai/types';
+import type { RemoteEntry, Server } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -15,7 +15,7 @@ import {
 	IconButton,
 	Input,
 	toast,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, File, Folder, FolderPlus, MoreHorizontal, RefreshCw, Upload } from 'lucide-react';
 import { useState } from 'react';

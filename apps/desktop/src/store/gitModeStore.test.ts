@@ -55,10 +55,10 @@ describe('gitModeStore', () => {
 		expect(store.getState().activeDir).toBe('/b');
 	});
 
-	it('mode_persists_under_factorai_gitmode', async () => {
+	it('mode_persists_under_locus_gitmode', async () => {
 		const store = await freshStore();
 		store.getState().setMode('git');
-		const saved = JSON.parse(data.get('factorai.gitmode') ?? '{}');
+		const saved = JSON.parse(data.get('locus.gitmode') ?? '{}');
 		expect(saved.state.mode).toBe('git');
 		expect(saved.version).toBe(1);
 	});
@@ -67,7 +67,7 @@ describe('gitModeStore', () => {
 		const store = await freshStore();
 		store.getState().setPreRebase('/a', 'abc');
 		store.getState().setOrigin('s1', { dir: '/a', title: 't' });
-		const saved = JSON.parse(data.get('factorai.gitmode') ?? '{}');
+		const saved = JSON.parse(data.get('locus.gitmode') ?? '{}');
 		expect(saved.state.preRebase).toBeUndefined();
 		expect(saved.state.origin).toBeUndefined();
 	});
@@ -77,7 +77,7 @@ describe('gitModeStore', () => {
 		store.getState().setSection('/a', 'changes');
 		expect(store.getState().sectionByDir['/a']).toBe('changes');
 		expect(store.getState().sectionByDir['/b'] ?? 'history').toBe('history');
-		const saved = JSON.parse(data.get('factorai.gitmode') ?? '{}');
+		const saved = JSON.parse(data.get('locus.gitmode') ?? '{}');
 		expect(saved.state.sectionByDir).toBeUndefined();
 	});
 });

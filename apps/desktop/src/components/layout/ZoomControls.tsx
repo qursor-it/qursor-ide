@@ -1,4 +1,4 @@
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { Minus, Plus } from 'lucide-react';
 import { useEffect } from 'react';
 import { isTauri } from '@lib/tauri';

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { DiffSide, ReviewEvent } from '@factorai/types';
+import type { DiffSide, ReviewEvent } from '@locus/types';
 import { deferredLocalStorage } from '@lib/persistStorage';
 
 /** One line comment written in the diff and not yet published. */
@@ -130,7 +130,7 @@ export const useReviewDraftStore = create<ReviewDraftState>()(
 			},
 		}),
 		{
-			name: 'factorai.reviewDrafts',
+			name: 'locus.reviewDrafts',
 			storage: deferredLocalStorage(),
 			version: 1,
 			partialize: (s) => ({ byPr: s.byPr }),

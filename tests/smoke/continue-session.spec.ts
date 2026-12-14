@@ -83,7 +83,7 @@ function working() {
 function setStatus(page: Page, status: string) {
 	return page.evaluate(
 		(s) =>
-			window.__FACTORAI_EMIT__?.('terminal:status', {
+			window.__LOCUS_EMIT__?.('terminal:status', {
 				id: 'live-1',
 				status: s,
 				lastActivity: Date.now(),
@@ -112,7 +112,7 @@ function withEarlier(
 
 function calls(page: Page, name: string) {
 	return page.evaluate(
-		(n) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n),
+		(n) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === n),
 		name,
 	);
 }
@@ -228,7 +228,7 @@ test.describe('continue a session with another agent', () => {
 
 		// Its exit lands after the new start: it must not tear the new one down.
 		await page.evaluate(() =>
-			window.__FACTORAI_EMIT__?.('terminal:exit', {
+			window.__LOCUS_EMIT__?.('terminal:exit', {
 				id: 'live-2',
 				code: null,
 				killed: true,
@@ -293,9 +293,9 @@ test.describe('continue a session with another agent', () => {
 		const delegations = (retired: { sessionId: string; parentSessionId: string }[]) =>
 			page.evaluate(
 				({ retired, projectId }) => {
-					const fx = window.__FACTORAI_TEST__;
+					const fx = window.__LOCUS_TEST__;
 					if (fx) fx.delegations = { active: [], retired };
-					window.__FACTORAI_EMIT__?.('delegations:changed', { projectId });
+					window.__LOCUS_EMIT__?.('delegations:changed', { projectId });
 				},
 				{ retired, projectId: FOO_ID },
 			);
@@ -317,7 +317,7 @@ test.describe('continue a session with another agent', () => {
 		await installMockBridge(page, { ...fixture(), liveTerminals: [working()] });
 		await queueCodex(page);
 		await page.evaluate(() => {
-			window.__FACTORAI_TEST__!.handoffFails = {
+			window.__LOCUS_TEST__!.handoffFails = {
 				kind: 'Conflict',
 				message: 'the earlier Codex session is busy',
 			};
@@ -329,7 +329,7 @@ test.describe('continue a session with another agent', () => {
 		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toBeVisible();
 
 		await page.evaluate(() => {
-			delete window.__FACTORAI_TEST__!.handoffFails;
+			delete window.__LOCUS_TEST__!.handoffFails;
 		});
 		await page.clock.fastForward(15_000);
 		await expect.poll(async () => (await calls(page, 'session_handoff')).length).toBe(2);
@@ -354,7 +354,7 @@ test.describe('continue a session with another agent', () => {
 		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toBeVisible();
 
 		await page.evaluate(() => {
-			delete window.__FACTORAI_TEST__!.handoffFails;
+			delete window.__LOCUS_TEST__!.handoffFails;
 		});
 		await page.clock.fastForward(15_000);
 		await expect.poll(async () => (await calls(page, 'session_handoff')).length).toBe(2);

@@ -12,7 +12,7 @@ import {
 	DropdownMenuTrigger,
 	Button,
 	Input,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { queryKeys } from '@lib/queryKeys';
 import { groupSortId } from '@lib/tabGroups';
 import { cmd, pickFolder } from '@lib/tauri';

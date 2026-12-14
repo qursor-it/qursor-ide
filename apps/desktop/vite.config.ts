@@ -14,10 +14,10 @@ import { pdfjsAssets } from './vite/pdfjsAssets';
 // **The repo holds the next stable version** (ADR-0064), and the release
 // workflow rewrites it to the exact version it is building — `0.49.0-alpha.3`,
 // or `0.49.0` on promote — before `beforeBuildCommand` runs, setting
-// `FACTORAI_RELEASE` as it does. Anything built without that is not a release
+// `LOCUS_RELEASE` as it does. Anything built without that is not a release
 // and says so: `0.49.0-dev` names the stable it is heading for without
 // claiming to be it.
-const APP_VERSION = process.env.FACTORAI_RELEASE ? pkg.version : `${pkg.version}-dev`;
+const APP_VERSION = process.env.LOCUS_RELEASE ? pkg.version : `${pkg.version}-dev`;
 
 export default defineConfig({
 	define: {

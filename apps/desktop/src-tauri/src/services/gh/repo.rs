@@ -163,8 +163,8 @@ mod tests {
 	#[test]
 	fn remote_urls_parse() {
 		let table = [
-			("git@github.com:Nightbr/factorai.git", Some("github.com/Nightbr/factorai")),
-			("git@github.com:Nightbr/factorai", Some("github.com/Nightbr/factorai")),
+			("git@github.com:example/locus.git", Some("github.com/example/locus")),
+			("git@github.com:example/locus", Some("github.com/example/locus")),
 			("github.com:o/r.git", Some("github.com/o/r")),
 			("ssh://git@github.com/o/r.git", Some("github.com/o/r")),
 			("ssh://git@ghe.corp.example:2222/o/r", Some("ghe.corp.example/o/r")),
@@ -205,15 +205,15 @@ mod tests {
 
 	#[test]
 	fn a_repo_carries_the_pieces_the_panel_needs() {
-		let repo = parse_remote_url("origin", "git@github.com:Nightbr/factorai.git").unwrap();
+		let repo = parse_remote_url("origin", "git@github.com:example/locus.git").unwrap();
 		assert_eq!(
 			repo,
 			GhRepo {
 				host: "github.com".into(),
-				owner: "Nightbr".into(),
-				name: "factorai".into(),
-				slug: "github.com/Nightbr/factorai".into(),
-				web_url: "https://github.com/Nightbr/factorai".into(),
+				owner: "example".into(),
+				name: "locus".into(),
+				slug: "github.com/example/locus".into(),
+				web_url: "https://github.com/example/locus".into(),
 				remote: "origin".into(),
 			}
 		);
@@ -233,7 +233,7 @@ mod tests {
 		let (_dir, repo, path) = init();
 		assert_eq!(resolve(&path), Err(Unresolved::NoOrigin(vec![])));
 
-		repo.remote("upstream", "https://github.com/Nightbr/factorai.git").unwrap();
+		repo.remote("upstream", "https://github.com/example/locus.git").unwrap();
 		assert_eq!(resolve(&path), Err(Unresolved::NoOrigin(vec![])));
 
 		repo.remote("origin", "https://github.com/qursor-it/qursor-ide.git").unwrap();
@@ -254,7 +254,7 @@ mod tests {
 	#[test]
 	fn upstream_is_skipped_when_another_github_remote_exists() {
 		let (_dir, repo, path) = init();
-		repo.remote("upstream", "https://github.com/Nightbr/factorai.git").unwrap();
+		repo.remote("upstream", "https://github.com/example/locus.git").unwrap();
 		repo.remote("mine", "https://github.com/me/factorai.git").unwrap();
 		let resolved = resolve(&path).unwrap();
 		assert_eq!(resolved.repo.slug, "github.com/me/factorai");

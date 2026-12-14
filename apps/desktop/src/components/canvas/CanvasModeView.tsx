@@ -5,7 +5,7 @@ import { StatusDot } from '@components/layout/StatusDot';
 import { PanelEmpty } from '@components/layout/PanelEmpty';
 import { PanelResizer } from '@components/layout/PanelResizer';
 import { LazyCanvasBoard } from '@components/viewer/lazyViews';
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { useTerminalStore } from '@store/terminalStore';
 import { useFileViewer } from '@hooks/useFileViewer';
 import { queryKeys } from '@lib/queryKeys';

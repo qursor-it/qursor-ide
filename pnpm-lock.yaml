@@ -44,18 +44,18 @@ importers:
       '@dnd-kit/utilities':
         specifier: 3.2.2
         version: 3.2.2(react@19.2.4)
-      '@factorai/core-client':
-        specifier: workspace:*
-        version: link:../../packages/core-client
-      '@factorai/types':
-        specifier: workspace:*
-        version: link:../../packages/types
-      '@factorai/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@fontsource-variable/jetbrains-mono':
         specifier: 5.3.0
         version: 5.3.0
+      '@locus/core-client':
+        specifier: workspace:*
+        version: link:../../packages/core-client
+      '@locus/types':
+        specifier: workspace:*
+        version: link:../../packages/types
+      '@locus/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@tanstack/react-hotkeys':
         specifier: 0.10.0
         version: 0.10.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -235,13 +235,13 @@ importers:
 
   apps/mobile:
     dependencies:
-      '@factorai/core-client':
+      '@locus/core-client':
         specifier: workspace:*
         version: link:../../packages/core-client
-      '@factorai/types':
+      '@locus/types':
         specifier: workspace:*
         version: link:../../packages/types
-      '@factorai/ui':
+      '@locus/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tauri-apps/api':
@@ -296,7 +296,7 @@ importers:
 
   packages/core-client:
     dependencies:
-      '@factorai/types':
+      '@locus/types':
         specifier: workspace:*
         version: link:../types
     devDependencies:

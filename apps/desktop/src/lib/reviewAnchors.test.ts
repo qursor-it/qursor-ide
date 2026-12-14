@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CommentableLines, PrComment } from '@factorai/types';
+import type { CommentableLines, PrComment } from '@locus/types';
 import { draftKey, isCommentable, rangeCommentable, threadsFor } from './reviewAnchors';
 
 const lines: CommentableLines = {

@@ -1,4 +1,4 @@
-import type { GitChange } from '@factorai/types';
+import type { GitChange } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import { buildDecorations } from '@hooks/useGitDecorations';
 

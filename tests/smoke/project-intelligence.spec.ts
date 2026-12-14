@@ -37,19 +37,18 @@ const TAB = `/#/projects/${FOO_ID}?tab=intelligence`;
 /** The mocked command calls named `name`, with their arguments, in order. */
 function calls(page: Page, name: string) {
 	return page.evaluate(
-		(n) =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n).map((c) => c.args ?? {}),
+		(n) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === n).map((c) => c.args ?? {}),
 		name,
 	);
 }
 
 /** Every mocked command called so far, by name. */
 function callNames(page: Page) {
-	return page.evaluate(() => (window.__FACTORAI_TEST_CALLS__ ?? []).map((c) => c.name));
+	return page.evaluate(() => (window.__LOCUS_TEST_CALLS__ ?? []).map((c) => c.name));
 }
 
 function emit(page: Page, event: string, payload: unknown) {
-	return page.evaluate(([e, p]) => window.__FACTORAI_EMIT__?.(e as string, p), [event, payload]);
+	return page.evaluate(([e, p]) => window.__LOCUS_EMIT__?.(e as string, p), [event, payload]);
 }
 
 /** A fixture whose latest run completed with these suggestions. */
@@ -310,7 +309,7 @@ test.describe('project intelligence', () => {
 		// The run ends: the backend's row and candidates are what the tab reads.
 		await page.evaluate(
 			([run, improvements]) => {
-				const fx = window.__FACTORAI_TEST__;
+				const fx = window.__LOCUS_TEST__;
 				if (!fx?.intelligence) return;
 				fx.intelligence.latestRuns = { [run.projectId]: { run, signals: [] } };
 				fx.intelligence.improvements = { [run.projectId]: improvements };
@@ -704,7 +703,7 @@ test.describe('project intelligence', () => {
 		await expect(saved.getByTestId('verification-form')).toBeVisible();
 		await expect(saved.getByTestId('candidate-timeline')).toContainText('Saved to AGENTS.md');
 		expect(
-			await page.evaluate((p) => window.__FACTORAI_TEST__?.files?.[p]?.contents, INTEL_FILE),
+			await page.evaluate((p) => window.__LOCUS_TEST__?.files?.[p]?.contents, INTEL_FILE),
 		).toBe(INTEL_PROPOSED);
 	});
 

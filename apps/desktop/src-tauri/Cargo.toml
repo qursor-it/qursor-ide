@@ -5,7 +5,7 @@ description = "Qursor IDE"
 edition = "2021"
 
 [lib]
-name = "factorai_lib"
+name = "locus_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]

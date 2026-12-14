@@ -4,7 +4,7 @@ import type {
 	UsageSource,
 	UsageThresholds,
 	UsageWindow,
-} from '@factorai/types';
+} from '@locus/types';
 import { AGENTS } from '@lib/agents';
 
 /**

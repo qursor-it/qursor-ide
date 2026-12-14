@@ -1,4 +1,4 @@
-import type { SessionEvent } from '@factorai/types';
+import type { SessionEvent } from '@locus/types';
 
 /**
  * What the agent last said in words (F43): the text of the newest assistant

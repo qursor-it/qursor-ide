@@ -1,4 +1,4 @@
-import { toast } from '@factorai/ui';
+import { toast } from '@locus/ui';
 import type { Update } from '@tauri-apps/plugin-updater';
 import { useEffect } from 'react';
 import { formatError } from '@lib/errors';

@@ -44,7 +44,7 @@ test.describe('window-level errors', () => {
 		// The app is still there — this is the assertion the old handler failed.
 		await expect(page.locator('aside').getByText('foo')).toBeVisible();
 		// And nothing was reported, because it is not an error.
-		await expect(page.locator('#factorai-error-notice')).toHaveCount(0);
+		await expect(page.locator('#locus-error-notice')).toHaveCount(0);
 	});
 
 	test('@smoke the disposed-diff race is ignored the same way a cancellation is', async ({
@@ -67,7 +67,7 @@ test.describe('window-level errors', () => {
 		});
 
 		await expect(page.locator('aside').getByText('foo')).toBeVisible();
-		await expect(page.locator('#factorai-error-notice')).toHaveCount(0);
+		await expect(page.locator('#locus-error-notice')).toHaveCount(0);
 	});
 
 	test('@smoke a real rejection is reported without destroying the app', async ({ page }) => {
@@ -84,7 +84,7 @@ test.describe('window-level errors', () => {
 			);
 		});
 
-		const notice = page.locator('#factorai-error-notice');
+		const notice = page.locator('#locus-error-notice');
 		await expect(notice).toBeVisible();
 		await expect(notice).toContainText('something actually broke');
 		// The whole point: reported *and* still usable.
@@ -92,7 +92,7 @@ test.describe('window-level errors', () => {
 
 		// Dismissible, and dismissing takes the host with it.
 		await notice.getByRole('button', { name: 'Dismiss' }).click();
-		await expect(page.locator('#factorai-error-notice')).toHaveCount(0);
+		await expect(page.locator('#locus-error-notice')).toHaveCount(0);
 	});
 
 	test('@smoke repeats coalesce into a count rather than stacking', async ({ page }) => {
@@ -111,7 +111,7 @@ test.describe('window-level errors', () => {
 			}
 		});
 
-		const notice = page.locator('#factorai-error-notice');
+		const notice = page.locator('#locus-error-notice');
 		// One card, not three — twenty identical cards is worse than a count.
 		await expect(notice.locator('[data-notice]')).toHaveCount(1);
 		await expect(notice).toContainText('×3');

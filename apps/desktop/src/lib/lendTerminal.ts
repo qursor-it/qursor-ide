@@ -1,4 +1,4 @@
-import type { AgentId } from '@factorai/types';
+import type { AgentId } from '@locus/types';
 import { cmd } from '@lib/tauri';
 import { type ServerTab, useServerStore } from '@store/serverStore';
 

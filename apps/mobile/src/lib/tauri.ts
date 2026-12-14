@@ -3,8 +3,8 @@ import {
 	type CoreClient,
 	type CoreSocket,
 	type SocketEvents,
-} from '@factorai/core-client';
-import type { AppError, CoreEndpoint, PhoneLease } from '@factorai/types';
+} from '@locus/core-client';
+import type { AppError, CoreEndpoint, PhoneLease } from '@locus/types';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import {

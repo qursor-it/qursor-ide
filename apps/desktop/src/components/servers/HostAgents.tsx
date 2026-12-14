@@ -1,4 +1,4 @@
-import type { AgentId, Project, Server, TerminalStatusDto } from '@factorai/types';
+import type { AgentId, Project, Server, TerminalStatusDto } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -13,7 +13,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, Folder } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';

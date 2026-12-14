@@ -1,5 +1,5 @@
-import type { ImprovementCandidate } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { ImprovementCandidate } from '@locus/types';
+import { Button } from '@locus/ui';
 import { ACTION_LABELS, PROBLEM_LABELS, sessionsLabel } from '@lib/intelligenceView';
 import { ChevronRight, Flag } from 'lucide-react';
 import type { ReactNode } from 'react';

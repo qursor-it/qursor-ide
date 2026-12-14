@@ -1,11 +1,4 @@
-import {
-	Button,
-	Dialog,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from '@factorai/ui';
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@locus/ui';
 import { useStartGitAgentSession } from '@hooks/useStartGitAgentSession';
 import { isLooseRepo, useGitModeStore } from '@store/gitModeStore';
 import { type GitErrorAction, explainGitError } from './gitErrors';

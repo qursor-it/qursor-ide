@@ -1,5 +1,5 @@
-import type { DirEntry } from '@factorai/types';
-import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@factorai/ui';
+import type { DirEntry } from '@locus/types';
+import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Clipboard, ExternalLink, FileText, Link, Route, Sparkles } from 'lucide-react';
 import { iconKeyFor } from '@lib/fileIcon';

@@ -1,4 +1,4 @@
-import type { ContentBlock, SessionEvent } from '@factorai/types';
+import type { ContentBlock, SessionEvent } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import { agentChecks, lastAssistantText } from './agentSummary';
 

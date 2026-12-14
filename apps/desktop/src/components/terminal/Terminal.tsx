@@ -9,7 +9,7 @@ import { documentXtermTheme } from '@components/terminal/themes';
 import { activateFileLink, fileLinkContext } from '@components/terminal/fileLinkWiring';
 import { useFileLinks } from '@hooks/useFileLinks';
 import { isUpdating } from '@hooks/useUpdater';
-import type { AgentSessionStartEvent, RoutineFireEvent, TerminalExitEvent } from '@factorai/types';
+import type { AgentSessionStartEvent, RoutineFireEvent, TerminalExitEvent } from '@locus/types';
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { coreClient } from '@lib/core/client';
 import {

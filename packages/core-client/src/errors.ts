@@ -1,4 +1,4 @@
-import type { AppError } from '@factorai/types';
+import type { AppError } from '@locus/types';
 
 /** The tagged union Tauri commands reject with (see `error.rs`). */
 export function isAppError(e: unknown): e is AppError {

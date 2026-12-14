@@ -11,17 +11,14 @@ import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 const TERMINAL_ID = 'mock-terminal-id';
 
 const emit = (page: Page, event: string, payload: unknown) =>
-	page.evaluate(({ event, payload }) => window.__FACTORAI_EMIT__?.(event, payload), {
+	page.evaluate(({ event, payload }) => window.__LOCUS_EMIT__?.(event, payload), {
 		event,
 		payload,
 	});
 const output = (page: Page, text: string) =>
 	emit(page, 'terminal:data', { id: TERMINAL_ID, bytesB64: btoa(`${text}\r\n`) });
 const calls = (page: Page, name: string) =>
-	page.evaluate(
-		(name) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === name),
-		name,
-	);
+	page.evaluate((name) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === name), name);
 
 test('@smoke a suspended tab resumes once when the window comes back to it', async ({ page }) => {
 	await installMockBridge(page, fixtureOneProjectOneSession());

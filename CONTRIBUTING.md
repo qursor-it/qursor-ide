@@ -77,7 +77,7 @@ pnpm install
 pnpm dev            # the full app
 ```
 
-`pnpm --filter @factorai/desktop vite:dev` runs the renderer alone in a browser
+`pnpm --filter @locus/desktop vite:dev` runs the renderer alone in a browser
 against a mocked backend. It is quicker for UI work, and it is what the
 Playwright tests use.
 
@@ -133,7 +133,7 @@ The rules that most often send a PR back, all from [AGENTS.md](AGENTS.md):
 - never `--no-verify`; if a hook blocks the commit, fix the cause;
 - no `as any`, `#[allow(...)]` or `// oxlint-disable` to silence a real warning;
 - no `unwrap()` in Rust outside `setup()`;
-- the `@factorai/ui` primitives (`Button`, `Input`, `Select`), not raw elements;
+- the `@locus/ui` primitives (`Button`, `Input`, `Select`), not raw elements;
 - no HTML5 drag and drop: it cannot work in this shell, so use dnd-kit and add a
   keyboard path beside the drag;
 - no emojis in code or commits.

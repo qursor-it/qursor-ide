@@ -1,4 +1,4 @@
-import type { AppError, ClientMsg, CoreEndpoint, CoreEvent, ServerMsg } from '@factorai/types';
+import type { AppError, ClientMsg, CoreEndpoint, CoreEvent, ServerMsg } from '@locus/types';
 import { formatError, isAppError } from './errors';
 import { decodeFrame, encodeFrame, encodeResize, Op } from './frames';
 

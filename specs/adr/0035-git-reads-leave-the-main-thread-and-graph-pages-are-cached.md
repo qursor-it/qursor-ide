@@ -51,7 +51,7 @@ switching tabs and back paid it again, and "Load more" paid it once per page.
    folded in.
 
 4. **The walk logs its own timings at `debug`**, which the default filter
-   (`factorai_lib=debug`) prints: refs enumeration, the walk, the total, and
+   (`locus_lib=debug`) prints: refs enumeration, the walk, the total, and
    whether the page came from the cache. A user on a machine we cannot see can
    run the binary from a terminal and read where the time went.
 

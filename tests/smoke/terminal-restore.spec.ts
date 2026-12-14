@@ -28,7 +28,7 @@ test('@smoke an adopted terminal shows its screen as it was', async ({ page }) =
 	await page.getByTestId('live-session').click();
 	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('restored screen');
 	const spawns = await page.evaluate(() =>
-		(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'terminal_spawn'),
+		(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'terminal_spawn'),
 	);
 	expect(spawns).toEqual([]);
 });

@@ -15,10 +15,10 @@ paths:
 - The pointer-cursor base rule is one block in
   `packages/ui/src/styles/globals.css`. A new interactive role is added there,
   not patched onto the component.
-- Icon-only controls use `IconButton` from `@factorai/ui` — never
+- Icon-only controls use `IconButton` from `@locus/ui` — never
   `Button variant="ghost" size="icon"`, and never with a `hover:bg-*` added.
 - Menu metrics (`py-1`, `pl-7`, `text-xs` uppercase label) live on
-  `DropdownMenu` and `ContextMenu` in `@factorai/ui`, so every menu inherits
+  `DropdownMenu` and `ContextMenu` in `@locus/ui`, so every menu inherits
   them rather than the one whose padding somebody noticed.
 - Chrome heights are literal: top bar `h-10.5`, file panel header, sidebar
   footer and the project's shell footer `h-9`, session tab `h-7.5`.

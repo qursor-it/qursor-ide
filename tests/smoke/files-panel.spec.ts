@@ -13,7 +13,7 @@ async function openPanelOnProject(page: Page) {
 /** Paths passed to list_dir so far, in call order. */
 function listedPaths(page: Page) {
 	return page.evaluate(() =>
-		(window.__FACTORAI_TEST_CALLS__ ?? [])
+		(window.__LOCUS_TEST_CALLS__ ?? [])
 			.filter((c) => c.name === 'list_dir')
 			.map((c) => String(c.args?.path)),
 	);
@@ -40,7 +40,7 @@ test.describe('file tree panel', () => {
 
 		// Root listing carries the project root so the backend can judge symlinks.
 		const rootCall = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).find((c) => c.name === 'list_dir'),
+			(window.__LOCUS_TEST_CALLS__ ?? []).find((c) => c.name === 'list_dir'),
 		);
 		expect(rootCall?.args).toMatchObject({ path: ROOT, root: ROOT });
 	});
@@ -154,7 +154,7 @@ test.describe('add files to agent context', () => {
 	/** Every `ide_mention` call so far, flattened to the paths it carried. */
 	function mentioned(page: Page) {
 		return page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'ide_mention')
 				.map((c) => ({
 					sessionId: String(c.args?.sessionId),

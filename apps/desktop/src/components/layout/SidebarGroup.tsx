@@ -4,7 +4,7 @@ import { SidebarProject } from '@components/layout/SidebarProject';
 import { useDroppable } from '@dnd-kit/core';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS as DndCss } from '@dnd-kit/utilities';
-import type { SidebarRow, TerminalStatus } from '@factorai/types';
+import type { SidebarRow, TerminalStatus } from '@locus/types';
 import {
 	ContextMenu,
 	ContextMenuContent,
@@ -12,7 +12,7 @@ import {
 	ContextMenuSeparator,
 	ContextMenuTrigger,
 	IconButton,
-} from '@factorai/ui';
+} from '@locus/ui';
 import type { DropIndicator } from '@lib/sidebarTree';
 import { useSidebarStore } from '@store/sidebarStore';
 import { ArrowDown, ArrowUp, ChevronRight, Trash2 } from 'lucide-react';

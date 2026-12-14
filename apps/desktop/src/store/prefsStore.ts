@@ -183,7 +183,7 @@ export const usePrefsStore = create<PrefsState>()(
 			applyPrefs: (next) => set({ ...next }),
 		}),
 		{
-			name: 'factorai.prefs',
+			name: 'locus.prefs',
 			// Deferred rather than written on every `set` (PERF-12) — see
 			// `lib/persistStorage`.
 			storage: deferredLocalStorage(),

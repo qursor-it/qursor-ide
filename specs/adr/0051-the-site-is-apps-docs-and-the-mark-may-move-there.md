@@ -47,7 +47,7 @@ describe a scene on a web page.
   immutable. Older ADRs and `DONE.md` entries that name `docs/adr` in prose
   describe where things were when they were written.
 - `pnpm dev` still means the desktop app: the site's dev script is `start`, so
-  turbo's `dev` task does not launch it. `pnpm --filter @factorai/docs start`.
+  turbo's `dev` task does not launch it. `pnpm --filter @locus/docs start`.
 - The quality workflow builds the site on every push, as it builds the renderer:
   `tsc` does not catch a broken MDX import or a dead internal link, and
   Docusaurus's build does.

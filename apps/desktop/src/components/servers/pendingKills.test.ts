@@ -63,7 +63,7 @@ describe('pending kills (F51)', () => {
 
 	it('is persisted, unlike a tab terminal', () => {
 		useServerStore.getState().addPendingKill('s1', 'ssh:a');
-		const state = JSON.parse(saved.get('qursor.servers') ?? '{}').state;
+		const state = JSON.parse(saved.get('locus.servers') ?? '{}').state;
 		expect(state.pendingKills).toEqual([{ serverId: 's1', key: 'ssh:a' }]);
 	});
 });

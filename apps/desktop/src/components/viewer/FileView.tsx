@@ -24,8 +24,8 @@ import {
 	restoreFindState,
 	saveFindState,
 } from '@components/viewer/monaco';
-import type { SopsStatus } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { SopsStatus } from '@locus/types';
+import { Button } from '@locus/ui';
 import { useEditBuffer } from '@hooks/useEditBuffer';
 import type { ViewerPosition } from '@hooks/useFileViewer';
 import { eolOf, readOnlyReason } from '@lib/editable';

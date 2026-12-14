@@ -1,4 +1,4 @@
-import type { TerminalId, TerminalStatusDto } from '@factorai/types';
+import type { TerminalId, TerminalStatusDto } from '@locus/types';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { deferredLocalStorage } from '@lib/persistStorage';
@@ -131,13 +131,13 @@ interface ShellState {
 const PANE_KEY_PREFIX = 'shell:';
 const CHIP_KEY_PREFIX = 'chip:';
 
-/** What `factorai.shells` holds on disk: the chips minus their live half. */
+/** What `locus.shells` holds on disk: the chips minus their live half. */
 interface Persisted {
 	byProject: Record<string, ShellTab[]>;
 	shellName: string | null;
 }
 
-/** The shape `factorai.shells` had at version 1 (F23): one shell per chip, no
+/** The shape `locus.shells` had at version 1 (F23): one shell per chip, no
  *  panes, and a `title` that F24 stopped reading. */
 interface PersistedV1Tab {
 	key: string;
@@ -259,7 +259,7 @@ export const useShellStore = create<ShellState>()(
 			equalize: (chipKey) => set((s) => ({ widthsByChip: without(s.widthsByChip, chipKey) })),
 		}),
 		{
-			name: 'factorai.shells',
+			name: 'locus.shells',
 			// Deferred rather than written on every `set` (PERF-12) — see
 			// `lib/persistStorage`.
 			storage: deferredLocalStorage(),
@@ -279,7 +279,7 @@ export const useShellStore = create<ShellState>()(
 );
 
 /**
- * Bring an older `factorai.shells` forward (F24, ADR-0032).
+ * Bring an older `locus.shells` forward (F24, ADR-0032).
  *
  * **Version 3 re-keys the store from sessions to projects.** Every chip already
  * carried the project it was opened in, so this loses nothing: a session's

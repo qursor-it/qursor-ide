@@ -1,5 +1,5 @@
-import type { DirEntry } from '@factorai/types';
-import { ContextMenu, ContextMenuTrigger } from '@factorai/ui';
+import type { DirEntry } from '@locus/types';
+import { ContextMenu, ContextMenuTrigger } from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronRight, Link2, X } from 'lucide-react';
 import { memo, type MouseEvent as ReactMouseEvent, type ReactNode, useRef, useState } from 'react';

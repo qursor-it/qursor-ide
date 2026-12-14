@@ -1,4 +1,4 @@
-import type { AgentId, Profile, Project } from '@factorai/types';
+import type { AgentId, Profile, Project } from '@locus/types';
 import {
 	Button,
 	Checkbox,
@@ -14,7 +14,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, MoreHorizontal, Plus, Star, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState } from 'react';

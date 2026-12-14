@@ -16,7 +16,7 @@ import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dn
 // below, and dnd-kit's `CSS` helper would shadow it at module scope — a
 // `CSS.escape is not a function` the moment you switch session.
 import { CSS as DndCss } from '@dnd-kit/utilities';
-import type { Project } from '@factorai/types';
+import type { Project } from '@locus/types';
 import { useSessionTitles } from '@hooks/useSessionTitles';
 import { useShortcuts } from '@hooks/useShortcuts';
 import { stepTab } from '@lib/keymap';
@@ -44,7 +44,7 @@ import { usePendingHandoffStore } from '@store/pendingHandoffStore';
 import { useTerminalStore } from '@store/terminalStore';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { liveDelegates } from '@components/session/Delegations';
-import type { DelegationList } from '@factorai/types';
+import type { DelegationList } from '@locus/types';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { GitPullRequest, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

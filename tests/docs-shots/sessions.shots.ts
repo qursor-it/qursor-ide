@@ -13,7 +13,7 @@ const w = () => world();
  *  `terminalSpawnId`, read at call time). */
 async function open(page: Page, title: string, ptyId: string) {
 	await page.evaluate((id) => {
-		if (window.__FACTORAI_TEST__) window.__FACTORAI_TEST__.terminalSpawnId = id;
+		if (window.__LOCUS_TEST__) window.__LOCUS_TEST__.terminalSpawnId = id;
 	}, ptyId);
 	await page
 		.getByRole('link', { name: new RegExp(title) })
@@ -25,7 +25,7 @@ async function open(page: Page, title: string, ptyId: string) {
 async function status(page: Page, id: string, s: Status) {
 	await page.evaluate(
 		({ id, s }) =>
-			window.__FACTORAI_EMIT__?.('terminal:status', { id, status: s, lastActivity: Date.now() }),
+			window.__LOCUS_EMIT__?.('terminal:status', { id, status: s, lastActivity: Date.now() }),
 		{ id, s },
 	);
 }

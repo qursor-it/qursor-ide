@@ -1,4 +1,4 @@
-import type { GitWorktree, SessionSummary } from '@factorai/types';
+import type { GitWorktree, SessionSummary } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import { resolveCheckout } from '@hooks/useActiveCheckout';
 

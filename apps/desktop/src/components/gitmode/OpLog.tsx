@@ -6,7 +6,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { AlertTriangle } from 'lucide-react';
 import { answerConfirm, useGitUi } from './useGitOp';
 

@@ -1,4 +1,4 @@
-import type { TerminalStatus } from '@factorai/types';
+import type { TerminalStatus } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import { desktopNotificationsOf, desktopNotificationsSetting, wantsYou } from './attention';
 

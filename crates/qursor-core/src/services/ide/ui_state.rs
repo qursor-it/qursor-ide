@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
-/// One report from the renderer. Mirrors `@factorai/types` `UiSnapshot`.
+/// One report from the renderer. Mirrors `@locus/types` `UiSnapshot`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UiSnapshot {

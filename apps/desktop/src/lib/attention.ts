@@ -1,4 +1,4 @@
-import type { TerminalStatus } from '@factorai/types';
+import type { TerminalStatus } from '@locus/types';
 
 /**
  * F32's transition table: a session wants you when it goes from `working` to

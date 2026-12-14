@@ -22,8 +22,8 @@ file's row in the tree grows a dirty dot, and the quit confirm lists it
 That makes the draft persistent state, and the app already has a decision about
 where persistent renderer state goes.
 [ADR-0013](./0013-preferences-storage-split.md) splits it three ways: layout
-state and renderer-only preferences in localStorage (`factorai.panel`,
-`factorai.sidebar`, `factorai.zoom`, `factorai.prefs`), and **anything Rust must
+state and renderer-only preferences in localStorage (`locus.panel`,
+`locus.sidebar`, `locus.zoom`, `locus.prefs`), and **anything Rust must
 read** in the SQLite `settings` table. Rust never reads a draft — the renderer
 holds the buffer and hands it to `write_file` — so by that rule a draft is a
 localStorage value.

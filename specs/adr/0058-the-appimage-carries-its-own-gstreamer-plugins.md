@@ -16,7 +16,7 @@ on the first `<video>` and had to be killed.
 The journal from a 0.47.0 run says it in three lines:
 
 ```
-factorai_lib::services::media_server: media server listening port=45215
+locus_lib::services::media_server: media server listening port=45215
 GStreamer element autoaudiosink not found. Please install it
 WebKitWebProces[251147]: g_signal_connect_data: assertion 'G_TYPE_CHECK_INSTANCE (instance)' failed
 ```

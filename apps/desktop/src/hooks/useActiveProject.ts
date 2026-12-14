@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
-import type { Project } from '@factorai/types';
+import type { Project } from '@locus/types';
 import { cmd } from '@lib/tauri';
 import { queryKeys } from '@lib/queryKeys';
 

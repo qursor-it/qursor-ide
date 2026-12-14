@@ -1,4 +1,4 @@
-import type { GitStatus } from '@factorai/types';
+import type { GitStatus } from '@locus/types';
 import { useQuery } from '@tanstack/react-query';
 import { useActiveCheckout } from '@hooks/useActiveCheckout';
 import { cmd } from '@lib/tauri';

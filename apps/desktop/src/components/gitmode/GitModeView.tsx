@@ -1,6 +1,6 @@
 import { PanelEmpty } from '@components/layout/PanelEmpty';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
-import { Button } from '@factorai/ui';
+import { Button } from '@locus/ui';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
 import { useQuery } from '@tanstack/react-query';

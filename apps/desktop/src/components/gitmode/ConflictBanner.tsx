@@ -1,4 +1,4 @@
-import { Button } from '@factorai/ui';
+import { Button } from '@locus/ui';
 import { useStartGitAgentSession } from '@hooks/useStartGitAgentSession';
 import { resolveConflictsPrompt } from '@lib/gitPrompts';
 import { relativeToRoot } from '@lib/paths';

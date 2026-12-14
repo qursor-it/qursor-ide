@@ -13,7 +13,7 @@ turns on reuse and on one Noise implementation.
 ## Decision
 
 1. **Tauri 2 Android in `apps/mobile`.** It reuses `packages/types`,
-   `@factorai/ui`, xterm and the core WS client; Rust holds the socket and the
+   `@locus/ui`, xterm and the core WS client; Rust holds the socket and the
    Noise session. A small Kotlin plugin does Keystore signing, the FCM token and
    notifications. Minimum Android 12 (API 31).
 2. **Two non-exportable P-256 keys in the Android Keystore**, both needing a

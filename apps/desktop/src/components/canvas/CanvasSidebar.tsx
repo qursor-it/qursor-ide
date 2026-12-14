@@ -1,5 +1,5 @@
-import type { CanvasEntry, Project, SidebarRow } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { CanvasEntry, Project, SidebarRow } from '@locus/types';
+import { Button } from '@locus/ui';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import {
 	LiveRow,

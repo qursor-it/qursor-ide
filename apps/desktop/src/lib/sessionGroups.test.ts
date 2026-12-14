@@ -1,4 +1,4 @@
-import type { SessionSummary } from '@factorai/types';
+import type { SessionSummary } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import {
 	groupSessions,

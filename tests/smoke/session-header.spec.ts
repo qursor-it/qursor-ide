@@ -33,7 +33,7 @@ test.describe('session header', () => {
 		await page.getByRole('button', { name: 'Close session' }).click();
 
 		await expect(page.getByText('Close this session?')).toBeVisible();
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(false);
 	});
 
@@ -49,7 +49,7 @@ test.describe('session header', () => {
 		await expect(page.getByText('Close this session?')).toHaveCount(0);
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await expect(page.getByTestId('session-tabs').getByRole('tab')).toHaveCount(1);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(false);
 	});
 
@@ -62,7 +62,7 @@ test.describe('session header', () => {
 		await page.getByRole('button', { name: 'Close session' }).click();
 		await page.getByRole('button', { name: /Close & kill session/ }).click();
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(true);
 		await expect(page).toHaveURL(new RegExp(`projects/${ZULU_ID}$`));
 		// The tab goes with the PTY, so the strip empties too.
@@ -166,7 +166,7 @@ test.describe('session header ide bridge', () => {
 		await openTheOneSession(page);
 
 		await page.evaluate(() => {
-			window.__FACTORAI_EMIT__?.('ide:status', {
+			window.__LOCUS_EMIT__?.('ide:status', {
 				sessionId: 'session-uuid-001',
 				connected: false,
 				error: 'binding the ide bridge: Address already in use (os error 98)',
@@ -189,7 +189,7 @@ test.describe('session header ide bridge', () => {
 
 		const emit = (error: string | null) =>
 			page.evaluate((e) => {
-				window.__FACTORAI_EMIT__?.('ide:status', {
+				window.__LOCUS_EMIT__?.('ide:status', {
 					sessionId: 'session-uuid-001',
 					connected: e === null,
 					error: e,

@@ -334,7 +334,7 @@ Plan 3 makes an update suspend the Claude sessions; their running turn is lost a
 
 **State:** open · **Labels:** `test` · **Opened:** 2026-12-04 · **From:** the issues batch (#3, #5, #9, #11, #22)
 
-`pnpm --filter @factorai/desktop test` fails 1-3 tests in `apps/desktop/src/lib/core/client.test.ts` on most full runs (seen: `held_output_past_the_cap_drops_that_slot_and_warns_once`, `output_after_a_detach_is_not_held`), always by timeout; the file alone passes 34/34. The tests wait on real timers and sockets, which a loaded machine slows past vitest's 5 s.
+`pnpm --filter @locus/desktop test` fails 1-3 tests in `apps/desktop/src/lib/core/client.test.ts` on most full runs (seen: `held_output_past_the_cap_drops_that_slot_and_warns_once`, `output_after_a_detach_is_not_held`), always by timeout; the file alone passes 34/34. The tests wait on real timers and sockets, which a loaded machine slows past vitest's 5 s.
 
 - [ ] Find which waits are real time and drive them with fake timers, or give the file its own timeout with the reason.
 

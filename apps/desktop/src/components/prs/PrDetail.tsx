@@ -1,4 +1,4 @@
-import type { AgentId, GhRepo, GhStatus, PrDetail } from '@factorai/types';
+import type { AgentId, GhRepo, GhStatus, PrDetail } from '@locus/types';
 import {
 	Button,
 	DropdownMenu,
@@ -6,7 +6,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 	IconButton,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Bot, ChevronLeft, ExternalLink } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useState } from 'react';

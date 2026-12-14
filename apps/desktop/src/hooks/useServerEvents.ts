@@ -1,4 +1,4 @@
-import { toast } from '@factorai/ui';
+import { toast } from '@locus/ui';
 import { useEffect } from 'react';
 import { cmd, events } from '@lib/tauri';
 import { useGitModeStore } from '@store/gitModeStore';

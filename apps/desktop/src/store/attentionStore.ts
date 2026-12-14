@@ -1,4 +1,4 @@
-import type { TerminalStatus } from '@factorai/types';
+import type { TerminalStatus } from '@locus/types';
 import { wantsYou } from '@lib/attention';
 import { create } from 'zustand';
 

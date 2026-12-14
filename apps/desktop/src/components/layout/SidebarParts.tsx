@@ -1,4 +1,4 @@
-import { Button, Input, cn } from '@factorai/ui';
+import { Button, Input, cn } from '@locus/ui';
 import { ChevronRight, CircleDot, Plus, Search } from 'lucide-react';
 import { type ReactNode, type Ref, useState } from 'react';
 

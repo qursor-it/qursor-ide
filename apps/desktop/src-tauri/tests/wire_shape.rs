@@ -6,7 +6,7 @@
 //! would catch it do not:
 //!
 //! - `tsc` cannot see across the boundary. It checks the renderer against
-//!   `@factorai/types`, and `@factorai/types` against nothing.
+//!   `@locus/types`, and `@locus/types` against nothing.
 //! - The Playwright suite goes through `mockInvoke`, which *fabricates* camelCase
 //!   objects in TypeScript. It never asks serde what it would actually emit, so a
 //!   renaming bug passes 196 green browser tests.
@@ -25,8 +25,8 @@
 //! well. Plain structs are far less treacherous, but a couple are checked below
 //! anyway so the file reads as a complete statement of the contract.
 
-use factorai_lib::commands::sidebar::SidebarOrder;
-use factorai_lib::models::{Project, SidebarChild, SidebarRow};
+use locus_lib::commands::sidebar::SidebarOrder;
+use locus_lib::models::{Project, SidebarChild, SidebarRow};
 
 fn project() -> Project {
 	Project {
@@ -42,7 +42,7 @@ fn project() -> Project {
 	}
 }
 
-/// `SidebarRow` as `@factorai/types` declares it: `kind`, `rowId`, and camelCase
+/// `SidebarRow` as `@locus/types` declares it: `kind`, `rowId`, and camelCase
 /// throughout the nested payload.
 #[test]
 fn a_project_row_matches_the_typescript_type() {

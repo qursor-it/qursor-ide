@@ -1,5 +1,5 @@
 import { canRestoreSessionTab } from '@lib/agents';
-import type { AgentId, TerminalId, TerminalStatus, TerminalStatusDto } from '@factorai/types';
+import type { AgentId, TerminalId, TerminalStatus, TerminalStatusDto } from '@locus/types';
 import { usePrefsStore } from '@store/prefsStore';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -487,7 +487,7 @@ export const useTerminalStore = create<TerminalState>()(
 				})),
 		}),
 		{
-			name: 'factorai.terminals',
+			name: 'locus.terminals',
 			// Deferred rather than written on every `set` (PERF-12) — see
 			// `lib/persistStorage`.
 			storage: deferredLocalStorage(),

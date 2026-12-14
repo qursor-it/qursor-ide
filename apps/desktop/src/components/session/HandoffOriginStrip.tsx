@@ -1,4 +1,4 @@
-import { Button } from '@factorai/ui';
+import { Button } from '@locus/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { CornerUpRight } from 'lucide-react';

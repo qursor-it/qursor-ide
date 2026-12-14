@@ -12,7 +12,7 @@ import {
 	ContextMenuSubContent,
 	ContextMenuSubTrigger,
 	ContextMenuTrigger,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useGitHistory } from '@hooks/useGitHistory';
 import { lanePitch, railWidth, ROW_PAD_LEFT } from '@lib/gitGraph';
 import { queryKeys } from '@lib/queryKeys';

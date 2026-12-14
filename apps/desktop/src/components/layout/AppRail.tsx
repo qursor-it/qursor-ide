@@ -1,5 +1,5 @@
 import { ModeSwitch } from '@components/layout/ModeSwitch';
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { useSettingsModal } from '@hooks/useSettingsModal';
 import { useChordTitle } from '@hooks/useShortcuts';
 import { Settings } from 'lucide-react';

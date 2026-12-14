@@ -1,4 +1,4 @@
-import type { FileContents } from '@factorai/types';
+import type { FileContents } from '@locus/types';
 import { type DiffMode, parsePrRange } from '@hooks/useFileViewer';
 
 /**

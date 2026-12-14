@@ -1,4 +1,4 @@
-import type { GhRepo, PrDetail } from '@factorai/types';
+import type { GhRepo, PrDetail } from '@locus/types';
 
 /**
  * The first message of a "Review with agent" session (specs/05-features.md F31,

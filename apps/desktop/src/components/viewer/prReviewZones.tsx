@@ -1,5 +1,5 @@
-import type { CommentableLines, DiffSide, PrComment } from '@factorai/types';
-import { toast } from '@factorai/ui';
+import type { CommentableLines, DiffSide, PrComment } from '@locus/types';
+import { toast } from '@locus/ui';
 import { type Root, createRoot } from 'react-dom/client';
 import { monaco } from '@components/viewer/monaco';
 import {
@@ -47,7 +47,7 @@ export interface PrReviewLayer {
 	dispose: () => void;
 }
 
-const ADD_COMMENT_ACTION = 'factorai.addReviewComment';
+const ADD_COMMENT_ACTION = 'locus.addReviewComment';
 
 interface Anchor {
 	side: DiffSide;
@@ -113,7 +113,7 @@ export function attachPrReview(
 		hovers.get(side)?.set([
 			{
 				range: new monaco.Range(line, 1, line, 1),
-				options: { glyphMarginClassName: 'factorai-review-add' },
+				options: { glyphMarginClassName: 'locus-review-add' },
 			},
 		]);
 	};

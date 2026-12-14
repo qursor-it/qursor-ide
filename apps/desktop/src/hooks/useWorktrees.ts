@@ -1,4 +1,4 @@
-import type { GitWorktree } from '@factorai/types';
+import type { GitWorktree } from '@locus/types';
 import { useQuery } from '@tanstack/react-query';
 import { isWithin } from '@lib/paths';
 import { cmd } from '@lib/tauri';

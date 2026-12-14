@@ -1,5 +1,5 @@
-import type { AgentId } from '@factorai/types';
-import type { SessionSummary, TerminalStatus } from '@factorai/types';
+import type { AgentId } from '@locus/types';
+import type { SessionSummary, TerminalStatus } from '@locus/types';
 
 export interface SessionGroup {
 	/** The row that leads the group — a real session, or an orphaned sub-agent. */

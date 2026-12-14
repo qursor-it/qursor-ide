@@ -6,7 +6,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	Input,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useState } from 'react';
 
 interface PromptDialogProps {

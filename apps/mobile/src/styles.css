@@ -1,4 +1,4 @@
-@import "@factorai/ui/styles";
+@import "@locus/ui/styles";
 @import "@xterm/xterm/css/xterm.css";
 
 /* Locus fills the phone: no page scroll, the screens scroll inside. */

@@ -1,6 +1,6 @@
 import { PanelEmpty } from '@components/layout/PanelEmpty';
-import type { GitChange } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { GitChange } from '@locus/types';
+import { Button } from '@locus/ui';
 import { useFileViewer } from '@hooks/useFileViewer';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';

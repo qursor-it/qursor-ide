@@ -1,4 +1,4 @@
-import type { Mention } from '@factorai/types';
+import type { Mention } from '@locus/types';
 
 /** A Monaco selection, reduced to what a mention needs.
  *

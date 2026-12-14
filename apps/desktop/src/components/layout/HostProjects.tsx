@@ -1,4 +1,4 @@
-import type { Project, Server } from '@factorai/types';
+import type { Project, Server } from '@locus/types';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ProjectIcon } from '@components/layout/ProjectIcon';

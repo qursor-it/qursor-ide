@@ -1,4 +1,4 @@
-import { Dialog, DialogClose, DialogContent, DialogTitle, IconButton } from '@factorai/ui';
+import { Dialog, DialogClose, DialogContent, DialogTitle, IconButton } from '@locus/ui';
 import { Check, Copy, ExternalLink, FolderOpen, X } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { FindHandleProvider, useFindHandleSlot } from '@components/viewer/findHandle';

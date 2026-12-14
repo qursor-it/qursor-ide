@@ -1,4 +1,4 @@
-import { Button } from '@factorai/ui';
+import { Button } from '@locus/ui';
 import { hunkPatch, splitHunks } from '@lib/hunks';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';

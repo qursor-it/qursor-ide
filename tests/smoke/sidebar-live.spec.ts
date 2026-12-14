@@ -78,7 +78,7 @@ test.describe('sidebar: In progress and the filter row', () => {
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await page.evaluate(() =>
-			window.__FACTORAI_EMIT__?.('terminal:status', {
+			window.__LOCUS_EMIT__?.('terminal:status', {
 				id: 'mock-terminal-id',
 				status: 'waiting_input',
 				lastActivity: Date.now(),

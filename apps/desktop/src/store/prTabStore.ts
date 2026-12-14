@@ -83,7 +83,7 @@ export const usePrTabStore = create<PrTabState>()(
 				set((s) => ({ tabs: s.tabs.filter((t) => t.projectId !== projectId) })),
 		}),
 		{
-			name: 'factorai.prTabs',
+			name: 'locus.prTabs',
 			storage: deferredLocalStorage(),
 			version: 1,
 			partialize: (s) => ({ tabs: s.tabs }),

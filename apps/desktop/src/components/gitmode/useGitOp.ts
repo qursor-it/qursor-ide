@@ -1,4 +1,4 @@
-import type { GitOp, GitOpResult } from '@factorai/types';
+import type { GitOp, GitOpResult } from '@locus/types';
 import { isWithin } from '@lib/paths';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';

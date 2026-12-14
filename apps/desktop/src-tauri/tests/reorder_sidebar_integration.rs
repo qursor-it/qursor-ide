@@ -12,14 +12,14 @@
 
 use std::path::Path;
 
-use factorai_lib::commands::projects::add_project_in;
-use factorai_lib::commands::sidebar::{
+use locus_lib::commands::projects::add_project_in;
+use locus_lib::commands::sidebar::{
 	create_group_in, list_sidebar_in, remove_group_in, rename_group_in, reorder_sidebar_in,
 	SidebarOrder,
 };
-use factorai_lib::db::Db;
-use factorai_lib::error::AppError;
-use factorai_lib::models::SidebarRow;
+use locus_lib::db::Db;
+use locus_lib::error::AppError;
+use locus_lib::models::SidebarRow;
 use rusqlite::params;
 use tempfile::TempDir;
 

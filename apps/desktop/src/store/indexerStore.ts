@@ -1,4 +1,4 @@
-import type { IndexerProgressEvent } from '@factorai/types';
+import type { IndexerProgressEvent } from '@locus/types';
 import { create } from 'zustand';
 
 interface IndexerState {

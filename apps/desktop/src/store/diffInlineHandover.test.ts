@@ -22,7 +22,7 @@ afterEach(() => {
 describe('legacyDiffInline', () => {
 	it('reads the value panelStore persisted', () => {
 		installStorage({
-			'factorai.panel': JSON.stringify({ state: { diffInline: true }, version: 2 }),
+			'locus.panel': JSON.stringify({ state: { diffInline: true }, version: 2 }),
 		});
 		expect(legacyDiffInline()).toBe(true);
 	});
@@ -31,13 +31,13 @@ describe('legacyDiffInline', () => {
 		// The distinction matters: `false` is somebody's choice, `undefined` is
 		// nobody's, and only the second should fall back to the new default.
 		installStorage({
-			'factorai.panel': JSON.stringify({ state: { diffInline: false }, version: 2 }),
+			'locus.panel': JSON.stringify({ state: { diffInline: false }, version: 2 }),
 		});
 		expect(legacyDiffInline()).toBe(false);
 	});
 
 	it('is undefined when the key was never persisted', () => {
-		installStorage({ 'factorai.panel': JSON.stringify({ state: { width: 288 }, version: 2 }) });
+		installStorage({ 'locus.panel': JSON.stringify({ state: { width: 288 }, version: 2 }) });
 		expect(legacyDiffInline()).toBeUndefined();
 	});
 
@@ -47,13 +47,13 @@ describe('legacyDiffInline', () => {
 	});
 
 	it('survives unparseable storage rather than taking hydration down with it', () => {
-		installStorage({ 'factorai.panel': '{not json' });
+		installStorage({ 'locus.panel': '{not json' });
 		expect(legacyDiffInline()).toBeUndefined();
 	});
 
 	it('ignores a value of the wrong type', () => {
 		installStorage({
-			'factorai.panel': JSON.stringify({ state: { diffInline: 'yes' }, version: 2 }),
+			'locus.panel': JSON.stringify({ state: { diffInline: 'yes' }, version: 2 }),
 		});
 		expect(legacyDiffInline()).toBeUndefined();
 	});
@@ -64,11 +64,11 @@ describe('legacyDiffInline', () => {
 	});
 
 	it('memoises, so a later reader sees what was on disk before anything wrote', () => {
-		installStorage({ 'factorai.panel': JSON.stringify({ state: { diffInline: true } }) });
+		installStorage({ 'locus.panel': JSON.stringify({ state: { diffInline: true } }) });
 		expect(legacyDiffInline()).toBe(true);
 		// panelStore's v3 migration has now dropped the key; the second store to
 		// hydrate must still get the value rather than the new default.
-		installStorage({ 'factorai.panel': JSON.stringify({ state: {}, version: 3 }) });
+		installStorage({ 'locus.panel': JSON.stringify({ state: {}, version: 3 }) });
 		expect(legacyDiffInline()).toBe(true);
 	});
 });

@@ -47,7 +47,7 @@ test('@smoke a live delegate hangs under its parent and leaves when it finishes'
 
 	// Into the child: its origin strip leads back.
 	await page.evaluate(() => {
-		if (window.__FACTORAI_TEST__) window.__FACTORAI_TEST__.terminalSpawnId = 'pty-child';
+		if (window.__LOCUS_TEST__) window.__LOCUS_TEST__.terminalSpawnId = 'pty-child';
 	});
 	await nested.click();
 	await expect(page.getByTestId('delegation-origin-strip')).toContainText('delegated by');
@@ -57,10 +57,10 @@ test('@smoke a live delegate hangs under its parent and leaves when it finishes'
 	// It finishes: Rust retires it, and every trace of it goes.
 	await page.evaluate(
 		({ child, parent, projectId }) => {
-			const fx = window.__FACTORAI_TEST__;
+			const fx = window.__LOCUS_TEST__;
 			if (fx)
 				fx.delegations = { active: [], retired: [{ sessionId: child, parentSessionId: parent }] };
-			window.__FACTORAI_EMIT__?.('delegations:changed', { projectId });
+			window.__LOCUS_EMIT__?.('delegations:changed', { projectId });
 		},
 		{ child: CHILD, parent: PARENT, projectId: ALPHA_ID },
 	);
@@ -75,7 +75,7 @@ test('@smoke the approval names the session that asked', async ({ page }) => {
 	await page.goto(`/#/projects/${ALPHA_ID}`);
 	await page.evaluate(
 		({ projectId, parent }) =>
-			window.__FACTORAI_EMIT__?.('agent-session:start', {
+			window.__LOCUS_EMIT__?.('agent-session:start', {
 				delegationId: 'bbbbbbbb-0000-4000-8000-0000000000d2',
 				parentSessionId: parent,
 				projectId,
@@ -97,7 +97,7 @@ test('@smoke closing a parent asks first and names the delegates that close with
 	await expect(page.locator('.xterm:visible')).toBeVisible();
 	// Not working, so a plain session would close on the click.
 	await page.evaluate(() =>
-		window.__FACTORAI_EMIT__?.('terminal:status', {
+		window.__LOCUS_EMIT__?.('terminal:status', {
 			id: 'pty-parent',
 			status: 'waiting_input',
 			lastActivity: Date.now(),

@@ -1,4 +1,4 @@
-import type { GhRepo, PrDetail } from '@factorai/types';
+import type { GhRepo, PrDetail } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PR_REVIEW_INSTRUCTIONS, buildPrReviewPrompt } from './prReviewPrompt';
 

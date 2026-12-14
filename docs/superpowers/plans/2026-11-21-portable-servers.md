@@ -24,7 +24,7 @@
 - Code style per `AGENTS.md`: no `unwrap()` outside `setup()`, clippy `-D warnings`, `oxlint`, `tsc --noEmit`, types hand-mirrored in `packages/types/src/index.ts` and `models/mod.rs`.
 - Verification commands (run from the worktree root):
   - Rust: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml` and `cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings`
-  - TS: `pnpm typecheck && pnpm lint && pnpm --filter @factorai/desktop test`
+  - TS: `pnpm typecheck && pnpm lint && pnpm --filter @locus/desktop test`
   - Smoke: `pnpm e2e tests/smoke/servers.spec.ts tests/smoke/canvas.spec.ts`
 
 ## Review Focus
@@ -160,7 +160,7 @@ Behaviour (copy is English, like the rest of the app):
   - `save in a project sends home`: open `[+]`, choose P1 in Save in, fill required fields, save → `save_server` input has `home: "P1"`.
 - [ ] **Step 2: Run** `pnpm e2e tests/smoke/servers.spec.ts` — FAIL.
 - [ ] **Step 3: Implement** per Behaviour, following `.claude/skills/frontend-conventions` (load it first) and existing components in `ServerModeView.tsx`.
-- [ ] **Step 4: Run** smoke + `pnpm typecheck && pnpm lint && pnpm --filter @factorai/desktop test` — PASS.
+- [ ] **Step 4: Run** smoke + `pnpm typecheck && pnpm lint && pnpm --filter @locus/desktop test` — PASS.
 - [ ] **Step 5: Commit** `feat: Servers sidebar shows project servers and the dialog saves into a project`
 
 ---

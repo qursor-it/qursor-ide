@@ -4,7 +4,7 @@
 
 **Goal:** Tutti i terminali (agente, footer, SSH) girano nel processo `qursor-core`; il renderer li usa via WebSocket con frame binari; il comportamento visibile resta quello di oggi (alla chiusura si uccide tutto), il percorso dati è più corto e misurato.
 
-**Architecture:** Il codice di `TerminalManager` e la sua chiusura transitiva escono da `factorai_lib` in un crate di libreria senza Tauri, `crates/qursor-core`, che ha anche il binario `qursor-core`. Le emit Tauri diventano un `EventSink`; il binario lo implementa come broadcast WebSocket. L'app avvia il core, passa endpoint e segreto al renderer, e tiene un piccolo client Rust per i conteggi (quit guard, widget taskbar) e lo `shutdown`.
+**Architecture:** Il codice di `TerminalManager` e la sua chiusura transitiva escono da `locus_lib` in un crate di libreria senza Tauri, `crates/qursor-core`, che ha anche il binario `qursor-core`. Le emit Tauri diventano un `EventSink`; il binario lo implementa come broadcast WebSocket. L'app avvia il core, passa endpoint e segreto al renderer, e tiene un piccolo client Rust per i conteggi (quit guard, widget taskbar) e lo `shutdown`.
 
 **Tech Stack:** Rust 1.98, tokio, tokio-tungstenite 0.30 (già in uso), portable-pty, rusqlite; React 19 + TS, xterm.
 
@@ -95,7 +95,7 @@
 - La lista è il punto di partenza: il compilatore decide. Un modulo che si porta dietro `tauri` resta nell'app e si spezza in due (parte pura nel core).
 
 **Interfaces:**
-- Produces: `qursor_core::{error::{AppError, AppResult}, db::Db, services::terminal::*, services::event_sink::*, services::ssh, services::vault, agents, epoch_ms, claude_dir}`. `factorai_lib` ri-esporta con `pub use qursor_core::…` i path che i suoi `commands/*` usano, così i comandi non cambiano in questo task.
+- Produces: `qursor_core::{error::{AppError, AppResult}, db::Db, services::terminal::*, services::event_sink::*, services::ssh, services::vault, agents, epoch_ms, claude_dir}`. `locus_lib` ri-esporta con `pub use qursor_core::…` i path che i suoi `commands/*` usano, così i comandi non cambiano in questo task.
 - La trasferibilità di `#[cfg(test)] mod test_support` (spawn lock, `lib.rs:794-805`) va nel core come `pub mod test_support` dietro feature `test-support`.
 
 - [ ] **Step 1:** Crea il crate vuoto e il membro del workspace; `cargo check --workspace` → PASS.
@@ -190,7 +190,7 @@
   - Ping ogni 10 s; due finestre senza frame = chiudi e riconnetti.
   - Gli input da `term.onData` passano per `TextEncoder` una volta e vanno come frame `Input`.
 - I wrapper esistenti mantengono nome e firma (`cmd.terminalSpawn`, `events.onTerminalExit`, …), così i ~20 file chiamanti non cambiano. Cambia solo `events.onTerminalData`, che sparisce: `Terminal.tsx` usa `attach` e scrive `term.write(bytes)`.
-- In modalità mock (`!isTauri()`), `coreClient()` restituisce `mock.ts`, che inoltra `request` a `mockInvoke` con il nome del comando di oggi e ascolta `mockListen`; `window.__FACTORAI_EMIT__('terminal:data', { terminalId, bytesB64 })` resta valido (il mock decodifica il base64 e chiama la callback dello slot). Gli smoke test non cambiano.
+- In modalità mock (`!isTauri()`), `coreClient()` restituisce `mock.ts`, che inoltra `request` a `mockInvoke` con il nome del comando di oggi e ascolta `mockListen`; `window.__LOCUS_EMIT__('terminal:data', { terminalId, bytesB64 })` resta valido (il mock decodifica il base64 e chiama la callback dello slot). Gli smoke test non cambiano.
 
 - [ ] **Step 1:** Test in `client.test.ts` con un `FakeWebSocket`:
   - `sends_hello_first` con segreto e `protocolVersion: 1`.
@@ -225,7 +225,7 @@
   - `data_dir_with_spaces_and_unicode`: `data_dir` = `tempdir/"Nome Cognome è"/` → il core parte e scrive il record.
   - `shutdown_kills_terminals`: spawn di una shell tramite il link, `shutdown()`, il pid della shell non esiste più entro 2 s.
 - [ ] **Step 2:** `cargo test -p qursor-ide --test core_link` → FAIL.
-- [ ] **Step 3:** Implementa; elimina da `factorai_lib` ogni comando che inoltrava a `TerminalManager` (ora sono metodi RPC del core) e la loro registrazione in `lib.rs:704` e vicini; registra `core_endpoint` e `attention_show`. Il renderer chiama `attention_show` all'evento `attention`.
+- [ ] **Step 3:** Implementa; elimina da `locus_lib` ogni comando che inoltrava a `TerminalManager` (ora sono metodi RPC del core) e la loro registrazione in `lib.rs:704` e vicini; registra `core_endpoint` e `attention_show`. Il renderer chiama `attention_show` all'evento `attention`.
 - [ ] **Step 4:** `cargo test --workspace && pnpm e2e` → PASS.
 - [ ] **Step 5:** Verifica nella finestra vera (skill `manual-qa`): nuova sessione Claude, scrivi, ridimensiona, footer shell, tab SSH, chiusura con conferma → nessun processo `claude`/`qursor-core` resta (`Get-Process` / `ps`). Ricarica della webview (devtools) → la sessione continua e il terminale torna a ricevere.
 - [ ] **Step 6:** Commit `feat: the app starts qursor-core and no longer owns any terminal`.

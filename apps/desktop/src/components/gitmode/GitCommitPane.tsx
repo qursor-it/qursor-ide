@@ -1,6 +1,6 @@
 import { FileChangeRow } from '@components/files/FileChangeRow';
-import type { GitRef } from '@factorai/types';
-import { Button, IconButton } from '@factorai/ui';
+import type { GitRef } from '@locus/types';
+import { Button, IconButton } from '@locus/ui';
 import { useFileViewer } from '@hooks/useFileViewer';
 import { avatarFor } from '@lib/avatar';
 import { formatAbsolute } from '@lib/format';

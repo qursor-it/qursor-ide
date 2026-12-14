@@ -15,7 +15,7 @@ import {
 	ContextMenuSubContent,
 	ContextMenuSubTrigger,
 	ContextMenuTrigger,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useWorktrees } from '@hooks/useWorktrees';
 import { type BranchNode, branchTree } from '@lib/branchTree';
 import { queryKeys } from '@lib/queryKeys';
@@ -44,7 +44,7 @@ import { PromptDialog } from './PromptDialog';
 import { useGitOp } from './useGitOp';
 import { useQuickAgent } from './useQuickAgent';
 
-import type { GitRepoOp } from '@factorai/types';
+import type { GitRepoOp } from '@locus/types';
 import type { GitSection } from '@store/gitModeStore';
 
 interface GitSidebarProps {

@@ -382,7 +382,7 @@ padding, never its labels. A menu row is tightened from 32px to 28px by its
 `py-*`, and its item text stays at 14px.
 
 **A menu rule separates two groups, or it is not drawn.** The separator in
-`@factorai/ui`'s context and dropdown menus hides itself when it would be first,
+`@locus/ui`'s context and dropdown menus hides itself when it would be first,
 last, or directly after another rule, so a menu assembled from optional blocks
 never shows a double line where a block is absent.
 

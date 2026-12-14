@@ -66,7 +66,7 @@ apps/desktop/src/
 │   ├── settingsDraft.ts     # which sections hold an edit (F11, pure)
 │   └── format.ts
 └── styles/
-    └── globals.css          # imports @factorai/ui/styles
+    └── globals.css          # imports @locus/ui/styles
 ```
 
 ## Routes
@@ -239,7 +239,7 @@ session, but not every running session is a tab. Anything that read `bySession`
 as "has a tab" is wrong as of that feature, and nothing in the types will say
 so.
 
-Persisted as `factorai.terminals` v1, `partialize`d down to `tabs` alone (pull request tabs are a separate store, `factorai.prTabs`, below). A
+Persisted as `locus.terminals` v1, `partialize`d down to `tabs` alone (pull request tabs are a separate store, `locus.prTabs`, below). A
 `terminalId` from a previous run names nothing, and a persisted status would be a
 claim about a process that is gone; restored entries come back with neither, which
 is what makes them `stopped` by construction rather than by a rule someone has to
@@ -298,7 +298,7 @@ overflows below 280px. See Q18.
 
 ### `gitModeStore` (F35)
 
-`store/gitModeStore.ts`, persisted under `factorai.gitmode` (version 1) in plain
+`store/gitModeStore.ts`, persisted under `locus.gitmode` (version 1) in plain
 synchronous `localStorage`.
 
 ```ts
@@ -316,7 +316,7 @@ keep running; the Git view mounts only in Git mode.
 
 ### `reviewDraftStore` (F31, P3)
 
-Review drafts, one per pull request. **Persisted** as `factorai.reviewDrafts`
+Review drafts, one per pull request. **Persisted** as `locus.reviewDrafts`
 (version 1, `deferredLocalStorage`, ADR-0013): Rust never reads a draft, and it is
 small enough for the quota ADR-0040 worries about.
 
@@ -390,8 +390,8 @@ type PrTabState = {
 };
 ```
 
-Persisted as `factorai.prTabs` v1 (`tabs` only), honouring `restoreTabs` at
-hydration exactly as `factorai.terminals` does. Unlike the old in-panel selection
+Persisted as `locus.prTabs` v1 (`tabs` only), honouring `restoreTabs` at
+hydration exactly as `locus.terminals` does. Unlike the old in-panel selection
 a restored tab may name a pull request that has since merged: a tab is a document
 you opened, and the detail reads whatever state it is in now. `SessionTabs` renders
 them in the same `tablist` (`data-pr-tab="<projectId>#<n>"`), selected when the
@@ -426,7 +426,7 @@ arrival — the route owns which project the panel shows, and `FileTreePanel`'s
 
 ### `prefsStore`
 
-**User preferences only**, persisted to localStorage as `factorai.prefs` — the
+**User preferences only**, persisted to localStorage as `locus.prefs` — the
 things a human chose in the settings modal, as opposed to layout they dragged
 (ADR-0013, F11).
 
@@ -469,7 +469,7 @@ own toggle sets the same value.
 
 **The `diffInline` read-across is its own module** (`store/diffInlineHandover.ts`),
 imported by *both* stores. Both hydrate at import time and `panelStore`'s v3
-migration rewrites `factorai.panel` without the key, so which one touches storage
+migration rewrites `locus.panel` without the key, so which one touches storage
 first is decided by module order — a snapshot taken lazily inside `prefsStore`
 would read the value or read nothing depending on which file Vite loaded first.
 Thirty lines to protect one boolean, because silently resetting a choice somebody
@@ -649,7 +649,7 @@ beside the Monaco editor (`components/viewer/prReviewZones.tsx`, `reviewable` pr
 and hands it data through `usePrReviewInput` (the cached `gh_status` and
 `gh_pr_files` queries plus `gh_pr_comments`); the layer is disposed before the
 editor. It enables the glyph margin on commentable files, shows a `+` decoration
-(`.factorai-review-add`) on hover, registers the `factorai.addReviewComment` action
+(`.locus-review-add`) on hover, registers the `locus.addReviewComment` action
 (`Ctrl/Cmd+Alt+M`) on both editors, and draws threads, drafts and the composer as
 view zones whose content is a React root (`ReviewZoneContent`). Two Monaco facts it
 depends on: `suppressMouseDown: true` on a zone makes Monaco *take* the press, so it
@@ -668,7 +668,7 @@ excerpt (highlighted match). Rows are bounded (≤ `limit`, default 200) so no
 virtualization is needed. Click a row → navigate to that session (opens its
 terminal). No "fork" action — fork was cut from the MVP.
 
-## @factorai/ui components used
+## @locus/ui components used
 
 Re-exported from `packages/ui` (Radix-based, shadcn shape):
 
@@ -680,7 +680,7 @@ Same exact list as factorai-v0. No new primitives needed for MVP.
 ## Theming
 
 Tailwind v4 with CSS variables for colors (light + dark). The dark palette is
-on `:root` and the light one on `[data-theme="light"]`, both in `@factorai/ui`'s
+on `:root` and the light one on `[data-theme="light"]`, both in `@locus/ui`'s
 stylesheet. `lib/theme.ts` sets `data-theme` to `light` or `dark` on `<html>`,
 resolving `prefsStore.theme` (default `system`) against
 `prefers-color-scheme`, and keeps it current as either moves.

@@ -1,5 +1,5 @@
-import type { PrComment } from '@factorai/types';
-import { Button, IconButton, Textarea } from '@factorai/ui';
+import type { PrComment } from '@locus/types';
+import { Button, IconButton, Textarea } from '@locus/ui';
 import { X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { formatRelative } from '@lib/format';

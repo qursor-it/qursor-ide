@@ -48,7 +48,7 @@ export const useTabLayoutStore = create<TabLayoutState>()(
 				})),
 		}),
 		{
-			name: 'factorai.tabLayout',
+			name: 'locus.tabLayout',
 			storage: deferredLocalStorage(),
 			version: 1,
 			partialize: (s) => ({

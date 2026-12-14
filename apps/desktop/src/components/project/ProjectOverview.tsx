@@ -1,5 +1,5 @@
-import type { Project } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { Project } from '@locus/types';
+import { Button } from '@locus/ui';
 import { useFileViewer } from '@hooks/useFileViewer';
 import { childPath } from '@lib/paths';
 import { queryKeys } from '@lib/queryKeys';

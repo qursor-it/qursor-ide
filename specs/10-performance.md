@@ -1045,7 +1045,7 @@ to M, cost L. `memo(SidebarProject)` with stable indicator objects; select
 **PERF-22 — Release build ships the inspector, debug-level logging and a window that is visible before first paint.**
 `tauri = { features = ["devtools"] }` is unconditional (`Cargo.toml:15`),
 which compiles the inspector into release and uses private API on macOS; the
-default filter is `info,factorai_lib=debug` in release (`rs/lib.rs:50`), a
+default filter is `info,locus_lib=debug` in release (`rs/lib.rs:50`), a
 `debug!` per indexed session, per graph call and per spawn; `tauri.conf.json`
 sets no `visible: false`, so the first frame is a blank window. Impact L,
 cost L each: a crate feature `devtools = ["tauri/devtools"]` enabled by

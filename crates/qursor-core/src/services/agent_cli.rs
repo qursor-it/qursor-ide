@@ -41,7 +41,7 @@ use crate::agents::{self, AgentDescriptor};
 use crate::error::{AppError, AppResult};
 
 /// What the Agents section shows for one agent (F11, F30). The name still says
-/// Claude because `@factorai/types` mirrors it under that name; it describes
+/// Claude because `@locus/types` mirrors it under that name; it describes
 /// any agent's binary.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -662,7 +662,7 @@ mod windows_tests {
 		let mut file = std::fs::File::create(&batch).unwrap();
 		writeln!(
 			file,
-			"@echo off\r\nsetlocal DisableDelayedExpansion\r\nset \"FACTORAI_TEST_ARG_1=%~1\"\r\nset \"FACTORAI_TEST_ARG_2=%~2\"\r\nset \"FACTORAI_TEST_ARG_3=%~3\"\r\nset \"FACTORAI_TEST_CAPTURE=%~dp0argv.json\"\r\npowershell.exe -NoLogo -NoProfile -NonInteractive -Command \"$values = @($env:FACTORAI_TEST_ARG_1, $env:FACTORAI_TEST_ARG_2, $env:FACTORAI_TEST_ARG_3); $json = ConvertTo-Json -InputObject $values -Compress; [System.IO.File]::WriteAllText($env:FACTORAI_TEST_CAPTURE, $json, [System.Text.UTF8Encoding]::new($false))\""
+			"@echo off\r\nsetlocal DisableDelayedExpansion\r\nset \"LOCUS_TEST_ARG_1=%~1\"\r\nset \"LOCUS_TEST_ARG_2=%~2\"\r\nset \"LOCUS_TEST_ARG_3=%~3\"\r\nset \"LOCUS_TEST_CAPTURE=%~dp0argv.json\"\r\npowershell.exe -NoLogo -NoProfile -NonInteractive -Command \"$values = @($env:LOCUS_TEST_ARG_1, $env:LOCUS_TEST_ARG_2, $env:LOCUS_TEST_ARG_3); $json = ConvertTo-Json -InputObject $values -Compress; [System.IO.File]::WriteAllText($env:LOCUS_TEST_CAPTURE, $json, [System.Text.UTF8Encoding]::new($false))\""
 		)
 		.unwrap();
 		drop(file);

@@ -27,7 +27,7 @@ test.describe('add project', () => {
 		// The row appears…
 		await expect(sidebar.getByText('brand-new')).toBeVisible();
 		// …and the folder was sent as picked, not decoded back out of the id.
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(
 			calls.some((c) => c.name === 'add_project' && c.args?.path === '/home/alice/code/brand-new'),
 		).toBe(true);
@@ -47,7 +47,7 @@ test.describe('add project', () => {
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('add-project').click();
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		// The picker was opened, and nothing was added off the back of it.
 		expect(calls.some((c) => c.name === 'dialog.open')).toBe(true);
 		expect(calls.some((c) => c.name === 'add_project')).toBe(false);

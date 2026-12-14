@@ -118,7 +118,7 @@ export const useGitModeStore = create<GitModeState>()(
 			setDetailHeight: (detailHeight) => set({ detailHeight }),
 		}),
 		{
-			name: 'factorai.gitmode',
+			name: 'locus.gitmode',
 			version: 1,
 			storage: createJSONStorage(() => localStorage),
 			partialize: (s) => ({

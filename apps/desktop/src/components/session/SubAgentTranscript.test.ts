@@ -1,5 +1,5 @@
 import { toRows } from '@components/session/SubAgentTranscript';
-import type { SessionEvent } from '@factorai/types';
+import type { SessionEvent } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 
 function ev(over: Partial<SessionEvent>): SessionEvent {

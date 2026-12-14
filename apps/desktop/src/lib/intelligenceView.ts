@@ -9,7 +9,7 @@ import type {
 	ProblemKind,
 	SignalType,
 	VerificationOutcome,
-} from '@factorai/types';
+} from '@locus/types';
 import { formatError } from '@lib/errors';
 import { intelligenceErrorCode, intelligenceErrorDetail } from '@lib/intelligence';
 

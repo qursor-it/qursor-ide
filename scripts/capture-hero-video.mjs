@@ -497,7 +497,7 @@ async function main() {
 
 	if (!flag('skip-build') || !existsSync(join(BUILD, 'index.html'))) {
 		log('building the site');
-		const built = spawnSync('pnpm', ['--filter', '@factorai/docs', 'build'], {
+		const built = spawnSync('pnpm', ['--filter', '@locus/docs', 'build'], {
 			cwd: ROOT,
 			stdio: 'inherit',
 		});

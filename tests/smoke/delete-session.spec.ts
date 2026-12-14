@@ -49,7 +49,7 @@ test.describe('delete session', () => {
 		await expect(
 			page.getByTestId(`sidebar-sessions-${FOO_ID}`).getByText(SESSION_TITLE),
 		).toHaveCount(0);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'delete_session' && c.args?.sessionId === SESSION_ID)).toBe(
 			true,
 		);
@@ -67,7 +67,7 @@ test.describe('delete session', () => {
 		await expect(
 			page.getByTestId(`sidebar-sessions-${FOO_ID}`).getByText(SESSION_TITLE),
 		).toBeVisible();
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'delete_session')).toBe(false);
 	});
 
@@ -87,7 +87,7 @@ test.describe('delete session', () => {
 		await expect(page.getByTestId('confirm-delete-session-yes')).toHaveText('Stop & delete');
 		await page.getByTestId('confirm-delete-session-yes').click();
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		const killAt = calls.findIndex((c) => c.name === 'terminal_kill');
 		const deleteAt = calls.findIndex((c) => c.name === 'delete_session');
 		// The order is the invariant: trashing a transcript out from under a

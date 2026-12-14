@@ -1,4 +1,4 @@
-import { cn } from '@factorai/ui';
+import { cn } from '@locus/ui';
 import { formatStamp } from '@lib/cron';
 import { Bot } from 'lucide-react';
 

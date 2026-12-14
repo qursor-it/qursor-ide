@@ -1,5 +1,5 @@
-import type { GitWorktree, PrCheckoutPlan } from '@factorai/types';
-import { toast } from '@factorai/ui';
+import type { GitWorktree, PrCheckoutPlan } from '@locus/types';
+import { toast } from '@locus/ui';
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { checkoutLabel } from '@hooks/useWorktrees';
 import { useStartWorktreeSession } from '@hooks/useStartWorktreeSession';

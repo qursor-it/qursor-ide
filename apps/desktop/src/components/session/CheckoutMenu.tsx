@@ -1,4 +1,4 @@
-import type { GitWorktree } from '@factorai/types';
+import type { GitWorktree } from '@locus/types';
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -8,7 +8,7 @@ import {
 	DropdownMenuRadioItem,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { ChevronDown, FolderGit2 } from 'lucide-react';
 import { checkoutLabel } from '@hooks/useWorktrees';
 

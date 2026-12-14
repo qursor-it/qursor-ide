@@ -8,9 +8,9 @@ import {
 	Tabs,
 	TabsList,
 	TabsTrigger,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { AGENTS, agentShortName } from '@lib/agents';
-import type { AgentId } from '@factorai/types';
+import type { AgentId } from '@locus/types';
 import { Terminal, sendToSession } from '@components/terminal/Terminal';
 import { useCanvasStore } from '@store/canvasStore';
 import { useTerminalStore } from '@store/terminalStore';

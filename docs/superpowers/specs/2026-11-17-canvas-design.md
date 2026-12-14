@@ -137,7 +137,7 @@ New `commands/canvas.rs` and `services/canvas.rs`:
 - **`CanvasSidebar`.**
   - Projects in the user's sidebar order (reuse `SidebarRow` order and groups if cheap, otherwise a flat list in that order).
   - Under each project, its canvases from `list_canvases`, a TanStack Query keyed per project, refetched on window focus and every 15 s like the session list, and invalidated after create.
-  - "+ New canvas" opens a small dialog (`@factorai/ui` Dialog + Input) asking for the title, then calls `create_canvas` and selects the result.
+  - "+ New canvas" opens a small dialog (`@locus/ui` Dialog + Input) asking for the title, then calls `create_canvas` and selects the result.
 - **`CanvasView`** (center card), lazy-loaded through the `lazyViews.ts` pattern so React Flow stays out of the main bundle.
   - Loads with `read_file`.
   - **Its own save path, not `useEditBuffer`** (builder-check call, see "Calls made after review"). The buffer is the React Flow state. Autosave writes about 600 ms after the last change, on blur and on mode switch, through `write_canvas(path, contents, expected_sha256)`. That command refuses the write when the file on disk no longer matches the hash of the last version the board loaded or saved. This closes the race between autosave and an agent's write that a check-after-the-fact would leave open. The header shows "Saved / Saving… / Unsaved", and Ctrl+S saves now.

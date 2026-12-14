@@ -1,4 +1,4 @@
-import type { FileContents } from '@factorai/types';
+import type { FileContents } from '@locus/types';
 import { useQueryClient } from '@tanstack/react-query';
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from '@components/viewer/chrome';

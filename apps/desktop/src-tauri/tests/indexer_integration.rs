@@ -12,11 +12,11 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use factorai_lib::commands::projects::{add_project_in, list_projects_in};
-use factorai_lib::commands::sidebar::{list_sidebar_in, reorder_sidebar_in, SidebarOrder};
-use factorai_lib::db::Db;
-use factorai_lib::models::{SessionsChanged, SidebarRow};
-use factorai_lib::services::indexer::Indexer;
+use locus_lib::commands::projects::{add_project_in, list_projects_in};
+use locus_lib::commands::sidebar::{list_sidebar_in, reorder_sidebar_in, SidebarOrder};
+use locus_lib::db::Db;
+use locus_lib::models::{SessionsChanged, SidebarRow};
+use locus_lib::services::indexer::Indexer;
 use rusqlite::params;
 use tempfile::TempDir;
 
@@ -43,7 +43,7 @@ fn make_folder(tmp: &Path, name: &str) -> PathBuf {
 
 /// Claude's store directory for a folder.
 fn store_dir(claude_dir: &Path, cwd: &Path) -> PathBuf {
-	let encoded = factorai_lib::agents::claude::encode_path(cwd);
+	let encoded = locus_lib::agents::claude::encode_path(cwd);
 	let dir = claude_dir.join("projects").join(encoded);
 	std::fs::create_dir_all(&dir).expect("mkdir store");
 	dir
@@ -75,7 +75,7 @@ fn fixture_one_session(tmp: &Path, db: &Db) -> (PathBuf, PathBuf, PathBuf, Strin
 fn make_indexer(db: Db, claude_dir: PathBuf) -> (Indexer, Arc<Mutex<Vec<SessionsChanged>>>) {
 	let changes: Arc<Mutex<Vec<SessionsChanged>>> = Arc::new(Mutex::new(Vec::new()));
 	let changes_clone = changes.clone();
-	factorai_lib::services::profiles::ensure_default(&db, &claude_dir).expect("seed profile");
+	locus_lib::services::profiles::ensure_default(&db, &claude_dir).expect("seed profile");
 	let idx = Indexer::with_callbacks(
 		db,
 		Arc::new(|_| {}),
@@ -88,7 +88,7 @@ fn make_indexer(db: Db, claude_dir: PathBuf) -> (Indexer, Arc<Mutex<Vec<Sessions
 /// now names the store it is scanning rather than guessing from a directory
 /// name two profiles can share (F25).
 fn default_profile(db: &Db) -> String {
-	db.with(|conn| factorai_lib::services::profiles::default_for(conn, "claude"))
+	db.with(|conn| locus_lib::services::profiles::default_for(conn, "claude"))
 		.expect("read profiles")
 		.expect("a default profile")
 		.id
@@ -119,8 +119,8 @@ fn counts(db: &Db, session_id: &str) -> (i64, i64) {
 }
 
 /// The one project row, as `list_projects` would return it.
-fn only_project(db: &Db) -> factorai_lib::models::Project {
-	let mut all = db.with(factorai_lib::commands::projects::list_projects_in).expect("list");
+fn only_project(db: &Db) -> locus_lib::models::Project {
+	let mut all = db.with(locus_lib::commands::projects::list_projects_in).expect("list");
 	assert_eq!(all.len(), 1, "expected exactly one project");
 	all.remove(0)
 }
@@ -135,7 +135,7 @@ fn scan_indexes_the_sessions_of_a_folder_in_the_workspace() {
 	indexer.full_scan().expect("scan");
 
 	let project = only_project(&db);
-	assert!(factorai_lib::agents::path_identity::same(&project.real_path, cwd.to_str().unwrap()));
+	assert!(locus_lib::agents::path_identity::same(&project.real_path, cwd.to_str().unwrap()));
 	assert_eq!(project.display_name, "foo");
 	assert_eq!(project.session_count, 1);
 
@@ -572,10 +572,10 @@ fn the_reap_takes_a_session_s_checkout_record_with_it() {
 	let (indexer, _) = make_indexer(db.clone(), claude_dir);
 	indexer.full_scan().expect("first scan");
 
-	factorai_lib::services::sessions::set_worktree(&db, &session_id, "/wt/feature-x", 10)
+	locus_lib::services::sessions::set_worktree(&db, &session_id, "/wt/feature-x", 10)
 		.expect("record a checkout");
 	assert_eq!(
-		factorai_lib::services::sessions::worktree(&db, &session_id).as_deref(),
+		locus_lib::services::sessions::worktree(&db, &session_id).as_deref(),
 		Some("/wt/feature-x")
 	);
 
@@ -584,7 +584,7 @@ fn the_reap_takes_a_session_s_checkout_record_with_it() {
 
 	assert_eq!(counts(&db, &session_id), (0, 0));
 	assert_eq!(
-		factorai_lib::services::sessions::worktree(&db, &session_id),
+		locus_lib::services::sessions::worktree(&db, &session_id),
 		None,
 		"a checkout left behind would be handed to whatever next holds this id"
 	);
@@ -871,7 +871,7 @@ fn a_path_reached_by_another_name_is_resolved_for_the_renderer() {
 
 	let project_id = only_project(&db).id;
 	let sessions = db
-		.with(|conn| factorai_lib::commands::sessions::list_sessions_in(conn, &project_id))
+		.with(|conn| locus_lib::commands::sessions::list_sessions_in(conn, &project_id))
 		.expect("list sessions");
 	let session = sessions.iter().find(|s| s.id == session_id).expect("the session");
 	assert_eq!(
@@ -1157,9 +1157,9 @@ fn two_profiles_over_one_repository_both_index_into_the_same_project() {
 	// the way Settings creates one.
 	let (indexer, _) = make_indexer(db.clone(), personal.clone());
 	db.with(|conn| {
-		factorai_lib::services::profiles::create(
+		locus_lib::services::profiles::create(
 			conn,
-			&factorai_lib::models::ProfileInput {
+			&locus_lib::models::ProfileInput {
 				name: "Work".into(),
 				config_dir: work.to_string_lossy().into_owned(),
 				agent: None,
@@ -1234,11 +1234,11 @@ fn fixture_codex_store(tmp: &Path, db: &Db) -> (PathBuf, PathBuf, String) {
 			body.replace("/home/alice/code/pong", &json_path(&cwd)),
 		)
 		.expect("write rollout");
-		session_id = factorai_lib::agents::codex::session_id_of(&src).expect("rollout id");
+		session_id = locus_lib::agents::codex::session_id_of(&src).expect("rollout id");
 	}
 	std::fs::copy(fixture.join("session_index.jsonl"), codex_dir.join("session_index.jsonl"))
 		.expect("copy index");
-	factorai_lib::services::profiles::ensure_default_for(db, "codex", &codex_dir)
+	locus_lib::services::profiles::ensure_default_for(db, "codex", &codex_dir)
 		.expect("seed codex profile");
 	add_project_in(db, cwd.to_str().unwrap()).expect("add project");
 	(codex_dir, cwd, session_id)
@@ -1265,7 +1265,7 @@ fn a_codex_store_is_discovered_and_its_thread_indexed_with_codexs_own_name() {
 			)?)
 		})
 		.expect("discovered");
-	assert!(factorai_lib::agents::path_identity::same(&key, cwd.to_str().unwrap()));
+	assert!(locus_lib::agents::path_identity::same(&key, cwd.to_str().unwrap()));
 	assert_eq!(project_id.as_deref(), Some(only_project(&db).id.as_str()));
 
 	// The row: Codex's auto-title as `ai`, the rollout's path recorded, the
@@ -1285,10 +1285,9 @@ fn a_codex_store_is_discovered_and_its_thread_indexed_with_codexs_own_name() {
 		path.as_deref().is_some_and(|p| p.starts_with(codex_dir.to_str().unwrap())),
 		"{path:?}"
 	);
-	assert!(row_cwd.as_deref().is_some_and(|path| factorai_lib::agents::path_identity::same(
-		path,
-		cwd.to_str().unwrap()
-	)));
+	assert!(row_cwd
+		.as_deref()
+		.is_some_and(|path| locus_lib::agents::path_identity::same(path, cwd.to_str().unwrap())));
 	let bodies: Vec<(String, String)> = db
 		.with(|conn| {
 			let mut st = conn.prepare("SELECT role, body FROM messages WHERE session_id = ?1")?;
@@ -1308,7 +1307,7 @@ fn a_codex_store_is_discovered_and_its_thread_indexed_with_codexs_own_name() {
 	// (Resolved outside `with`: a nested `with` waits on the writer forever.)
 	let pid = only_project(&db).id;
 	let summaries = db
-		.with(|conn| factorai_lib::commands::sessions::list_sessions_in(conn, &pid))
+		.with(|conn| locus_lib::commands::sessions::list_sessions_in(conn, &pid))
 		.expect("summaries");
 	assert_eq!(summaries.len(), 1);
 	assert_eq!(summaries[0].agent, "codex");
@@ -1316,7 +1315,7 @@ fn a_codex_store_is_discovered_and_its_thread_indexed_with_codexs_own_name() {
 	// A second scan is a no-op, and a deleted rollout is reaped like any other.
 	idx.full_scan().expect("rescan");
 	assert_eq!(counts(&db, &session_id).0, 1);
-	for p in factorai_lib::agents::codex::rollouts(&codex_dir) {
+	for p in locus_lib::agents::codex::rollouts(&codex_dir) {
 		std::fs::remove_file(p).expect("delete rollout");
 	}
 	idx.full_scan().expect("scan after delete");
@@ -1363,9 +1362,9 @@ fn a_codex_image_title_uses_the_users_words_and_tracks_index_only_renames() {
 
 #[test]
 fn opencode_indexes_saved_titles_and_removes_archived_sessions_without_writing_its_store() {
-	use factorai_lib::agents::opencode;
-	use factorai_lib::commands::{projects::import_candidates, sessions::list_sessions_in};
-	use factorai_lib::services::{profiles, sessions};
+	use locus_lib::agents::opencode;
+	use locus_lib::commands::{projects::import_candidates, sessions::list_sessions_in};
+	use locus_lib::services::{profiles, sessions};
 
 	let tmp = TempDir::new().expect("temp");
 	let db = open_db(tmp.path());
@@ -1382,7 +1381,7 @@ fn opencode_indexes_saved_titles_and_removes_archived_sessions_without_writing_i
 		"CREATE TABLE session(id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT NOT NULL,
 		 time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, parent_id TEXT, time_archived INTEGER)"
 	).expect("schema");
-	let cwd = factorai_lib::agents::path_identity::display_path(cwd.to_str().expect("cwd"));
+	let cwd = locus_lib::agents::path_identity::display_path(cwd.to_str().expect("cwd"));
 	provider
 		.execute(
 			"INSERT INTO session VALUES ('ses_existing', ?1, 'Saved title', 1, 2, NULL, NULL),
@@ -1444,16 +1443,16 @@ fn opencode_indexes_saved_titles_and_removes_archived_sessions_without_writing_i
 	let nested_rows = db.read(|conn| list_sessions_in(conn, &nested.id)).expect("nested rows");
 	assert_eq!(nested_rows[0].id, "ses_existing");
 
-	factorai_lib::commands::projects::remove_project_in(&db, &nested.id).expect("remove nested");
+	locus_lib::commands::projects::remove_project_in(&db, &nested.id).expect("remove nested");
 	indexer.scan_opencode(true).expect("relink after removal");
 	assert_eq!(rows()[0].id, "ses_existing", "the ancestor project takes the sessions back");
 }
 
 #[test]
 fn a_delegate_session_stays_out_of_the_lists_and_counts() {
-	use factorai_lib::agents::opencode;
-	use factorai_lib::commands::sessions::list_sessions_in;
-	use factorai_lib::services::profiles;
+	use locus_lib::agents::opencode;
+	use locus_lib::commands::sessions::list_sessions_in;
+	use locus_lib::services::profiles;
 
 	// Delegates are disposable (ADR-0126): recorded once, hidden for good.
 	let tmp = TempDir::new().expect("temp");
@@ -1469,7 +1468,7 @@ fn a_delegate_session_stays_out_of_the_lists_and_counts() {
 		"CREATE TABLE session(id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT NOT NULL,
 		 time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, parent_id TEXT, time_archived INTEGER)"
 	).expect("schema");
-	let cwd = factorai_lib::agents::path_identity::display_path(workspace.to_str().expect("cwd"));
+	let cwd = locus_lib::agents::path_identity::display_path(workspace.to_str().expect("cwd"));
 	provider
 		.execute(
 			"INSERT INTO session VALUES ('ses_parent', ?1, 'Parent', 1, 2, NULL, NULL),

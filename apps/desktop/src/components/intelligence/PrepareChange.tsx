@@ -1,4 +1,4 @@
-import type { ImprovementCandidate, PreparedChange } from '@factorai/types';
+import type { ImprovementCandidate, PreparedChange } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -7,7 +7,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useFileViewer } from '@hooks/useFileViewer';
 import { formatError } from '@lib/errors';
 import {

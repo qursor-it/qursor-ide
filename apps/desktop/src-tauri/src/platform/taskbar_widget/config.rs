@@ -1,5 +1,5 @@
 //! What the user chose for the taskbar widget, persisted to
-//! `<data_dir>/taskbar_widget.json`. Mirrors `@factorai/types`
+//! `<data_dir>/taskbar_widget.json`. Mirrors `@locus/types`
 //! `TaskbarWidgetConfig`.
 //!
 //! **A file, not settings rows.** The widget is a nested structure (an ordered

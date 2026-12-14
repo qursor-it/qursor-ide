@@ -1,4 +1,4 @@
-import type { ImprovementCandidate, PreparedChange } from '@factorai/types';
+import type { ImprovementCandidate, PreparedChange } from '@locus/types';
 import { cmd } from '@lib/tauri';
 
 /**

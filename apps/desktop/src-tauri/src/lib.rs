@@ -40,7 +40,7 @@ pub fn run() {
 	tracing_subscriber::fmt()
 		.with_env_filter(
 			tracing_subscriber::EnvFilter::try_from_default_env()
-				.unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,factorai_lib=debug")),
+				.unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,locus_lib=debug")),
 		)
 		.init();
 
@@ -302,10 +302,10 @@ pub fn run() {
 				let _ = window.set_title("Qursor IDE DEV");
 			}
 
-			// Devtools is opt-in via FACTORAI_DEVTOOLS=1 so screenshot-driven
+			// Devtools is opt-in via LOCUS_DEVTOOLS=1 so screenshot-driven
 			// QA captures aren't cluttered by the inspector pane.
 			#[cfg(debug_assertions)]
-			if std::env::var("FACTORAI_DEVTOOLS").as_deref() == Ok("1") {
+			if std::env::var("LOCUS_DEVTOOLS").as_deref() == Ok("1") {
 				if let Some(window) = app.get_webview_window("main") {
 					window.open_devtools();
 				}

@@ -1,4 +1,4 @@
-import type { ImprovementCandidate, VerificationOutcome } from '@factorai/types';
+import type { ImprovementCandidate, VerificationOutcome } from '@locus/types';
 import {
 	Button,
 	Input,
@@ -9,7 +9,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 	Textarea,
-} from '@factorai/ui';
+} from '@locus/ui';
 import {
 	canFollowUp,
 	describeIntelligenceError,
