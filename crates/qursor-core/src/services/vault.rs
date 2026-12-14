@@ -203,8 +203,12 @@ impl Vault {
 		if plain[..] != *CHECK {
 			let mut next = i.file.clone();
 			next.check = Some(seal(&key, "", CHECK)?);
-			write(&self.path, &next)?;
-			i.file = next;
+			// Only tidying: the old check still opens, so a failed write must not
+			// refuse a right password; the next unlock tries again.
+			match write(&self.path, &next) {
+				Ok(()) => i.file = next,
+				Err(error) => tracing::warn!(%error, "could not reseal the vault check"),
+			}
 		}
 		i.key = Some(key);
 		Ok(())
