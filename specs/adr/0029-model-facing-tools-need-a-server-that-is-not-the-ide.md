@@ -84,7 +84,7 @@ IDE role and another for tools:
 | Registered as | `ide` (the CLI's literal) | `factorai` |
 | Transport | `ws-ide` | `http` |
 | Tools called by | the CLI | the model |
-| Buys | `openFile`, `at_mentioned`, `/ide` | `mcp__factorai__*` |
+| Buys | `openFile`, `at_mentioned`, `/ide` | `mcp__locus__*` |
 
 Rejected: **dropping the lockfile and serving everything from one plain
 server.** It would trade F20's whole push half — the CLI calling `openFile`,
@@ -154,7 +154,7 @@ asks for the bridge. First green against **2.1.251**.
 - **We now track two of someone else's behaviours out of a shipped binary**: the
   IDE protocol, and the fact that a differently-named server is treated
   normally. Nothing in CI can prove either still holds, which is what § 6 is for.
-- **The tool namespace is `mcp__factorai__*`**, which is user-visible in
+- **The tool namespace is `mcp__locus__*`**, which is user-visible in
   `/mcp`, in permission prompts and in `--allowedTools`. Renaming the server
   later would break anyone's saved allow rules.
 - **A session that cannot bind the tool server still starts**, without factorai's

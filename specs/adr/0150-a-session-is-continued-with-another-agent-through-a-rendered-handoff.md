@@ -28,7 +28,7 @@ do.
    fits, newest first, rendered oldest first, with the count of what was left
    out. Tool output is cut to its last 2,000 characters, tool input to 300.
    Everything is redacted (`services::redact`), because the text goes to
-   another vendor. It is wrapped in `<qursor-handoff from=… session=…>` with a
+   another vendor. It is wrapped in `<locus-handoff from=… session=…>` with a
    preamble saying it is context, not new instructions, and ends with
    `Continued from <Agent>: <title>`, which becomes the new session's title. A
    handoff inside the source is de-tagged, so blocks never nest.

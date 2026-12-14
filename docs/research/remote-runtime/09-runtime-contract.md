@@ -9,8 +9,8 @@ Ci sono già due contratti. Ne basta aggiungere pochi elementi.
 
 | Contratto | Tra | Stato | Cosa cambia |
 |---|---|---|---|
-| **v1 Qursor** | App ↔ `qursor-core` (locale o remoto) | Implementato: WebSocket, `hello` con segreto, 48 metodi, 13 eventi, frame binari con snapshot ([01](01-current-architecture.md) §5) | Aggiunte solo additive, sotto |
-| **Herdr generation 1** | `qursor-core` ↔ herdr-core sullo stesso host | Esterno, OpenRPC, "cresce soltanto" ([02](02-herdr-analysis.md) §2) | Usiamo un sottoinsieme fisso |
+| **v1 Qursor** | App ↔ `locus-core` (locale o remoto) | Implementato: WebSocket, `hello` con segreto, 48 metodi, 13 eventi, frame binari con snapshot ([01](01-current-architecture.md) §5) | Aggiunte solo additive, sotto |
+| **Herdr generation 1** | `locus-core` ↔ herdr-core sullo stesso host | Esterno, OpenRPC, "cresce soltanto" ([02](02-herdr-analysis.md) §2) | Usiamo un sottoinsieme fisso |
 
 Adottare il protocollo Herdr anche verso l'app (eliminando v1) **non va bene**:
 l'app ha bisogno di sessioni, deleghe, policy, attenzione e vault, che Herdr non
@@ -66,7 +66,7 @@ pensato per più host (regole 7.1-7.4 del design di fase 1).
 - **Concorrenza.** Più client sullo stesso terminale sono supportati da v1 e da
   Herdr (T11). Una seconda finestra dell'app resta fuori dall'MVP.
 
-## Sottoinsieme Herdr usato da `qursor-core`
+## Sottoinsieme Herdr usato da `locus-core`
 
 `hello`, `terminal.run` (con `labels`, `size`, `cwd`, `env`), `terminal.list`
 (filtro per label), `terminal.get`, `terminal.attach`, `terminal.kill`,

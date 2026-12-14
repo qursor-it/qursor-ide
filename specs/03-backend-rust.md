@@ -2,7 +2,7 @@
 
 ## Where the code lives (ADR-0127)
 
-`crates/qursor-core` holds the terminal manager, SSH pool/tunnels/SFTP, vault,
+`crates/locus-core` holds the terminal manager, SSH pool/tunnels/SFTP, vault,
 agent policy, servers and workspace listings, attention decisions, the
 `usage.json` read, the DB opener and the protocol. It has no Tauri dependency;
 events leave through `EventSink` / `CoreEvent`. The app re-exports the module
@@ -10,7 +10,7 @@ paths it still uses (not the vault, SSH, WSL or server-files ones: the core is
 their only user) and adds `CoreLink` (spawns and talks to the sidecar). The core never
 migrates: `Db::open_existing` requires the `_meta` `migration:*` ledger to match
 exactly, otherwise exit 4; a ledger it cannot read (busy, corrupt) is exit 1.
-`qursor-core --data-dir <path> [--parent-pid <pid>]` prints
+`locus-core --data-dir <path> [--parent-pid <pid>]` prints
 `{"ready":true,"port":N}`; exit 2 bad arguments, 3 lock held, 4 DB not ready,
 1 anything else. The first frame of a
 connection is a hello with the 32-byte hex secret (compared in constant time,
@@ -28,7 +28,7 @@ confirmed or idle quit sends it through `CoreLink`) kills every PTY and stops
 the core. The wire method `core.suspendAll` (no parameters) suspends every
 Claude session, any status, waits up to 5 s for the exits, answers
 `{suspended, notSuspended}` and then stops the core; once it starts, spawns are
-refused with Conflict "qursor-core is stopping for an update". The updater
+refused with Conflict "locus-core is stopping for an update". The updater
 invokes it through the Tauri command `core_suspend_all` (10 s timeout) before
 its relaunch, and `core_resume_after_failed_update` starts a fresh core (which
 loads `suspended.json`) when the install fails. **Lifecycle,
@@ -45,7 +45,7 @@ screen lock (lock order screen, clients, slots): the core takes the `vt100`
 screen (5,000 rows of scrollback), sends frames 4, 5 and 6 for the slot, then
 registers the slot, so no output is lost or repeated. It is built on a tokio
 worker. Snapshot attach on a slot the connection already holds is `InvalidInput`.
-`protocolVersion` stays 1. With no client, session starts, policy confirmations and
+`protocolVersion` stays 2. With no client, session starts, policy confirmations and
 pending delegations queue and are sent to the first renderer to join (delegations
 again as `AgentSessionStart`), `openFile` fails with no editor, and the vault
 relocks when the last app disconnects. The suspended set is persisted in
@@ -63,7 +63,7 @@ life of the process), `host-id` (minted on the first start, the same after) and
 recorded core that is alive but does not answer may be one on its way out, still
 holding the lock while it kills its terminals: `CoreLink` then retries the start,
 which exits 3, every 250 ms for up to 10 s until that holder is gone. On Windows
-the NSIS pre-install hook (`windows/hooks.nsh`) stops a `qursor-core.exe` still
+the NSIS pre-install hook (`windows/hooks.nsh`) stops a `locus-core.exe` still
 running from this install's own path before it overwrites the binary; a core of
 another install is left alone.
 
@@ -192,7 +192,7 @@ services/
                       #   canvasRead, canvasFreeSpot, canvasPatch (F44, ADR-0104)
                       #   startSession, getDelegation, completeDelegation (F50, ADR-0119, ADR-0121)
                       #   and getUsageLimits (F34)
-                      #   — reaching the agent as mcp__factorai__*
+                      #   — reaching the agent as mcp__locus__*
   canvas_tools.rs     # pure functions behind the canvas tools: outline, read_part,
                       #   free_spot, apply_ops over the JSON Canvas document
   usage/              # plan limits and session cost (F34, ADR-0086):

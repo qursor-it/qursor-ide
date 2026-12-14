@@ -140,7 +140,7 @@ Protocol ideas / schemas (re-express in `packages/types` + Rust serde, hand-mirr
 
 ## 14. What would be a mistake to adopt
 
-- Embedding or forking `apps/server` (Node 26 + Effect + Electron assumptions, 360k LOC, high churn) as Qursor's remote runtime — it duplicates qursor-core, violates the "no second TS runtime" goal and brings telemetry and T3 Connect coupling.
+- Embedding or forking `apps/server` (Node 26 + Effect + Electron assumptions, 360k LOC, high churn) as Qursor's remote runtime — it duplicates locus-core, violates the "no second TS runtime" goal and brings telemetry and T3 Connect coupling.
 - Making the chat transcript the primary surface. Qursor is terminal-first; T3 is structured-only (it never runs the agent TUI in a PTY). Replacing the PTY with SDK-driven turns loses the official TUI, its slash commands, and the conservative subscription-use posture.
 - The T3 Connect relay (Clerk + Cloudflare Worker + managed cloudflared tunnels): a hosted service, not a library. Tailscale/SSH cover Qursor's VPS case.
 - Over-scoping: workflows, peer links, cross-machine thread moves, guest shares, PR watch reactors, load balancing. Each is large and orthogonal to "sessions survive the desktop closing".
@@ -150,12 +150,12 @@ Protocol ideas / schemas (re-express in `packages/types` + Rust serde, hand-mirr
 
 They can coexist, and T3's own code shows the seam exists: `claudeTranscriptHasUnseenMessages` handles a terminal `claude --resume` writing to the same session T3 drives. The workable model for Qursor:
 
-1. **The PTY stays the primary, authoritative surface** for every agent session in qursor-core (on the desktop or the VPS). The user always sees and can type into the real CLI.
+1. **The PTY stays the primary, authoritative surface** for every agent session in locus-core (on the desktop or the VPS). The user always sees and can type into the real CLI.
 2. **A structured side channel per session carries only approvals and status**, not the transcript. Sources, in order of preference:
-   - Claude Code **hooks** (`PreToolUse`, `Notification`, `Stop`, ...) or a permission MCP tool, configured by Qursor for the PTY-launched `claude`, posting to a local socket in qursor-core. This keeps the interactive TUI and the user's subscription login untouched.
+   - Claude Code **hooks** (`PreToolUse`, `Notification`, `Stop`, ...) or a permission MCP tool, configured by Qursor for the PTY-launched `claude`, posting to a local socket in locus-core. This keeps the interactive TUI and the user's subscription login untouched.
    - Codex: `codex app-server` only if a session is run headless; for a TUI session, read status from its session files/notify hook.
    - OpenCode: its local HTTP server events alongside the TUI.
-3. qursor-core turns those into `RuntimeRequest`-shaped records (T3's schema, in Rust/serde), persists them (SQLite, append-only with a sequence), and pushes them over its existing client protocol with `afterSequence` resume. A phone or second desktop can then **approve** without attaching to the PTY; the answer goes back through the same hook/socket, and the PTY simply proceeds. If the hook channel is unavailable, approval falls back to typing into the PTY — `responseCapability` captures which path is live.
+3. locus-core turns those into `RuntimeRequest`-shaped records (T3's schema, in Rust/serde), persists them (SQLite, append-only with a sequence), and pushes them over its existing client protocol with `afterSequence` resume. A phone or second desktop can then **approve** without attaching to the PTY; the answer goes back through the same hook/socket, and the PTY simply proceeds. If the hook channel is unavailable, approval falls back to typing into the PTY — `responseCapability` captures which path is live.
 4. Never auto-answer to emulate a mode, never let the structured channel and the PTY both answer the same request (first answer wins; the other is marked `resolved`), and on core restart mark pending requests `expired` exactly as T3 does.
 5. Optional later: a fully structured "headless run" mode (Codex app-server / Claude stream-json) for unattended tasks, implemented in Rust against upstream protocol types, sharing the same `RuntimeRequest` and event schema — so the UI has one approval model regardless of how the agent was launched.
 

@@ -2,7 +2,7 @@
 
 ## Context
 
-ADR-0127 moved the terminals into `qursor-core`, but kept ADR-0005's rule: the
+ADR-0127 moved the terminals into `locus-core`, but kept ADR-0005's rule: the
 app closing, being killed or updating still ended every session, because the
 core watched its parent and gave the last client 10 s. The point of the core was
 that an agent mid-task does not die with a window. The design is
@@ -45,7 +45,7 @@ active · M suspended" and the menu "Open Qursor IDE" and "Stop all and quit".
 The core shows it while it has live sessions with no app, and not before a
 first client joined or 10 s passed, so it does not flash at start. `pnpm dev` builds the
 core without `tray`, so checking "Leave them running" in a real window needs a
-`--bundle` build (or `cargo build -p qursor-core --features tray`).
+`--bundle` build (or `cargo build -p locus-core --features tray`).
 
 **Reattach.** `terminal.attach {snapshot: true}` sends the screen as binary
 frames 4 `SnapshotBegin`, 5 `SnapshotData` (at most 64 KiB) and 6 `SnapshotEnd`
@@ -59,7 +59,7 @@ from the pool (P1: no pooled xterm is destroyed or recreated). A snapshot is
 capped at 4 MiB (`SNAPSHOT_MAX`, half of the 8 MiB a client may have queued): past
 it the oldest history rows are dropped and the rest starts with an SGR reset
 (specs/10 P9: a full history coloured cell by cell is 19 MiB). A socket
-reconnect without a reload does not ask for another. `protocolVersion` stays 1.
+reconnect without a reload does not ask for another. `protocolVersion` stays 2.
 
 **With no app connected,** session starts, policy confirmations and pending
 delegations wait in the core, and the first renderer to join gets them again
@@ -96,7 +96,7 @@ session suspended, whatever its status, waits up to 5 s for the processes to
 exit, writes `suspended.json`, replies `{suspended, notSuspended}` (a session
 that did not exit in time is stopped anyway and counted in `notSuspended`), flushes
 the reply and exits. From the moment it starts, spawns are refused with Conflict
-"qursor-core is stopping for an update", and the app does not resume tabs
+"locus-core is stopping for an update", and the app does not resume tabs
 while it updates. `restart()` runs once. If the suspend fails the update is not
 installed and the core is handed back. If the install fails, the app calls
 `core_resume_after_failed_update`: a fresh core starts and loads

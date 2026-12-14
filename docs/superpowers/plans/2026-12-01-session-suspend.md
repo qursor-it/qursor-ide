@@ -6,7 +6,7 @@
 
 **Architecture:** gli hook `http` di Claude Code chiamano una nuova route `/hooks` sul server MCP factorai che ogni sessione ha già. Il core tiene per terminale uno stato degli hook. Un timer del core applica la regola delle 8 condizioni, scritta come funzione pura, e sospende con il kill che esiste già, marcando l'uscita `suspended`. Il renderer tiene l'ultima schermata, riprende al focus e consegna i tasti digitati nel frattempo.
 
-**Tech Stack:** Rust (qursor-core, tokio, serde_json, DashMap), React/TS (Zustand, xterm), Vitest, Playwright.
+**Tech Stack:** Rust (locus-core, tokio, serde_json, DashMap), React/TS (Zustand, xterm), Vitest, Playwright.
 
 **Spec:** `docs/superpowers/specs/2026-12-01-session-suspend-design.md`
 
@@ -46,8 +46,8 @@
 ### Task 2: Stato degli hook e regola di sospensione (funzioni pure)
 
 **Files:**
-- Create: `crates/qursor-core/src/services/suspend.rs`
-- Modify: `crates/qursor-core/src/services/mod.rs` (`pub mod suspend;`)
+- Create: `crates/locus-core/src/services/suspend.rs`
+- Modify: `crates/locus-core/src/services/mod.rs` (`pub mod suspend;`)
 
 **Interfaces:**
 - Produces:
@@ -71,15 +71,15 @@ Regole di `apply`:
   - `parse_hook` su un payload `Stop` con `background_tasks: []` → `Stop{busy:false}`; con un elemento → `Stop{busy:true}`; con `session_crons` non vuoto → `busy:true`; `PreToolUse` con `tool_name:"Bash"` → `Other`; con `"AskUserQuestion"` → `RequestOpened`; corpo `"{"` → `None`;
   - `apply`, una riga per regola: `stop_closes_an_open_request`, `working_title_resets_turn_and_requests`, `prompt_reopens_the_turn`;
   - `should_suspend`: un candidato "tutto vero" con `minutes = 15`, `idle_ms = 15*60_000` → `true`. Poi un test per ogni condizione che la rende falsa: non Claude; `status != WaitingInput`; `!seen`; `!turn_finished`; `open_request`; `busy`; `idle_ms = 15*60_000 - 1`; `on_screen`; `in_delegation`; `killed`; `minutes = 0`. Più `an_open_permission_blocks_forever`: `open_request` con `idle_ms = i64::MAX` → `false`.
-- [ ] **Step 2:** `cargo test -p qursor-core suspend::` → FAIL (il modulo non esiste).
+- [ ] **Step 2:** `cargo test -p locus-core suspend::` → FAIL (il modulo non esiste).
 - [ ] **Step 3:** implementare.
-- [ ] **Step 4:** `cargo test -p qursor-core suspend::` → PASS.
+- [ ] **Step 4:** `cargo test -p locus-core suspend::` → PASS.
 - [ ] **Step 5:** commit `feat(core): hook state and the suspend rule as pure functions`.
 
 ### Task 3: Route `/hooks` sul server factorai di sessione
 
 **Files:**
-- Modify: `crates/qursor-core/src/services/agent_tools/server.rs` (`read_request` :190-215, `serve` :140-170, `start`)
+- Modify: `crates/locus-core/src/services/agent_tools/server.rs` (`read_request` :190-215, `serve` :140-170, `start`)
 
 **Interfaces:**
 - Produces:
@@ -99,16 +99,16 @@ Regole:
   - `a_hook_with_a_bad_token_never_reaches_the_handler` → `401`;
   - `a_hook_body_over_the_limit_is_refused` → errore e handler mai chiamato (copre anche il limite che oggi non ha test);
   - `an_unknown_path_is_404`.
-- [ ] **Step 2:** `cargo test -p qursor-core agent_tools::server` → FAIL.
+- [ ] **Step 2:** `cargo test -p locus-core agent_tools::server` → FAIL.
 - [ ] **Step 3:** implementare.
-- [ ] **Step 4:** `cargo test -p qursor-core agent_tools::server` → PASS.
+- [ ] **Step 4:** `cargo test -p locus-core agent_tools::server` → PASS.
 - [ ] **Step 5:** commit `feat(core): the session tools server takes Claude Code hooks on /hooks`.
 
 ### Task 4: Gli hook nel `--settings` di ogni sessione Claude e lo stato sul terminale
 
 **Files:**
-- Modify: `crates/qursor-core/src/services/usage/statusline.rs` (`settings_arg` :250)
-- Modify: `crates/qursor-core/src/services/terminal.rs`:
+- Modify: `crates/locus-core/src/services/usage/statusline.rs` (`settings_arg` :250)
+- Modify: `crates/locus-core/src/services/terminal.rs`:
   - argv Claude ~1849-1897;
   - `TerminalHandle` :701;
   - avvio di `AgentToolsServer` ~1583-1600;
@@ -130,24 +130,24 @@ Regole:
   - `claude_argv_merges_hooks_and_statusline_in_one_settings`;
   - `codex_argv_has_no_hooks`.
   - In `suspend.rs`: `hooks_settings_lists_every_observed_event`.
-- [ ] **Step 2:** `cargo test -p qursor-core claude_argv` → FAIL.
+- [ ] **Step 2:** `cargo test -p locus-core claude_argv` → FAIL.
 - [ ] **Step 3:** implementare.
-- [ ] **Step 4:** `cargo test -p qursor-core` → PASS (tutta la suite: l'argv è condiviso).
+- [ ] **Step 4:** `cargo test -p locus-core` → PASS (tutta la suite: l'argv è condiviso).
 - [ ] **Step 5:** commit `feat(core): every Claude session reports its hooks to the core`.
 
 ### Task 5: La sospensione nel core
 
 **Files:**
-- Modify: `crates/qursor-core/src/services/terminal.rs`:
+- Modify: `crates/locus-core/src/services/terminal.rs`:
   - `TerminalHandle`;
   - `TerminalExitEvent` :344;
   - `spawn_waiter` :2990;
   - `spawn_with_argv` :1911;
   - nuovo metodo vicino a `live_count` :1182.
-- Modify: `crates/qursor-core/src/attention.rs` (`pub fn is_focused(&self) -> bool`)
-- Modify: `crates/qursor-core/src/models/mod.rs` (`SettingKey::SessionSuspendMinutes` → `"sessions.suspend_minutes"`, :934/:983)
+- Modify: `crates/locus-core/src/attention.rs` (`pub fn is_focused(&self) -> bool`)
+- Modify: `crates/locus-core/src/models/mod.rs` (`SettingKey::SessionSuspendMinutes` → `"sessions.suspend_minutes"`, :934/:983)
 - Modify: `packages/types/src/index.ts` (`SettingKey`: `'sessionSuspendMinutes'`; `TerminalExitEvent.suspended: boolean`; `SuspendedSession`)
-- Modify: `crates/qursor-core/src/server/mod.rs` (RPC `terminal.suspended`; timer accanto a `watch_parent` :153)
+- Modify: `crates/locus-core/src/server/mod.rs` (RPC `terminal.suspended`; timer accanto a `watch_parent` :153)
 
 **Interfaces:**
 - Consumes: `should_suspend`, `Candidate` (Task 2); `TerminalHandle::hooks` (Task 4).
@@ -174,9 +174,9 @@ Regole:
   - `a_visible_session_in_a_focused_window_is_not_suspended`;
   - `suspended_session_is_listed_until_respawned`;
   - `suspending_from_waiting_input_does_not_want_you`: con un `AttentionNotifier` e un sink finto, nessuna notifica (`wants_you(WaitingInput, Stopped) == false`, `attention.rs:40`).
-- [ ] **Step 2:** `cargo test -p qursor-core windows_tests` → FAIL.
+- [ ] **Step 2:** `cargo test -p locus-core windows_tests` → FAIL.
 - [ ] **Step 3:** implementare.
-- [ ] **Step 4:** `cargo test -p qursor-core` e `cargo clippy -p qursor-core --all-targets -- -D warnings` → PASS.
+- [ ] **Step 4:** `cargo test -p locus-core` e `cargo clippy -p locus-core --all-targets -- -D warnings` → PASS.
 - [ ] **Step 5:** commit `feat(core): idle finished Claude sessions are suspended`.
 
 ### Task 6: Il renderer sa che una tab è sospesa

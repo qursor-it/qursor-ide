@@ -22,7 +22,7 @@ Cinque livelli di persistenza, separati:
 | L'agente chiede un'approvazione | Aspetta | Richiesta in coda nel core, persistita | — | — | — | Progetto (oggi in coda in memoria, design fase 1 §5b) |
 | Il processo termina in modo inatteso | Morto | Evento `terminalExit` | Fino all'ultimo byte | `--resume` su richiesta | Ultimo schermo leggibile | Misurato in parte (T12, T16) |
 | Aggiornamento del daemon | Vive | Vive | — | Non serve | Schermo esatto | Misurato per Herdr (T15: 0,42 s) |
-| Crash di `qursor-core` | Vive (Herdr lo tiene) | DB intatto; approvazioni in attesa scadono | — | — | Ricostruito dal paint Herdr | Progetto (B1); il lato Herdr è misurato |
+| Crash di `locus-core` | Vive (Herdr lo tiene) | DB intatto; approvazioni in attesa scadono | — | — | Ricostruito dal paint Herdr | Progetto (B1); il lato Herdr è misurato |
 | Crash di Herdr core | Vive (holder) | — | — | — | Schermo "inexact" | Misurato (T14: core riavviato dall'holder in 3,2 s) |
 | Crash dell'holder Herdr | **Morto** (nessun orfano) | Evento `lost` → stato "fermata" | Fino all'ultimo byte | `--resume` proposto | Ultimo snapshot su disco | Misurato (T16) |
 | Riavvio del VPS | **Morto** | DB intatto | Intatto | `--resume` per Claude; `codex resume` | Terminali `keep` → shell nuova; agenti → ripresa | Misurato in parte (T17) |
@@ -42,7 +42,7 @@ Cinque livelli di persistenza, separati:
 - **Il core sul server non si sospende per assenza di finestre.** La regola di
   fase 1 "nessuna finestra = invisibile" sospenderebbe tutto (handoff, "Decisioni
   aperte"). Sul server: timer di sospensione disattivato di default.
-- **Herdr parte prima del core e senza client.** `qursor-core` lo avvia con
+- **Herdr parte prima del core e senza client.** `locus-core` lo avvia con
   `herdr-core server start` all'avvio del servizio, così le routine trovano un
   runtime anche a client spenti.
 - **Ripresa del provider.** Claude Code accetta già `--resume` (usato da

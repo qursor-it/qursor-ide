@@ -56,7 +56,7 @@ import dal resto del repository; per toglierlo basta cancellare la cartella).
 | M03 | Throughput di 50 MB, con e senza viewer |
 | M04 | 100 sessioni contemporanee: spawn, kill, RSS per sessione |
 | M05 | RSS per sessione con scrollback pieno (20 x 4 MB) |
-| Base | `qursor-core` `baseline_throughput` / `baseline_echo` sulla stessa macchina |
+| Base | `locus-core` `baseline_throughput` / `baseline_echo` sulla stessa macchina |
 
 ## Regola
 

@@ -52,7 +52,7 @@ standard **Noise NK** instead: `snow` in the core, and Paseo's TypeScript Noise
 | Option | What the owner accepts |
 |---|---|
 | A. Qursor runs a public relay | A hosted service, its cost, on-call duty, abuse handling and a privacy notice |
-| B. The human self-hosts `qursor-core relay` behind their own TLS proxy | A public box, a domain and TLS on the user's side; no third party |
+| B. The human self-hosts `locus-core relay` behind their own TLS proxy | A public box, a domain and TLS on the user's side; no third party |
 | C. Reuse Paseo's relay (Elixir) or Orca's | Paseo's is small but needs Erlang and has one author; Orca's is heavy and built around accounts |
 | D. Direct by default, relay optional | What Orca does without sign-in; costs nothing |
 
@@ -101,7 +101,7 @@ Costs against Orca:
 | M2 | PWA at a fixed origin; Noise client; several hosts; sessions; read-only terminal | 6-9 |
 | M3 | `AgentRequest` records; menu parser in Rust; `request.answer` with recheck | 8-12 |
 | M4 | Web Push with the shared-key scheme and a generic-content switch | 3-6 |
-| M5 | `qursor-core relay`; outbound dial; relay in the offer; self-hosting guide | 5-8 |
+| M5 | `locus-core relay`; outbound dial; relay in the offer; self-hosting guide | 5-8 |
 | M6 | QA on real phones, real VPS, real Claude; guide page | 3-4 |
 
 About 34-52 gp, after P5. M3 can go first: it helps the desktop too.

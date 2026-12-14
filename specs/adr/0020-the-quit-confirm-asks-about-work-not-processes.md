@@ -60,7 +60,7 @@ otherwise.** Both whole-app gestures, one rule:
 `app:quit-requested` gains `workingCount` alongside `liveCount` so the
 renderer can say both numbers rather than infer one.
 
-**Amendment (qursor-core, issue #2).** The rule holds for *fresh* counts. When
+**Amendment (locus-core, issue #2).** The rule holds for *fresh* counts. When
 the guard cannot refresh them (the core is down or does not answer within 1 s)
 "nothing is working" is unknown rather than true, so it asks whenever the last
 counts show live sessions, with `stale: true` in the event and a sentence that

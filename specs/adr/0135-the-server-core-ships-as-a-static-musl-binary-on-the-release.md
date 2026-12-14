@@ -5,7 +5,7 @@ SHA256SUMS; the build and upload details were decided by an independent review.
 
 ## Context
 
-A server runs qursor-core as a user service (ADR-0131, ADR-0132), installed by
+A server runs locus-core as a user service (ADR-0131, ADR-0132), installed by
 `scripts/server/install.sh`. The script took only a local binary
 (`--core <path> --sha256 <hex>`), so a person had to build the core and copy it.
 A glibc build from a current runner needs glibc 2.39, which excludes Debian 12,
@@ -15,8 +15,8 @@ static musl binary.
 ## Decision
 
 1. **Same tag, same release.** A new workflow, `linux-core-release.yml`, runs on
-   `v*` tags. It builds `qursor-core-linux-x86_64` and
-   `qursor-core-linux-aarch64` and uploads them, with a GNU `sha256sum` file
+   `v*` tags. It builds `locus-core-linux-x86_64` and
+   `locus-core-linux-aarch64` and uploads them, with a GNU `sha256sum` file
    `SHA256SUMS`, to the release that the Windows workflow creates.
 2. **Static musl, native runners.** Each architecture builds on its own runner
    (`ubuntu-24.04`, `ubuntu-24.04-arm`) for `<arch>-unknown-linux-musl`, with

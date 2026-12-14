@@ -19,8 +19,8 @@ stopped is no use on a server where the core runs as a service.
    stays desktop-only.
 2. A revoke from a client that is not the desktop records the reason "revoked
    from the server's shell".
-3. `qursor-core phones --data-dir <path> list` and
-   `qursor-core phones --data-dir <path> revoke <device-id | SHA256:fingerprint>`:
+3. `locus-core phones --data-dir <path> list` and
+   `locus-core phones --data-dir <path> revoke <device-id | SHA256:fingerprint>`:
    - when a core runs, the command reads the core's record (port and secret),
      says hello as `cli`, and calls the methods, so live connections close;
    - when no core runs, it takes the data directory's lock and edits the

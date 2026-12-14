@@ -31,7 +31,7 @@ Scopo: i risultati misurati, senza interpretazione aggiuntiva. Dati grezzi:
 
 ## Metriche
 
-| Metrica | Herdr (via SSH) | `qursor-core` di oggi (stessa macchina) | Note |
+| Metrica | Herdr (via SSH) | `locus-core` di oggi (stessa macchina) | Note |
 |---|---|---|---|
 | Runtime a riposo | 4,9 MB RSS, 0,1 % CPU (solo core; l'holder nasce col primo terminale) | non misurato (il core non parte senza DB dell'app) | |
 | Tasto → eco, loopback | p50 **1,09 ms**, p95 1,47 ms, max 3,1 ms | p50 8,2 ms, p95 15,8 ms (in-process) | Qursor raggruppa l'output in finestre di 16 ms per scelta (design fase 1 §4). Non è un limite del PTY |
@@ -45,20 +45,20 @@ Scopo: i risultati misurati, senza interpretazione aggiuntiva. Dati grezzi:
 | Riavvio pianificato | 0,42 s, sessioni vive | Le sessioni muoiono (Claude ripreso con `--resume`) | |
 
 Riferimento Windows di `specs/10-performance.md` §P9: throughput 25,7 s, eco
-p95 15,9 ms. Il numero Linux di `qursor-core` qui sopra è la prima misura Linux
+p95 15,9 ms. Il numero Linux di `locus-core` qui sopra è la prima misura Linux
 del core.
 
 ## Altre verifiche
 
 | Verifica | Risultato |
 |---|---|
-| `qursor-core` compila su Linux? | **No** a `12a7afc`: `dunce` dichiarata solo per Windows, usata in `server_files.rs:283`. Corretto in `d178432` (una riga nel manifest). Build release 1 m 37 s, binario 14 MB, dinamico su glibc + libz |
-| Test di `qursor-core` su Linux | 699/708 passano, **9 falliscono** (issue #25). Il più grave: l'output di un processo breve (`echo`) si perde. Il path Linux del backend nativo non è pronto per un server |
-| `qursor-core` parte senza app? | **No**: `factorai.db does not exist: the app creates and migrates it`, codice 4 |
+| `locus-core` compila su Linux? | **No** a `12a7afc`: `dunce` dichiarata solo per Windows, usata in `server_files.rs:283`. Corretto in `d178432` (una riga nel manifest). Build release 1 m 37 s, binario 14 MB, dinamico su glibc + libz |
+| Test di `locus-core` su Linux | 699/708 passano, **9 falliscono** (issue #25). Il più grave: l'output di un processo breve (`echo`) si perde. Il path Linux del backend nativo non è pronto per un server |
+| `locus-core` parte senza app? | **No**: `factorai.db does not exist: the app creates and migrates it`, codice 4 |
 | Herdr dà agli agenti il socket di controllo? | **Sì**: `HC_TERMINAL_SOCKET`, `HC_TERMINAL_ID`, `HC_SCOPE` in ogni terminale. Passare `env` con valori vuoti non li toglie; dall'interno l'agente esegue `herdr-core ls` |
 | Build di Herdr da sorgente | Non riuscita qui: Zig 0.16 scarica pacchetti da host bloccati dal proxy (codeberg.org, deps.files.ghostty.org). `cargo check` dei crate Rust passa |
 
-## M1: `qursor-core` come servizio, via tunnel SSH (2026-12-05)
+## M1: `locus-core` come servizio, via tunnel SSH (2026-12-05)
 
 Dopo P0 (`--service`, migrazione nel core, chiave del vault in file, controllo
 di `protocolVersion`). Stesso "VPS" dello spike (utente `hcvps`, sshd su
@@ -105,7 +105,7 @@ avvio), `loginctl enable-linger`, un agente vero al posto della shell.
 - **Un VPS reale** con systemd utente, linger, logout e riavvio vero.
 - **Rete reale**: solo un ritardo fisso, niente perdita di pacchetti né cambio
   di IP.
-- **Il backend Herdr dentro `qursor-core`**: lo spike è un client Python
+- **Il backend Herdr dentro `locus-core`**: lo spike è un client Python
   separato. L'integrazione Rust è il primo passo della roadmap.
 - **Herdr su Windows e macOS.**
 - **Durata**: nessuna prova di ore o giorni.

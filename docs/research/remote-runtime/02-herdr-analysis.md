@@ -157,13 +157,13 @@ Status comes **only from OSC 7501** (the "Program Status Protocol"; `status.rs`;
 
 | mode | supported by the code? | evidence / notes |
 |---|---|---|
-| **A. External daemon controlled by Qursor** | **Yes, the designed path.** | Public versioned OpenRPC API, "Build your own client" in the README, `hc connect` stdio bridge, herdr-app is exactly this. Remote: `ssh -T vps herdr-core connect`. Survives the app closing (systemd-run transient services plus linger, holders). Costs: Qursor's `qursor-core` PTY ownership would be duplicated or replaced; status needs OSC 7501 emitters; reboot gives a shell or OSC 7577 resume, not the agent. |
+| **A. External daemon controlled by Qursor** | **Yes, the designed path.** | Public versioned OpenRPC API, "Build your own client" in the README, `hc connect` stdio bridge, herdr-app is exactly this. Remote: `ssh -T vps herdr-core connect`. Survives the app closing (systemd-run transient services plus linger, holders). Costs: Qursor's `locus-core` PTY ownership would be duplicated or replaced; status needs OSC 7501 emitters; reboot gives a shell or OSC 7577 resume, not the agent. |
 | B. Embedded Rust library | **No (not supported).** | `publish = false`, not on crates.io, no Rust API stability, self-re-exec architecture (`serve`/`hold`), Zig build step. |
 | C. Vendored | Legally fine, practically heavy. | Apache-2.0 plus MIT Ghostty. About 57k lines, Zig 0.16 toolchain, iroh/aws-lc stack; upstream ships every few days. You would vendor a binary you run as in A, so you gain little over pinning a release. |
 | D. Fork | Legally fine. | Single-maintainer upstream, fast churn, "Fresh code" policy; a fork loses `hc update` and Home compatibility. Only worth it to strip Home/iroh. |
 | E. Reference only | **Yes, high value.** | Copy the ideas: holder/core split with adopt-on-restart (`holder.rs`, `runtime/holders.rs`); per-build holders with DRAIN; framed protocol with per-channel credit and repaint-on-overflow (`wire.rs`); `systemd-run --user`, `KillMode=process`, linger (`platform/systemd.rs`); HUP/TERM/KILL escalation and cleanup tokens (`sweep.rs`); last-active-viewer sizing; OSC 7501 status and 7577 resume; docs-with-version for UI state. |
 
-**Recommendation**: A is the only mode the code supports end to end. Spike it with Qursor's Rust side talking framed JSON-RPC over `ssh -T vps herdr-core connect`. If owning the stack matters more (no telemetry, our own PTY host), take E and port the holder pattern into `qursor-core`.
+**Recommendation**: A is the only mode the code supports end to end. Spike it with Qursor's Rust side talking framed JSON-RPC over `ssh -T vps herdr-core connect`. If owning the stack matters more (no telemetry, our own PTY host), take E and port the holder pattern into `locus-core`.
 
 ## 11. Build and smoke attempt
 

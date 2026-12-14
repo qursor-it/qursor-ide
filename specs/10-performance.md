@@ -1208,14 +1208,14 @@ not exist. The per-finding numbers — the ones that show what each change bough
   when PERF-02 and PERF-03 land, and until then this spec is the one that is
   right about them.
 
-## P9 — qursor-core
+## P9 — locus-core
 
 Baseline of the in-process PTY path, taken before the terminal manager moves
 into a separate process.
 
 - **Machine:** Windows 11 Pro (native, ConPTY), Intel Core Ultra 7 155H,
   release build.
-- **Run:** `cargo test -p qursor-core --release --lib baseline_ -- --ignored --nocapture --test-threads=1`
+- **Run:** `cargo test -p locus-core --release --lib baseline_ -- --ignored --nocapture --test-threads=1`
   (`baseline_throughput` and `baseline_echo` in `services/terminal.rs`).
 - **Sink:** an in-process closure that base64-decodes each data event. This is
   today's manager path, not Tauri IPC.
@@ -1244,12 +1244,12 @@ baseline's five (15901 us) plus 1000 us.
 ConPTY re-renders rather than relays, so about 53.2 MB reach the data events for
 the 50 MB file; the figure is not comparable with a POSIX run.
 
-### Result: qursor-core meets both budgets
+### Result: locus-core meets both budgets
 
 - **Machine:** the same, Windows 11 Pro 26200, Intel Core Ultra 7 155H, release.
 - **Run:** `core_throughput` and `core_echo` in
-  `crates/qursor-core/tests/pty_throughput.rs`, alternated run by run with the
-  baseline: `cargo test -p qursor-core --release --test pty_throughput -- --ignored --nocapture --test-threads=1`.
+  `crates/locus-core/tests/pty_throughput.rs`, alternated run by run with the
+  baseline: `cargo test -p locus-core --release --test pty_throughput -- --ignored --nocapture --test-threads=1`.
 - **Path:** a core started in-process, a tokio-tungstenite client past `hello`,
   the terminal marked visible with `terminal.visibility`; each binary `Output`
   frame and the `terminalExit` event are stamped on arrival by the client.
@@ -1294,9 +1294,9 @@ ahead of the parser, however fast its program writes (ADR-0134).
 with `yes`.
 
 **Memory.** `screen_memory_with_full_history` in
-`crates/qursor-core/tests/screen_memory.rs` counts the bytes the allocator holds
+`crates/locus-core/tests/screen_memory.rs` counts the bytes the allocator holds
 for one 50×200 screen with its history full of 200-column lines:
-`cargo test -p qursor-core --release --test screen_memory -- --ignored --nocapture`.
+`cargo test -p locus-core --release --test screen_memory -- --ignored --nocapture`.
 
 | Scrollback | Bytes per terminal |
 |---|---|
@@ -1327,11 +1327,11 @@ release, same machine:
 
 ### Reattach (plan 2, task 10)
 
-`reattach_time_with_a_full_scrollback` in `crates/qursor-core/tests/core_ws.rs`
+`reattach_time_with_a_full_scrollback` in `crates/locus-core/tests/core_ws.rs`
 spawns a footer shell, prints 50,000 lines (more than the 5,000-row scrollback),
 waits for the last one, then times `terminal.attach {snapshot: true}` from the
 request to the response, which follows frame 6 (`SnapshotEnd`):
-`cargo test -p qursor-core --release --test core_ws -- --ignored --nocapture reattach_time`.
+`cargo test -p locus-core --release --test core_ws -- --ignored --nocapture reattach_time`.
 Target: under 100 ms. 
 
 | Measure | Runs (3) | Median |

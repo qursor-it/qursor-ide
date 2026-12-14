@@ -36,7 +36,7 @@ Later, own decision: Interrupt (Esc / Ctrl-C) behind a confirmation.
 ## 3. Client: a PWA served by the host's core
 
 A small Vite + React app (`apps/phone`), built to static files and embedded in
-`qursor-core`. Reuses `packages/types`, `lib/core/frames.ts`, the core client
+`locus-core`. Reuses `packages/types`, `lib/core/frames.ts`, the core client
 (its only Tauri call is `attention_show`), `@xterm/xterm`, `@locus/ui`.
 
 The deciding reason is push. A store app needs APNs/FCM keys, so someone runs a
@@ -63,7 +63,7 @@ must be self-hostable, end-to-end encrypted, and its own ADR.
 - **Tokens** per device, stored as a hash, scopes `read` and `answer`, 30-day
   idle expiry. Never an `input` or `shell` scope.
 - **Lost phone**: Revoke in "Paired phones" closes its sockets and push at
-  once; `qursor-core phone revoke --all` over SSH; removing it from the tailnet.
+  once; `locus-core phone revoke --all` over SSH; removing it from the tailnet.
   Until revoked, a thief can read output and answer a pending yes/no.
 - **Audit**: pairings, revocations and answers in the core log; never terminal
   bytes or tokens.

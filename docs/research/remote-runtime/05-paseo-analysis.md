@@ -4,7 +4,7 @@
 > cifrato Noise NK. Gli agenti girano con canali strutturati (Agent SDK, app-server, ACP), non nella TUI.
 > Il resto del documento è il rapporto di analisi originale, in inglese.
 
-# 05 — Paseo (getpaseo/paseo) analysis for Qursor "phase 2: qursor-core on a server"
+# 05 — Paseo (getpaseo/paseo) analysis for Qursor "phase 2: locus-core on a server"
 
 Source: `getpaseo/paseo` @ `7924d86621f60b09444feb11cbe3f28e26df2ea6` (2026-12-04, v0.19.1; shallow clone, 50 commits visible),
 plus `getpaseo/paseo-relay` @ `74de39d0498525436fababc49868ddebac6f8d2e` (shallow-cloned read-only into
@@ -329,6 +329,6 @@ reconnect + replay, terminals survive core crash/restart/update, not reboot. Dif
 - Paseo's worker authenticates with a per-record secret and is reaped by a dedicated reaper with process-session
   walks; agent processes are **not** held (they are resumed via provider sessions), only user terminals.
 - Paseo does not do fd passing (SCM_RIGHTS); the worker owns PTYs for life. Same as a holder design.
-Recommendation: for qursor-core on a server, keep a herdr-style holder but give it Paseo's guarantees:
+Recommendation: for locus-core on a server, keep a herdr-style holder but give it Paseo's guarantees:
 launcher/re-parent, record+secret, frozen envelope + N-1 drain, versioned private binary copy, headless
 terminal state for replay, explicit keepTerminals stop reasons, and a single reaper for kill paths.

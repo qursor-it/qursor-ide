@@ -17,7 +17,7 @@ project's folder from the local disk.
 1. **The project lives in the host core's database.** `project.add {path}` on
    the host's core adds it, with the same rule as the app's `add_project`
    (absolute path, an existing folder, idempotent by path); the code is shared
-   in `qursor-core::services::workspace`. The local database does not change:
+   in `locus-core::services::workspace`. The local database does not change:
    no migration, and the local panels never see a remote path.
 2. **The first slice is in Server mode.** A host row's menu has *New agent
    session…* (agent and folder) and *Sessions on this server…* (the host's
@@ -26,7 +26,7 @@ project's folder from the local disk.
    available on a remote host" state comes with remote projects in the
    Workspace sidebar, later.
 3. **The tab finds its agent by its own key.** `terminal.spawn` takes an
-   optional `clientKey`, stored as the `qursor.key` herdr label, so a tab finds
+   optional `clientKey`, stored as the `locus.key` herdr label, so a tab finds
    its agent in `terminal.list` after the app or the core restarts.
 4. **Closing an agent tab detaches it.** The session keeps running and is in
    *Sessions on this server…*. Ending it is a separate action with a

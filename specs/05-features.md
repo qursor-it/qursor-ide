@@ -4020,14 +4020,14 @@ When the user closes the window:
    Tauri's exit promises to run.
 4. **Nothing live** — the close proceeds untouched.
 
-**Counts that cannot be refreshed** (qursor-core down, or silent past the 1 s the
+**Counts that cannot be refreshed** (locus-core down, or silent past the 1 s the
 guard waits). The last counts heard decide, but `working_count() == 0` no longer
 means "nothing is working": the core may hold busy sessions this side never heard
 about. So if **`live_count() > 0`**, the guard still asks, with
 `app:quit-requested { liveCount, workingCount, stale: true }` and a sentence that
 does not claim how many are working:
 
-> Quit factorai? qursor-core is not answering — 3 sessions may still be running.
+> Quit factorai? locus-core is not answering — 3 sessions may still be running.
 > Quitting terminates them — work in progress may be lost. This cannot be undone.
 
 With nothing live the close proceeds. The fresh case (items 2–4) is unchanged. The
@@ -4053,7 +4053,7 @@ shells and SSH tabs included (they are not counted, but an open one keeps the
 core and the tray up); "Stop all" sends `core.shutdown`. Remember saves `quit.sessions` (`ask`, `keep`, `stop`;
 Settings → Sessions, "When quitting with open sessions"), after which the dialog
 does not open. Counts that cannot be refreshed still ask (the core may hold sessions this
-side never heard of), opening with "qursor-core is not answering". A core
+side never heard of), opening with "locus-core is not answering". A core
 process inside a job (it could not break away from the launcher's job, or asking
 Windows failed; issue #17) dies with the app, so the dialog does not offer "Leave
 them running", shows a note saying why, and a remembered `keep` asks instead.
@@ -5312,7 +5312,7 @@ renderer store because Rust reads it (ADR-0013).
 **Slice 3, built 2026-08-30.** Four tools an agent can call to schedule
 follow-up work in the project it is working in — `listRoutines`,
 `createRoutine`, `updateRoutine`, `setRoutineEnabled`, reaching the agent as
-`mcp__factorai__*`. What an agent may do to a schedule is
+`mcp__locus__*`. What an agent may do to a schedule is
 [ADR-0028](adr/0028-an-agent-schedules-work-but-does-not-unschedule-it.md);
 where the tools live is
 [ADR-0029](adr/0029-model-facing-tools-need-a-server-that-is-not-the-ide.md).
@@ -7101,8 +7101,8 @@ the correct outcome. The ambient directory is `$CODEX_HOME` if set, else
 ```
 codex \
   -c "tui.terminal_title=['run-state','thread-id']" \
-  -c "mcp_servers.factorai.url='http://127.0.0.1:<port>/mcp'" \
-  -c "mcp_servers.factorai.bearer_token_env_var='FACTORAI_MCP_TOKEN'" \
+  -c "mcp_servers.locus.url='http://127.0.0.1:<port>/mcp'" \
+  -c "mcp_servers.locus.bearer_token_env_var='LOCUS_MCP_TOKEN'" \
   ["<prompt>"]
 ```
 
@@ -7110,7 +7110,7 @@ Every `-c` value uses TOML literal strings (`'…'`): on Windows the `codex.cmd`
 shim runs through Windows PowerShell, which drops embedded double quotes, and
 Codex then refuses `tui.terminal_title` as a string ("expected a sequence").
 
-with `FACTORAI_MCP_TOKEN=<token>` in the environment. **For a resume:**
+with `LOCUS_MCP_TOKEN=<token>` in the environment. **For a resume:**
 `codex resume <id> -c … ["<prompt>"]`, spawned in the session's recorded cwd
 (the existing `resume_cwd` rule) and with `-c "tui.resume_cwd='session'"` so
 Codex never raises its own "different directory" prompt [source:
@@ -8497,7 +8497,7 @@ Claude and Codex use the existing usage monitor. To enable OpenCode Go limits
 for the default OpenCode profile, save the Go API key in Settings → Usage.
 The encrypted vault holds the key. Settings reports its source and allows
 replacement or removal, and MCP sees only usage. The environment variable
-`QURSOR_OPENCODE_GO_API_KEY` remains available as a fallback when the vault
+`LOCUS_OPENCODE_GO_API_KEY` remains available as a fallback when the vault
 has no saved key. A key change clears the previous Go reading and refreshes
 usage. The status bar shows the 5-hour and weekly windows, and its detail
 popover includes the monthly window. Settings reports a rejected key,
@@ -9464,7 +9464,7 @@ repair the core). A core tab shows the core icon, coloured by the connection.
   server deleted while not connected keeps its shells running (until P3 lists
   a host's shells).
 - A restart of the server's core keeps the shell and its id: herdr keeps the
-  process, and the core adopts it again from its `qursor.id` label. The tab
+  process, and the core adopts it again from its `locus.id` label. The tab
   re-attaches by itself.
 - After a dropped connection the terminal is redrawn from the core's snapshot,
   so output written while it was detached is shown (ADR-0133).
@@ -9658,9 +9658,9 @@ in again under the new ones. `device.revokeSelf` closes every connection of the
 device.
 
 **Revoke from the server's shell** (ADR-0146), for a lost phone with no desktop
-at hand: `qursor-core phones --data-dir <path> list` prints
+at hand: `locus-core phones --data-dir <path> list` prints
 `id name role fingerprint last-used live|revoked`, tab-separated, and
-`qursor-core phones --data-dir <path> revoke <device-id | SHA256:fingerprint>`
+`locus-core phones --data-dir <path> revoke <device-id | SHA256:fingerprint>`
 revokes. With a core running it asks the core, so the phone's connections
 close; with none, it edits the database. The reason recorded is "revoked from
 the server's shell". Exit codes: 2 bad arguments, 3 a core holds the lock but

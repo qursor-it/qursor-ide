@@ -8,23 +8,23 @@ da preparare per il futuro. Le fonti e le citazioni sono in
 
 Chi può parlare con il runtime ha una shell come l'utente del runtime. Vale per
 Herdr ("Anyone who can connect to its API can run commands", `docs/security.md`),
-per Paseo (`SECURITY.md`) e per `qursor-core` di oggi. Quindi:
+per Paseo (`SECURITY.md`) e per `locus-core` di oggi. Quindi:
 
-- **Mai esporre in pubblico** l'API di `qursor-core` o il socket di Herdr.
+- **Mai esporre in pubblico** l'API di `locus-core` o il socket di Herdr.
 - **Mai eseguire il runtime come root.** Un utente Linux dedicato, senza sudo.
 
 ## Trasporto per l'MVP: tunnel SSH
 
 | Opzione | Pro | Contro | Scelta |
 |---|---|---|---|
-| **Tunnel SSH** verso `qursor-core` in loopback | Nessuna porta aperta; autenticazione, chiave host e cifratura di SSH; `russh` è già nel core (ADR-0105) | Serve un accesso SSH; il telefono non lo ha | **MVP** |
+| **Tunnel SSH** verso `locus-core` in loopback | Nessuna porta aperta; autenticazione, chiave host e cifratura di SSH; `russh` è già nel core (ADR-0105) | Serve un accesso SSH; il telefono non lo ha | **MVP** |
 | TLS diretto con pairing | Niente SSH | Certificati, identità host, token per dispositivo da costruire | Dopo |
 | Relay cifrato end-to-end (Noise NK, come Paseo) | Serve per il telefono; nessuna porta in ingresso | Un servizio da gestire; il relay di Paseo è Apache-2.0 e riusabile | Fase mobile |
 | Tailscale / VPN | Semplice per chi la usa già | Dipende da un prodotto esterno | Documentato come alternativa |
 
 Dettagli MVP:
 
-- `qursor-core` sul server ascolta **solo** su `127.0.0.1` (oggi su porta
+- `locus-core` sul server ascolta **solo** su `127.0.0.1` (oggi su porta
   casuale; sul server porta fissa o socket Unix) e mantiene il segreto del
   `hello` anche dietro SSH (difesa in profondità).
 - L'app apre il tunnel con il pool `russh` del core locale (canale

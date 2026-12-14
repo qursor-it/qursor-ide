@@ -1,5 +1,5 @@
 > **Sintesi (it).** Mappa del runtime Qursor su `develop` @ `12a7afc`, letta dal codice.
-> `qursor-core` (42,5k righe) possiede già ogni PTY, il pool SSH, il vault, le policy, le deleghe,
+> `locus-core` (42,5k righe) possiede già ogni PTY, il pool SSH, il vault, le policy, le deleghe,
 > i server MCP per sessione e il protocollo WebSocket verso l'app. Mancano per un server: avvio senza
 > app (oggi esce con codice 4, verificato), vita indipendente su Linux/macOS (`--parent-pid`), PTY che
 > sopravvivono al riavvio del core (approccio C rimandato, #23), kill del gruppo su Unix (#12), scheduler
@@ -12,13 +12,13 @@
 
 Scope: read-only map of `.` at HEAD `12a7afc` (= `origin/develop`, "docs: handoff for phase 2"). Clone is **shallow** (`git rev-parse --is-shallow-repository` = true, develop has 50 commits visible), so commit counts between branches are meaningless; branch comparison below uses content diffs.
 
-Legend for state: **IMPL** = code exists and is wired; **DOC** = documented/decided, not coded; **PLAN** = issue/handoff only. "Core" = `crates/qursor-core`; "App" = `apps/desktop/src-tauri`; "Renderer" = `apps/desktop/src`.
+Legend for state: **IMPL** = code exists and is wired; **DOC** = documented/decided, not coded; **PLAN** = issue/handoff only. "Core" = `crates/locus-core`; "App" = `apps/desktop/src-tauri`; "Renderer" = `apps/desktop/src`.
 
 ---
 
 ## 0. One-paragraph picture
 
-Phase 1 (ADR-0127/0128/0130, plans 1–3) moved **every PTY** (agent, footer shell, SSH), the SSH pool/SFTP/tunnels, the vault, agent policy, the per-session MCP tool servers, the IDE bridge, delegations, attention decisions and suspend into `qursor-core`, a Tauri-free lib + bin. The app spawns it as a detached sidecar, hands the renderer `{url, secret, hostId}` via `core_endpoint`, and the renderer talks to it directly over a loopback WebSocket (JSON control + binary terminal frames, vt100 snapshot on reattach). **Everything else** — SQLite migrations, transcript indexer/FTS, file/git/gh/sops commands, Project Intelligence, usage poller, routine *scheduler*, OS notifications, updater — stays in the Tauri app and reads the local disk directly (≈85 of 124 Tauri commands). The core outlives the app **only on Windows**; on macOS/Linux it dies with the app (`--parent-pid` + 10 s grace) and POSIX kill is root-only (issue #12 open). PTYs always die with the core (no terminal worker; "approach C" deferred). That last gap is exactly what a herdr-core-like daemon provides.
+Phase 1 (ADR-0127/0128/0130, plans 1–3) moved **every PTY** (agent, footer shell, SSH), the SSH pool/SFTP/tunnels, the vault, agent policy, the per-session MCP tool servers, the IDE bridge, delegations, attention decisions and suspend into `locus-core`, a Tauri-free lib + bin. The app spawns it as a detached sidecar, hands the renderer `{url, secret, hostId}` via `core_endpoint`, and the renderer talks to it directly over a loopback WebSocket (JSON control + binary terminal frames, vt100 snapshot on reattach). **Everything else** — SQLite migrations, transcript indexer/FTS, file/git/gh/sops commands, Project Intelligence, usage poller, routine *scheduler*, OS notifications, updater — stays in the Tauri app and reads the local disk directly (≈85 of 124 Tauri commands). The core outlives the app **only on Windows**; on macOS/Linux it dies with the app (`--parent-pid` + 10 s grace) and POSIX kill is root-only (issue #12 open). PTYs always die with the core (no terminal worker; "approach C" deferred). That last gap is exactly what a herdr-core-like daemon provides.
 
 ---
 
@@ -26,7 +26,7 @@ Phase 1 (ADR-0127/0128/0130, plans 1–3) moved **every PTY** (agent, footer she
 
 | Area | LOC |
 |---|---|
-| `crates/qursor-core/src` (all .rs + 29 .sql migrations not counted) | **42,483** (+1,129 in `crates/qursor-core/tests`) |
+| `crates/locus-core/src` (all .rs + 29 .sql migrations not counted) | **42,483** (+1,129 in `crates/locus-core/tests`) |
 | `apps/desktop/src-tauri/src` | **26,063** |
 | Renderer `apps/desktop/src` (.ts/.tsx, non-test) | **55,232** (+12,894 test) |
 | `packages/types/src` | 2,316 |
@@ -45,7 +45,7 @@ App: `core_link.rs` 1,020; indexer+watcher+search 1,890; intelligence 6,661; usa
 Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep · lives in · extractability · herdr-core replace? · regression risk.
 
 ### 2.1 PTY management
-- **Files:** `crates/qursor-core/src/services/terminal.rs` (`TerminalManager`, `TerminalHandle`, `spawn` :2098, `spawn_shell` :2115, `openpty` via `portable_pty::native_pty_system` :2590, flusher `FLUSH_WINDOW` 16 ms :3111 / `BACKGROUND_FLUSH_WINDOW` 100 ms :3129 / `FLUSH_BYTES` 32 KiB :3114), `services/screen.rs` (vt100, `SCROLLBACK=5_000` :13, `SNAPSHOT_MAX=4 MiB` :18), `osc_title.rs`, `term_capture.rs`.
+- **Files:** `crates/locus-core/src/services/terminal.rs` (`TerminalManager`, `TerminalHandle`, `spawn` :2098, `spawn_shell` :2115, `openpty` via `portable_pty::native_pty_system` :2590, flusher `FLUSH_WINDOW` 16 ms :3111 / `BACKGROUND_FLUSH_WINDOW` 100 ms :3129 / `FLUSH_BYTES` 32 KiB :3114), `services/screen.rs` (vt100, `SCROLLBACK=5_000` :13, `SNAPSHOT_MAX=4 MiB` :18), `osc_title.rs`, `term_capture.rs`.
 - **Responsibility:** one reader thread per PTY → coalescer → `EventSink::emit(TerminalData)` → per-client binary frames; status from OSC title (ADR-0015); screen model for snapshot and for agent `terminal_read`.
 - **LOC:** ~9.9k incl. tests. **State:** IMPL. **OS:** ConPTY + Job Objects on Windows (`terminal.rs:38-40, 538-610`), Unix PTY; `portable-pty 0.8`. **Tauri:** none (EventSink). **Lives in:** core.
 - **Extractability:** already extracted. **herdr-core:** yes — this is herdr-core's core competence (PTY ownership + attach/detach + survive restarts). Qursor-specific add-ons that must survive a swap: OSC-title status parsing, `UiState` visible/background flush windows, vt100 screen for ADR-0109 agent use, title/hook-driven session adoption. **Risk: HIGH** — P1 rule "no pooled xterm destroyed/recreated" (specs/10-performance.md P1), echo/throughput budgets (P9: echo p95 ≤ baseline+1 ms), snapshot exactness under the screen lock (ADR-0130).
@@ -82,7 +82,7 @@ Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep 
 - **State:** IMPL. **OS:** fs watching (notify). **Tauri:** yes (`Indexer::for_app(db, AppHandle)`, emits `indexer:progress`, `sessions:changed`). **Lives in:** app. **Extractability:** medium — logic is plain Rust, coupling is AppHandle emit. **herdr-core:** no (out of scope for a PTY daemon); for a remote host it must move into the host-side core (handoff step 6). **Risk: MED** (FTS parity).
 
 ### 2.8 SQLite
-- **DB:** single `<app_data_dir>/factorai.db`, WAL. Migrations (29, `0001`…`9008`) live in **core** (`crates/qursor-core/src/db/mod.rs:11-114`, SQL in `db/migrations/`), but **only the app runs them**: app `Db::open` (`db/mod.rs:230`, called `lib.rs:71`); core `Db::open_existing` (`:185`) requires the `_meta migration:*` ledger to match exactly, else `NotReady` → exit 4; `busy_timeout` 5 s (:196).
+- **DB:** single `<app_data_dir>/factorai.db`, WAL. Migrations (29, `0001`…`9008`) live in **core** (`crates/locus-core/src/db/mod.rs:11-114`, SQL in `db/migrations/`), but **only the app runs them**: app `Db::open` (`db/mod.rs:230`, called `lib.rs:71`); core `Db::open_existing` (`:185`) requires the `_meta migration:*` ledger to match exactly, else `NotReady` → exit 4; `busy_timeout` 5 s (:196).
 - Writers: app (everything), core (adoption, worktrees, routines via agent tools, canvas links, delegations, audit). Two processes writing one WAL DB.
 - **State:** IMPL. Additive-only migration rule: DOC/PLAN (#23; past 0004/0007/0011/0012/0018/0020 were destructive). Core self-migration for a server: PLAN (handoff step 4). **herdr-core:** no; herdr would not touch this DB. **Risk: MED** (core refuses to start on ledger mismatch — any herdr-side process must not depend on it).
 
@@ -97,7 +97,7 @@ Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep 
 - **State:** IMPL. **herdr-core:** herdr's "agent delegation" overlaps conceptually but Qursor's version is human-confirmed (ADR-0119) and bound to MCP tool servers per session; replacing it means re-implementing confirmation + result-once semantics on herdr. Prefer keeping Qursor's. **Risk: HIGH** (ADR-0126 invariants: delegates never outlive parent).
 
 ### 2.11 Routines and scheduling (ADR-0026/0028/0030)
-- `crates/qursor-core/src/services/routines.rs` (1,844) holds `Runner` + store. **The scheduler ticks in the app**: `services::routines::Runner::new(...)` `lib.rs:202` and `routines.start()` `lib.rs:295` ("Ticking starts with the window"). The **core** builds a second `Runner` (`server/mod.rs:197-198`) used only for `mark_started` on `terminal.spawn` (:619) and the agent tools `createRoutine/updateRoutine/listRoutines/setRoutineEnabled`. Fire → Tauri event `routine:fire` → renderer spawns via core. Cron via `croner`.
+- `crates/locus-core/src/services/routines.rs` (1,844) holds `Runner` + store. **The scheduler ticks in the app**: `services::routines::Runner::new(...)` `lib.rs:202` and `routines.start()` `lib.rs:295` ("Ticking starts with the window"). The **core** builds a second `Runner` (`server/mod.rs:197-198`) used only for `mark_started` on `terminal.spawn` (:619) and the agent tools `createRoutine/updateRoutine/listRoutines/setRoutineEnabled`. Fire → Tauri event `routine:fire` → renderer spawns via core. Cron via `croner`.
 - **State:** IMPL in app; moving scheduler into core = PLAN (handoff step 7). **Tauri:** app side uses `TauriSink`. **herdr-core:** no (unless herdr has a scheduler; still policy is Qursor's). **Risk: MED** (claim-before-record ADR-0030; duplicate fires if two runners tick).
 
 ### 2.12 SSH via russh (ADR-0105)
@@ -162,8 +162,8 @@ graph TD
     A_rout["routines Runner (ticks)"]
     A_sink["tauri_sink.rs"]
   end
-  subgraph Core["crates/qursor-core (42k, no Tauri)"]
-    C_bin["bin/qursor-core.rs"]
+  subgraph Core["crates/locus-core (42k, no Tauri)"]
+    C_bin["bin/locus-core.rs"]
     C_srv["server/{mod,client,remote,wiring,record}"]
     C_proto["protocol/{messages,frame}"]
     C_term["services/terminal.rs + screen + agent_use"]
@@ -202,7 +202,7 @@ graph TD
   C_term --> CL
 ```
 
-Cargo: workspace members `apps/desktop/src-tauri` (crate `qursor-ide`, lib `factorai_lib`) and `crates/qursor-core` (`Cargo.toml:2`). The app depends on the core lib and re-exports `agents, db, error, models` (`lib.rs:8`) and `services::{agent_cli, agent_policy, agent_tools, canvas, child_env, event_sink, files, git, hash, ide, jsonl, routines, servers, settings, shell_path, sops, terminal}` (`services/mod.rs` end). Core has no Tauri/GUI deps; optional `tray` feature (Windows: `tray-icon`, `png`).
+Cargo: workspace members `apps/desktop/src-tauri` (crate `qursor-ide`, lib `factorai_lib`) and `crates/locus-core` (`Cargo.toml:2`). The app depends on the core lib and re-exports `agents, db, error, models` (`lib.rs:8`) and `services::{agent_cli, agent_policy, agent_tools, canvas, child_env, event_sink, files, git, hash, ide, jsonl, routines, servers, settings, shell_path, sops, terminal}` (`services/mod.rs` end). Core has no Tauri/GUI deps; optional `tray` feature (Windows: `tray-icon`, `png`).
 
 ---
 
@@ -266,8 +266,8 @@ Transport: `ws://127.0.0.1:<random>` (`server/mod.rs:199`); one TCP+WS per clien
 
 ## 6. How the core is launched and bound to the app
 
-- **Binary:** `qursor-core --data-dir <path> [--parent-pid <pid>]` (`bin/qursor-core.rs:1-133`). Takes `core.lock` (exit 3 if held), opens DB (`open_existing`, exit 4 if not migrated), binds, writes `core/core.json` (pid, protocolVersion, appVersion, port, secret; 0600, atomic), prints one line `{"ready":true,"port":N}`, redirects stdout to null, logs to `core/core.log`. Exit 2 bad args, 1 other.
-- **Bundling:** Tauri `bundle.externalBin: ["binaries/qursor-core"]` (`tauri.bundle.conf.json:7`), built by `scripts/build-core.mjs` (`--bundle` = release + `--features tray` on Windows). Found at runtime beside the app exe (`core_link::sidecar` :590). Windows NSIS hook stops a running `qursor-core.exe` from the same install path before overwrite (`windows/hooks.nsh:37-43`). No per-version copy yet (#23).
+- **Binary:** `locus-core --data-dir <path> [--parent-pid <pid>]` (`bin/locus-core.rs:1-133`). Takes `core.lock` (exit 3 if held), opens DB (`open_existing`, exit 4 if not migrated), binds, writes `core/core.json` (pid, protocolVersion, appVersion, port, secret; 0600, atomic), prints one line `{"ready":true,"port":N}`, redirects stdout to null, logs to `core/core.log`. Exit 2 bad args, 1 other.
+- **Bundling:** Tauri `bundle.externalBin: ["binaries/locus-core"]` (`tauri.bundle.conf.json:7`), built by `scripts/build-core.mjs` (`--bundle` = release + `--features tray` on Windows). Found at runtime beside the app exe (`core_link::sidecar` :590). Windows NSIS hook stops a running `locus-core.exe` from the same install path before overwrite (`windows/hooks.nsh:37-43`). No per-version copy yet (#23).
 - **Discovery/attach:** app setup (after `Db::open` migrates, `lib.rs:71`) creates `CoreCell` (`lib.rs:144-150`) and `keep_linked` off-thread (:160): read `core.json` → connect+hello; on failure spawn; if exit 3 retry every 250 ms up to 10 s (`HOLDER`, `core_link.rs:46-48`). Renderer gets endpoint via `core_endpoint` (`commands/core.rs:15`).
 - **Linux/macOS:** `detached_spawn` = `cmd.process_group(0)` (`core_link.rs:540-543`; note: new process group, not `setsid` as the design says). App passes `--parent-pid` (`spawn_args` :444-451). Core: `KEEP_ALIVE=false` → `watch_parent` every 500 ms → immediate shutdown when app is gone; last client gone → `GRACE` 10 s → `kill_all` + exit (`server/mod.rs:44-91, 252-258`). No tray, no suspend. Quit dialog has only "Stop all". So effectively still ADR-0005 kill-on-quit, but PTY kill is root-only (#12).
 - **Windows:** flags `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB`, falling back without breakaway on ERROR_ACCESS_DENIED (`core_link.rs:516-537`); no `--parent-pid`; app checks `IsProcessInJob` on each link (`:549-570`), and if in a job (or unknown) hides "Leave them running" (#17). Core exits `IDLE_EXIT` 30 s after no client and no live PTY; tray "N active · M suspended" (`tray.rs`); each PTY in its own kill-on-close Job Object, so a core death still kills its children.
@@ -277,30 +277,30 @@ Transport: `ws://127.0.0.1:<random>` (`server/mod.rs:199`); one TCP+WS per clien
 
 ## 7. herdr-core fit — summary judgement
 
-| Concern | qursor-core today | herdr-core-like daemon | Verdict |
+| Concern | locus-core today | herdr-core-like daemon | Verdict |
 |---|---|---|---|
 | PTY ownership, attach/detach, multi-client | IMPL (slots, vt100 snapshot, 8 MiB drop) | core feature | Replaceable; must keep P9 budgets and snapshot fidelity (vt100 limits #18/#21 — herdr may be better) |
 | PTYs survive **daemon** restart/update | NO (approach C deferred; #23) | core feature | **Main gain** — removes `suspendAll`-for-update and most of #23 |
 | PTYs survive **app** on macOS/Linux | NO (#16, needs #12 + tray) | daemon-native | Gain, but the "forgotten agents" indicator (tray/notice) is still Qursor's to provide |
 | Unix process-group kill | NO (#12) | verify | Gain if herdr does killpg |
 | Agent semantics (ids, adoption, hooks, suspend policy, OSC status) | IMPL in `terminal.rs` | absent/different | Keep in Qursor; needs an output tap + event stream from herdr |
-| Per-session MCP tools + IDE bridge + `/hooks` | IMPL, same process as PTY | absent | **Mismatch**: their lifetime must equal the agent's; if herdr outlives qursor-core, these must either move into a herdr plugin or be restartable with stable port/token (argv baked at spawn) |
+| Per-session MCP tools + IDE bridge + `/hooks` | IMPL, same process as PTY | absent | **Mismatch**: their lifetime must equal the agent's; if herdr outlives locus-core, these must either move into a herdr plugin or be restartable with stable port/token (argv baked at spawn) |
 | Agent-terminal policy (ADR-0109/0110/0112) | IMPL, reads PTY+screen in-process | absent | Needs low-latency input/output hooks; HIGH risk |
 | Delegation (ADR-0119/0125/0126) | IMPL, human-confirmed, children-first kill | has "agent delegation" | Semantic conflict; keep Qursor's, map onto herdr spawn/kill |
-| SSH pool/SFTP/tunnels/vault | IMPL | likely absent | Keep in qursor-core |
+| SSH pool/SFTP/tunnels/vault | IMPL | likely absent | Keep in locus-core |
 | Disk-bound features (files/git/indexer/intelligence/usage) | in app, ~85 commands | absent | Unaffected; remote-host story still needs them in a host core (handoff step 6, biggest block) |
 | Routines scheduler | app (ticks only with window open) | maybe | Independent; moving to a daemon is PLAN either way |
 
-Recommended seam if adopting herdr: replace **only** the `portable_pty` open/read/write/resize/kill layer under `TerminalManager::attach` (the same seam `ssh/pty.rs` already uses to present an SSH channel as a `portable_pty` master/child, ADR-0105 §2) with a herdr-backed master/child, keep `screen.rs`, flusher, title/hook logic, MCP servers and the existing WS protocol in qursor-core. That keeps the renderer, packages/types and P1 untouched, at the cost of one extra local hop (budget: +1 ms echo p95).
+Recommended seam if adopting herdr: replace **only** the `portable_pty` open/read/write/resize/kill layer under `TerminalManager::attach` (the same seam `ssh/pty.rs` already uses to present an SSH channel as a `portable_pty` master/child, ADR-0105 §2) with a herdr-backed master/child, keep `screen.rs`, flusher, title/hook logic, MCP servers and the existing WS protocol in locus-core. That keeps the renderer, packages/types and P1 untouched, at the cost of one extra local hop (budget: +1 ms echo p95).
 
 ---
 
 ## 8. Branches
 
 - `origin/develop` = HEAD `12a7afc`, the most advanced line: phase 1 plans 1, 2, 3 done (local core, Windows survival, update-suspend), issues through #24.
-- `origin/feat/qursor-core` (tip `a2c76e4`, 2026-11-26, "handoff for qursor-core plan 1 after Task 1"): an **early snapshot of plan 1** (Task 0–1: PTY baseline + EventSink). `git diff --stat origin/develop origin/feat/qursor-core`: 218 files, +3,932/−18,062 (i.e. develop has ~18k more lines). Files present only there: `docs/superpowers/plans/2026-11-26-local-core-1-HANDOFF.md` (status table of plan 1 Task 0–1), `apps/desktop/src-tauri/src/commands/ide.rs` (Tauri `ide_report_ui` etc., superseded by wire `ide.reportUi/resync/mention`), `src-tauri/src/agents/opencode-session.mjs` (moved to `crates/qursor-core/src/agents/`). **Nothing of value not in develop** except the historical handoff note.
+- `origin/feat/locus-core` (tip `a2c76e4`, 2026-11-26, "handoff for locus-core plan 1 after Task 1"): an **early snapshot of plan 1** (Task 0–1: PTY baseline + EventSink). `git diff --stat origin/develop origin/feat/locus-core`: 218 files, +3,932/−18,062 (i.e. develop has ~18k more lines). Files present only there: `docs/superpowers/plans/2026-11-26-local-core-1-HANDOFF.md` (status table of plan 1 Task 0–1), `apps/desktop/src-tauri/src/commands/ide.rs` (Tauri `ide_report_ui` etc., superseded by wire `ide.reportUi/resync/mention`), `src-tauri/src/agents/opencode-session.mjs` (moved to `crates/locus-core/src/agents/`). **Nothing of value not in develop** except the historical handoff note.
 - `origin/refactor/hai-runtime-extraction` (tip `e29cbed`, 2026-11-25, baseline develop@`b5cb196`): **documentation only**, no code extraction ("No code extraction, compilation, tests or provider validation performed", STATUS.md). Diff vs develop: 276 files, +4,286/−23,347 (older tree). Unique content: `specs/hai-runtime-extraction/` (README, 00–11, STATUS; ~150 lines) — a programme E0–E7 for a reusable `hai-core` + headless Linux runtime + future cloud (isx sandboxes, Gemini/Grok CLIs, subscription-only billing, host broker/trust domains, multi-client control leases). Also `apps/desktop/src/hooks/useAgentSessionStarts.ts` and `commands/ide.rs`, both superseded in develop (agentSessionStart now handled in `lib/tauri.ts` / core client). Its HAI-P03 ("execution owner controls lifecycle; disconnect ≠ stop; reboot recovery = metadata+resume, not resurrection") and HAI-P04 (transport-independent events, bounded replay) are still-useful requirements for a herdr decision; ADR-0127 effectively implemented E1/E3/E5 differently (a sidecar + WS rather than an in-process composition root).
-- Ranking: develop >> feat/qursor-core > hai-runtime-extraction (in code). Only hai-runtime holds unique *ideas* (docs) not in develop.
+- Ranking: develop >> feat/locus-core > hai-runtime-extraction (in code). Only hai-runtime holds unique *ideas* (docs) not in develop.
 
 ---
 
@@ -315,6 +315,6 @@ Recommended seam if adopting herdr: replace **only** the `portable_pty` open/rea
 1. **macOS/Linux are untested for the whole core path** (#7, #20): all P9 figures and plan 2/3 QA are Windows-only. Any herdr evaluation on Linux starts from an unverified baseline.
 2. Core accepts any `protocolVersion` in hello (`client.rs:162`) — version skew between app and a herdr-wrapped or remote core is undetected server-side.
 3. Two-process writers on one WAL DB with app-only migrations; a server core cannot start without an app having migrated (exit 4).
-4. MCP/IDE/hook endpoints are tied to the core process lifetime; any design where PTYs outlive qursor-core breaks agents' tool access unless these move too.
+4. MCP/IDE/hook endpoints are tied to the core process lifetime; any design where PTYs outlive locus-core breaks agents' tool access unless these move too.
 5. Routines only fire with the window open (app-side scheduler).
 6. `core.json` (with the secret) is readable by agents running as the same user (handoff "I file del core sono leggibili dagli agenti").

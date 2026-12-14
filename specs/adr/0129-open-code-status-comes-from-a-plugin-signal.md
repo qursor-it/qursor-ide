@@ -42,7 +42,7 @@ the 2.x adapter is ready, but its SQLite store and resume arguments have not
 been verified, so a 2.x spawn remains refused and the 2.x file is dormant.
 
 A resumed session has no id to adopt, but it still gets a status file and the
-plugin receives its id through `QURSOR_OPENCODE_STATUS_SESSION`.
+plugin receives its id through `LOCUS_OPENCODE_STATUS_SESSION`.
 
 ## Consequences
 

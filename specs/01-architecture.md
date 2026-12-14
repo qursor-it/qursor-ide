@@ -26,7 +26,7 @@ factorai/
 │       ├── tsconfig.json
 │       └── package.json
 ├── crates/
-│   └── qursor-core/             # headless core: terminals, SSH, vault (ADR-0127)
+│   └── locus-core/             # headless core: terminals, SSH, vault (ADR-0127)
 ├── packages/
 │   ├── types/                   # @locus/types — shared TS types
 │   │   └── src/index.ts
@@ -40,7 +40,7 @@ factorai/
 ├── turbo.json
 ├── pnpm-workspace.yaml
 ├── package.json                 # root: turbo, oxlint, oxfmt, knip, syncpack
-├── Cargo.toml                   # cargo workspace, members: apps/desktop/src-tauri, crates/qursor-core
+├── Cargo.toml                   # cargo workspace, members: apps/desktop/src-tauri, crates/locus-core
 ├── knip.json
 ├── .syncpackrc.json
 ├── .mise.toml                   # node 24, pnpm 10, rust stable
@@ -90,7 +90,7 @@ same tooling versions.
 ## IPC contract
 
 Terminals are the exception to the Tauri-only picture below (ADR-0127): they live
-in `qursor-core`, a sidecar the app starts, and the renderer reaches it over an
+in `locus-core`, a sidecar the app starts, and the renderer reaches it over an
 authenticated loopback WebSocket (`core_endpoint` gives the address). The rest
 of this section is about the app's own commands.
 
@@ -168,7 +168,7 @@ inside the distribution, so every path it sees is already a Linux path.
   a default first and corrects itself. `tauri-plugin-store` was the documented
   answer here and is **removed** — see
   [ADR-0013](adr/0013-preferences-storage-split.md).
-- **SQLite** (`~/.local/share/it.qursor.ide/factorai.db` on Linux,
+- **SQLite** (`~/.local/share/it.qursor.ide/locus.db` on Linux,
   equivalent on mac/win via `app_data_dir`): session index, FTS, derived
   metadata — and the `settings` table, which holds **the settings Rust reads**
   (F11). "Who reads this?" is what decides between the two.

@@ -20,4 +20,4 @@ ADR-0075 kept the Tauri identifier `dev.factorai` so that installs from before t
 - The old WebView cache is not carried over, so UI state such as open panels resets.
 - The taskbar pin may need re-pinning, because the AppUserModelID changes.
 - The old `%APPDATA%\dev.factorai` stays in place as a backup.
-- The database file keeps the name `factorai.db`.
+- The database file keeps the name `locus.db`.

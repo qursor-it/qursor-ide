@@ -2,7 +2,7 @@
 
 Throwaway, isolated code for the remote-runtime evaluation
 (`docs/research/remote-runtime/`, plan in `13-poc-plan.md`, results in
-`14-poc-results.md`). Nothing in the app or in `qursor-core` imports it; delete
+`14-poc-results.md`). Nothing in the app or in `locus-core` imports it; delete
 the folder to roll it back.
 
 | File | What |

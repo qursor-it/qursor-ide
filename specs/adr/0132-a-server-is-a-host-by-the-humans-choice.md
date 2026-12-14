@@ -6,7 +6,7 @@ any code was written.
 
 ## Context
 
-ADR-0131 puts `qursor-core` on a Linux server as a service, and the local core
+ADR-0131 puts `locus-core` on a Linux server as a service, and the local core
 already reaches it: `host.connect {serverId}` logs in with the SSH pool, reads
 the service's `core.json`, opens a loopback tunnel and returns a `CoreEndpoint`.
 The renderer's `coreClient(serverId)` uses that endpoint. Nothing in the app

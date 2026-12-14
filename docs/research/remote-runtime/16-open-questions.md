@@ -21,4 +21,4 @@ server). Le altre restano aperte.
 | Q9 | Chiedere a Herdr un'opzione per non esporre `HC_TERMINAL_SOCKET` ai terminali | Ridurrebbe R4 senza sandbox | Issue upstream, se B è approvata |
 | Q10 | Termini Gemini, Grok e uso non presidiato con account personali | Pagine non raggiungibili o non chiare ([11a](11a-providers-and-licenses.md)) | Revisione legale prima di dichiarare il supporto |
 | Q11 | Continuum come prodotto separato | Oggi è "core + Herdr su un host + installazione" | Quando servono ambienti creati e distrutti a richiesta |
-| Q12 | Musl statico per `qursor-core` | Il binario è dinamico su glibc; per VPS vecchi conviene statico come Herdr | P4 |
+| Q12 | Musl statico per `locus-core` | Il binario è dinamico su glibc; per VPS vecchi conviene statico come Herdr | P4 |
