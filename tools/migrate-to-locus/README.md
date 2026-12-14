@@ -33,7 +33,8 @@ lines elsewhere that use it are tagged `migrate-to-locus:`.
 
 Only the released Windows install is migrated. For a development or QA data
 folder, run the migrator by hand with `--from-id it.qursor.ide-dev --to-id
-it.qursor.locus-dev` (or `-windows-smoke`).
+it.qursor.locus-dev` (or `-windows-smoke`). Close that build first: only the
+released install's processes are looked for.
 
 The installer runs `migrate-to-locus.exe` from its `PREINSTALL` hook, before
 any Locus file is written. It:
@@ -51,6 +52,12 @@ any Locus file is written. It:
    agents (`…\it.qursor.ide\servers\<id>` becomes `…\it.qursor.locus\servers\<id>`).
 6. Copies the vault key to the new keychain target, and reads it back.
 7. Renames the staging folders into place and writes a marker on both sides.
+
+Exit 30 means the earlier app, its core or its WebView2 profile was still in
+use after `--wait-secs` (30 by default); nothing was changed. Exit 2 means the
+arguments were refused (an unknown flag, or `--from-id` equal to `--to-id`).
+`--dry-run` changes nothing, prints what it would do and exits 0 (or 11, 10, 20
+or 30, as the real run would).
 
 Any other exit code is a failure: the run has removed what it created (its
 staging folders, and the keychain entry if it made it), and the installer

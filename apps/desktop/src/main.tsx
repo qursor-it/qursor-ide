@@ -1,3 +1,5 @@
+// migrate-to-locus: copies the earlier store keys before any store hydrates (ADR-0156 §6).
+import '../../../tools/migrate-to-locus/web/index.ts';
 import '@fontsource-variable/jetbrains-mono';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

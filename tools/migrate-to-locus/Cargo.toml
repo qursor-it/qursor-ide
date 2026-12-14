@@ -1,0 +1,23 @@
+[package]
+name = "migrate-to-locus"
+version = "0.1.0"
+description = "One-time migration of an earlier install to Locus (ADR-0156)"
+edition = "2021"
+publish = false
+
+[lib]
+name = "migrate_to_locus"
+
+[dependencies]
+anyhow = "1"
+# Same version and features as the core, which already builds it.
+rusqlite = { version = "0.31", features = ["bundled"] }
+serde_json = "1"
+# The vault key in the OS keychain, the way the core reads and writes it.
+keyring = "4"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
+
+[dev-dependencies]
+tempfile = "3"

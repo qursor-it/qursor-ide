@@ -8,7 +8,9 @@
 
 	"workspaces": {
 		".": {
-			"entry": ["package.json"]
+			// migrate-to-locus: the renderer imports this across workspaces, which
+			// knip does not follow; it goes with the folder (ADR-0156 §3).
+			"entry": ["package.json", "tools/migrate-to-locus/web/index.ts"]
 		},
 		"apps/desktop": {
 			// Colocated tests are **entry points, not ignored**. This is the
