@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Work in `E:\Developing\factorai-terminal-split`, branch `feat/unified-sidebar`. On Windows run pnpm as `npx -y pnpm@10.28.0 <script>`; a dev server on port 1420 collides with `pnpm e2e`.
+- Work in `E:\Developing\locus-terminal-split`, branch `feat/unified-sidebar`. On Windows run pnpm as `npx -y pnpm@10.28.0 <script>`; a dev server on port 1420 collides with `pnpm e2e`.
 - Read `.claude/rules/frontend.md` and `.claude/skills/frontend-conventions/SKILL.md` first: `IconButton` for icon-only controls, one-line `title`, literal chrome heights.
 - Header row `h-10.5` (aligned with the top bar's first row), footer `h-9`, rail `w-14` (56px), sidebar width from `useSidebarStore` clamped 180–480 by `clampSidebarWidth`.
 - `data-testid="sidebar"` stays the frame's root; `sidebar-collapse`, `sidebar-footer`, `zoom-controls`, `git-sidebar`, `canvas-sidebar`, `server-book`, `vault-state` keep their ids.
@@ -45,7 +45,7 @@
 - Body slots in this task: Sessions → `<Sidebar />` (kept mounted, `hidden` when mode ≠ sessions); other modes render nothing yet (Tasks 2–4 fill them).
 
 - [ ] **Step 1: Write the failing smoke tests** in `tests/smoke/unified-sidebar.spec.ts` using `installMockBridge(page, fixtureOneProjectOneSession())`:
-  - `the sidebar runs from the top and the top bar starts at its edge`: `sidebar.boundingBox().y` < `open-palette.boundingBox().y`; `open-palette.boundingBox().x` > `sidebar.x + sidebar.width`; the first `tab-group-chip` (after opening the session) has `x >= sidebar.x + sidebar.width`; `getByTestId('sidebar').getByText('Qursor')` is visible.
+  - `the sidebar runs from the top and the top bar starts at its edge`: `sidebar.boundingBox().y` < `open-palette.boundingBox().y`; `open-palette.boundingBox().x` > `sidebar.x + sidebar.width`; the first `tab-group-chip` (after opening the session) has `x >= sidebar.x + sidebar.width`; `getByTestId('sidebar').getByText('Locus')` is visible.
   - `a shell survives a mode round trip`: open `+ Terminal` in the footer, click `mode-git`, click `mode-sessions`; `shell-pane-host` count 1 and `window.__LOCUS_TEST_CALLS__` has exactly one `shell_spawn`.
   - `the sidebar search survives a mode round trip`: type `foo` in `Search projects and sessions…`, go to Git and back, the input still has value `foo`.
   - `at 1100px with a 480px sidebar the search and tabs are on screen`: viewport 1100×800, set width by dragging `Resize sidebar` to its max; `open-palette` and `tab-group-chip` bounding boxes have `x + width <= 1100`.

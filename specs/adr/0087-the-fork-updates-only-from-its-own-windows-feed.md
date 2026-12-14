@@ -5,11 +5,11 @@ Status: Accepted for this local fork. Follows ADR-0074 (native Windows NSIS defa
 
 ## Context
 
-Upstream (Nightbr/factorai) ships macOS and Linux builds through alpha and stable channels with its own signing key. This fork ships only a native Windows NSIS build. An updater that polled the upstream feed would replace the fork with upstream.
+Upstream ships macOS and Linux builds through alpha and stable channels with its own signing key. This fork ships only a native Windows NSIS build. An updater that polled the upstream feed would replace the fork with upstream.
 
 ## Decision
 
-- The only update feed is this fork's signed Windows feed, `https://github.com/qursor-it/qursor-ide/releases/latest/download/latest.json`, set in `tauri.windows.conf.json` with the fork's own public key.
+- The only update feed is this fork's signed Windows feed, `https://github.com/qursor-it/locus/releases/latest/download/latest.json`, set in `tauri.windows.conf.json` with the fork's own public key.
 - A `v*` tag push runs `windows-release.yml`, which builds the signed NSIS installer and publishes it with `latest.json`. `tauri.windows.release.conf.json` turns updater artifacts on for that workflow only.
 - macOS and Linux are source builds with no updater: the base `tauri.conf.json` has no endpoint, no key and no updater artifacts. `check_update` takes its endpoints only from the build's configuration and refuses an empty, non-HTTPS or upstream feed.
 - Upstream's alpha and stable channels and their workflows (`alpha`, `promote`, `release`, `release-guard`, `pages`) are removed. `scripts/windows-native.mjs` enforces the feed, the real public key and the empty base endpoints.

@@ -17,10 +17,10 @@ Behaviour in [F22](../05-features.md) § "Routines over MCP" and
 ## Context
 
 F22 slice 3 put four routine tools on the IDE bridge, on the assumption that the
-bridge is how factorai gives an agent new tools. It shipped, every unit test
+bridge is how Locus gives an agent new tools. It shipped, every unit test
 passed, a hand-written WebSocket client drove the live bridge and got correct
 answers from all four — and a real session asked to create a routine replied
-that it did not know what a factorai routine was.
+that it did not know what a Locus routine was.
 
 **The bridge is not a channel for model-facing tools, and never was.** Read out
 of the shipped CLI (2.1.251), in the path that discovers a lockfile:
@@ -44,7 +44,7 @@ Two facts follow, and both are outside our control:
 
 1. **The server key is a hardcoded literal.** Whatever the CLI finds under
    `~/.claude/ide/` is registered as `ide`. The `ideName` we write into the
-   lockfile (`"factorai"`, ADR-0017 § 5) is the label in the `/ide` picker, not
+   lockfile (`"locus"`, ADR-0017 § 5) is the label in the `/ide` picker, not
    the key.
 2. **That server's tools are allowlisted down to two**, neither of them ours,
    before the model is offered anything.
@@ -60,7 +60,7 @@ reach the model, and F20 declines to register it on purpose.
 
 **Why no test caught it.** Every test we had — unit tests against the protocol
 object, and a conformance probe that spoke the CLI's own wire protocol at a live
-bridge — tested factorai's half. The client's half was assumed. A transport test
+bridge — tested Locus's half. The client's half was assumed. A transport test
 can only ever prove the transport.
 
 ## Decision
@@ -81,7 +81,7 @@ IDE role and another for tools:
 | | IDE bridge | Agent tool server |
 | --- | --- | --- |
 | Discovered by | `~/.claude/ide/<port>.lock` | `--mcp-config` at spawn |
-| Registered as | `ide` (the CLI's literal) | `factorai` |
+| Registered as | `ide` (the CLI's literal) | `locus` |
 | Transport | `ws-ide` | `http` |
 | Tools called by | the CLI | the model |
 | Buys | `openFile`, `at_mentioned`, `/ide` | `mcp__locus__*` |
@@ -157,7 +157,7 @@ asks for the bridge. First green against **2.1.251**.
 - **The tool namespace is `mcp__locus__*`**, which is user-visible in
   `/mcp`, in permission prompts and in `--allowedTools`. Renaming the server
   later would break anyone's saved allow rules.
-- **A session that cannot bind the tool server still starts**, without factorai's
+- **A session that cannot bind the tool server still starts**, without Locus's
   own tools — the same rule the bridge follows, for the same reason.
-- **ADR-0017 § 5's `ideName: "factorai"` is now demonstrably cosmetic.** It was
+- **ADR-0017 § 5's `ideName: "locus"` is now demonstrably cosmetic.** It was
   reasoned about as though it carried weight; it names a row in a picker.

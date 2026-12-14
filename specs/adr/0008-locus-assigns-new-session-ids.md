@@ -1,10 +1,10 @@
-# ADR-0008 — factorai assigns new-session ids
+# ADR-0008 — Locus assigns new-session ids
 
 **Status.** Accepted (M2 catch-up, 2026-08-13).
 
 ## Context
 
-Every identity in factorai is a session id: the route
+Every identity in Locus is a session id: the route
 (`/projects/$projectId/sessions/$sessionId`), the persistent xterm pool,
 `terminalStore.bySession`, the status dots, the SQLite `sessions` row. All of
 them assume the id exists before the UI does anything.
@@ -30,7 +30,7 @@ URL the user may already have navigated.
 
 ## Decision
 
-**factorai names its own sessions.** `start_session(project_id)` returns the
+**Locus names its own sessions.** `start_session(project_id)` returns the
 id to route to, and `terminal_spawn` carries `{ sessionId, projectId }` for
 both cases. `SpawnOpts.resume_session_id` is gone.
 
@@ -99,7 +99,7 @@ brings a first message — a running idle session would drop it.
 ## Relationship to ADR-0004
 
 ADR-0004 makes `~/.claude/` read-only ground truth, and that still holds:
-factorai does not create, mutate or delete a transcript here. It supplies an
+Locus does not create, mutate or delete a transcript here. It supplies an
 id on `claude`'s command line and `claude` does its own writing, exactly as
 it would have with an id of its own choosing. ADR-0004's stated exception for
 fork is moot — fork was cut from the MVP (`specs/05-features.md` F6).

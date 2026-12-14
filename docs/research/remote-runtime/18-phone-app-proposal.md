@@ -12,12 +12,12 @@ or no to a request the agent already made). Review and rules stay at the desk.
 It never: holds or sees provider credentials or the core secret; calls
 `vault.*`, `host.*`, `server.*`, `terminal.spawn`, `shell.*`; mints pairings;
 answers "Yes, and don't ask again"; ends, kills or restarts a session; answers
-a prompt Qursor did not recognise (ADR-0091).
+a prompt Locus did not recognise (ADR-0091).
 
-Why build it: "no mobile" is Qursor's main gap ([06](06-competitive-landscape.md));
+Why build it: "no mobile" is Locus's main gap ([06](06-competitive-landscape.md));
 since ADR-0131/0136 sessions run on a host while the laptop is closed, and
 nothing says when one is stuck on a permission prompt. Why narrow: phone
-approvals alone are crowded ([06a](06a-landscape-evidence.md)); Qursor's edge is
+approvals alone are crowded ([06a](06a-landscape-evidence.md)); Locus's edge is
 multi-provider, self-hosted, no telemetry.
 
 ## 2. Scope of v1
@@ -40,7 +40,7 @@ A small Vite + React app (`apps/phone`), built to static files and embedded in
 (its only Tauri call is `attention_show`), `@xterm/xterm`, `@locus/ui`.
 
 The deciding reason is push. A store app needs APNs/FCM keys, so someone runs a
-push gateway (Orca's `cloud/apps/push`); Qursor runs no service. Web Push lets
+push gateway (Orca's `cloud/apps/push`); Locus runs no service. Web Push lets
 the core send with its own VAPID keys, encrypted to the phone (RFC 8291).
 Checked by the agent: iOS Web Push for Home Screen apps since 16.4; Tauri 2 has
 no first-party mobile push. Cost: "Add to Home Screen", no iOS background work.

@@ -9,12 +9,12 @@ Ci sono già due contratti. Ne basta aggiungere pochi elementi.
 
 | Contratto | Tra | Stato | Cosa cambia |
 |---|---|---|---|
-| **v1 Qursor** | App ↔ `locus-core` (locale o remoto) | Implementato: WebSocket, `hello` con segreto, 48 metodi, 13 eventi, frame binari con snapshot ([01](01-current-architecture.md) §5) | Aggiunte solo additive, sotto |
+| **v1 Locus** | App ↔ `locus-core` (locale o remoto) | Implementato: WebSocket, `hello` con segreto, 48 metodi, 13 eventi, frame binari con snapshot ([01](01-current-architecture.md) §5) | Aggiunte solo additive, sotto |
 | **Herdr generation 1** | `locus-core` ↔ herdr-core sullo stesso host | Esterno, OpenRPC, "cresce soltanto" ([02](02-herdr-analysis.md) §2) | Usiamo un sottoinsieme fisso |
 
 Adottare il protocollo Herdr anche verso l'app (eliminando v1) **non va bene**:
 l'app ha bisogno di sessioni, deleghe, policy, attenzione e vault, che Herdr non
-conosce. Inventare un terzo protocollo "Qursor Runtime" **non serve**: v1 è già
+conosce. Inventare un terzo protocollo "Locus Runtime" **non serve**: v1 è già
 pensato per più host (regole 7.1-7.4 del design di fase 1).
 
 ## Corrispondenza con le operazioni del brief

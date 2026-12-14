@@ -70,7 +70,7 @@ not an edit — ADRs are immutable (`.claude/skills/spec-and-adr-workflow/SKILL.
 what happens when the working tree moves under a pending approval.
 
 **C4 — `~/.claude/` is read-only.** ADR-0004. roadmap item 17 (#38) (rename a session
-from inside factorai) writes a `custom-title` line into a session's JSONL,
+from inside Locus) writes a `custom-title` line into a session's JSONL,
 which lives there. Same shape as C3, same remedy.
 
 **E1 — The smoke suite's time budget.** `.claude/skills/smoke-tests/SKILL.md`
@@ -92,7 +92,7 @@ frame-relative rather than content-relative — (+47, +73) on this WM — becaus
 `geometry.sh` reads **the same helper** and is listed in the "What works" table
 with a plain ✓, so a caller that trusts it to crop a screenshot gets a rectangle
 shifted down and right, containing whatever sits behind the window. On this
-desktop that is the *release* factorai, complete with live agent sessions — a
+desktop that is the *release* Locus, complete with live agent sessions — a
 screenshot of the wrong app that still looks plausible, which is the worst
 failure mode available.
 

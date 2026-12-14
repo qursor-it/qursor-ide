@@ -7,7 +7,7 @@
 > sorgente; lo spike ha poi usato il binario ufficiale 0.1.23 (SHA-256 verificato): vedi `15-poc-results.md`.
 > Il resto del documento è il rapporto di analisi originale, in inglese.
 
-# herdr-core / herdr-app: should Qursor use it as a remote execution backend?
+# herdr-core / herdr-app: should Locus use it as a remote execution backend?
 
 Sources: herdr-core @ `b8d69a103b9e6d607de2a833362d4abbd0cb59d7` (v0.1.23 + commits to 2026-12-05) and
 herdr-app @ `a5b0c75000d0c23e2afbc55d096daf085b7a4982` (v0.1.20), both under
@@ -74,7 +74,7 @@ About 56.7k Rust lines and 48 integration test files. Deps include tokio (curren
 `events.subscribe` takes filters `terminal`, `children_of`, `labels` and `docs`. Notifications are JSON-RPC without an id: `event` (`created`, `lost`, `restarted`, `keep`, `finished`, `removed`, `status`, `turn`, `title`, `labels`, `size`, `foreground`, `doc`), `heartbeat` every 15 s, and `missed` with a fresh snapshot (`events.rs`, `schema/README.md`). Terminals on added machines are merged into the same stream as `machine/tN`.
 
 ### Status
-Status comes **only from OSC 7501** (the "Program Status Protocol"; `status.rs`; CONTRIBUTING: "We don't add per-agent integrations or hooks"). Neither repo ships a Claude Code, Codex or OpenCode hook that emits 7501. Qursor would have to provide those (for example Claude Code hooks writing OSC 7501 to the TTY). Without it, an agent has no status.
+Status comes **only from OSC 7501** (the "Program Status Protocol"; `status.rs`; CONTRIBUTING: "We don't add per-agent integrations or hooks"). Neither repo ships a Claude Code, Codex or OpenCode hook that emits 7501. Locus would have to provide those (for example Claude Code hooks writing OSC 7501 to the TTY). Without it, an agent has no status.
 
 ### Agents, parents, notes, templates
 - `terminal.run` takes `parent`, `no_parent`, `die_with_parent`, `outlive_parent`, `no_notify` and `rm`. Each terminal gets `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET`, so an agent running `hc run` inside it becomes its parent.
@@ -103,7 +103,7 @@ Status comes **only from OSC 7501** (the "Program Status Protocol"; `status.rs`;
 - `hc machine update box` updates the remote core and keeps its terminals.
 - `machine.exec`, `file.read`, `file.write`, `file.edit` and `terminal.put` (chunked upload) work remotely.
 - **Home** (`home/`, `docs/home-protocol.md`) is an alternative mesh: iroh QUIC over TLS 1.3 with X25519MLKEM768, an ML-DSA-65 CA, Ed25519 membership book, and invite codes.
-- For Qursor, the simplest model is that the app spawns `ssh -T vps herdr-core connect` directly, so no local hc is needed. herdr-app's model instead uses a local hc plus `machine add`.
+- For Locus, the simplest model is that the app spawns `ssh -T vps herdr-core connect` directly, so no local hc is needed. herdr-app's model instead uses a local hc plus `machine add`.
 
 ## 4. Security / auth
 - `docs/security.md`: "There is no separate API password or per-client permission check. Other programs running as your account are part of the trust boundary." The socket directory is 0700 (`platform/unix.rs::private_dir`, `tighten_private_dir`). There is no `SO_PEERCRED` check anywhere (grep).
@@ -151,19 +151,19 @@ Status comes **only from OSC 7501** (the "Program Status Protocol"; `status.rs`;
 - Required methods (`USES`): `terminal.run`, `terminal.list`, `terminal.kill`, `terminal.label`, `terminal.attach`, `terminal.keep`, `doc.get`, `doc.set`, `events.subscribe`.
 - Layouts are core documents; terminals carry `herdr.*` labels so it ignores other clients' terminals.
 - Closing the window leaves terminals running; closing a pane kills its terminal.
-- **This is the template for a Qursor client.** Qursor's Rust side would implement the ~300-line framing in `hc.rs` (or spawn `ssh … herdr-core connect`) and map channels to xterm.js.
+- **This is the template for a Locus client.** Locus's Rust side would implement the ~300-line framing in `hc.rs` (or spawn `ssh … herdr-core connect`) and map channels to xterm.js.
 
 ## 10. Integration modes
 
 | mode | supported by the code? | evidence / notes |
 |---|---|---|
-| **A. External daemon controlled by Qursor** | **Yes, the designed path.** | Public versioned OpenRPC API, "Build your own client" in the README, `hc connect` stdio bridge, herdr-app is exactly this. Remote: `ssh -T vps herdr-core connect`. Survives the app closing (systemd-run transient services plus linger, holders). Costs: Qursor's `locus-core` PTY ownership would be duplicated or replaced; status needs OSC 7501 emitters; reboot gives a shell or OSC 7577 resume, not the agent. |
+| **A. External daemon controlled by Locus** | **Yes, the designed path.** | Public versioned OpenRPC API, "Build your own client" in the README, `hc connect` stdio bridge, herdr-app is exactly this. Remote: `ssh -T vps herdr-core connect`. Survives the app closing (systemd-run transient services plus linger, holders). Costs: Locus's `locus-core` PTY ownership would be duplicated or replaced; status needs OSC 7501 emitters; reboot gives a shell or OSC 7577 resume, not the agent. |
 | B. Embedded Rust library | **No (not supported).** | `publish = false`, not on crates.io, no Rust API stability, self-re-exec architecture (`serve`/`hold`), Zig build step. |
 | C. Vendored | Legally fine, practically heavy. | Apache-2.0 plus MIT Ghostty. About 57k lines, Zig 0.16 toolchain, iroh/aws-lc stack; upstream ships every few days. You would vendor a binary you run as in A, so you gain little over pinning a release. |
 | D. Fork | Legally fine. | Single-maintainer upstream, fast churn, "Fresh code" policy; a fork loses `hc update` and Home compatibility. Only worth it to strip Home/iroh. |
 | E. Reference only | **Yes, high value.** | Copy the ideas: holder/core split with adopt-on-restart (`holder.rs`, `runtime/holders.rs`); per-build holders with DRAIN; framed protocol with per-channel credit and repaint-on-overflow (`wire.rs`); `systemd-run --user`, `KillMode=process`, linger (`platform/systemd.rs`); HUP/TERM/KILL escalation and cleanup tokens (`sweep.rs`); last-active-viewer sizing; OSC 7501 status and 7577 resume; docs-with-version for UI state. |
 
-**Recommendation**: A is the only mode the code supports end to end. Spike it with Qursor's Rust side talking framed JSON-RPC over `ssh -T vps herdr-core connect`. If owning the stack matters more (no telemetry, our own PTY host), take E and port the holder pattern into `locus-core`.
+**Recommendation**: A is the only mode the code supports end to end. Spike it with Locus's Rust side talking framed JSON-RPC over `ssh -T vps herdr-core connect`. If owning the stack matters more (no telemetry, our own PTY host), take E and port the holder pattern into `locus-core`.
 
 ## 11. Build and smoke attempt
 

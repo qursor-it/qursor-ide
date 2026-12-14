@@ -16,7 +16,7 @@ every installed copy is one poll away from it.
 
 Two things have changed since.
 
-**factorai is alpha and releasing several times a day.** v0.10.0 through v0.12.1
+**Locus is alpha and releasing several times a day.** v0.10.0 through v0.12.1
 landed inside 48 hours. A human gate that is crossed every few hours is not a
 gate; it is a queue, and its main effect is that a fix sits built-and-unshipped
 until someone notices. `specs/roadmap/TODO.md` item 31a anticipated exactly this
@@ -96,7 +96,7 @@ roadmap item 31b, which is where that belongs.
 - Rolling back means deleting a published release rather than declining to
   publish a draft, and installs that polled in between already have it.
 
-**Revisit when factorai stops being alpha.** The trade taken here is explicitly
+**Revisit when Locus stops being alpha.** The trade taken here is explicitly
 priced on releasing several times a day to a handful of users. At the point
 where a bad release reaches people who did not sign up to test it, the human gate
 earns its cost again — and the machine check should stay regardless, since it was

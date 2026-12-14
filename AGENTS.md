@@ -1,11 +1,11 @@
-# AGENTS.md — factorai
+# AGENTS.md — Locus
 
 Instructions for anyone working in this repo, human or agent. `CLAUDE.md` is a
 symlink to this file.
 
 ## Project overview
 
-factorai is an **ADE — an Agentic Development Environment**: one place to build
+Locus is an **ADE — an Agentic Development Environment**: one place to build
 software with agents, rather than an editor with an agent bolted into a pane.
 The unit of work is a **session**, not a file.
 
@@ -20,8 +20,7 @@ Tauri 2 (Rust) + React 19 + TypeScript, pnpm monorepo, oxlint + oxfmt,
 Turborepo. macOS, Linux and native Windows x64 (ADR-0074; see "What this project
 does not do"). Layout: `apps/desktop` (renderer +
 `src-tauri`), `crates/locus-core` (the headless process that owns every
-terminal, ADR-0127), `apps/docs` (the site: Docusaurus, the hero and later the
-guide, ADR-0051), `packages/ui` (shadcn-style primitives), `packages/types`
+terminal, ADR-0127), `packages/ui` (shadcn-style primitives), `packages/types`
 (cross-boundary types), `tests/smoke` (Playwright).
 
 ## Setup
@@ -33,8 +32,6 @@ pnpm dev                  # tauri dev — the full app
 
 Inside `apps/desktop`: `pnpm vite:dev` runs the renderer alone with a mocked
 Tauri bridge; `pnpm tauri build` produces `.app` / `.dmg` / `.AppImage`.
-The site is `mise run docs` (or `pnpm --filter @locus/docs start`), on port
-3210; it is deliberately not part of `pnpm dev`.
 
 ## Before you start
 
@@ -44,7 +41,7 @@ The site is `mise run docs` (or `pnpm --filter @locus/docs start`), on port
    a decided ADR — supersede it with a new one.
 3. If a spec is wrong or stale, fix the spec first, then write the code.
 4. Start from an up-to-date `main`, on a branch in its own worktree:
-   `git fetch origin && git worktree add ../factorai-<slug> -b <type>/<slug> origin/main`.
+   `git fetch origin && git worktree add ../locus-<slug> -b <type>/<slug> origin/main`.
    Several sessions share this checkout, so never switch its branch in place.
 
 ## Code style
@@ -95,6 +92,7 @@ pnpm test
 pnpm e2e
 pnpm deps:check
 pnpm deps:unused
+pnpm names:check            # migrate-to-locus: fails on an earlier product name
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 

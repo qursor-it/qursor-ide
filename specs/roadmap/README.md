@@ -3,10 +3,10 @@
 **The roadmap lives on GitHub** since 2026-10-01
 ([ADR-0070](../adr/0070-the-roadmap-is-github-issues-and-every-change-is-a-pr.md)):
 
-- **[Issues](https://github.com/Nightbr/factorai/issues)** are the work, one per
+- **[Upstream's issue tracker](https://github.com/Nightbr/factorai/issues)** is where the work was kept, one per
   item, with labels for the kind (`bug`, `feature`, `perf`, `chore`, `docs`), the
   area (`area:*`) and the size (`size:*`, below).
-- **[The factorai roadmap Project](https://github.com/users/Nightbr/projects/1)** is
+- **[Upstream's roadmap Project](https://github.com/users/Nightbr/projects/1)** is
   the order. Its board runs *Incoming → Needs triage → Qualified → Todo → In
   progress → In review → Done*, and the hand order in *Todo* is the priority.
 - **A merged PR closes its issue** (`Closes #N`), and that is the log. The gotchas
@@ -62,7 +62,7 @@ for it names the number.
 | 13 | [#21](https://github.com/Nightbr/factorai/issues/21) | Cmd+Shift+F: project-wide content search |
 | 14 | [#22](https://github.com/Nightbr/factorai/issues/22) | Cmd+G: symbol search (explore first) |
 | 16 | [#23](https://github.com/Nightbr/factorai/issues/23) | App-wide scrollbar styling |
-| 17 | [#38](https://github.com/Nightbr/factorai/issues/38) | Rename a session from inside factorai (very low priority) |
+| 17 | [#38](https://github.com/Nightbr/factorai/issues/38) | Rename a session from inside Locus (very low priority) |
 | 18 | [#24](https://github.com/Nightbr/factorai/issues/24) | Desktop integration assets: the .desktop entry and hicolor icons |
 | 19 | [#25](https://github.com/Nightbr/factorai/issues/25) | IDE bridge: past the read-only half |
 | 29 | [#27](https://github.com/Nightbr/factorai/issues/27) | Error boundaries per surface, so one crash costs one pane |
@@ -71,7 +71,7 @@ for it names the number.
 | 35 | [#30](https://github.com/Nightbr/factorai/issues/30) | Desktop notifications when a session wants you — done (F32) |
 | 38 | [#31](https://github.com/Nightbr/factorai/issues/31) | More agents: the rest of Codex, then Gemini CLI, OpenCode and Cursor |
 | 39 | [#10](https://github.com/Nightbr/factorai/issues/10) | Site: the guide's content, and the versioning decision |
-| 40 | [#32](https://github.com/Nightbr/factorai/issues/32) | Pull requests and merge requests from inside factorai |
+| 40 | [#32](https://github.com/Nightbr/factorai/issues/32) | Pull requests and merge requests from inside Locus |
 | 42 | [#15](https://github.com/Nightbr/factorai/issues/15) | Routines: the skills picker, a toast on a failed fire, run history |
 | 43 | [#33](https://github.com/Nightbr/factorai/issues/33) | Handing a file to the agent: a drop target and a visible control |
 | 44 | [#34](https://github.com/Nightbr/factorai/issues/34) | A default model per agent, set once in Settings |

@@ -1,4 +1,4 @@
-# ADR-0149 — Locus signs with Keystore keys behind a strong biometric
+# ADR-0149 — Locus Mobile signs with Keystore keys behind a strong biometric
 
 **Status.** Accepted (2026-12-09). Implements ADR-0141 §2. Supersedes ADR-0144
 §1-2 on Android: an Android build, debug or release, has no software key.
@@ -21,18 +21,18 @@ phone.
    when a biometric is enrolled, in StrongBox when the phone has one. The
    connection key opens for 3600 s after a check (the lease's 60-minute cap,
    ADR-0145); the per-use key asks at every signature (a `CryptoObject`).
-3. **When the biometric is asked.** Opening Locus asks once (`locus_unlock`),
+3. **When the biometric is asked.** Opening Locus Mobile asks once (`locus_unlock`),
    which also opens the connection key's hour, so signing in and reconnecting
    ask nothing more within it. Pairing asks once (the per-use signature, inside
    the host's 20 s). Opening the input lease and every signed confirmation
    (ADR-0148) ask. Yes and No never sign, so never ask. Hidden for more than 5
-   minutes, or when the connection key's hour ends (`locus://locked`), Locus
+   minutes, or when the connection key's hour ends (`locus://locked`), Locus Mobile
    asks again before it shows anything, and Rust drops the keys until it
    passes (`locus_lock`), so nothing signs meanwhile. The screen stack is kept;
    its screens mount again, so a Pair that was waiting gives its code up.
 4. **Failures.** Cancel: the action is not done. Too many tries: the phone's
-   PIN unlocks the biometric again, then Locus can ask. No strong biometric enrolled:
-   Locus says to enrol one and cannot sign. Keys invalidated (a new fingerprint
+   PIN unlocks the biometric again, then Locus Mobile can ask. No strong biometric enrolled:
+   Locus Mobile says to enrol one and cannot sign. Keys invalidated (a new fingerprint
    or face): both are deleted, and every host is marked "Pair again". Keys made
    new at an unlock: the same, since no host knows them.
 5. **The switch is the platform.** Android always uses the Keystore, so the
@@ -48,7 +48,7 @@ phone.
 
 - No Android software-key fallback: a broken plugin blocks every on-phone use
   until it is fixed. The first device run is the first real test of the Kotlin.
-- A phone without a Class 3 biometric cannot use Locus.
+- A phone without a Class 3 biometric cannot use Locus Mobile.
 - Enrolling a fingerprint means pairing every host again, by design.
 - The 3600 s window and the 5-minute relock are defaults the owner may change.
 - Not verified on a device: that the opening check opens the hour of keys made

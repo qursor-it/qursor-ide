@@ -1,5 +1,5 @@
 ---
-name: Qursor IDE
+name: Locus
 description: A calm control room for supervising coding agents.
 colors:
   chrome: "oklch(21.5% 0.014 262)"
@@ -147,13 +147,13 @@ components:
     height: "30px"
 ---
 
-# Design System: factorai
+# Design System: Locus
 
 ## Overview
 
 **Creative North Star: "The Control Room"**
 
-factorai is a console you sit in front of all day while agents work. Its
+Locus is a console you sit in front of all day while agents work. Its
 job is not to be looked at; its job is to be glanced at. Everything is arranged
 so that a developer returning to the window after twenty minutes away can tell,
 without reading, which sessions are still working, which one wants them, and
@@ -188,12 +188,12 @@ different, chunkier application borrowed from elsewhere.
 
 ## Colors
 
-A single pure-neutral near-black ramp (the Qursor website's), cut once by Qursor blue (`#7193C8`), with
+A single pure-neutral near-black ramp (the company website's), cut once by Locus blue (`#7193C8`), with
 a small set of signal and categorical hues that never leave their jobs.
 
 ### Primary
 
-- **Qursor Blue** (`oklch(65.9% 0.088 259)` / `#7193C8`): the accent, the focus
+- **Locus Blue** (`oklch(65.9% 0.088 259)` / `#7193C8`): the accent, the focus
   ring, the brand mark's gradient, and the `waiting` status — one value for all four
   on purpose. It appears on primary buttons, on the icon that has just been
   hovered, on a selected item's marker, and on the session that wants you. The
@@ -285,7 +285,7 @@ chroma ~0.016, not pure grey, so the dark reads as soft rather than as black.
   something, and a second job — **a plan limit is nearly out**, a window at 90%
   or more.
 - **The usage bar is colourless until it has something to say.** Below 70% its
-  fill is `muted-foreground`; neither Session Green (`working`) nor Qursor Blue
+  fill is `muted-foreground`; neither Session Green (`working`) nor Locus Blue
   (`waiting`) may stand in, because a bar in either would read as a session
   state. A reading older than 15 minutes dims its whole group to 60% opacity
   rather than passing for fresh.
@@ -316,7 +316,7 @@ on `[data-theme="light"]`.
 - **The terminal** uses a palette made for white paper in light (GitHub's
   Primer light colours): xterm's default `white` and `yellow` vanish on a light
   ground. Dark has its own table too (§ Terminal Well), no longer xterm's.
-- **The editor** is `factorai-light`, restating `factorai-dark`'s roles against
+- **The editor** is `locus-light`, restating `locus-dark`'s roles against
   the light ladder, with the diff at a ground's weight rather than `vs`'s lime.
 
 ### Named Rules

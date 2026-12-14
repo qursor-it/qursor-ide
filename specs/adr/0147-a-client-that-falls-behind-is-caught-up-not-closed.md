@@ -2,7 +2,7 @@
 
 **Status.** Accepted (2026-12-09); thresholds and §5–§6 revised the same day
 after review, before any release. Decided by an independent agent after the
-Locus performance tests. Revisits the local-core design's choice 3 ("no resync
+Locus Mobile performance tests. Revisits the local-core design's choice 3 ("no resync
 at 4 MiB"); ADR-0134's note that the per-client rules are unchanged no longer
 holds.
 
@@ -41,7 +41,7 @@ screen as it is now, not every byte in between.
   screen once it catches up; the scrollback between is lost to it, as it is
   after a reconnect.
 - Old renderers without `catchUp` keep today's behaviour. Phones have no hello
-  to say it; no Locus build predates this decision.
+  to say it; no Locus Mobile build predates this decision.
 - Events and replies are never dropped: a client behind still gets them, in
   order.
 - The snapshot is drawn on the connection's task under the screen lock, as an

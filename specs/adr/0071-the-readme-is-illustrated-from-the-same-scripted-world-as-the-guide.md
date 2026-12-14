@@ -25,7 +25,7 @@ doing it once leaves a picture nobody else can reproduce.
 Two other facts weaken the reason for the real window:
 
 1. **The window frame is cropped off anyway.** `doc-shot.sh` keeps the client
-   area and drops the titlebar, which is the WM's, not factorai's. A 1440×900
+   area and drops the titlebar, which is the WM's, not Locus's. A 1440×900
    viewport of the renderer is the same rectangle.
 2. **The guide's scripts already reach every state the README shows** — three
    tabs with three statuses, a search with results, a project's routines, a
@@ -39,7 +39,7 @@ in `tests/docs-shots/`, at the end of the test that sets up the matching guide
 shot.
 
 - `windowShot(page, subject)` in `tests/docs-shots/capture.ts` writes the full
-  1440×900 viewport at device scale 2 to `assets/images/factorai-<subject>.png`,
+  1440×900 viewport at device scale 2 to `assets/images/locus-<subject>.png`,
   so a README image is 2880×1800 and GitHub scales it down sharp.
 - Before the whole-window capture a test may dress what the guide's crop left
   out: expand the sidebar, write the agent's output into the terminal. It does

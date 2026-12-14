@@ -7,7 +7,7 @@ revisione. Chiude la issue #10 di `issues.md`. Viene **prima** del piano 2 del c
 ## Intento
 
 Ogni tab di sessione agente aperta è un processo `claude` vivo, con il suo server MCP
-factorai e i server MCP dell'utente (`uvx`, ecc.). Non esiste un timeout: un'app
+Locus e i server MCP dell'utente (`uvx`, ecc.). Non esiste un timeout: un'app
 lasciata aperta per settimane con molte tab tiene tutto acceso. Un collega ha
 osservato 21 `claude.exe` vivi, 18 fermi da 2 a 19 giorni, ~4,5 GB di RAM.
 
@@ -26,7 +26,7 @@ quando il focus torna su quella tab", e le sessioni che aspettano una sua rispos
 
 ### Misure che fondano il design (2026-11-30, issue #10)
 
-`locus-core` di release, ConPTY + MCP factorai + MCP utente, Claude Code 2.1.332,
+`locus-core` di release, ConPTY + MCP Locus + MCP utente, Claude Code 2.1.332,
 Windows 11, 3 run per caso:
 
 | Caso | Primo byte | Casella di input pronta |
@@ -99,7 +99,7 @@ Windows 11, 3 run per caso:
 - Il kill della sessione usa il percorso che esiste già (Job Object / `taskkill /T`,
   `terminal.rs` `kill_process_tree`), così muore tutto l'albero.
 - Le impostazioni che Rust legge vanno nella tabella SQLite `settings` (ADR-0013).
-- Il server MCP factorai per sessione è scritto a mano, "una route, un metodo"
+- Il server MCP Locus per sessione è scritto a mano, "una route, un metodo"
   (`agent_tools/server.rs`, ADR-0029): aggiungere una route va fatto con la stessa
   cura (autenticazione, limiti di dimensione).
 
@@ -114,7 +114,7 @@ piano 2 le sessioni ferme continuano a consumare, e di più ad app chiusa.
 **Segnali.** Oggi lo stato viene dal titolo OSC (`osc_title.rs`): spinner = lavora,
 `✳` = tocca a te. "Ha finito" e "aspetta un permesso" hanno lo stesso `✳`: serve un
 segnale nuovo. **(HTTP, scelto)** gli hook di Claude Code di tipo `http` chiamano il
-server MCP factorai che ogni sessione ha già (porta e token propri): niente file,
+server MCP Locus che ogni sessione ha già (porta e token propri): niente file,
 niente processi d'appoggio, istantaneo e già legato alla sessione. (File) un helper
 scrive su file come la statusline e il core legge: ritardo, file da pulire, un
 processo in più per evento. (Transcript) leggere dal `.jsonl` se l'ultimo strumento è

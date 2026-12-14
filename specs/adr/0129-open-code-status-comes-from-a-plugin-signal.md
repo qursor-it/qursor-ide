@@ -4,7 +4,7 @@
 
 [ADR-0015](0015-session-status-from-the-terminal-title.md) derives a session's
 dot from the terminal title. Codex extended that with a title dialect of its own
-(ADR-0062). OpenCode has neither: it is not a CLI whose title Qursor controls or
+(ADR-0062). OpenCode has neither: it is not a CLI whose title Locus controls or
 recognises, so `TerminalStatus` starts at `Unknown` for an OpenCode PTY and no
 event ever moves it. The dot is honest, but it is also the only state an
 OpenCode session has.

@@ -18,7 +18,7 @@ unchanged until a later plan supersedes this ADR.
 
 ## Context
 
-When the factorai window is closed with one or more live `claude` PTYs,
+When the Locus window is closed with one or more live `claude` PTYs,
 what happens to those child processes?
 
 Options:
@@ -36,7 +36,7 @@ Flow:
 
 1. Tauri intercepts `WindowEvent::CloseRequested` if any PTY is live.
 2. Frontend opens a confirm dialog:
-   > Quit factorai? N running Claude session(s) will be terminated.
+   > Quit Locus? N running Claude session(s) will be terminated.
 3. On confirm → `TerminalManager::kill_all()` (SIGTERM → 500ms grace →
    SIGKILL) → `app.exit(0)`.
 4. On cancel → dismiss, do nothing.

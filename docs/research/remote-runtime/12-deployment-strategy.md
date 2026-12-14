@@ -8,10 +8,10 @@ runtime su un VPS. Niente Docker né Kubernetes obbligatori.
 | Elemento | Forma | Dove |
 |---|---|---|
 | `locus-core` | Binario per `x86_64` e `aarch64`. musl statico come Herdr, pubblicato su ogni tag `v*` con `SHA256SUMS` ([ADR-0135](../../../specs/adr/0135-the-server-core-ships-as-a-static-musl-binary-on-the-release.md)) | `~/.local/share/locus/core/bin/<versione>-<hash>/` (copia per versione, design fase 1 §1) |
-| `herdr-core` | Binario statico musl ufficiale, **versione fissata da Qursor**, SHA-256 controllato | `~/.local/share/locus/herdr/<versione>/herdr-core` |
+| `herdr-core` | Binario statico musl ufficiale, **versione fissata da Locus**, SHA-256 controllato | `~/.local/share/locus/herdr/<versione>/herdr-core` |
 | Servizio | Unità `systemd --user` `locus-core.service`, `Restart=on-failure`, slice con limiti | `~/.config/systemd/user/` |
 | Dati | `locus.db`, `core/`, log | `~/.local/share/locus/` |
-| Config | `core.toml` (porta, timer di sospensione, percorso Herdr) | `~/.config/qursor/` |
+| Config | `core.toml` (porta, timer di sospensione, percorso Herdr) | `~/.config/locus/` |
 
 Herdr **non** ha un'unità propria: `locus-core` lo avvia (`herdr-core server
 start`), e Herdr si mette da solo in unità transitorie `systemd-run --user` con
@@ -28,7 +28,7 @@ supportare per l'MVP.
 
 ```bash
 # sul VPS, come utente normale
-curl -fsSLO https://raw.githubusercontent.com/qursor-it/qursor-ide/v<X.Y.Z>/scripts/server/install.sh
+curl -fsSLO https://raw.githubusercontent.com/qursor-it/locus/v<X.Y.Z>/scripts/server/install.sh
 sh install.sh --version <X.Y.Z>   # scarica core (dal rilascio) + herdr fissato, controlla SHA-256
 locus-core install      # unità systemd --user, linger, prima migrazione del DB
 locus-core status       # servizio, versione, versione Herdr, sessioni vive, spazio
@@ -41,7 +41,7 @@ codex login --device-auth
 
 Dal client: **Impostazioni → Host → Aggiungi** con `utente@host` (usa la config
 SSH e l'agente SSH dell'utente, come i Server di ADR-0105). Comando CLI
-equivalente, più tardi: `qursor connect utente@host`.
+equivalente, più tardi: `locus connect utente@host`.
 
 ## Health check
 
@@ -58,7 +58,7 @@ degli agenti trovate nel PATH.
    esatto). I client si riconnettono da soli.
 3. Il DB si migra solo con migrazioni additive (#23), così il rollback al
    binario precedente funziona.
-4. Herdr si aggiorna a parte, quando Qursor alza la versione fissata, con
+4. Herdr si aggiorna a parte, quando Locus alza la versione fissata, con
    `herdr-core update --from <nuovo>`: il vecchio holder va in DRAIN e i
    terminali vivi restano ([02](02-herdr-analysis.md) §1).
 5. Rollback: rimettere il link sulla cartella precedente e riavviare il servizio.
@@ -81,7 +81,7 @@ sessioni del server.
 | `locus-core` come server | Compila (dopo `d178432`); provato nello spike solo l'avvio (esce con codice 4 senza DB) | Da compilare (dipendenze pure Rust + `ring`) | Fuori MVP | Fuori MVP (lato server) |
 | `locus-core` locale (oggi) | Mai verificato (#7, #20) | — | Mai verificato | Verificato (ADR-0130) |
 | Backend Herdr in `locus-core` | MVP | MVP | Dopo | Da valutare |
-| Client Qursor IDE verso host remoto | Sì | — | Sì | Sì (obiettivo MVP) |
+| Client Locus verso host remoto | Sì | — | Sì | Sì (obiettivo MVP) |
 
 ## Stato (2026-12-05)
 

@@ -1,4 +1,4 @@
-# 23 — Locus M1: the host core side (2026-12-09)
+# 23 — Locus Mobile M1: the host core side (2026-12-09)
 
 **Status: plan, by an independent agent that read Orca's host-side mobile code
 (MIT) and this repo.** Implements ADR-0139, ADR-0140, ADR-0141 and F52. M1 has
@@ -24,7 +24,7 @@ no phone: a Rust test client plays the phone.
 - Listener: loopback, widened to all interfaces at pairing
   (`runtime-rpc-network-exposure.ts`). No desk approval step.
 
-Qursor differs on purpose: standard Noise NK (`snow`), a desk Allow step, no
+Locus differs on purpose: standard Noise NK (`snow`), a desk Allow step, no
 bearer token, P-256 Keystore keys, scopes and a per-host cap, binds limited to
 private and Tailscale ranges. Copied from Orca: purpose strings, one table as the
 allowlist, never regenerating an unreadable host key, the query-parameter link,

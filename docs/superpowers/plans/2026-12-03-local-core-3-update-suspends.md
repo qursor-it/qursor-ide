@@ -77,7 +77,7 @@ Regole:
 - **Quando compare il dialogo:** con sessioni agente vive, come oggi.
 - **Testo del dialogo:**
   - titolo: "Restart to update?";
-  - corpo, senza sessioni che lavorano: "Qursor IDE {version} is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.";
+  - corpo, senza sessioni che lavorano: "Locus {version} is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.";
   - corpo, con N sessioni che lavorano: aggiungere "{N} session(s) are working and will be interrupted.";
   - bottoni: "Later" e "Update now".
 - **Conteggio:** `working` viene dal conteggio che il renderer ha già (`bySession` con stato `working`).
@@ -87,7 +87,7 @@ Regole:
   - un fallimento di `coreSuspendAll` → errore mostrato, niente `install` e niente `relaunch`;
   - in `quitConfirm.test.ts`, le frasi con 0 e con N sessioni che lavorano;
   - lo smoke dell'update badge è aggiornato al nuovo testo e al bottone "Update now".
-- [ ] **Step 2:** FAIL. **Step 3:** implementare. **Step 4:** verdi: unit, `cargo test -p qursor-ide --lib`, typecheck, lint, format, `pnpm e2e tests/smoke/update-badge.spec.ts`.
+- [ ] **Step 2:** FAIL. **Step 3:** implementare. **Step 4:** verdi: unit, `cargo test -p locus --lib`, typecheck, lint, format, `pnpm e2e tests/smoke/update-badge.spec.ts`.
 - [ ] **Step 5:** commit `feat: restarting to update suspends Claude sessions instead of stopping them`.
 
 ### Task 3: documenti e prova

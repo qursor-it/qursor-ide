@@ -2,7 +2,7 @@
 
 ## Intent
 
-An agent started from Qursor IDE can, mid-task, propose to the human "I'd pass
+An agent started from Locus can, mid-task, propose to the human "I'd pass
 this part to a new session" and, if the human agrees, open that session itself
 with a first message that briefs it. Fire-and-forget: the new session lives on
 its own, exactly as if the human had opened it; the caller does not wait for it
@@ -10,8 +10,8 @@ or read its result.
 
 ## Goals / non-goals
 
-- Goal: one MCP tool on the `factorai` server, available to every agent session
-  Qursor starts (Claude and Codex).
+- Goal: one MCP tool on the `locus` server, available to every agent session
+  Locus starts (Claude and Codex).
 - Non-goal: reporting back, waiting, parent/child links between sessions.
 - Non-goal (for now): choosing another agent or a worktree as a parameter.
 - Anti-goal: an agent opening sessions behind the human's back, or in another
@@ -23,7 +23,7 @@ or read its result.
   Code's own MCP permission prompt is the second gate. Smallest: one tool, one
   event, one listener. Ceiling: an "always allow" removes the prompt; Codex's
   MCP approval behaviour not verified.
-- B. A + a Qursor confirm banner (reusing `agent_policy::Confirmations`).
+- B. A + a Locus confirm banner (reusing `agent_policy::Confirmations`).
   Consent that always holds, at the cost of more UI and a double ask.
 - C. A one-shot `createRoutine`. Rejected: a routine fire carries a routine
   origin (`setRoutineOrigin`), is claimed and recorded as a routine run

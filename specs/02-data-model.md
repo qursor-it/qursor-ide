@@ -55,7 +55,7 @@ Encoding rule observed from existing claude folders:
   `/Users/alice/repo/.claude/worktrees/wt` → `-Users-alice-repo--claude-worktrees-wt`
   (the `/.` before `claude` folds to `--`).
 
-The dot is not optional: every git-worktree checkout factorai creates lives
+The dot is not optional: every git-worktree checkout Locus creates lives
 under `.claude/worktrees/` (F21), so an encoder that folds only the separator
 produces a directory name that exists for no such path, and every transcript
 probe for a worktree session misses — `--resume` silently degrades to
@@ -253,7 +253,7 @@ per query from the sessions of every discovered directory linked to the folder:
 they change whenever the indexer runs, and a stale count is worse than a join.
 
 `windows_filesystem` is **not a column either**, and for a different reason than
-those two. It is true when factorai is running inside WSL and the folder is under
+those two. It is true when Locus is running inside WSL and the folder is under
 `/mnt/<drive letter>` — the Windows drive, reached over 9p, where inotify
 delivers nothing and git is slow (ADR-0044). That is a prefix test on
 `real_path` plus one cached boolean, with no `stat` behind it and nothing that
@@ -541,7 +541,7 @@ the constraint had never heard of, and the insert failed with `FOREIGN KEY
 constraint failed`. Found by using the app; no test had that shape.
 
 The constraint was the design error rather than the ordering around it. This
-table records **what the agent said**, keyed by an id factorai minted (ADR-0008);
+table records **what the agent said**, keyed by an id Locus minted (ADR-0008);
 `sessions` is derived state the scan owns. Making the record's lifetime depend on
 the scan noticing a transcript is the mistake ADR-0011 corrects, one level down —
 and it is the same argument the "its own table" paragraph below already makes,
@@ -585,7 +585,7 @@ and conflating the two is how a resume becomes a new conversation — see F21 §
 
 | col            | type    | notes                                                        |
 | -------------- | ------- | ------------------------------------------------------------ |
-| id             | TEXT PK | uuid, minted by factorai                                     |
+| id             | TEXT PK | uuid, minted by Locus                                     |
 | project_id     | TEXT    | FK → `projects(id)` ON DELETE CASCADE                        |
 | name           | TEXT    | what the list and the origin tooltip say                     |
 | cron           | TEXT    | 5-field expression; **the stored format**, whatever wrote it |
@@ -771,7 +771,7 @@ exists to keep.
 
 **`base_hash` is the whole restore rule.** On open, the file is read and hashed:
 equal to `base_hash` → the draft is restored and the file is dirty; different →
-the file changed while factorai was not running, and **the draft is dropped**
+the file changed while Locus was not running, and **the draft is dropped**
 without asking. That is the one place in F26 where work is lost silently, and it
 is the deliberate side of the trade — a stale buffer restored over a file an
 agent rewrote overnight can overwrite a day of its work with one Save.
@@ -986,7 +986,7 @@ far.
 
 ## Live session state (in-memory, not persisted)
 
-Process state for sessions launched from inside factorai lives only in Rust
+Process state for sessions launched from inside Locus lives only in Rust
 memory, in a `DashMap<SessionId, TerminalHandle>`:
 
 ```rust

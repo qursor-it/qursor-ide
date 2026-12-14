@@ -30,7 +30,7 @@ implementazioni (Native, Herdr, Future). Giudizio:
 ```mermaid
 flowchart LR
   subgraph PC["Computer dell'utente"]
-    IDE["Qursor IDE<br/>(Tauri + React)"]
+    IDE["Locus<br/>(Tauri + React)"]
     LC["locus-core locale<br/>(backend nativo)"]
     IDE -- "WS loopback<br/>protocollo v1" --> LC
   end
@@ -39,7 +39,7 @@ flowchart LR
     HC["herdr-core (core)"]
     HO["herdr holder<br/>(possiede i PTY)"]
     AG["CLI ufficiali<br/>claude / codex / opencode"]
-    DB[("factorai.db<br/>sessioni, routine,<br/>deleghe, approvazioni")]
+    DB[("locus.db<br/>sessioni, routine,<br/>deleghe, approvazioni")]
     RC -- "socket Unix 0700<br/>JSON-RPC a frame" --> HC
     HC --- HO
     HO -- "PTY" --> AG
@@ -68,7 +68,7 @@ Regole:
 - **B1 (MVP).** Herdr implementa i trait PTY. `locus-core` continua a leggere i
   byte, a passarli al suo `vt100` e al coalescer, e a servirli all'app come
   oggi. Al riavvio `locus-core` ritrova i terminali per *label*
-  (`qursor.session=<id>`), si aggancia, e ricostruisce lo schermo dal primo
+  (`locus.session=<id>`), si aggancia, e ricostruisce lo schermo dal primo
   paint di Herdr. Cambio piccolo, renderer invariato.
 - **B2 (dopo l'MVP).** Il core smette di emulare il terminale: chiede gli
   snapshot a Herdr (libghostty-vt, TUI a schermo intero incluse, T18) e usa i
@@ -88,7 +88,7 @@ Regole:
 | Transcript | File del provider sull'host (`~/.claude/projects`, `~/.codex/sessions`) | Indice in `locus-core` dell'host (oggi nell'app) | L'indice remoto è dopo l'MVP |
 | Scheduled job (routine) | DB + scheduler di `locus-core` dell'host | — | Oggi lo scheduler è nell'app: va spostato |
 | Approval (delega, policy) | Coda in `locus-core` dell'host | — | Decide un umano da qualsiasi client; vince la prima risposta; scade al riavvio del core |
-| Credential (login dei provider) | File delle CLI sull'host, dell'utente | — | Qursor non li legge e non li copia (termini Anthropic, [11a](11a-providers-and-licenses.md)) |
+| Credential (login dei provider) | File delle CLI sull'host, dell'utente | — | Locus non li legge e non li copia (termini Anthropic, [11a](11a-providers-and-licenses.md)) |
 | Credential (SSH dal server) | Vault di `locus-core` dell'host | — | Chiave in file 0600 o master password |
 | Execution event | Eventi Herdr (`created`, `finished`, `lost`, ...) | `locus-core` li traduce in eventi v1 con numero di sequenza | |
 
@@ -96,8 +96,8 @@ Regole:
 
 | Componente | Responsabilità del brief | Giudizio |
 |---|---|---|
-| Qursor IDE | Human-agent interface | Sì |
-| Qursor Core | Agent control plane | Sì, ed è dove sta il valore (policy, approvazioni, deleghe, routine) |
+| Locus | Human-agent interface | Sì |
+| Locus Core | Agent control plane | Sì, ed è dove sta il valore (policy, approvazioni, deleghe, routine) |
 | Herdr | Execution infrastructure | Sì, con versione fissata e uscita verso C |
 | Continuum | Persistent agent environments | Oggi è `locus-core` + Herdr su un host, più l'installazione ([12](12-deployment-strategy.md)). Diventa un componente proprio solo quando servono ambienti creati e distrutti (driver alla Orca) |
 | Aleph | Agent-native programming | Fuori dallo scopo di questa revisione |

@@ -4,7 +4,7 @@
 > cifrato Noise NK. Gli agenti girano con canali strutturati (Agent SDK, app-server, ACP), non nella TUI.
 > Il resto del documento è il rapporto di analisi originale, in inglese.
 
-# 05 — Paseo (getpaseo/paseo) analysis for Qursor "phase 2: locus-core on a server"
+# 05 — Paseo (getpaseo/paseo) analysis for Locus "phase 2: locus-core on a server"
 
 Source: `getpaseo/paseo` @ `7924d86621f60b09444feb11cbe3f28e26df2ea6` (2026-12-04, v0.19.1; shallow clone, 50 commits visible),
 plus `getpaseo/paseo-relay` @ `74de39d0498525436fababc49868ddebac6f8d2e` (shallow-cloned read-only into
@@ -249,7 +249,7 @@ enrolls the daemon with a one-time token; daemon keeps its own relationship cred
 **direct outbound WebSocket** to Hub (never via relay). Default zero authority; `hub.execute` lets GitHub/
 Slack/Discord/Linear triggers create workspaces and run agents. `4403` close = permanent revocation.
 Idempotent creation/message receipts. Hub wire schemas are duplicated in Cloud (no runtime dependency).
-Not relevant to Qursor phase 2 except as an example of "daemon dials out to a coordinator".
+Not relevant to Locus phase 2 except as an example of "daemon dials out to a coordinator".
 
 ## 15. Licensing
 
@@ -264,11 +264,11 @@ Not relevant to Qursor phase 2 except as an example of "daemon dials out to a co
   `highlight/src/astro`, `highlight/src/hcl` = MIT third-party grammars; `app`, `website` declare none
   (covered by root Apache).
 - `paseo-relay` repo: **Apache-2.0**.
-- Qursor is **MIT**. Apache-2.0 code can be incorporated into an MIT project: keep the Apache LICENSE and
+- Locus is **MIT**. Apache-2.0 code can be incorporated into an MIT project: keep the Apache LICENSE and
   copyright notice for copied files, mark modifications, carry any NOTICE (none present). The patent grant is a
-  bonus. So **yes, Qursor may reuse relay and protocol code**, and may self-host `paseo-relay` unchanged.
-  Do not point Qursor at `relay.paseo.sh` / `app.paseo.sh` (their operated service, not a license grant).
-  Practical caveat: Paseo is TS/Elixir, Qursor core is Rust — reuse is mostly design + wire format, not files.
+  bonus. So **yes, Locus may reuse relay and protocol code**, and may self-host `paseo-relay` unchanged.
+  Do not point Locus at `relay.paseo.sh` / `app.paseo.sh` (their operated service, not a license grant).
+  Practical caveat: Paseo is TS/Elixir, Locus core is Rust — reuse is mostly design + wire format, not files.
 
 ## 16. Maturity
 
@@ -282,7 +282,7 @@ Not relevant to Qursor phase 2 except as an example of "daemon dials out to a co
 
 ---
 
-## Conclusions for Qursor
+## Conclusions for Locus
 
 ### Copy (design)
 1. **Separate PTY-holder process that outlives the core**, launched via a short-lived launcher so it is
@@ -292,7 +292,7 @@ Not relevant to Qursor phase 2 except as an example of "daemon dials out to a co
 3. **Frozen envelope** (framing, hello/ack, list, shutdown) + numbered holder protocol with **N-1 drain**
    and max two holders; leave newer holders alone.
 4. **Holder runs from a versioned private copy** so package upgrades never break a running holder.
-   For a Rust single binary: copy the holder binary to `$QURSOR_HOME/holder/<ver>-<hash>/` before exec.
+   For a Rust single binary: copy the holder binary to `$LOCUS_HOME/holder/<ver>-<hash>/` before exec.
 5. Headless terminal model in the holder (screen + bounded scrollback) with chunked replay begin/data/end;
    drop stalled controller at a byte budget rather than buffering unbounded.
 6. Supervisor ⇄ worker split with published endpoint in a pid file; `run` (foreground for systemd/Docker) vs
@@ -309,12 +309,12 @@ Not relevant to Qursor phase 2 except as an example of "daemon dials out to a co
 10. Idle agent runtime GC (1 h) with durable resume; idempotency keys on create/send.
 
 ### Reuse (code, license-permitting — Apache-2.0 → MIT OK with notices)
-- **Self-host `getpaseo/paseo-relay` (Elixir) as-is** if Qursor adopts the Paseo relay wire protocol (v2 roles
+- **Self-host `getpaseo/paseo-relay` (Elixir) as-is** if Locus adopts the Paseo relay wire protocol (v2 roles
   `server`/`server+connectionId`/`client+connectionId`) — the cheapest path to a relay.
 - **Noise NK mapping and record format** (`packages/relay/src/secure-channel.ts`, `protected-records.ts`,
   `noise/` + vendored test vectors): port to Rust using `snow` (same pattern/prologue) and reuse the fixtures for
-  cross-checks. Wire-compatible E2EE would even let Qursor interoperate with that relay.
-- Protocol schemas (`packages/protocol`) only as reference; Qursor hand-mirrors types (no codegen rule).
+  cross-checks. Wire-compatible E2EE would even let Locus interoperate with that relay.
+- Protocol schemas (`packages/protocol`) only as reference; Locus hand-mirrors types (no codegen rule).
 - Take only from post-0.7.0 code (pre-0.7.0 is AGPL).
 
 ### Paseo terminal worker vs herdr-core holder

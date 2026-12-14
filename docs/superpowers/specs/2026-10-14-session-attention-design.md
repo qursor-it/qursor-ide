@@ -1,7 +1,7 @@
 # Session attention: an unseen dot and desktop notifications — design
 
 Date: 2026-10-14
-Branch: `feat/session-attention` (worktree `../factorai-session-attention`, based on `develop`)
+Branch: `feat/session-attention` (worktree `../locus-session-attention`, based on `develop`)
 Roadmap: items 34 (unread axis, partly) and 35 (desktop notifications), upstream issues #29 / #30 — cited, not closed (this is a fork).
 
 ## Intent

@@ -13,12 +13,12 @@ Follows ADR-0131 and ADR-0132.
 The owner wants a phone app that does what Orca's phone does, typing into a
 terminal included, not a pager that only reads and answers yes or no. A phone
 that can type is a shell as the host's user. The human must still decide every
-irreversible action (`AGENTS.md`, "Project overview"), and Qursor must not
+irreversible action (`AGENTS.md`, "Project overview"), and Locus must not
 collect or broker credentials.
 
 ## Decision
 
-1. **The phone app is Locus.** It talks only to a host's core (ADR-0131), never
+1. **The phone app is Locus Mobile.** It talks only to a host's core (ADR-0131), never
    to the desktop app and never to an agent directly.
 2. **Scopes, chosen on the desktop at pairing**: `read`, `answer`, `input`,
    `lifecycle`, `device-self`. Presets "Watch and answer" and **"Full control"
@@ -35,12 +35,12 @@ collect or broker credentials.
    a 64 KiB paste cap. No lock against the desktop; both sides show "typing on…".
    The desktop sets the terminal size; "Fit to phone" only while the phone holds
    the input lease and is in the foreground.
-5. **Biometric check when Locus opens.** It unlocks the device's connection key
+5. **Biometric check when Locus Mobile opens.** It unlocks the device's connection key
    for the session (see ADR-0141 §2), so reconnecting after a network change asks
    nothing. The **input lease** is opened by the host against a challenge it
    issues, signed with the per-use key after the same check, and the host
    enforces it: 10 minutes, extended by activity, 60 at most, closed when the
-   phone disconnects for more than 60 s. At the cap Locus asks for the check
+   phone disconnects for more than 60 s. At the cap Locus Mobile asks for the check
    again; nothing typed is lost. A "Yes" or "No" to an agent needs no check.
 6. **Signed confirmations** for ending a session and killing a shell, and for
    "Run" on a server whose command policy is `confirm`. The core issues a

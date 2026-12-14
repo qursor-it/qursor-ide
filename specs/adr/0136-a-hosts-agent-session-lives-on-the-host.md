@@ -33,7 +33,7 @@ project's folder from the local disk.
    confirmation, because it cannot be undone. Shell tabs still end on close.
 5. **No credentials.** No profile on the host in this slice: the agent uses its
    normal folder on the server, and the human logs in inside the terminal with
-   the CLI's own prompt. Qursor never reads, copies or forwards those files. A
+   the CLI's own prompt. Locus never reads, copies or forwards those files. A
    missing CLI is the spawn's own error, shown in the tab.
 6. **Nothing restarts by itself.** An agent that ended (reboot, exit, idle
    suspension) shows *Resume* in its tab, which spawns the same session again.

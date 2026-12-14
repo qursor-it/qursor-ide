@@ -5,7 +5,7 @@ Status: Accepted for this local fork. Supersedes ADR-0044 only for native Window
 
 ## Context
 
-The owner of this fork explicitly requests the original FactorAI interface and functionality with an additional native Windows distribution. The existing Tauri 2 / Rust / React application is retained. This is a platform port, not a UX redesign or a merge of Qursor's provider engine.
+The owner of this fork explicitly requests the original interface and functionality with an additional native Windows distribution. The existing Tauri 2 / Rust / React application is retained. This is a platform port, not a UX redesign or a merge of the company's provider engine.
 
 ## Decision
 
@@ -13,7 +13,7 @@ Add an x86_64-pc-windows-msvc target and an NSIS installer. On Windows, agents, 
 
 Use ConPTY through portable-pty, native process discovery and termination, Windows PATH/PATHEXT resolution for Claude and Codex, and PowerShell for the project shell. Adapt path comparison, file reveal, IDE lockfile metadata and permissions, atomic file writes and Recycle Bin behavior to Windows. No orphaned agent processes may remain after quit. Existing confirmations, authenticated loopback services and recipient-preserving SOPS behavior remain required.
 
-Keep the frontend's sidebar, routing, settings and workflows unchanged except platform labels, native keyboard conventions and shell identification where necessary. Preserve Claude and Codex; adding OpenCode or Qursor's routing/template engine is outside this port.
+Keep the frontend's sidebar, routing, settings and workflows unchanged except platform labels, native keyboard conventions and shell identification where necessary. Preserve Claude and Codex; adding OpenCode or the company's routing/template engine is outside this port.
 
 A local Windows build disables the upstream updater endpoint and signing key. A signed fork release must configure its own updater identity. Do not publish or push this fork without a separate instruction.
 

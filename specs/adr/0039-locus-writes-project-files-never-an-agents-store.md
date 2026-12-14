@@ -1,4 +1,4 @@
-# ADR-0039 — factorai writes project files, never an agent's store
+# ADR-0039 — Locus writes project files, never an agent's store
 
 **Status.** Accepted (F26 — editing and saving a file, 2026-09-09).
 
@@ -35,7 +35,7 @@ trail".
 
 ## Decision
 
-**factorai writes files in the user's project, and never inside an agent's own
+**Locus writes files in the user's project, and never inside an agent's own
 store.**
 
 Concretely:
@@ -68,7 +68,7 @@ one Save.
 - The fourth verb gets a surface. Setting the rules agents run under happens in
   the app the agents run in.
 - The line ADR-0004 actually drew stays drawn, and stops being over-quoted into
-  "factorai never writes anything", which was never a decision anyone made.
+  "Locus never writes anything", which was never a decision anyone made.
 - One command is one audit point. "What can this app write, and who asked?" has a
   one-file answer.
 

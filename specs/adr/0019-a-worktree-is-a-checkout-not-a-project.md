@@ -11,7 +11,7 @@ to argue about before there is code sitting on it. Extends
 ## Context
 
 An agent asked to do two things at once reaches for `git worktree add`. From
-that moment factorai describes the wrong directory, in two distinct ways.
+that moment Locus describes the wrong directory, in two distinct ways.
 
 **The panel is wrong.** `useGitStatus`, `useGitDecorations`, `GraphView` and
 `FileTreePanel` all key off one string, `projects.real_path`, so the tree and
@@ -29,13 +29,13 @@ that would have followed it.
 the session's project root. That is ADR-0017 § 3's *"the one that matters"* — the
 layer that keeps a connected client from being a general-purpose file oracle. It
 is also, today, why an agent working in a worktree cannot open a single file in
-factorai: F20's session header shows the `Bridge` warning and every `openFile`
+Locus: F20's session header shows the `Bridge` warning and every `openFile`
 is refused. This is not a consequence of worktree support; it is a live bug that
 worktree support has to resolve rather than inherit.
 
 Two questions have to be answered before any of that can be built, and they pull
 in opposite directions. What is a worktree in the workspace model? And how much
-does the bridge get to reach, given that the agent will now be telling factorai
+does the bridge get to reach, given that the agent will now be telling Locus
 where to look?
 
 ## Decision
@@ -142,7 +142,7 @@ than a dialog would.
 
 **Positive.**
 
-- A live bug closes: an agent working in a worktree can open files in factorai,
+- A live bug closes: an agent working in a worktree can open files in Locus,
   instead of showing F20's `Bridge` warning on every attempt.
 - A second bug closes on the way past, independently correct: the PTY spawns
   with `sessionCwd ?? projectCwd`, so a session started in *any* subdirectory
@@ -182,6 +182,6 @@ than a dialog would.
   widened by § 2
 - [ADR-0013](./0013-preferences-storage-split.md) — why § 3 is SQLite
 - [ADR-0009](./0009-git2-for-repository-state.md) — untouched, see § 4
-- [ADR-0008](./0008-factorai-assigns-new-session-ids.md) — the resume/claim
+- [ADR-0008](./0008-locus-assigns-new-session-ids.md) — the resume/claim
   probe the spawn-cwd fix depends on
 - `specs/05-features.md` F21, `specs/roadmap/TODO.md` item 37

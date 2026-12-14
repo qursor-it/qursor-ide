@@ -27,7 +27,7 @@ Releases before 0.49.0 are on [GitHub](https://github.com/Nightbr/factorai/relea
 
 ## 0.52.0 — 2026-09-27
 
-macOS builds are now signed with a Developer ID and notarized: factorai opens on first launch with no right-click → Open or xattr step, and updates install without the App Management prompt. Because the signing identity changed, macOS asks for folder access and App Management one last time on this release. Allow them once and they stay allowed from here on.
+macOS builds are now signed with a Developer ID and notarized: Locus opens on first launch with no right-click → Open or xattr step, and updates install without the App Management prompt. Because the signing identity changed, macOS asks for folder access and App Management one last time on this release. Allow them once and they stay allowed from here on.
 
 ### Features
 

@@ -19,7 +19,7 @@ ADR-0004 forbade it, and named the cost in its own Consequences: *"We can't
 offer session 'cleanup' features (compaction, deletion). If needed later, do it
 explicitly behind a confirm dialog and write to new file paths (move-then-rename,
 not in-place edit)."* This is that "later". The rule being amended was written to
-stop factorai **corrupting** a transcript Claude Code is reading, and a delete
+stop Locus **corrupting** a transcript Claude Code is reading, and a delete
 the human asked for by name is not that failure mode.
 
 Three shapes were considered:
@@ -77,7 +77,7 @@ the two rows sit in different menus with different words.
 - Recoverable by the ordinary means, so the confirm dialog can say where the
   file went instead of "this cannot be undone" — a true sentence that makes the
   action less frightening than it reads.
-- Still no in-place write. If factorai is buggy the worst case is a file in the
+- Still no in-place write. If Locus is buggy the worst case is a file in the
   trash, not a corrupt session, which is the property ADR-0004 was protecting.
 
 **Negative.**
@@ -89,7 +89,7 @@ the two rows sit in different menus with different words.
   recoverable delete to a permanent one is precisely the surprise this decision
   exists to avoid.
 - `claude --resume` will not list the session afterwards, which is correct and
-  is also the first thing that is not undoable from inside factorai. Restoring
+  is also the first thing that is not undoable from inside Locus. Restoring
   from the trash restores it: the next scan re-indexes the file and the row
   comes back.
 - One more thing that can be true of a session id in the wild — a search hit or
@@ -101,6 +101,6 @@ the two rows sit in different menus with different words.
 
 - [ADR-0004 — `~/.claude/` is read-only ground truth](0004-claude-dir-is-read-only.md) (amended here)
 - [ADR-0005 — kill on quit is non-optional](0005-kill-on-quit-non-optional.md)
-- [ADR-0008 — factorai assigns new session ids](0008-factorai-assigns-new-session-ids.md)
+- [ADR-0008 — Locus assigns new session ids](0008-locus-assigns-new-session-ids.md)
 - [ADR-0011 — a project is a folder in the workspace](0011-a-project-is-a-folder-in-the-workspace.md)
 - `specs/05-features.md` F2 § "Deleting a session"

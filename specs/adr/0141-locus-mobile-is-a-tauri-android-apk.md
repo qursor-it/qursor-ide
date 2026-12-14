@@ -1,4 +1,4 @@
-# ADR-0141 — Locus is a Tauri 2 Android APK, signed by the owner
+# ADR-0141 — Locus Mobile is a Tauri 2 Android APK, signed by the owner
 
 **Status.** Accepted (2026-12-09). From the independent proposal in
 `docs/research/remote-runtime/22`, with the owner's answers and an independent
@@ -6,7 +6,7 @@ review. Follows ADR-0139.
 
 ## Context
 
-Locus is for the owner and their team only, never on a store, Android only for
+Locus Mobile is for the owner and their team only, never on a store, Android only for
 now. The repo is public. Every option shows xterm in a WebView, so the choice
 turns on reuse and on one Noise implementation.
 
@@ -20,7 +20,7 @@ turns on reuse and on one Noise implementation.
    Class 3 (strong) biometric: a **connection key** usable for a window after the
    check at opening, which signs each handshake; and a **per-use key** that
    needs the check for every signature, which opens the input lease and signs
-   confirmations. Enrolling a new fingerprint destroys both keys: Locus says so
+   confirmations. Enrolling a new fingerprint destroys both keys: Locus Mobile says so
    and the phone pairs again.
 3. **Push is FCM**, sent by each core with the owner's Firebase service account,
    kept in that host's vault (sender role only). The payload is encrypted to the
@@ -52,6 +52,6 @@ turns on reuse and on one Noise implementation.
 - The Firebase API key inside the APK is public; it is restricted to the app's
   package and signing certificate and to the Cloud Messaging and Firebase
   Installations APIs.
-- Losing the keystore means reinstalling Locus and pairing every phone again.
+- Losing the keystore means reinstalling Locus Mobile and pairing every phone again.
 - iOS later needs an Apple account, an APNs key in the vault and a Swift twin of
   the plugin.

@@ -7,7 +7,7 @@ ADR-0139.
 ## Context
 
 The owner wants reachability as close to Orca's as possible: direct on a LAN or a
-Tailscale network first, a relay later. The phone must not need a Qursor account,
+Tailscale network first, a relay later. The phone must not need an account,
 no bearer token may exist to steal, and no terminal API is exposed publicly
 (ADR-0131 §6).
 

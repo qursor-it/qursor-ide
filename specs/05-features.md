@@ -328,7 +328,7 @@ header is a **menu**: **Add Project…** opens the native directory picker, and
 **Import from Claude Code…** / **Import from Codex…** / **Import from OpenCode…** open the dialog below on
 that agent's store. All of them call `add_project` with a path; there is one
 concept in the data model and nothing special about an agent-derived project
-once it is in. Every agent factorai knows has its item whether or not it is
+once it is in. Every agent Locus knows has its item whether or not it is
 installed — an item that appears when a probe answers moves the menu under the
 cursor. One that is not installed is marked *not installed* and stays enabled:
 the dialog reads the store on disk, not the binary, and history outlives an
@@ -463,7 +463,7 @@ change whenever the indexer runs, and a stale count is worse than a join.
   that is merely bad rather than broken. What makes the warning necessary is
   that the failure is otherwise *silent*: `/mnt/<letter>` is a 9p share, inotify
   delivers nothing there, and a sidebar that simply stops updating reads as a
-  bug in factorai rather than a property of the filesystem.
+  bug in Locus rather than a property of the filesystem.
 
   It is `windows_filesystem` on `Project`, **computed per query** — the opposite
   choice from `missing` directly above, and for the opposite reason. This one
@@ -1152,7 +1152,7 @@ session view spawns `claude` for that id (F5) — resuming it if it has a
 transcript, claiming the id if it doesn't. There is no separate resume
 button.
 
-**New session** means factorai picks the id first. `start_session(projectId)`
+**New session** means Locus picks the id first. `start_session(projectId)`
 returns it, the UI navigates to
 `/projects/$projectId/sessions/$sessionId`, and the terminal mounts and
 spawns exactly as it does for an existing session. The id is real from t=0,
@@ -2162,7 +2162,7 @@ macOS and Linux CI. `scripts/qa/osc-probe.sh` re-checks the *CLI* — run it aft
 a Claude update, or on a platform we haven't tried, and read the OSC timeline it
 prints.
 
-**Why this is not platform-specific.** factorai pins `TERM=xterm-256color`
+**Why this is not platform-specific.** Locus pins `TERM=xterm-256color`
 itself, so Claude Code's view of its terminal is identical on macOS and Linux and
 never reflects the host OS. In the CLI, the title's glyphs are module constants
 selected by `isAnimating` with no platform branch, and the writer emits
@@ -2197,7 +2197,7 @@ Kept because each is a thing the next reader will otherwise investigate again.
   first-class state.
 - **Claude Code hooks.** `PermissionRequest`, `Notification` and `Stop` give
   typed events instead of English message text, and would work for sessions run
-  outside factorai. But hooks cannot be defined through `--settings`, so it means
+  outside Locus. But hooks cannot be defined through `--settings`, so it means
   writing into `~/.claude/settings.json` or a project's
   `.claude/settings.local.json`, plus an inbound IPC channel from hook process to
   app. Not worth it for three states the title already provides.
@@ -2632,7 +2632,7 @@ limits — its own feature, not a side effect of this one.
 
 **Behavior.** The right-hand panel's second tab lists what has changed in the
 active project's repository, and clicking a row opens the diff. Read-only about
-*git*: factorai shows you what the agent did, it does not stage, discard or
+*git*: Locus shows you what the agent did, it does not stage, discard or
 commit — the terminal beside it already does that better. See ADR-0009.
 
 **That is about the repository, not about the file.** Since 2026-09-09 the
@@ -2837,7 +2837,7 @@ also literally the same dialog: `RestartConfirm` is one component driven by
 `updaterStore`, so the About row's restart cannot become the door that forgets
 to ask.
 
-> Restart to update? Qursor IDE 0.2.0 is ready. Claude sessions pause and
+> Restart to update? Locus 0.2.0 is ready. Claude sessions pause and
 > resume when you return to their tab; shells and other agents stop. 2 sessions
 > are working and will be interrupted.
 >   [Later]   [Update now]
@@ -2856,7 +2856,7 @@ install fails the app stays open, says why in a toast, and
 `suspended.json`, so the sessions are back as Suspended tabs. A "Stop all"
 during an update is never undone.
 
-**Cadence.** On launch, then every 6 hours. factorai is meant to sit open for
+**Cadence.** On launch, then every 6 hours. Locus is meant to sit open for
 days beside running agents, so launch-only would rarely fire. One install per
 run: once a version is staged, further checks would re-download the same
 release.
@@ -3446,7 +3446,7 @@ working row and tabbed detail pane do not.
 gated on. Not built yet.
 
 **A viewer, not a git client, and that asymmetry is the whole reason it is
-tractable.** GitKraken was open beside factorai for exactly one purpose:
+tractable.** GitKraken was open beside Locus for exactly one purpose:
 *seeing* where the repository is — which branches exist, what is on them, how
 they diverged. Everything a git GUI is usually for — committing, rebasing,
 merging, resolving — the agent in the terminal below already does better. This
@@ -3816,7 +3816,7 @@ page limit does the work, not the ref count: a revwalk with forty pushed refs an
 a 300-commit limit costs what one pushed ref costs.
 
 **Remote-tracking refs are shown and labelled.** The staleness objection is real
-in general and does not apply here: the agents in factorai's own embedded
+in general and does not apply here: the agents in Locus's own embedded
 terminal run fetch, pull and push constantly, so `.git`'s remote refs are as
 fresh as this workflow makes them — fresher, in practice, than a git GUI polling
 on its own schedule. And "am I ahead of `origin/main`" is the most common form
@@ -3989,7 +3989,7 @@ revisited in a deferred milestone if/when an external user base appears
 
 **The question is "is an agent working", not "is a process alive"** —
 narrowed 2026-08-21, ADR-0020. Every live PTY still dies either way; what
-changed is when factorai stops to ask you about it. A window full of
+changed is when Locus stops to ask you about it. A window full of
 sessions that handed the turn back an hour ago has nothing in flight to
 lose, and a dialog that fires there is a keystroke rather than insurance
 — it trains you to dismiss without reading exactly the dialog you want
@@ -4005,7 +4005,7 @@ When the user closes the window:
 2. **`working_count() > 0`** — prevent the close and emit
    `app:quit-requested { liveCount, workingCount }`. The frontend opens a
    `Dialog` from `@locus/ui`:
-   > Quit factorai? An agent is working in 1 of 4 live sessions. Quitting
+   > Quit Locus? An agent is working in 1 of 4 live sessions. Quitting
    > terminates all 4 — work in progress is lost. This cannot be undone.
    >   [Cancel]   [Quit & kill sessions]
 
@@ -4027,7 +4027,7 @@ about. So if **`live_count() > 0`**, the guard still asks, with
 `app:quit-requested { liveCount, workingCount, stale: true }` and a sentence that
 does not claim how many are working:
 
-> Quit factorai? locus-core is not answering — 3 sessions may still be running.
+> Quit Locus? locus-core is not answering — 3 sessions may still be running.
 > Quitting terminates them — work in progress may be lost. This cannot be undone.
 
 With nothing live the close proceeds. The fresh case (items 2–4) is unchanged. The
@@ -4043,7 +4043,7 @@ a run writes only when it finishes. `Drop` on the service is the backstop.
 dialog when `core.counts` reports live **agent** sessions (`agents`), working or
 not, and it offers three buttons plus a checkbox:
 
-> Quit Qursor IDE? 2 agent sessions are still open. Leave them running in the
+> Quit Locus? 2 agent sessions are still open. Leave them running in the
 > background, or stop them all? Stop all also ends footer shells and SSH tabs,
 > and cannot be undone.
 >   [ ] Remember my choice   [Cancel]   [Leave them running]   [Stop all]
@@ -4063,7 +4063,7 @@ on live agent sessions too and says updating stops all sessions (button "Stop al
 & restart").
 
 With no window the core shows a **tray icon**, "N active · M suspended", with
-"Open Qursor IDE" and "Stop all and quit": a session left running always says so.
+"Open Locus" and "Stop all and quit": a session left running always says so.
 Reopening the app brings the tabs back with their screens, through a snapshot
 attach; adoption opens no tab (F22). A session suspended with the app closed
 resumes at focus.
@@ -4294,7 +4294,7 @@ the lifecycle are exercised end to end; `openFile` reaching the viewer from the
 agent's side has only been driven by unit tests. Record the CLI version with any
 future pass — this one was 2.1.235.
 
-**Behavior.** factorai presents itself to the `claude` CLI as an editor. The
+**Behavior.** Locus presents itself to the `claude` CLI as an editor. The
 agent asks us to show a file; it opens in the viewer (F7), at the line if the
 request carried one. That is the whole of the first slice, and it is
 deliberately the half that writes nothing.
@@ -4337,14 +4337,14 @@ advertised unconditionally because `tools/list` is fetched once at connect.
 registers this connection under the hardcoded key `ide` and hands the model only
 `executeCode` and `getDiagnostics` from it, so every tool above works for one
 reason: **the CLI calls them, not the model.** A tool meant for an agent goes on
-factorai's own MCP server instead — F22 § "Routines over MCP" and
+Locus's own MCP server instead — F22 § "Routines over MCP" and
 [ADR-0029](adr/0029-model-facing-tools-need-a-server-that-is-not-the-ide.md).
-`ideName: "factorai"` in our lockfile names a row in the `/ide` picker and
+`ideName: "locus"` in our lockfile names a row in the `/ide` picker and
 nothing more.
 
 **`setWorktree` writes, and to our own database rather than the working tree.**
 ADR-0017 § 6 put `openDiff` out of scope because it would be the first time
-factorai wrote to a *repository*; our own tables are a different boundary, and
+Locus wrote to a *repository*; our own tables are a different boundary, and
 what holds it is scope rather than the token — a path checked against the
 session's repository, which the client cannot address.
 
@@ -4456,7 +4456,7 @@ arrives in the agent's prompt box as `@path`, or `@path#L12-18` for a run of
 lines.
 
 The label says *agent*, not *Claude*, and that is the same rule the bridge's own
-badge follows: Claude is the only agent factorai drives today, but ADR-0011
+badge follows: Claude is the only agent Locus drives today, but ADR-0011
 already generalised "an agent's store" past it and `00-overview.md` puts agents
 at the centre rather than one vendor. A control named after today's
 implementation is a rename waiting to happen.
@@ -4548,7 +4548,7 @@ two decisions that constrain everything below — what a worktree *is*, and what
 the bridge is allowed to reach.
 
 **The problem, stated as it actually appears.** An agent asked to work on two
-things at once reaches for `git worktree add`, and from that moment factorai is
+things at once reaches for `git worktree add`, and from that moment Locus is
 describing the wrong directory. The tree, the Changes tab, the graph's working
 row and the tree's decorations all key off one string — the project's
 `realPath` — so the panel confidently shows a clean checkout while the agent
@@ -4560,10 +4560,10 @@ than a session of the one you did.
 
 **Agent-driven first, and that is the design rather than an economy.** The agent
 creates the worktree — it is one command, in a terminal, and `05-features.md`
-F18 and ADR-0009 have already settled that factorai does not do git's writing
+F18 and ADR-0009 have already settled that Locus does not do git's writing
 for it — with one exception, F31 P4: the PRs tab may add a worktree for a pull
 request ([ADR-0079](adr/0079-checking-out-a-pull-request-writes-a-new-worktree-and-nothing-else.md)).
-What factorai owes the agent is to *follow*. So the mechanism is the agent
+What Locus owes the agent is to *follow*. So the mechanism is the agent
 saying where it went and the app moving, not a picker the human is expected to
 keep in sync with a process they are supervising rather than driving.
 
@@ -4585,13 +4585,13 @@ under someone who has already built a workflow out of the workaround.
 
 **This section was called "why there are only two", and the heading is the
 record of what this feature has cost.** Five shapes of "the agent moved and
-factorai did not" have reached a user, each one defeating every signal that
+Locus did not" have reached a user, each one defeating every signal that
 existed when it arrived; the two the design started with are the first two
 below. The pattern is worth stating plainly for whoever meets the sixth: every
 signal so far has been *correct* and about the wrong place, so the question to
 ask a new one is not "is this true" but "what is it evidence of".
 
-The bridge (F20) is the **only** channel an agent has into factorai, so it is
+The bridge (F20) is the **only** channel an agent has into Locus, so it is
 where following has to happen. `at_mentioned` runs the other way — human to
 agent — and is not a signal.
 
@@ -4888,7 +4888,7 @@ way, which is precisely the "shows what a reload disagrees with" split the
 write-then-emit ordering exists to prevent.
 
 The constraint was the design error, not the ordering: this table is a record of
-what the agent said, keyed by an id factorai minted (ADR-0008), and making its
+what the agent said, keyed by an id Locus minted (ADR-0008), and making its
 lifetime depend on the scan noticing a transcript is the mistake ADR-0011 was
 written to correct, one level down. Cleanup moved to `reap_deleted`, which is
 where sessions are actually deleted and which already exempts live ones — the
@@ -4990,7 +4990,7 @@ they share, and one of them overflowed the menu rather than ellipsing inside it
 The revert stays the separated last item.
 
 **The tree names the checkout beside its root folder**, `text-xs`, and **only
-when it is not the project's own**. So the root row reads `factorai · ⧉
+when it is not the project's own**. So the root row reads `Locus · ⧉
 feature-x`: what the project is called, and which of its checkouts you are
 looking at.
 
@@ -5043,7 +5043,7 @@ says why — a checkout you cannot see is one you cannot reason about.
   started in. Pushing a notification was rejected for now: `claude` ignores
   notifications it does not know, so it would be an unverifiable write to the
   wire.
-- **Creating, removing or pruning a worktree from factorai.** ADR-0009 stands.
+- **Creating, removing or pruning a worktree from Locus.** ADR-0009 stands.
   The agent does this in one line, in the terminal below.
 - **New sessions starting in the shown checkout.** A separate decision, and it
   interacts with `start_session`'s live-session reuse (ADR-0008) rather than
@@ -5098,12 +5098,12 @@ holding what an agent may do to a schedule. Sequencing and the slices are roadma
 item 42.
 
 **A Routine is a per-project object: a name, a schedule, a prompt, an enable
-switch, and a catch-up window.** When it comes due, factorai starts an agent
+switch, and a catch-up window.** When it comes due, Locus starts an agent
 session in that project with the prompt as its first message — **and does not
 open a tab**. What it produces is an ordinary session: indexed, resumable,
 searchable, in the sidebar, and tabbed the moment a human opens it.
 
-**It runs only while factorai is open.** No daemon, no launch agent, no systemd
+**It runs only while Locus is open.** No daemon, no launch agent, no systemd
 unit. This is a real limit and it is stated as behaviour rather than buried as a
 caveat: a routine due at 03:00 on a closed laptop runs when you next open the
 app, if its catch-up window still covers it, and otherwise does not run at all.
@@ -5322,7 +5322,7 @@ shipped, answered every call correctly over the bridge's socket, and was invisib
 to every agent — because the CLI registers whatever it discovers in
 `~/.claude/ide/` under the hardcoded key `ide` and then offers the model only two
 of that server's tools. F20's tools work because the *CLI* calls them; none of
-them was ever model-facing. So factorai runs a second MCP server under its own
+them was ever model-facing. So Locus runs a second MCP server under its own
 name, handed to each session at spawn, and that is what these four live on. Full
 reasoning and the evidence are in ADR-0029.
 
@@ -5377,20 +5377,20 @@ day's reminders"*, a session reached for Claude Code's built-in **`schedule`**
 skill — cloud agents, whose own description carries the words *routine*, *cron*
 and *schedule* — interviewed the human for a turn, and failed with an HTTP 403
 because the vault was a private repository Claude's cloud cannot read. It found
-`createRoutine` only when the human typed *"on factorai"*.
+`createRoutine` only when the human typed *"on Locus"*.
 
-Nothing had told that session it was **running inside factorai**. Three things do
+Nothing had told that session it was **running inside Locus**. Three things do
 now, and none of them is decoration:
 
 - **The server introduces itself.** MCP's `initialize` carries an `instructions`
-  field, which Claude Code injects into the conversation as `## factorai`. Ours
+  field, which Claude Code injects into the conversation as `## locus`. Ours
   says where the session is running — the project's folder, which it can check
   against its own `pwd` — and that scheduling recurring work here means
-  `createRoutine` rather than a cloud routine, because a factorai routine needs
+  `createRoutine` rather than a cloud routine, because a Locus routine needs
   nothing pushed to a remote and no repository access granted to anyone. It also
-  states the limit in the same breath: **it runs only while factorai is open.**
+  states the limit in the same breath: **it runs only while Locus is open.**
   That sentence is a property of the tool, not a hedge — a session that scheduled
-  something without knowing it would be promising work factorai cannot do.
+  something without knowing it would be promising work Locus cannot do.
 - **`createRoutine` is always loaded**, so it exists at the moment somebody says
   "create a routine" rather than being something a model must first think to go
   looking for. Only that one: it is the tool that has to be there unprompted, and
@@ -5406,10 +5406,10 @@ here destroys anything.
 hands the binary the same `--mcp-config` a session gets, asks it in English to
 schedule something, and looks in the database. It is `#[ignore]` because it costs
 a model turn, and it exists because its absence is precisely what let the first
-version of this slice ship broken: every other test proves factorai's half, and
-factorai's half was never the part that was wrong.
+version of this slice ship broken: every other test proves Locus's half, and
+Locus's half was never the part that was wrong.
 
-A second one asks in the user's own words **without naming factorai**, and fails
+A second one asks in the user's own words **without naming Locus**, and fails
 if the model reaches for a cloud routine instead. That is the only assertion that
 could have caught the discoverability failure above — everything else in the
 suite passed while it was live.
@@ -5635,7 +5635,7 @@ label.
 - **The environment is `child_env`'s**, exactly as an agent's is — the
   login-shell `PATH`, the AppImage strip, `TERM=xterm-256color`.
 - **No IDE bridge and no agent tool server.** Both exist to let an *agent* reach
-  back into factorai and there is no model in a shell to hand a tool to. It also
+  back into Locus and there is no model in a shell to hand a tool to. It also
   keeps `CLAUDE_CODE_SSE_PORT` out of the shell's environment, so a `claude` the
   user starts by hand in that shell is not silently bound to the project it was
   typed in.
@@ -5881,7 +5881,7 @@ non-persisted map keyed by chip.
 `CLAUDE_CONFIG_DIR` on one spawned child. That variable is the CLI's own
 isolation boundary — credentials, `settings.json`, `projects/`, `ide/`, hooks
 and MCP config all resolve under it — so a profile is a complete separate
-identity that factorai never holds a token for.
+identity that Locus never holds a token for.
 [ADR-0036](adr/0036-a-profile-is-a-config-directory-passed-per-spawn.md)
 is the contract this section implements, including why holding credentials was
 rejected rather than deferred.
@@ -5937,12 +5937,12 @@ default profile demanded a fresh login while the account sat in
 `$HOME/.claude.json` untouched. So a spawn compares the resolved directory
 against the ambient one and, when they match, **removes** the variable —
 `env_remove` rather than "skip the call", because what we inherited is not
-necessarily empty and a value leaking in from whatever launched factorai would
+necessarily empty and a value leaking in from whatever launched Locus would
 hand the session a foreign identity in silence.
 
 The ambient directory is `claude_dir()`, which reads `CLAUDE_CONFIG_DIR` first
 and `CLAUDE_HOME` after it. The CLI's own variable comes first because if it is
-exported in the environment factorai was launched from, that *is* this machine's
+exported in the environment Locus was launched from, that *is* this machine's
 config directory — reading `~/.claude` instead would index one store while every
 session used another.
 
@@ -5981,7 +5981,7 @@ not yet real" for a directory already made on disk. So it holds nothing in
 `SettingsValues`, can never be dirty, and never shows a nav dot.
 
 **Creating one** takes a name and a directory pre-filled as
-`~/.factorai/profiles/<slug>`, with a native picker beside it. The suggestion
+`~/.locus/profiles/<slug>`, with a native picker beside it. The suggestion
 stops following the name once the field is edited by hand. The directory is
 created and **left empty**: the CLI populates it on first run and asks the user
 to log in, which is the only place authentication happens. Refused: a path
@@ -6197,7 +6197,7 @@ git object is not.**
   to end — one surface further in.
 - **Why not the index.** Writing it means a Rust command that mutates the git
   index and a second write boundary beside `write_file`, which ADR-0039 drew
-  narrowly on purpose. VS Code does it; factorai does not, yet, and the pane
+  narrowly on purpose. VS Code does it; Locus does not, yet, and the pane
   says so rather than looking broken.
 - **The left side is never editable**, in any mode. Monaco's `originalEditable`
   stays off.
@@ -6334,7 +6334,7 @@ back: the file reopens on the next launch, in the same tab, with your edit gone.
   being asked about, and it is chosen deliberately: the alternative is a stale
   buffer that can overwrite everything an agent did while the app was closed. The
   window is narrow — a draft is only ever dropped for a file that changed while
-  factorai was not running, since a change while it *is* running goes through the
+  Locus was not running, since a change while it *is* running goes through the
   conflict banner above.
 - **A draft equal to disk is not a draft.** Typing a character and deleting it
   leaves no row.
@@ -6401,7 +6401,7 @@ would see disk disagreeing with the new baseline, decide the file had changed
 under the editor, and put the pre-save text back. `write_claude_md` is dropped from `03-backend-rust.md`
 before it is built — one write path means one place for the atomic write, the
 permission preservation and the symlink resolution to live. ADR-0039 states the
-boundary the command sits on: factorai writes **project** files, and never an
+boundary the command sits on: Locus writes **project** files, and never an
 agent's own store.
 
 **Edge cases.**
@@ -6450,9 +6450,9 @@ subsystems would each persist it given the chance:
 Decrypt reads to memory and encrypt feeds plaintext to `sops` on **stdin**, so
 no temp file holds a secret at any point. The atomic-rename dance in
 `services::files::write_file` is for the *ciphertext*, which is the only thing
-factorai writes.
+Locus writes.
 
-**Key material is the user's, and factorai holds none of it.**
+**Key material is the user's, and Locus holds none of it.**
 `SOPS_AGE_KEY_FILE`, the GPG agent, AWS / GCP / Azure credentials — all of it is
 whatever the child process inherits. No key is read, none is cached, and no
 passphrase is ever prompted for by us.
@@ -6850,23 +6850,21 @@ thing they both say.
 
 A centred header, then rows.
 
-> `factorai` — the 64px full-colour mark over `BrandWordmark` at `text-lg`
+> `locus` — the 64px full-colour mark over `BrandWordmark` at `text-lg`
 > **IDE is dead. Long live the ADE.**
 > Agentic Development Environment (ADE) for the AI era
 
-- **The mark is the full-colour one** — the dark housing and amber F that the
-  dock shows — not the one-colour cut the header uses. `09-branding.md` B8 says
-  the full-colour variant was written, deleted for want of a caller, and comes
-  back when a second surface actually wants one. This is that surface: an About
-  panel showing a mark the OS never displays would be showing the wrong mark.
+- **The mark is the full-colour one** — the one the dock shows. `09-branding.md`
+  B8 names it `BrandIcon`. An About panel showing a mark the OS never displays
+  would be showing the wrong mark.
 - **`text-lg` is Empty Hero's step**, which `DESIGN.md` already documents as the
   centred-block exception to the two-size rule. No third size is invented here.
 - **Both strings, in B10's order.** The README hook carries the line, because
   this surface is read by a human; the tagline sits under it in 12px, because
   someone opening About for the first time should also get the plain sentence.
   B10 says not to unify them, and this is the one place both appear.
-- **The name is never spelled out.** `BrandWordmark`, per B8 — `factor` plus an
-  amber `ai`. A typed "Factorai" would be a second spelling of the product's
+- **The name is never spelled out.** `BrandWordmark`, per B8 — one text node,
+  `Locus`. A typed "Locus" would be a second spelling of the product's
   name inside the product.
 
 Then, as ordinary `SettingRow`-shaped rows:
@@ -6887,7 +6885,7 @@ somebody looks straight after switching. An alpha build set to stable says so in
 the row's description — *moves to stable with the next stable release; nothing
 downgrades* — so the switch does not read as one that did nothing.
 
-**Clicking the version line copies the build line** — `factorai 0.3.0 (a6ac769),
+**Clicking the version line copies the build line** — `Locus 0.3.0 (a6ac769),
 built 2026-09-16` — and the row says `Copied` for a moment. No separate button:
 the line *is* the control, which is the same bargain the graph's SHA chip makes.
 **No platform API.** Adding `@tauri-apps/plugin-os` for an OS name and arch was
@@ -6918,7 +6916,7 @@ a file rather than three more Vite defines.
   build. Vite copies `public/` into `dist/`; Tauri serves `dist/` out of the
   bundle. Gitignored, like `public/pdfjs/`.
 - **Contributors are fetched once, in CI**, from
-  `/repos/Nightbr/factorai/contributors` with the workflow's own token, sorted
+  `/repos/qursor-it/locus/contributors` with the workflow's own token, sorted
   by commits descending, with `type: Bot` and the repository author removed —
   the licence line already names him, and a list repeating him is a duplicate.
   The app itself never talks to github.com.
@@ -6975,11 +6973,11 @@ of a static file plus the existing `openExternally` and `copyText` helpers.
 
 ## F30 — Agents: Codex CLI behind one seam
 
-**Roadmap item 38 (#31), specified 2026-09-22.** factorai runs one CLI. This feature
+**Roadmap item 38 (#31), specified 2026-09-22.** Locus runs one CLI. This feature
 makes it run two — Claude Code and Codex CLI — and settles the seam the third
 and fourth will land on. Three ADRs carry the decisions:
 [ADR-0060](adr/0060-an-agent-is-four-capabilities-each-of-which-may-be-absent.md)
-(what an agent *is* to factorai),
+(what an agent *is* to Locus),
 [ADR-0061](adr/0061-a-project-runs-one-profile-and-that-profile-names-its-agent.md)
 (which agent a project runs) and
 [ADR-0062](adr/0062-a-session-id-the-agent-mints-is-adopted-from-its-title.md)
@@ -6999,7 +6997,7 @@ is still **[unverified]** is named as such.
 ### What the human sees
 
 - **Settings → Agents** replaces the Claude section. One card per agent
-  factorai knows — Claude Code, Codex — each with the detected binary and
+  Locus knows — Claude Code, Codex — each with the detected binary and
   version, the override field, and the same validate-on-blur / Save-re-checks
   rules the Claude section had (§ F11). **Binaries only**: which agent a
   project runs is a property of its profile, and lives with the profiles.
@@ -7033,7 +7031,7 @@ is still **[unverified]** is named as such.
 - **A Codex session's status dot** is green while Codex is working or
   thinking, amber when it is ready for input or asking for an approval, and a
   **hollow grey `status-unknown`** when the title has said nothing — a live PTY
-  whose state factorai does not know. Never green by default.
+  whose state Locus does not know. Never green by default.
 - **Routines can run Codex.** A routine inherits its project's agent; the
   form offers the other installed agents in a select, default *Project's
   agent*.
@@ -7126,14 +7124,14 @@ Codex never raises its own "different directory" prompt [source:
   into the store and needs its own ADR before it ships.
 - **`--strict-mcp-config` has no Codex equivalent and none is wanted**: `-c`
   merges over the user's `config.toml`, so their own servers survive.
-- **factorai owns the title of a Codex session it runs.** `tui.terminal_title`
+- **Locus owns the title of a Codex session it runs.** `tui.terminal_title`
   is forced because both the status dot and the id adoption read it; a user's
-  own setting would have gone to a terminal tab factorai is drawing anyway. The
+  own setting would have gone to a terminal tab Locus is drawing anyway. The
   Agents card says so in one line.
 - **No policy flags.** `--sandbox`, `--ask-for-approval`, `--full-auto` are
   never passed. Codex's own `config.toml` — the user's, in the profile's
   directory — owns what the agent may do, exactly as Claude's settings own
-  Claude's. factorai is not a place a sandbox gets loosened.
+  Claude's. Locus is not a place a sandbox gets loosened.
 - **No `--cd`, no `--worktree`.** The PTY's cwd is the project or the checkout
   (F21), as for Claude. Codex's managed worktrees are a different feature from
   ours and are not used.
@@ -7145,10 +7143,10 @@ Codex never raises its own "different directory" prompt [source:
 in `tui/`], so closing the PTY kills it; its shell children carry
 `PR_SET_PDEATHSIG` on Linux [source: `core/src/spawn.rs`] and its stdio MCP
 servers are killed on drop but **not** on an abrupt parent death
-[unverified for the codex wrapper]. factorai already kills the process group,
+[unverified for the codex wrapper]. Locus already kills the process group,
 not the pid (ADR-0005), which covers both. The one thing to check in the first
 slice: `codex agents` mentions a *shared local app-server daemon*; if a Codex
-session ever starts one, it outlives the session by design and factorai must
+session ever starts one, it outlives the session by design and Locus must
 not be the thing that started it. Kill-on-quit is measured against `ps` after
 the first fixture session, not assumed.
 
@@ -7280,7 +7278,7 @@ A rollout line is `{"timestamp": "…", "ordinal": n?, "type": "<kind>",
   `{"id","thread_name","updated_at"}`, newest line wins [source:
   `rollout/src/session_index.rs`] — names the thread: **[checked]** the fixture
   has Codex's auto-title there (`Reply with pong`). An index entry is not
-  guaranteed: factorai-launched Codex 0.155.1 sessions observed later on
+  guaranteed: locus-launched Codex 0.155.1 sessions observed later on
   2026-09-22 had none after multiple turns, and their `state_5.sqlite`
   `threads.title` matched `first_user_message`, so it offered no better
   generated title. `derived` from
@@ -7333,7 +7331,7 @@ for `?settings=agents` so existing links do not fall back to the first section.
   and `validate_agent_binary(agent, path)` replace the two Claude-named
   commands; the Claude names stay as thin aliases for one release.
 - **An agent that is not found** keeps its card, greyed, with the override
-  field live — pointing factorai at a binary the probe missed is the reason the
+  field live — pointing Locus at a binary the probe missed is the reason the
   field exists. Its profiles stay listed in Profiles with *agent not found*
   beside them.
 - **Running sessions are unaffected**, said on every card as F11 said it once.
@@ -7386,7 +7384,7 @@ exactly as the bridge's are.
 
 **`openFile` — no.** Claude's CLI calls it when Claude reads a file; nothing in
 Codex fires on a read. Two substitutes are recorded in roadmap item 38 (#31) and not
-built: an `openFile` tool on factorai's own MCP server (a model decision, not a
+built: an `openFile` tool on Locus's own MCP server (a model decision, not a
 follow), and tailing the session's rollout for `custom_tool_call` paths (a
 follow, about a second late). The `/ide` status badge stays Claude-only.
 
@@ -7395,12 +7393,12 @@ follow, about a second late). The `/ide` status badge stays Claude-only.
 - **Two agents, one folder.** A folder with Claude transcripts and Codex
   rollouts is one project (ADR-0011) with two `discovered_projects` rows, one
   per (profile, agent); its sessions interleave by time in the project view.
-- **A Codex session opened in a terminal outside factorai while its tab is
+- **A Codex session opened in a terminal outside Locus while its tab is
   live.** Codex's writer lock makes the outsider read-only [source:
-  `rollout/src/writer_lock.rs`]; nothing for factorai to do. The reverse —
-  factorai resuming a session open elsewhere — is Codex printing *This thread
-  is open elsewhere*; factorai's own live-session guard already focuses the
-  tab instead of spawning when the session is live *in factorai*.
+  `rollout/src/writer_lock.rs`]; nothing for Locus to do. The reverse —
+  Locus resuming a session open elsewhere — is Codex printing *This thread
+  is open elsewhere*; Locus's own live-session guard already focuses the
+  tab instead of spawning when the session is live *in Locus*.
 - **`--session-id` shape check on the wrong agent.** `session_flag` is
   Claude's `Spawn` and unreachable for Codex; a test asserts the Codex argv
   never contains `--session-id` or `--resume`.
@@ -7413,7 +7411,7 @@ follow, about a second late). The `/ide` status badge stays Claude-only.
   start** (not logged in). The PTY shows Codex's login flow; the directory
   stays, empty but for what Codex wrote. Not an error state.
 - **The user's `config.toml` sets `tui.terminal_title = null`.** Overridden by
-  `-c` for sessions factorai runs; their own terminal keeps their setting.
+  `-c` for sessions Locus runs; their own terminal keeps their setting.
 
 ### Backend
 
@@ -7437,9 +7435,9 @@ OpenCode's normal login. Other profiles use their directory as the root for
 OpenCode data and configuration.
 
 OpenCode starts in the same PTY as the other agents and receives the first
-message through its prompt argument. Qursor registers its per-session MCP
+message through its prompt argument. Locus registers its per-session MCP
 server through OpenCode's inline configuration and scopes it to the running
-session and project. Qursor reads OpenCode's SQLite session metadata for
+session and project. Locus reads OpenCode's SQLite session metadata for
 workspace projects, including sessions already stored on disk. An OpenCode
 folder with no exact project or checkout match attaches to its closest open
 project or checkout ancestor. Use **Import from OpenCode…** to add other folders.
@@ -7448,7 +7446,7 @@ shows the persisted title and opens the same OpenCode session and profile
 after a restart. Fresh terminals adopt the ID reported by their own OpenCode
 process. OpenCode keeps the transcript and manages its deletion.
 
-**Status.** OpenCode writes no terminal title Qursor can classify, so every
+**Status.** OpenCode writes no terminal title Locus can classify, so every
 OpenCode PTY gets a per-session plugin that reports the root session's state
 beside the id signal (ADR-0129). The core reads it in the PTY flusher:
 `busy`/`retry` is `working`, `idle` is `waiting_input`; until the plugin has
@@ -7611,7 +7609,7 @@ names the fix:
 
 - `notInstalled`: "Install GitHub CLI", the command (`winget install GitHub.cli`
   on Windows, `brew install gh` on macOS, none on Linux) with a copy button, and
-  "Then restart Qursor IDE".
+  "Then restart Locus".
 - `notAuthenticated`: "Run `gh auth login`" with the command and a copy button,
   and **Retry**, which calls `gh_status` with `refresh: true`.
 - `notRepository`, `noOrigin`, `notGitHub`, `unreachable`, `tooOld`: a short
@@ -7794,7 +7792,7 @@ pinned to it (F21); "Review with agent" already prefers that worktree (P2).
 - **What is written.** The main checkout, its index and HEAD, and every other
   worktree are never touched; the app runs no `checkout`, `switch`, `reset`,
   `stash` or `push` and never forces. What changes is one worktree, at most one
-  branch `pr/<n>`, and the objects fetched. F21's "factorai does not do git's
+  branch `pr/<n>`, and the objects fetched. F21's "Locus does not do git's
   writing for it" has this one exception.
 
 ### Backend
@@ -8401,7 +8399,7 @@ in a widget beside the system tray. Colour is the only alert: neutral below
 
 | Agent | Source | When | Notes |
 |---|---|---|---|
-| Claude | the `statusLine` JSON, through a status line factorai injects with `--settings` | while a Claude session in factorai is talking | runs the user's own `statusLine` and prints its output; off with `usage.statusline` |
+| Claude | the `statusLine` JSON, through a status line Locus injects with `--settings` | while a Claude session in Locus is talking | runs the user's own `statusLine` and prints its output; off with `usage.statusline` |
 | Claude | `GET api.anthropic.com/api/oauth/usage` | every ≥ 5 min per profile, opt-in | reads `.credentials.json` read-only, never refreshes; honours `Retry-After` |
 | Codex | the newest `token_count` with limits in the rollouts | every poll | classified by window length, not by slot |
 | Codex | `codex app-server`, `account/rateLimits/read` | at startup, then every 5 min, if `codex` is found | per profile `CODEX_HOME`, read-only, 15 s timeout |
@@ -8448,12 +8446,12 @@ bar, weekly %, weekly countdown show; which agents, in which order, each with
 its default or a chosen profile; one row per agent or one row for all; `C`/`X` or
 `Claude`/`Codex`; text size 8–20 px, clamped to the taskbar's height; theme auto,
 light or dark; background opacity; normal, warn and critical colours; and the
-click action (bring factorai forward, also open the status bar's details, or
+click action (bring Locus forward, also open the status bar's details, or
 nothing).
 The countdowns are the same text colour at 70% of the row's alpha, and tick down
 on the widget's 60 s timer.
-A click does what the configuration says (by default, brings factorai's window
-to the front). It exists only while factorai
+A click does what the configuration says (by default, brings Locus's window
+to the front). It exists only while Locus
 runs; it comes back by itself after Explorer restarts (`TaskbarCreated`).
 
 When it cannot sit in the taskbar — no `Shell_TrayWnd`, `SetParent` or the
@@ -8483,13 +8481,13 @@ a reset drops its `· resets in …`) / `Codex 5h 18% · wk 16%` in the tooltip.
 
 macOS and Linux taskbar or menu-bar widgets, secondary monitors' taskbars, a
 widget floating outside the taskbar, a right-click menu on the widget,
-anything while factorai is closed, notifications or sounds near a limit, and
+anything while Locus is closed, notifications or sounds near a limit, and
 daily or per-block cost reports.
 
 ### Limits over MCP (F50)
 
 `getUsageLimits({ agent? })` returns available plan windows for the profiles
-Qursor resolves for the current project. Without an agent filter, it returns
+Locus resolves for the current project. Without an agent filter, it returns
 one entry per registered agent. Entries report available, stale, or
 unavailable and include the last observation time when known.
 
@@ -9114,7 +9112,7 @@ The path is the project root's copy, so a session that moved into a worktree
 still edits the file the board watches. The agent edits the file with its own
 tools; the watch brings the result onto the board.
 
-**Agent tools (ADR-0104).** The session's `factorai` MCP server, which Claude
+**Agent tools (ADR-0104).** The session's `locus` MCP server, which Claude
 and Codex sessions both get, also offers four canvas tools, so the agent does not
 reread or rewrite a big file. `canvasOutline({ path? })` returns the counts, the
 sections and the file's `revision` (sha256). A section is a group; a node
@@ -9360,7 +9358,7 @@ with the app.
 
 A server's form has **Sessions: Keep running in tmux when the connection drops
 or the app quits** (library logins only). Its tabs open in
-`tmux new-session -A -s qursor-<tab>` when the server has tmux, otherwise a
+`tmux new-session -A -s locus-<tab>` when the server has tmux, otherwise a
 plain login shell. Quitting, Disconnect or a dropped connection leave the tmux
 session; the tab reattaches on its next login, with its scrollback and state.
 Closing the tab (× or middle click), or deleting the server, kills its session.
@@ -9376,8 +9374,8 @@ A server that is a host (F51) does not use tmux.
 
 **Decision.** ADR-0114.
 
-Every agent session Qursor starts (Claude and Codex) has an MCP tool
-`startSession({ prompt })` on the `factorai` server. The agent first asks the
+Every agent session Locus starts (Claude and Codex) has an MCP tool
+`startSession({ prompt })` on the `locus` server. The agent first asks the
 human in chat whether to pass the work on, and writes a self-contained brief:
 the new session has no memory of the caller.
 
@@ -9397,9 +9395,9 @@ changes; the renderer re-reads `list_delegations`.
 ### Delegation to another agent
 
 A session can pass `agent` to `startSession` to request a delegated session.
-Qursor binds the caller, project and start folder at the MCP endpoint. It
+Locus binds the caller, project and start folder at the MCP endpoint. It
 returns a delegation id. By default the user reviews the target, folder and
-brief in a Qursor dialog. With **Ask before starting a delegated session**
+brief in a Locus dialog. With **Ask before starting a delegated session**
 off in Settings → Confirmations, explicit-agent requests start immediately in
 the background. The setting applies app-wide to new requests. A request can
 only start while its parent session is live. Unstarted requests expire after
@@ -9412,7 +9410,7 @@ action. Its parent reads the state with `getDelegation({ id })`. A finished
 state (completed with its summary, ended, declined or failed) is returned
 once and then forgotten. An unread result also goes when the parent exits or
 ten minutes after the delegation finished. A delegated session cannot start
-further Qursor sessions. If it exits before reporting, the parent sees an
+further Locus sessions. If it exits before reporting, the parent sees an
 ended delegation. A session can hold eight live delegations at once.
 
 **What the human sees.** The approval dialog names the session that asked,
@@ -9426,7 +9424,7 @@ the brief and the way back to its parent.
 
 **Delegates are disposable** ([ADR-0125](adr/0125-delegates-are-disposable.md)).
 A delegation that finishes leaves the strip and the sidebar. After
-`completeDelegation` Qursor stops the child's PTY. Its tab then closes and a
+`completeDelegation` Locus stops the child's PTY. Its tab then closes and a
 view of it moves to the parent.
 
 **No delegate outlives its parent or the run**
@@ -9446,7 +9444,7 @@ delegations, and the child sessions retired this run.
 
 **Decision.** ADR-0132 (after ADR-0131).
 
-A server's form has a second **Sessions** box: **Run tabs on the server's Qursor
+A server's form has a second **Sessions** box: **Run tabs on the server's Locus
 core (installed with scripts/server/install.sh)**, for library logins only. It
 turns the tmux box off: the core keeps the shells itself. The flag is
 `servers.core_host` (migration 9009) and `coreHost` in a `.server` file.
@@ -9489,7 +9487,7 @@ A host's menu also has **New agent session…** and **Sessions on this server…
   folder row puts its path in the field and lists it; `..` goes up.
 - The agent uses its normal folder on the server (`~/.claude`, `~/.codex`). The
   first time, the human logs in inside the terminal with the agent's own
-  prompt; Qursor never reads or copies those files. A missing CLI is the
+  prompt; Locus never reads or copies those files. A missing CLI is the
   spawn's error, shown in the tab.
 - **Closing an agent tab leaves the agent running on the server.** **End
   session** in the tab's header stops it, after a confirmation.
@@ -9528,17 +9526,17 @@ A dropped connection is retried with backoff.
 is the login directory), `terminal.kill`, `project.add`, `project.list`, `session.start`,
 `terminal.spawn`. On the local core: `host.connect`, `sftp.list`.
 
-## F52 — Locus: a phone that controls a host
+## F52 — Locus Mobile: a phone that controls a host
 
 **Decision.** ADR-0139, ADR-0140, ADR-0141, ADR-0145. Files and git are v2.
 
-Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
+Locus Mobile is an Android app (APK, sideloaded) that connects to a host's core (F51).
 
 - **Pairing.** On the desktop, a host's menu has **Pair a phone…**. It asks for a
   preset and whether the device is the owner's or a teammate's ("Full control"
   for the owner's, "Watch and answer" for a teammate's; typing for a teammate is
   a separate box with a warning that it runs as the owner's user). It shows a
-  QR code, valid once, for 10 minutes, until the dialog closes. When Locus scans
+  QR code, valid once, for 10 minutes, until the dialog closes. When Locus Mobile scans
   it, the dialog shows the device's name and key fingerprint and **Allow**.
 - **Phones…** on a host lists each device, its scopes, last use and audit log,
   with **Revoke**. **Revoke everywhere** reaches every host now connected and
@@ -9548,7 +9546,7 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
   their interface; a Tailscale interface is suggested first, then a private
   one) or a typed one. On loopback, the human gives the `tailscale serve` URL
   the phone uses; the QR never carries a loopback endpoint.
-- **Opening Locus** asks for a strong biometric (fingerprint, or a face unlock
+- **Opening Locus Mobile** asks for a strong biometric (fingerprint, or a face unlock
   of Class 3; ADR-0149). It then lists the paired hosts, their sessions and the agents
   waiting for an answer, and opens the input lease (10 minutes, extended by
   activity, 60 at most; it ends after 60 s disconnected).
@@ -9578,7 +9576,7 @@ Locus is an Android app (APK, sideloaded) that connects to a host's core (F51).
   the biometric (ADR-0149).
 - **Notifications** come when an agent waits for an answer or ends, collapsed per
   terminal, with no text on the lock screen. A tap opens that terminal.
-- Locus never shows the vault, server settings, policies or other phones.
+- Locus Mobile never shows the vault, server settings, policies or other phones.
 
 **Pairing rules (ADR-0142, ADR-0143).** Only the desktop (the app or a window)
 may open the listener and
@@ -9586,7 +9584,7 @@ pair; only the window that showed the code may allow or cancel it; every desktop
 connected is told when a phone pairs. The name a phone gives has no control or
 bidi characters, at most 64 characters. A window has at most 8 open codes. An
 offer cannot give scopes above the host's cap. Closing the listener ends every
-code and every phone on it. Locus shows its own key fingerprint while it waits,
+code and every phone on it. Locus Mobile shows its own key fingerprint while it waits,
 so the human can compare it with the desk's. The desktop keeps its own list of
 the phones it allowed and marks any other as "Paired without this desktop". The list
 is this desktop's own (local storage, by server, each phone by id and key
@@ -9698,11 +9696,11 @@ The old session is not changed and can be resumed as before.
   session too, F21), else the project.
 - **Marker.** A strip above the new session says "Continued from <Agent> ·
   Back to <title>", with a link. Its title is "Continued from <Agent>: <title>"
-  where Qursor titles it from the first message (Claude Code, and Codex, whose
+  where Locus titles it from the first message (Claude Code, and Codex, whose
   automatic name from the handoff is ignored; a name the user gives wins,
   ADR-0154); OpenCode may title it itself.
 - **Logins.** Each agent uses its own login and the project's profile for it
-  (F30, F50). Qursor passes no credential.
+  (F30, F50). Locus passes no credential.
 - **Not here.** Not from the phone (F52) and not on a host's sessions
   (ADR-0136): there the handoff needs a delivery path other than the command
   line.

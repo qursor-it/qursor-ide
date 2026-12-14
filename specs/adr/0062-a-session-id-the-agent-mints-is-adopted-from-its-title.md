@@ -4,14 +4,14 @@
 observed: the title carries a **prefix** of the id, not the whole id, so the
 title names the thread and the store completes it — see § Decision 3.
 **Status.** Accepted. Amends
-[ADR-0008](0008-factorai-assigns-new-session-ids.md), which stays in force for
+[ADR-0008](0008-locus-assigns-new-session-ids.md), which stays in force for
 Claude Code and for every agent that accepts an id at launch; this ADR is the
 rule for the ones that do not. The contract is `specs/05-features.md` F30 §
 "A new Codex session, and the id it gets".
 
 ## Context
 
-ADR-0008 made factorai the namer of its own sessions because every identity in
+ADR-0008 made Locus the namer of its own sessions because every identity in
 the app — the route, the xterm pool key, `terminalStore.bySession`, the status
 dot, the `sessions` row — needs an id before the PTY exists. It rejected
 "spawn bare and watch the store for the new file" for three reasons: the file
@@ -46,7 +46,7 @@ which is what makes the two-sessions problem vanish: the title parser
 1. **`Spawn::id_source()` says which rule applies.** `IdSource::Ours` is
    ADR-0008 unchanged. `IdSource::Agent` is the rest of this ADR.
 2. **A new session under `IdSource::Agent` starts under a provisional id**, a
-   v4 uuid factorai mints exactly as `start_session` does today. The route, the
+   v4 uuid Locus mints exactly as `start_session` does today. The route, the
    pool key, the tab and the status dot all key on it from t=0, so nothing in
    the renderer is special-cased for "no id yet". No `sessions` row is written
    for it: a row is written when a transcript exists, and none does.
@@ -86,8 +86,8 @@ which is what makes the two-sessions problem vanish: the title parser
   machine, and the old link keeps working. The rewrite ADR-0008 feared is
   confined to one event and one store action.
 - `--strict` title parsing: the Codex `Status` capability and the id source
-  read the same title, so factorai owns the title items for Codex sessions it
-  runs. A user's own `tui.terminal_title` is not honoured inside factorai; F30
+  read the same title, so Locus owns the title items for Codex sessions it
+  runs. A user's own `tui.terminal_title` is not honoured inside Locus; F30
   states this and why (the tab strip, not their terminal, is where the title
   would have gone).
 - The empty-session guard (`start_session` reusing a live, never-messaged

@@ -9,7 +9,7 @@ authorize their orchestrators to launch subagents for them.
 
 Settings → Confirmations has an app-wide switch, enabled by default.
 Turning it off authorizes future explicit-agent delegations at request time.
-Qursor records the authorized request before asking the renderer to spawn
+Locus records the authorized request before asking the renderer to spawn
 its PTY. It checks the caller's lifetime and the original launch parameters
 when starting the PTY.
 

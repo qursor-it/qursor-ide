@@ -20,7 +20,7 @@ La tray vive in un thread del core con il suo message loop. Le richieste che ogg
 1. **Sopravvivenza solo su Windows** in questo piano. La tray dell'app è già solo Windows (`apps/desktop/src-tauri/Cargo.toml:90-92`), e la sospensione è solo Windows finché c'è la #12. Senza tray, l'anti-obiettivo "agenti dimenticati" vieta di lasciare sessioni accese. Su macOS e Linux resta tutto come oggi: il dialogo ha solo "Stop all", e la grazia di 10 s, il parent-watch e il kill restano.
 2. **Niente numeri di revisione.** Snapshot e iscrizione avvengono nel core nella stessa sezione critica del fan-out (lo stesso lock che alimenta lo schermo e i client). Così è garantito per costruzione che non ci siano buchi né doppioni; Paseo ha bisogno delle revisioni perché ha due processi.
 3. **Niente risincronizzazione a 4 MiB.** Un client lento oltre 8 MiB viene chiuso come oggi, e alla riconnessione riceve lo snapshot. Il caso a 4 MiB è coperto da quello a 8 MiB.
-4. **Aggiornamento dell'app = Stop all.** L'installer ferma il core installato (`windows/hooks.nsh`, `QURSOR_STOP_INSTALLED_CORE`), quindi chi aggiorna perde le sessioni vive. Il dialogo di riavvio dell'updater resta quello di oggi e lo dice. La copia per versione, che lo risolve, è il piano 3.
+4. **Aggiornamento dell'app = Stop all.** L'installer ferma il core installato (`windows/hooks.nsh`, `LOCUS_STOP_INSTALLED_CORE`), quindi chi aggiorna perde le sessioni vive. Il dialogo di riavvio dell'updater resta quello di oggi e lo dice. La copia per versione, che lo risolve, è il piano 3.
 5. **Le sessioni sospese sopravvivono al core.** L'insieme delle sospese si salva in `<data_dir>/core/suspended.json` e si rilegge all'avvio. È la regola 7 del design: "al rientro le tab sospese ripartono al focus" anche se il core nel frattempo è uscito.
 6. **Le attese degli agenti restano a 600 s.** Avvio di sessioni, deleghe e conferme di policy restano in coda nel core e si ripropongono al primo client. Lo strumento dell'agente però non aspetta più dei 600 s di oggi (`APPROVAL_TIMEOUT`, `CONFIRM_TIMEOUT`): una chiamata MCP che aspetta ore non è realistica. Dopo il timeout si rifiuta, come oggi.
 7. **Schermo con 10.000 righe di storia**, come dice il design. La memoria per terminale si misura e si scrive in `specs/10-performance.md`. Se supera 32 MiB per terminale si scende a 5.000 e lo si scrive.
@@ -175,7 +175,7 @@ Regole:
 - `Stop` = `core.shutdown { keepTerminals: false }` e uscita, come oggi.
 
 Il dialogo ha questo testo:
-- titolo: "Quit Qursor IDE?";
+- titolo: "Quit Locus?";
 - descrizione su Windows: "<N> agent sessions are still open. Leave them running in the background, or stop them all?", al singolare con una sola sessione. Altrove: la frase e il bottone di oggi;
 - bottoni: **Leave them running** (solo Windows), **Stop all**, **Cancel**;
 - casella "Remember my choice".
@@ -203,13 +203,13 @@ Il riavvio dell'updater resta "Stop all" con il suo dialogo; il testo aggiunge "
 **Interfaces:**
 - Produces:
   - `pub fn tray_label(active: usize, suspended: usize) -> String`, testata;
-  - un thread `qursor-tray` con il suo message loop Win32 che possiede il `TrayIcon` e riceve comandi su un canale: `Show { active, suspended }`, `Hide`, `Quit`.
+  - un thread `locus-tray` con il suo message loop Win32 che possiede il `TrayIcon` e riceve comandi su un canale: `Show { active, suspended }`, `Hide`, `Quit`.
 
 Regole:
 - visibile solo quando nessun client `app` o `renderer` è connesso e ci sono PTY vivi o sospesi;
 - etichetta "N active · M suspended" (testo inglese per i Global Constraints; il design dice "N attive · M sospese");
 - voci del menu:
-  - **Open Qursor IDE**: avvia `qursor-ide.exe` accanto all'eseguibile del core; il piano 3 la cambierà;
+  - **Open Locus**: avvia `locus.exe` accanto all'eseguibile del core; il piano 3 la cambierà;
   - **Stop all and quit**: lo `shutdown` di oggi;
 - si aggiorna a ogni cambio di conteggio e al più ogni 30 s.
 

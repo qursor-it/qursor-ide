@@ -9,7 +9,7 @@ conclusion intact: we still hold no credential.
 ## Context
 
 One machine, several Claude identities: a personal account and a work one, or a
-throwaway config for testing hooks. Until this decision factorai had exactly
+throwaway config for testing hooks. Until this decision Locus had exactly
 one. `claude_dir()` read `CLAUDE_HOME` once at boot and everything downstream —
 the indexer, the transcript reader, the IDE lockfile, every spawned session —
 assumed that single directory for the life of the process.
@@ -21,14 +21,14 @@ is ours to build.
 the right one to each session. This is what "multi-account support" means in most
 applications, and it is the thing
 [§ "What this project does not do"](../../CLAUDE.md) refuses: no Claude OAuth
-helper. It would also make factorai a place a secret lives, which is a different
+helper. It would also make Locus a place a secret lives, which is a different
 security posture from the one this project has — and a strictly worse one, since
 the CLI already has a working login.
 
 **Point each session at a different config directory.** `CLAUDE_CONFIG_DIR` is
 the CLI's own isolation boundary: credentials, `settings.json`, `projects/`,
 `ide/`, hooks and MCP config all resolve under it. Setting it on one child
-process gives that session a complete, separate identity — and factorai never
+process gives that session a complete, separate identity — and Locus never
 sees a token, because the token is a file in a directory the CLI wrote and reads.
 
 The second is not a workaround for the first. It is the mechanism the CLI

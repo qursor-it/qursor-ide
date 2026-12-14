@@ -29,7 +29,7 @@ in that shape.
 Two things this answer said are now wrong, and are struck rather than
 left to be trusted:
 
-- **"We don't ship for it"** — we do, as `factorai-setup.exe`, a
+- **"We don't ship for it"** — we do, as `locus-setup.exe`, a
   bootstrapper that installs the AppImage into the user's own
   distribution. It is in the release's required-asset list.
 - **"We don't test it"** — we do, by hand on Windows 11 before a tag.
@@ -99,7 +99,7 @@ What changed about this answer, and what did not:
   not consulted again — otherwise Settings could show a directory sessions do not
   use, which is two sources of truth for one fact.
 - **`CLAUDE_CONFIG_DIR` is now read before `CLAUDE_HOME`.** It is the CLI's own
-  variable, so an export of it in the environment factorai was launched from *is*
+  variable, so an export of it in the environment Locus was launched from *is*
   this machine's configuration directory; honouring `CLAUDE_HOME` alone would
   have us index one store while every session used another.
 - **`claude_dir()` survives** as that seed and as `TerminalManager`'s fallback
@@ -184,7 +184,7 @@ below holds for "Stop all", updates, and macOS and Linux.
 On window close with live PTYs:
 
 1. Tauri intercepts `CloseRequested`.
-2. Frontend shows a confirm dialog: *"Quit factorai? N running Claude
+2. Frontend shows a confirm dialog: *"Quit Locus? N running Claude
    session(s) will be terminated."*
 3. On confirm → `kill_all()` (SIGTERM → 500ms grace → SIGKILL) → exit.
 4. On cancel → dismiss dialog, do nothing.
@@ -229,7 +229,7 @@ it needs a Sentry DSN, which means either Sentry SaaS or a
 self-hosted Sentry instance (Docker compose stack, Postgres, Redis,
 ClickHouse — a full deploy). Both are overkill for a personal tool.
 
-Revisit when factorai gets external users (deferred list #8). For
+Revisit when Locus gets external users (deferred list #8). For
 personal-use error visibility, `tracing` + a local log file is enough.
 
 ---

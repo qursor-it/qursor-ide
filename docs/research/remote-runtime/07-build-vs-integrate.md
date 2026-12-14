@@ -11,7 +11,7 @@ intervalli in giorni/persona (gp) di uno sviluppatore che conosce già il codice
 | **A** | Runtime proprietario completo (fase 2 + approccio C, "terminal worker" nostro) | `locus-core` + un nostro holder | `locus-core` |
 | **B** | Herdr come execution backend | herdr-core (holder) | `locus-core` |
 | **C** | Integrazione selettiva: portare in `locus-core` il *design* (e se utile il codice, Apache-2.0) degli holder di Herdr | `locus-core` + holder portato | `locus-core` |
-| **D** | Herdr come runtime principale, Qursor come suo client | herdr-core | nessuno: da ricostruire attorno a Herdr |
+| **D** | Herdr come runtime principale, Locus come suo client | herdr-core | nessuno: da ricostruire attorno a Herdr |
 
 Cosa **non** è in discussione (vale per tutte): `locus-core` contiene molto più
 dei PTY. Registro agenti, hook, server MCP per sessione, policy dei terminali
@@ -51,11 +51,11 @@ Motivi dei punteggi più discutibili:
 - **Performance B 8.** Herdr consegna l'eco in 1,1 ms p50 su SSH loopback e
   aggiunge circa 2 ms sopra un RTT di 30 ms (M02). In B l'app riceve i byte da
   `locus-core`, che fa da relay: un salto in più su loopback del server. Il
-  coalescer a 16 ms di Qursor resta una scelta nostra, non un limite di Herdr.
+  coalescer a 16 ms di Locus resta una scelta nostra, non un limite di Herdr.
 - **Security B 6, D 3.** Herdr non ha autenticazione oltre i permessi del socket
   e mette `HC_TERMINAL_SOCKET` nell'ambiente di ogni terminale. Lo spike conferma
   che non si può togliere con `env` (§ "Rischi" sotto). In B il limite è uguale a
-  quello di oggi (gli agenti leggono già `core.json`). In D Qursor non ha nessun
+  quello di oggi (gli agenti leggono già `core.json`). In D Locus non ha nessun
   punto dove applicare policy e conferme.
 - **Rischio upstream B 5.** Un maintainer scrive 203 commit su 259. Storia
   pubblica di 6 settimane, 14 release, versione 0.x. Il protocollo è "preview,
@@ -139,7 +139,7 @@ B→C: 15-25 gp, gli stessi di C oggi.
 
 | Rischio | Evidenza | Mitigazione |
 |---|---|---|
-| Upstream con un solo maintainer, 0.x | [02](02-herdr-analysis.md) §7 | Versione fissata e distribuita con Qursor; test di conformità (lo spike portato in un test d'integrazione Rust); uscita B→C pronta |
+| Upstream con un solo maintainer, 0.x | [02](02-herdr-analysis.md) §7 | Versione fissata e distribuita con Locus; test di conformità (lo spike portato in un test d'integrazione Rust); uscita B→C pronta |
 | API cambia | "cresce soltanto", generation 1 | Leggere `hello.generation` e `methods`; rifiutare con un messaggio chiaro; usare solo 10 metodi |
 | Agenti controllano il runtime via `HC_TERMINAL_SOCKET` | Verificato: la variabile resta anche con `env` vuoto | Stesso limite di oggi (`core.json` leggibile). Documentato in [11](11-security-model.md). Dopo l'MVP: sandbox per agente che nasconde `/run/user/<uid>/herdr-core` (bubblewrap) |
 | Doppia verità sullo stato dei terminali | locus-core e Herdr | Herdr è la fonte per processi e schermo; `locus-core` tiene solo la mappa sessione→indirizzo nelle *labels* di Herdr ([08](08-target-architecture.md)) |

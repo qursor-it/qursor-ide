@@ -1,4 +1,4 @@
-# ADR-0144 — Development builds of Locus pair with a software key
+# ADR-0144 — Development builds of Locus Mobile pair with a software key
 
 **Status.** Accepted (2026-12-09). Deviates from ADR-0141 §2 for development
 builds only, until the Keystore plugin exists.

@@ -1,14 +1,14 @@
 # ADR-0031 — A footer shell is a PTY without a session, and outside the work count
 
 **Status.** Accepted (2026-09-01). Narrows
-[ADR-0008](0008-factorai-assigns-new-session-ids.md) and
+[ADR-0008](0008-locus-assigns-new-session-ids.md) and
 [ADR-0020](0020-the-quit-confirm-asks-about-work-not-processes.md) — the scope
 of each, not their decisions. Arises from
 [F23](../05-features.md).
 
 ## Context
 
-Every PTY in factorai had been a `claude` process. ADR-0008 built the app's
+Every PTY in Locus had been a `claude` process. ADR-0008 built the app's
 identity chain on that: a session id exists before any process does, and the
 route, the pooled xterm, `terminalStore.bySession`, the status dots and the
 SQLite `sessions` row are all keyed by it.

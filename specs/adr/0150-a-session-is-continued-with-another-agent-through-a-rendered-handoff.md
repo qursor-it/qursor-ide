@@ -10,7 +10,7 @@ rule for this text. Not a delegation (ADR-0125, ADR-0126). Respects ADR-0118
 The owner wants to switch provider in the middle of a session, as T3 Code
 (provider handoff) and Orca (harness switch, built but not released) do. Both
 hold the conversation as data, because they drive agents through structured
-protocols. Qursor runs each agent's real CLI in a PTY (ADR-0127), so it does not
+protocols. Locus runs each agent's real CLI in a PTY (ADR-0127), so it does not
 hold the conversation; it can read the transcript each CLI writes (Claude's
 JSONL, Codex's rollout), as the indexer and the intelligence extractor already
 do.
@@ -19,9 +19,9 @@ do.
 
 1. **"Continue with <agent>"** on a session starts a new session of another
    agent in the same project and folder (the source's live cwd, else its
-   worktree, else the project). Its first message is a handoff Qursor renders
+   worktree, else the project). Its first message is a handoff Locus renders
    from the source transcript. The source session is not changed and stays
-   resumable. Each agent keeps its own login and profile; Qursor handles no
+   resumable. Each agent keeps its own login and profile; Locus handles no
    credential.
 2. **The handoff** (`services::handoff`, core): the first user message (the
    task), the latest user and assistant messages, then as much of the rest as

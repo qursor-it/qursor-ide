@@ -41,14 +41,14 @@ Dettagli MVP:
 | Socket di Herdr | Cartella 0700, nessun token, nessun controllo `SO_PEERCRED` | Uguale: accettato, perché tutto gira come un utente | Sandbox per agente (bubblewrap) che nasconde `/run/user/<uid>/herdr-core` e `core.json` |
 | `core.json` con il segreto | 0600, leggibile dagli agenti (stesso utente) | Uguale, documentato | Come sopra |
 | Variabile `HC_TERMINAL_SOCKET` | — | **Presente in ogni terminale, non si toglie con `env`** (verificato nello spike) | La sandbox nasconde il socket; oppure chiedere a Herdr un'opzione |
-| Credenziali dei provider | File delle CLI dell'utente | Qursor **non** li legge, non li copia, non li mette nel vault | Un utente Linux (o VM) per persona |
+| Credenziali dei provider | File delle CLI dell'utente | Locus **non** li legge, non li copia, non li mette nel vault | Un utente Linux (o VM) per persona |
 | Vault SSH | Portachiavi del sistema o master password | Sul server non c'è portachiavi: chiave in file 0600 oppure master password inviata dall'app una volta per sessione del core | — |
 | Risorse | Nessun limite | Servizio `systemd --user` in uno *slice* con `MemoryMax`, `TasksMax`; Herdr usa già unità transitorie per core e holder | Uno *scope* per agente con limiti propri (come Orca) |
 | Audit | Log del core | Log in append delle azioni (avvio, stop, approvazioni, deleghe), **mai** byte del terminale né segreti | Esportazione |
 
-**Nota importante sul confine con gli agenti.** Oggi le policy di Qursor
+**Nota importante sul confine con gli agenti.** Oggi le policy di Locus
 (ADR-0110) e la conferma delle deleghe (ADR-0119) valgono per gli agenti che
-usano gli strumenti MCP di Qursor. Un agente che vuole aggirarle può già leggere
+usano gli strumenti MCP di Locus. Un agente che vuole aggirarle può già leggere
 `core.json`. Con Herdr la porta è più visibile: `HC_TERMINAL_SOCKET` e `hc
 --skill` spiegano all'agente come controllare tutti i terminali. Il rischio
 quindi non è nuovo, ma è più probabile per errore. Per l'MVP a utente singolo è
@@ -60,9 +60,9 @@ sandbox per agente.
 - **L'umano conferma ogni azione irreversibile**, anche nelle routine
   schedulate (`AGENTS.md`). Una routine non salta i permessi dell'agente di
   default.
-- **Le deleghe passano da Qursor** (ADR-0119): un figlio non riceve mai più
+- **Le deleghe passano da Locus** (ADR-0119): un figlio non riceve mai più
   permessi del padre. Le deleghe dirette di Herdr (`hc run` dentro un terminale)
-  non vanno pubblicizzate agli agenti di Qursor.
+  non vanno pubblicizzate agli agenti di Locus.
 - **Prompt injection.** Un agente che legge contenuti esterni può essere
   istruito a usare il socket. Mitigazione reale solo con la sandbox per agente e
   con utenti separati. Per l'MVP: documentare, e tenere le policy dei terminali
@@ -74,7 +74,7 @@ sandbox per agente.
 
 | Provider | VPS proprio con il proprio abbonamento | Routine non presidiate | Condividere l'account | Sotto un orchestratore |
 |---|---|---|---|---|
-| Claude Code (Pro/Max) | Consentito (binario non modificato, login proprio) | Consentito in principio; limiti per "uso individuale ordinario" | **Vietato** | Consentito se Qursor **non raccoglie, non salva, non intermedia** le credenziali |
+| Claude Code (Pro/Max) | Consentito (binario non modificato, login proprio) | Consentito in principio; limiti per "uso individuale ordinario" | **Vietato** | Consentito se Locus **non raccoglie, non salva, non intermedia** le credenziali |
 | Claude Agent SDK | — | — | — | Prodotti di terzi: **chiavi API**, non login claude.ai |
 | Codex CLI (ChatGPT) | Consentito (`codex login --device-auth`) | Percorso "avanzato"; chiave API consigliata | **Vietato**; non condividere `auth.json` tra macchine | Consentito [fonte secondaria] |
 | Gemini CLI | Binario ufficiale OK | Non chiaro con account personale | — | Usare il suo OAuth da altro software è vietato |
@@ -84,14 +84,14 @@ Conseguenza per l'architettura: **guidare la TUI ufficiale in un PTY** è il
 modo coerente con i termini di Anthropic per usare un abbonamento personale.
 T3 Code e Paseo guidano Claude con l'Agent SDK ([03](03-t3-code-analysis.md),
 [05](05-paseo-analysis.md)). È una differenza a favore dell'approccio
-terminal-first di Qursor, da confermare con un legale prima di un uso
+terminal-first di Locus, da confermare con un legale prima di un uso
 commerciale.
 
 ## Licenze
 
-Qursor è MIT. herdr-core è Apache-2.0 (Ghostty vendorizzato: MIT): si può
-eseguire come processo separato e distribuire con Qursor, includendo LICENSE e
+Locus è MIT. herdr-core è Apache-2.0 (Ghostty vendorizzato: MIT): si può
+eseguire come processo separato e distribuire con Locus, includendo LICENSE e
 le note (`hc --licenses`). Non usare il nome "Herdr". Paseo è Apache-2.0 dalla
 0.7.0 (prima AGPL: non copiare da tag precedenti). T3 Code e Orca: MIT, ma con
-telemetria attiva di default, che Qursor vieta. Da fare: `license = "MIT"` nei
+telemetria attiva di default, che Locus vieta. Da fare: `license = "MIT"` nei
 `Cargo.toml` e un file di note di terze parti nell'archivio del server.

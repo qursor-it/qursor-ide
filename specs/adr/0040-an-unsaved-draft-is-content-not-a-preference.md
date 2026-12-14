@@ -38,7 +38,7 @@ neither a preference nor a Rust-readable setting. It is **content**.
 Three reasons, in the order they matter:
 
 1. **Quota.** localStorage is ~5MB per origin, shared across every
-   `factorai.*` key. A draft is sized like a file, not like a panel width. One
+   `locus.*` key. A draft is sized like a file, not like a panel width. One
    moderately large edited file exhausts it, and an over-quota `setItem` **throws**
    — the failure mode is losing exactly the unsaved work the store exists to keep,
    at the moment it is largest.
@@ -84,7 +84,7 @@ Three reasons, in the order they matter:
 
 ## Alternatives rejected
 
-- **localStorage `factorai.drafts`** — what ADR-0013 prescribes, and no backend
+- **localStorage `locus.drafts`** — what ADR-0013 prescribes, and no backend
   work at all. Silent loss above quota is disqualifying for the one store whose
   job is not losing things.
 - **Files under the app data directory**, one per draft, like an editor's swap

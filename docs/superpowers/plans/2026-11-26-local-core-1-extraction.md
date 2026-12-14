@@ -51,7 +51,7 @@
 
 - [ ] **Step 1:** Scrivi `#[test] #[ignore] fn baseline_throughput()` che costruisce un `TerminalManager` con un sink di test (oggi: `make_manager` di `services/terminal.rs` tests, esposto come helper `test_support`), fa `cat` di un file da 50 MB generato in `tempfile`, e misura il tempo fino all'evento `terminal:exit` con tutti i byte ricevuti. Stampa `throughput_50mb_ms=<n>`.
 - [ ] **Step 2:** `#[test] #[ignore] fn baseline_echo()`: avvia `cat` interattivo, scrive 200 volte un byte e misura write→primo byte in uscita; stampa `echo_p95_us=<n>`.
-- [ ] **Step 3:** Esegui `cargo test -p qursor-ide --release --test pty_throughput -- --ignored --nocapture` tre volte; scrivi la mediana in `specs/10-performance.md` P9 con OS e macchina.
+- [ ] **Step 3:** Esegui `cargo test -p locus --release --test pty_throughput -- --ignored --nocapture` tre volte; scrivi la mediana in `specs/10-performance.md` P9 con OS e macchina.
 - [ ] **Step 4:** Commit `test: baseline PTY throughput and echo latency before locus-core`.
 
 ### Task 1: `EventSink` al posto di `AppHandle`
@@ -80,10 +80,10 @@
 - `tauri::async_runtime::spawn` → `tokio::spawn` (Tauri usa già tokio; nei test serve `#[tokio::test]` dove oggi c'è `tauri::async_runtime::block_on`). `sftp.rs` `block_on` → `tokio::runtime::Handle::current().block_on` dentro `spawn_blocking` come oggi. `tauri::Url` → `url::Url` (già nell'albero tramite tauri; aggiungilo come dipendenza diretta).
 
 - [ ] **Step 1:** Scrivi `#[test] fn recording_sink_receives_terminal_data()` in `services/event_sink.rs`: un `RecordingSink(Mutex<Vec<CoreEvent>>)`, un manager con `make_manager` che lo usa, spawn di `printf hi` (Unix) / `cmd /c echo hi` (Windows), attesa dell'uscita; asserisci che i `TerminalData` concatenati contengono `b"hi"` e che c'è esattamente un `TerminalExit`.
-- [ ] **Step 2:** `cargo test -p qursor-ide recording_sink` → FAIL (tipo non definito).
+- [ ] **Step 2:** `cargo test -p locus recording_sink` → FAIL (tipo non definito).
 - [ ] **Step 3:** Introduci `EventSink`/`CoreEvent`, `TerminalManager::new`, `TauriSink`; sostituisci le 9 emit di `for_app` e quelle di `routines.rs`; aggiorna `lib.rs` e gli helper di test (`make_manager*` alle righe ~3152, 3156, 4348, 5068) per passare un sink.
 - [ ] **Step 4:** Rimuovi ogni `tauri::` dai moduli elencati in "Files" tranne `lib.rs`, `tauri_sink.rs`, `attention.rs`, `commands/*`, `usage/poller.rs`, `platform/*`.
-- [ ] **Step 5:** `cargo test -p qursor-ide && pnpm e2e` → PASS, nessun cambiamento visibile.
+- [ ] **Step 5:** `cargo test -p locus && pnpm e2e` → PASS, nessun cambiamento visibile.
 - [ ] **Step 6:** Commit `refactor: terminal events go through an EventSink instead of AppHandle`.
 
 ### Task 2: Il crate `locus-core`
@@ -224,7 +224,7 @@
   - `record_pointing_at_foreign_port_is_not_trusted`: record con pid vivo (il test stesso) e porta di un listener TCP che non risponde al protocollo → `ensure` non lo usa e ne avvia uno nuovo.
   - `data_dir_with_spaces_and_unicode`: `data_dir` = `tempdir/"Nome Cognome è"/` → il core parte e scrive il record.
   - `shutdown_kills_terminals`: spawn di una shell tramite il link, `shutdown()`, il pid della shell non esiste più entro 2 s.
-- [ ] **Step 2:** `cargo test -p qursor-ide --test core_link` → FAIL.
+- [ ] **Step 2:** `cargo test -p locus --test core_link` → FAIL.
 - [ ] **Step 3:** Implementa; elimina da `locus_lib` ogni comando che inoltrava a `TerminalManager` (ora sono metodi RPC del core) e la loro registrazione in `lib.rs:704` e vicini; registra `core_endpoint` e `attention_show`. Il renderer chiama `attention_show` all'evento `attention`.
 - [ ] **Step 4:** `cargo test --workspace && pnpm e2e` → PASS.
 - [ ] **Step 5:** Verifica nella finestra vera (skill `manual-qa`): nuova sessione Claude, scrivi, ridimensiona, footer shell, tab SSH, chiusura con conferma → nessun processo `claude`/`locus-core` resta (`Get-Process` / `ps`). Ricarica della webview (devtools) → la sessione continua e il terminale torna a ricevere.

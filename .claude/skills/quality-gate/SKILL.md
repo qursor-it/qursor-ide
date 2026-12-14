@@ -17,6 +17,7 @@ pnpm test
 pnpm e2e
 pnpm deps:check
 pnpm deps:unused
+pnpm names:check            # migrate-to-locus: fails on an earlier product name
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
@@ -52,7 +53,7 @@ the formatter formats a NUL, `tsc` parses it, and 605 unit tests plus 273 smoke
 tests
 ran green against the file. What noticed was git, which calls any file with a
 NUL in its first 8000 bytes binary: `git diff` reported
-`Bin 10692 -> 19617 bytes` instead of a diff, and factorai's own viewer, asking
+`Bin 10692 -> 19617 bytes` instead of a diff, and Locus's own viewer, asking
 the same question of the same bytes, drew the binary card for one of its own
 source files. A human saw the `bin` badge in the Changes list. Nothing else in
 the list would have.
@@ -135,6 +136,7 @@ pnpm format               # oxfmt . — the whole repo, safe to run
 pnpm format:check         # the same, read-only. In the gate.
 pnpm deps:check           # syncpack — workspace version drift
 pnpm deps:unused          # knip — dead code / deps
+pnpm names:check           # migrate-to-locus: fails on an earlier product name
 
 # Inside apps/desktop:
 pnpm vite:dev             # renderer only, no Tauri (mock the bridge)

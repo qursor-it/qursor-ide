@@ -9,7 +9,7 @@ web
 ## Users
 
 Developers who already run the official `claude` CLI and now spend most of their
-day supervising it rather than typing code themselves. factorai is a public
+day supervising it rather than typing code themselves. Locus is a public
 product for those developers, not a personal tool with a public repo: someone
 who has never seen it should be able to open it, find their projects, and
 understand what each session is doing without being told.
@@ -32,7 +32,7 @@ of use, not an edge case.
 
 ## Product Purpose
 
-factorai is an **ADE — an Agentic Development Environment**. One place to build
+Locus is an **ADE — an Agentic Development Environment**. One place to build
 software with agents, rather than an editor with an agent bolted into a pane.
 
 An IDE is arranged around a cursor: it opens one file at a time and the agent's
@@ -78,7 +78,7 @@ What a neighbouring product could not truthfully copy without becoming this one:
   the user's git repositories for the changes and commit graph, and the `claude`
   binary itself for launching and resuming.
 - **Sessions.** Launched as `claude --session-id <id>` and resumed with
-  `--resume <id>`; factorai assigns the id. The terminal is xterm.js in the
+  `--resume <id>`; Locus assigns the id. The terminal is xterm.js in the
   webview with a real PTY in Rust behind it. Status — working / waiting /
   stopped — is derived from the terminal title.
 - **A day of use.** The app is opened once and left open. Sessions outlive
@@ -113,10 +113,10 @@ table that is not built yet. Treat it as the thinnest of the four verbs.
   behind a confirmation and touching no existing checkout (ADR-0079).
 - Kill-on-quit is non-optional — no orphaned agent processes, ever.
 - No cloud sync, no accounts, no telemetry, no analytics, no crash reporting in
-  the app. The site counts page views, cookielessly (ADR-0063); the app counts
+  the app. The app counts
   nothing. GitHub credentials stay in `gh`, and the app fetches no GitHub
   avatars or other GitHub assets from the network (ADR-0077).
-  Qursor keeps saved SSH credentials and the optional OpenCode Go usage key
+  Locus keeps saved SSH credentials and the optional OpenCode Go usage key
   in a local encrypted vault. The SSH connection uses its own credentials.
   The usage monitor sends the Go key only to OpenCode's usage endpoint and
   exposes the resulting quota data to agents (ADR-0106, ADR-0120).
@@ -141,10 +141,10 @@ commit graph rail.
 
 Binding, and recorded in `specs/09-branding.md`:
 
-- **The mark and the accent.** The product brand is Qursor IDE (ADR-0075) and
-  the app's single accent is Qursor Blue (ADR-0090): blue means *your move*.
-  The original amber mark, `assets/brand/factorai-icon.svg`, is the upstream
-  master recorded in `specs/09-branding.md`.
+- **The mark and the accent.** The product brand is Locus (ADR-0156) and
+  the app's single accent is Locus Blue (ADR-0090): blue means *your move*.
+  The amber mark, `assets/brand/locus-icon.svg`, is the earlier master, kept
+  until the new logo lands (`specs/09-branding.md`).
 - **Light by default, and two type sizes.** Light (Paper) is the default theme
   since ADR-0096, with dark and `system` as the other choices. Type has exactly two steps — `text-sm` for anything you read to
   navigate, `text-xs` for metadata, status and section headers — and there is

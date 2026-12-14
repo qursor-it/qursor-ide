@@ -50,7 +50,7 @@ pending delegations queue and are sent to the first renderer to join (delegation
 again as `AgentSessionStart`), `openFile` fails with no editor, and the vault
 relocks when the last app disconnects. The suspended set is persisted in
 `core/suspended.json`. With the `tray` feature (Windows, `build-core.mjs --bundle`)
-the core shows a tray icon, "N active · M suspended", with "Open Qursor IDE" and
+the core shows a tray icon, "N active · M suspended", with "Open Locus" and
 "Stop all and quit". The app's link re-links whenever it drops, backing off from 100 ms to
 2 s, until the quit stops it; the quit guard waits up to 1 s for it and
 otherwise decides on the last counts heard.
@@ -71,7 +71,7 @@ The dev build (`it.qursor.locus-dev`) and the installed app (`it.qursor.locus`) 
 sibling data folders and a core each, and both read the same `~/.claude`, so both
 can resume one session. The renderer asks `sibling_core_notice` on boot: if the
 other identifier's `core/core.json` names a live pid, it shows one toast, "Another
-Qursor IDE (dev build|installed) is running. Opening the same session in both can
+Locus (dev build|installed) is running. Opening the same session in both can
 resume it twice.", once per app run.
 
 The terminal commands and `terminal:*` events below moved to this protocol and
@@ -184,7 +184,7 @@ services/
                       #   wall-clock tick, the cap, catch-up (F22, ADR-0026)
   skills.rs           # the read-only scan of .claude/skills — PLANNED, F22
   mcp_wire.rs         # JSON-RPC + the MCP envelope, shared by both servers
-  agent_tools/        # factorai's own MCP server — the tools the MODEL calls
+  agent_tools/        # locus's own MCP server — the tools the MODEL calls
     mod.rs            #   (F22 slice 3, ADR-0029)
     server.rs         # a streamable-HTTP endpoint per session
     tools.rs          # listRoutines, createRoutine, updateRoutine,
@@ -964,7 +964,7 @@ Found 2026-08-18 while probing the CLI for F10's title sequences: a `claude` tha
 inherits `CLAUDE_CODE_CHILD_SESSION` starts with **transcript saving off** and
 says so in its banner — `Transcript saving is off — inherited
 CLAUDE_CODE_CHILD_SESSION marker`. The variable is how Claude Code marks a
-process it spawned itself, so any session factorai launches while running under
+process it spawned itself, so any session Locus launches while running under
 one inherits the marker and writes no `.jsonl` at all.
 
 That is not a cosmetic loss. No transcript means no row for the indexer, nothing
@@ -1002,7 +1002,7 @@ backstop so we never leak children on crashes. **No orphan zombies, ever.**
 
 ### Session ids
 
-factorai names its own sessions — see ADR-0008 for why. Two consequences for
+Locus names its own sessions — see ADR-0008 for why. Two consequences for
 this module.
 
 *Scoped 2026-09-22 (F30): everything in this section is Claude's `Spawn`
@@ -1275,7 +1275,7 @@ added there for an agent to call would be served correctly and never offered.
 |  | `ide` | `agent_tools` |
 | --- | --- | --- |
 | Found by | `~/.claude/ide/<port>.lock` | `--mcp-config` at spawn |
-| Named | `ide` (the CLI's literal) | `factorai` |
+| Named | `ide` (the CLI's literal) | `locus` |
 | Transport | `ws-ide` (WebSocket) | `http` |
 | Called by | the CLI | the model |
 
@@ -1295,7 +1295,7 @@ hold:
 
 | What | Where | Read as |
 | --- | --- | --- |
-| Server instructions | `initialize` result's `instructions` | injected into the session as `## factorai …` (`mcp_instructions_delta`) |
+| Server instructions | `initialize` result's `instructions` | injected into the session as `## locus …` (`mcp_instructions_delta`) |
 | Eager loading | tool `_meta["anthropic/alwaysLoad"]` | `alwaysLoad: e.config.alwaysLoad === true \|\| M._meta?.[…] === true` |
 | Search matching | tool `_meta["anthropic/searchHint"]` | feeds ToolSearch when a tool is deferred |
 
@@ -1401,7 +1401,7 @@ in the order given so the caller can zip it against its own candidate list.
   named is not that.
 
 **Reads are the whole of this service until F26**, which adds `write_file` — the
-first thing factorai writes that a human typed. The boundary it sits on is
+first thing Locus writes that a human typed. The boundary it sits on is
 ADR-0039: project files yes, an agent's own store never, which is ADR-0004's rule
 generalised rather than weakened.
 

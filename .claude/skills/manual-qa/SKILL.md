@@ -9,8 +9,8 @@ An agent verifying its own changes runs:
 
 ```bash
 scripts/qa/launch.sh                       # boots tauri dev, returns once window appears
-scripts/qa/screenshot.sh /tmp/qa-1.png     # captures the active factorai window
-scripts/qa/kill.sh                         # tears down factorai + orphan claudes
+scripts/qa/screenshot.sh /tmp/qa-1.png     # captures the active locus window
+scripts/qa/kill.sh                         # tears down locus + orphan claudes
 ```
 
 `LOCUS_DEVTOOLS=1 scripts/qa/launch.sh` keeps DevTools open if you want the
@@ -66,7 +66,7 @@ modules, the pixbuf loaders — QA the artifact, not the dev build:
 
 ```bash
 pnpm --filter @locus/desktop tauri build --bundles appimage
-./apps/desktop/src-tauri/target/release/bundle/appimage/factorai_*_amd64.AppImage
+./apps/desktop/src-tauri/target/release/bundle/appimage/Locus_*_amd64.AppImage
 ```
 
 The tell is in the journal rather than the terminal, because the web process

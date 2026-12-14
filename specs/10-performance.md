@@ -22,7 +22,7 @@ what ships (`Cargo.toml`, `tauri.conf.json`, `vite.config.ts`,
 `.github/workflows/release.yml`). Both engines, WebKitGTK and WKWebView, are
 the target; the numbers in P7 are Linux only, and P8 says what that leaves.
 
-**Out of scope.** The site (`apps/docs`, item 39), Windows under WSL 2
+**Out of scope.** The site (upstream's, ADR-0157), Windows under WSL 2
 (ADR-0044, its own runtime branch), and anything that is a rewrite, a
 virtualization project or a dependency swap done on a hunch (item 59's own
 exclusion).
@@ -697,7 +697,7 @@ hidden or unloaded, and a read sees a pending value, so a rehydrate inside the
 window cannot read a state the store has already left.
 
 *Measured* in the browser lane, a 60-step drag of the sidebar's resizer,
-counting writes to `factorai.*` keys:
+counting writes to `locus.*` keys:
 
 | | before | after |
 |---|---|---|

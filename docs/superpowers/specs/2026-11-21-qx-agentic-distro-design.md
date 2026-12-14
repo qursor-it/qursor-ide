@@ -7,7 +7,7 @@ Nome di lavoro: `qx` (provvisorio).
 
 Una distro Linux minimale che esiste solo per sviluppare software con agenti.
 Gira senza schermo, su una macchina di casa o su un VPS remoto, e la si usa via
-SSH. L'interfaccia è una TUI nello spirito di qursor-ide: al centro le tab con
+SSH. L'interfaccia è una TUI nello spirito di locus: al centro le tab con
 le sessioni degli agenti che stanno girando. Gli agenti lavorano sui progetti e
 possono interagire anche con la distro stessa, attraverso strumenti che il
 sistema espone; i sandbox (isx) sono uno di questi strumenti, non la base di
@@ -17,12 +17,12 @@ tutto.
 
 Il proprietario vuole spostare l'ambiente di sviluppo dal PC a macchine
 dedicate, che restano accese, lavorano con il portatile chiuso e sono uguali tra
-loro. Il criterio di successo è concreto: **tutto lo sviluppo di qursor-ide
+loro. Il criterio di successo è concreto: **tutto lo sviluppo di Locus
 passa su questi VPS con questa distro.**
 
 ### Anti-obiettivo
 
-Che sia **scomodo da usare**. Se lavorare sul VPS costa più attrito di qursor sul
+Che sia **scomodo da usare**. Se lavorare sul VPS costa più attrito di Locus sul
 PC, la distro ha fallito anche se tecnicamente funziona. "Comodo" è definito più
 sotto come requisiti verificabili.
 
@@ -36,7 +36,7 @@ sotto come requisiti verificabili.
 2. **Le sessioni sopravvivono alla disconnessione.** Staccarsi o perdere la
    connessione non ferma nulla; riconnettersi riporta esattamente dove si era.
    Più client possono essere agganciati insieme.
-3. **Più abbonamenti, come qursor.** Profili per agente (Claude, Codex), ognuno
+3. **Più abbonamenti, come locus.** Profili per agente (Claude, Codex), ognuno
    una cartella di configurazione; un profilo per progetto; login via SSH.
 4. **Gli agenti interagiscono con la distro** tramite strumenti di sistema (CLI +
    MCP) con livelli di permesso; le azioni distruttive chiedono conferma
@@ -44,7 +44,7 @@ sotto come requisiti verificabili.
 5. **Sandbox a disposizione.** isx è uno strumento: il progetto ha un default
    (host o sandbox), l'agente può chiedere più isolamento da solo, tornare
    sull'host richiede conferma.
-6. **Si sviluppa qursor-ide sulla distro**: toolchain completa, display virtuale
+6. **Si sviluppa Locus sulla distro**: toolchain completa, display virtuale
    per la verifica nella finestra vera, build parallele sostenibili.
 7. **Una macchina nuova è pronta in pochi minuti**, identica alle altre.
 
@@ -55,7 +55,7 @@ sotto come requisiti verificabili.
 - Modelli locali: non si costruiscono ora, ma l'architettura lascia il posto
   (vedi "Modelli locali, dopo").
 - Desktop grafico, uso con schermo e tastiera locali.
-- Build Windows/macOS di qursor sulla distro: restano alla CI.
+- Build Windows/macOS di Locus sulla distro: restano alla CI.
 - Più utenti umani sulla stessa macchina.
 - Più macchine viste insieme (scelta del designer): ogni macchina è
   indipendente, con i suoi login, progetti e sessioni. Una vista unica su più
@@ -72,7 +72,7 @@ sotto come requisiti verificabili.
 - **Notifica quando un agente ti aspetta anche da scollegato** (telefono o PC).
 - **Immagini visibili**: gli screenshot degli agenti si aprono nel terminale
   (protocollo grafico kitty/sixel, dove il terminale lo supporta) o tramite link.
-- **Scorciatoie rimappabili** (come F28 di qursor), per non scontrarsi con il
+- **Scorciatoie rimappabili** (come F28 di Locus), per non scontrarsi con il
   terminale del client.
 - **Macchina nuova in pochi minuti** (vedi Installazione).
 
@@ -82,7 +82,7 @@ sotto come requisiti verificabili.
   WireGuard/Tailscale).
 - Molti provider VPS non permettono di avviare una ISO propria: l'installazione
   deve poter convertire una Fedora già installata.
-- Sviluppare qursor-ide richiede Rust, Node/pnpm, mise, gh, le librerie Linux di
+- Sviluppare Locus richiede Rust, Node/pnpm, mise, gh, le librerie Linux di
   Tauri (`libwebkit2gtk-4.1-dev` & co., vedi `.github/workflows/quality.yml`), i
   browser di Playwright, e per la verifica nella finestra vera un display X11:
   `scripts/qa/` oggi presuppone X11 + GNOME (`wmctrl`, `gnome-screenshot`,
@@ -91,7 +91,7 @@ sotto come requisiti verificabili.
   `target/` per worktree.
 - isx (github.com/Sanne/incus-spawn) è Java/Quarkus con binari nativi; si integra
   dall'esterno (CLI `--format=json`, `isx mcp`), non a livello di codice.
-- Principio di qursor che resta: l'umano supervisiona, decide e fissa le regole;
+- Principio di Locus che resta: l'umano supervisiona, decide e fissa le regole;
   ogni azione irreversibile mantiene la sua conferma.
 
 ## Approcci considerati
@@ -156,11 +156,11 @@ template di isx sono Fedora).
 
 - Possiede l'elenco dei progetti (cartelle in `~/projects`, cloni git), dei
   profili e delle sessioni (id, agente, profilo, progetto, dove gira, stato).
-- Riusa i servizi di qursor-ide che non dipendono da Tauri, estratti in un crate
+- Riusa i servizi di Locus che non dipendono da Tauri, estratti in un crate
   condiviso: `git.rs`, `indexer.rs`, `jsonl.rs`, `search.rs`, `agent_cli.rs`,
   `routines.rs`, `osc_title.rs` (in `apps/desktop/src-tauri/src/services`; 19 file
   su 44 dipendono da Tauri, gli altri sono candidati).
-- Stato delle sessioni come F10 di qursor (titolo OSC dell'agente + transcript).
+- Stato delle sessioni come F10 di Locus (titolo OSC dell'agente + transcript).
 - `qx` è la stessa interfaccia per l'umano e per gli agenti (filosofia Omarchy:
   una CLI unica per cambiare il sistema).
 
@@ -217,7 +217,7 @@ conferma lo dice.
 
 ### Profili e abbonamenti
 
-- Stesso modello di qursor F25 / ADR-0036: un profilo = nome + agente + cartella
+- Stesso modello di Locus F25 / ADR-0036: un profilo = nome + agente + cartella
   di configurazione, passata per spawn (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`); il
   profilo di default = nessuna variabile; una sessione ripresa usa il suo profilo;
   una sessione avviata non cambia profilo; un profilo per progetto (ADR-0061).
@@ -229,7 +229,7 @@ conferma lo dice.
   isx). Da verificare: isx con più account Claude in parallelo.
 - Consumi per profilo (come F34) in barra.
 
-### Sviluppare qursor-ide sulla distro
+### Sviluppare Locus sulla distro
 
 - Toolchain nell'immagine: Rust, Node/pnpm, mise, gh, dipendenze Tauri Linux,
   Playwright con browser.
@@ -263,10 +263,10 @@ macchine con GPU.
    impossibili.
 1. **Immagine bootc + accesso comodo.** Containerfile, installazione su VPS
    esistente, `ssh` → zellij `qx`, OSC 52, mosh.
-2. **qxd + sessioni + profili.** Crate condiviso estratto da qursor, sessioni in
+2. **qxd + sessioni + profili.** Crate condiviso estratto da Locus, sessioni in
    tab, stato, riaggancio, profili e login.
-3. **Sviluppare qursor sulla distro.** Toolchain, display virtuale, sccache;
-   criterio: un ciclo completo issue → PR di qursor fatto interamente sul VPS.
+3. **Sviluppare Locus sulla distro.** Toolchain, display virtuale, sccache;
+   criterio: un ciclo completo issue → PR di Locus fatto interamente sul VPS.
 4. **Strumenti di sistema e permessi.** MCP + CLI con tre livelli, conferme nella
    TUI, log azioni, notifiche.
 5. **isx come strumento.** Default per progetto, escalation, account per profilo.
@@ -274,7 +274,7 @@ macchine con GPU.
 
 ## Lasciato al builder
 
-- Nome definitivo e repository (probabilmente un repo separato da qursor-ide; il
+- Nome definitivo e repository (probabilmente un repo separato da Locus; il
   crate condiviso va deciso insieme).
 - Meccanismo esatto di aggancio al login SSH.
 - Protocollo socket qxd ↔ plugin/CLI.

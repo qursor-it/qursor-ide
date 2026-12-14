@@ -11,7 +11,7 @@ server). Le altre restano aperte.
 | # | Domanda | Perché è aperta | Chi decide / cosa serve |
 |---|---|---|---|
 | Q1 | Adottare la strategia B (Herdr come backend dei server) | Decisione con dipendenza esterna; i punteggi di A, B, C sono vicini | Proprietario. Proposta in `specs/adr/0131-*` |
-| Q2 | Paseo resta il riferimento "nei dubbi si fa come Paseo"? | Paseo guida Claude con l'Agent SDK, che per prodotti di terzi richiede chiavi API ([11a](11a-providers-and-licenses.md)); Qursor guida la TUI | Proprietario. Proposta: Paseo resta il riferimento per trasporti, pairing e versioni; non per il modo di guidare gli agenti |
+| Q2 | Paseo resta il riferimento "nei dubbi si fa come Paseo"? | Paseo guida Claude con l'Agent SDK, che per prodotti di terzi richiede chiavi API ([11a](11a-providers-and-licenses.md)); Locus guida la TUI | Proprietario. Proposta: Paseo resta il riferimento per trasporti, pairing e versioni; non per il modo di guidare gli agenti |
 | Q3 | Windows locale passa a Herdr? | Herdr supporta Windows x64, non provato; il backend nativo su Windows funziona (ADR-0130) | Uno spike Windows uguale a questo, dopo l'MVP |
 | Q4 | Un DB per host: cosa resta all'app | Progetti e layout nell'app, il resto sull'host ([08](08-target-architecture.md)); un progetto può stare su più host? | Design della fase 2. Proposta: un progetto appartiene a un solo host |
 | Q5 | Vault sul server: chiave in file 0600 o master password a ogni avvio | Senza app e senza portachiavi serve una delle due | Proprietario. Proposta: file 0600 di default, master password opzionale |

@@ -4,7 +4,7 @@
 
 **Goal:** il core chiude una sessione Claude che ha finito ed è ferma da N minuti; la tab resta e la sessione riparte da sola con `--resume` quando la tab torna in primo piano.
 
-**Architecture:** gli hook `http` di Claude Code chiamano una nuova route `/hooks` sul server MCP factorai che ogni sessione ha già. Il core tiene per terminale uno stato degli hook. Un timer del core applica la regola delle 8 condizioni, scritta come funzione pura, e sospende con il kill che esiste già, marcando l'uscita `suspended`. Il renderer tiene l'ultima schermata, riprende al focus e consegna i tasti digitati nel frattempo.
+**Architecture:** gli hook `http` di Claude Code chiamano una nuova route `/hooks` sul server MCP Locus che ogni sessione ha già. Il core tiene per terminale uno stato degli hook. Un timer del core applica la regola delle 8 condizioni, scritta come funzione pura, e sospende con il kill che esiste già, marcando l'uscita `suspended`. Il renderer tiene l'ultima schermata, riprende al focus e consegna i tasti digitati nel frattempo.
 
 **Tech Stack:** Rust (locus-core, tokio, serde_json, DashMap), React/TS (Zustand, xterm), Vitest, Playwright.
 
@@ -76,7 +76,7 @@ Regole di `apply`:
 - [ ] **Step 4:** `cargo test -p locus-core suspend::` → PASS.
 - [ ] **Step 5:** commit `feat(core): hook state and the suspend rule as pure functions`.
 
-### Task 3: Route `/hooks` sul server factorai di sessione
+### Task 3: Route `/hooks` sul server Locus di sessione
 
 **Files:**
 - Modify: `crates/locus-core/src/services/agent_tools/server.rs` (`read_request` :190-215, `serve` :140-170, `start`)
@@ -119,7 +119,7 @@ Regole:
 - Produces:
   - campo `TerminalHandle::hooks: Mutex<HookState>`;
   - `pub fn hooks_settings(port: u16, token: &str) -> serde_json::Value` in `suspend.rs`, cioè l'oggetto `{"hooks": {...}}` con gli eventi della spec §1 e il timeout scelto (5 s);
-  - `settings_arg` restituisce l'oggetto da unire invece della stringa. Il `--settings` diventa **uno solo**: statusline, se attiva, più hook. Per Claude c'è sempre quando esiste il server factorai.
+  - `settings_arg` restituisce l'oggetto da unire invece della stringa. Il `--settings` diventa **uno solo**: statusline, se attiva, più hook. Per Claude c'è sempre quando esiste il server locus.
 
 Regole:
 - lo `HookHandler` di una sessione chiama `parse_hook` e, se dà `Some`, `handle.hooks.lock().apply(e)`. Si risolve per terminal id: il server parte prima che l'handle esista, quindi ci vuole un `OnceLock`/`Weak` impostato all'inserimento. Scelta del builder, purché un hook arrivato prima dell'inserimento venga scartato senza panico;

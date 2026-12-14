@@ -144,7 +144,7 @@ Done: the close handler's work apart from the window is `close_requested` (`lib.
 
 Every open session tab is a live agent process with its own MCP server and helpers (`uvx`, shells). There is no inactivity timeout (only `GRACE`, `PARENT_POLL`, `SSH_REAP` in `crates/locus-core/src/server/mod.rs:42-48`), so an app left open for weeks with many tabs holds them all. They are not orphans: tab close and quit kill the whole tree (Job Object, `terminal.rs:428-457`, `673-688`, `2619-2643`).
 
-**Cost of suspending, measured 2026-11-30** (release locus-core, ConPTY + factorai MCP + the user's MCP servers, Claude Code 2.1.332, Windows 11, 3 runs each):
+**Cost of suspending, measured 2026-11-30** (release locus-core, ConPTY + Locus MCP + the user's MCP servers, Claude Code 2.1.332, Windows 11, 3 runs each):
 
 | Case | First byte | Input box ready | Screen settled |
 |---|---|---|---|
@@ -156,7 +156,7 @@ Every open session tab is a live agent process with its own MCP server and helpe
 - Tokens: nothing extra. The prompt cache lives minutes, so after 15 idle minutes the next message re-reads the context whether the process stayed alive or not; `--resume` makes no API call until a message is sent.
 - Lost on suspend: only what lives inside the process (background commands the agent started, MCP server state). Conversation, files and permissions stay.
 - Saved: ~200–250 MB per idle session (`claude` + its MCP servers).
-- Side effect: the CLI appends metadata lines (`tools-used`, `derived-from`, `session-owner`, ~300 B) to the transcript on every resume/exit, even with no message. This is also what touches every transcript in the same minute when all tabs restore or close together (the colleague's point f): not qursor, which never writes `.jsonl`.
+- Side effect: the CLI appends metadata lines (`tools-used`, `derived-from`, `session-owner`, ~300 B) to the transcript on every resume/exit, even with no message. This is also what touches every transcript in the same minute when all tabs restore or close together (the colleague's point f): not Locus, which never writes `.jsonl`.
 
 **Design**, to spec before building (touches UX and plan 2, survival):
 - [x] A session is idle when it has had no input and no output for N minutes (default 15, configurable, can be off), is not `working`, is not waiting for a permission, and has no background work: the last `Stop` hook listed no `background_tasks` and no `session_crons` (the process tree is not inspected).
@@ -175,9 +175,9 @@ Done: the core suspends a finished Claude session idle for `sessionSuspendMinute
 `TerminalManager::spawn` (`crates/locus-core/src/services/terminal.rs:1754` → `spawn_inner` 1931) never checks whether a live terminal already holds the session id; `session_flag` (3019-3027) picks `--resume` from the transcript only. The renderer dedupes within one window (`Terminal.tsx:389`, adoption at `:1121`), which covers today's single window, not a race or a second client.
 
 - [x] In the core: a spawn for a session id that is live returns the existing terminal (or a `Conflict` error) instead of a second process. Test it.
-- [x] Note, not fixable in one core: two app instances with separate data folders (dev build `it.qursor.ide-dev` and the installed one) run two cores that read the same `~/.claude` transcripts, so both can resume one session. At least warn about it (e.g. a lock per session id under `~/.claude` or the data folder).
+- [x] Note, not fixable in one core: two app instances with separate data folders (dev build `it.qursor.locus-dev` and the installed one) run two cores that read the same `~/.claude` transcripts, so both can resume one session. At least warn about it (e.g. a lock per session id under `~/.claude` or the data folder).
 
-Done: the note is a notice, not a lock. On boot the app reads the other identifier's `core/core.json` beside its own data folder and, if that pid is alive, shows a toast once per app run: "Another Qursor IDE (dev build|installed) is running. Opening the same session in both can resume it twice."
+Done: the note is a notice, not a lock. On boot the app reads the other identifier's `core/core.json` beside its own data folder and, if that pid is alive, shows a toast once per app run: "Another Locus (dev build|installed) is running. Opening the same session in both can resume it twice."
 
 ---
 

@@ -14,7 +14,7 @@ a laptop lid, or quitting the app.
 ## Decision
 
 1. **Per server, off by default**: "Keep running in tmux". A tab of such a
-   server opens `tmux new-session -A -s qursor-<tab>` when the server has tmux,
+   server opens `tmux new-session -A -s locus-<tab>` when the server has tmux,
    and a plain login shell when it does not. Nothing is installed.
 2. **Only closing the tab ends the work.** Closing it (×, middle click, deleting
    the server) runs `tmux kill-session` for it. Quitting the app, a dropped

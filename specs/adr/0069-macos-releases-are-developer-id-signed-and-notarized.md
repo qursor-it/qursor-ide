@@ -94,8 +94,8 @@ staple it.**
 be tested from Linux:
 
 1. The import, the identity check and notarization on a GitHub macOS runner.
-2. `codesign -d -r- factorai.app` naming the Developer ID and team, stable
-   across two releases; `spctl -a -vv -t exec factorai.app` saying
+2. `codesign -d -r- Locus.app` naming the Developer ID and team, stable
+   across two releases; `spctl -a -vv -t exec Locus.app` saying
    `source=Notarized Developer ID`; `stapler validate` passing on the
    downloaded `.app`.
 3. The App Management prompt gone after an in-place update from one Developer

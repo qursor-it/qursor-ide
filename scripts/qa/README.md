@@ -176,8 +176,7 @@ the shot to avoid the problem beats blurring it away.
 
 **Better still, photograph a workspace with nothing to blur.**
 `fixture-workspace.py` builds one: `billing-api`, `docs-site`, `homelab` and
-`recipes`, in the groups `Pro` and `Side projects` — the same invented world the
-site's hero mock draws (`apps/docs/src/mock`) — with git history a graph can
+`recipes`, in the groups `Pro` and `Side projects` — with git history a graph can
 draw, a dirty tree for Changes, eight transcripts, and one routine. The app is
 pointed at it by two variables and writes nothing outside it:
 
