@@ -195,8 +195,20 @@ impl Vault {
 		let key =
 			derive(password, &B64.decode(salt).map_err(|e| AppError::Io(e.to_string()))?, kdf)?;
 		let check = i.file.check.clone().unwrap_or_default();
-		if open(&key, "", &check).ok().as_deref().map(|v| &v[..]) != Some(CHECK) {
+		// The AEAD tag is what proves the key; the plaintext only names the format,
+		// and a vault sealed under another one still opens (ADR-0156 §7).
+		let Ok(plain) = open(&key, "", &check) else {
 			return Err(AppError::Unauthenticated("wrong master password".into()));
+		};
+		if plain[..] != *CHECK {
+			let mut next = i.file.clone();
+			next.check = Some(seal(&key, "", CHECK)?);
+			// Only tidying: the old check still opens, so a failed write must not
+			// refuse a right password; the next unlock tries again.
+			match write(&self.path, &next) {
+				Ok(()) => i.file = next,
+				Err(error) => tracing::warn!(%error, "could not reseal the vault check"),
+			}
 		}
 		i.key = Some(key);
 		Ok(())
@@ -530,6 +542,30 @@ mod tests {
 		assert!(v.unlock("wrong password").is_err());
 		v.unlock("correct horse").unwrap();
 		assert_eq!(&v.get("k").unwrap().unwrap()[..], b"private key");
+	}
+
+	#[test]
+	fn a_check_sealed_under_another_format_still_opens_and_is_resealed() {
+		let dir = tempfile::tempdir().unwrap();
+		let path = dir.path().join("secrets.vault");
+		let store = MemStore::default();
+		let v = Vault::open(path.clone(), Box::new(store.clone())).unwrap();
+		v.put("k", b"private key").unwrap();
+		v.set_master_password(Some("correct horse")).unwrap();
+		// The same key, with a check value of an earlier format.
+		let mut file: VaultFile = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+		let kdf = file.kdf.unwrap_or(KDF);
+		let salt = B64.decode(file.salt.as_deref().unwrap()).unwrap();
+		let key = derive("correct horse", &salt, kdf).unwrap();
+		file.check = Some(seal(&key, "", b"an-earlier-vault-v1").unwrap());
+		std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+
+		let v = Vault::open(path.clone(), Box::new(store.clone())).unwrap();
+		assert!(v.unlock("wrong password").is_err());
+		v.unlock("correct horse").unwrap();
+		assert_eq!(&v.get("k").unwrap().unwrap()[..], b"private key");
+		let file: VaultFile = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+		assert_eq!(&open(&key, "", file.check.as_deref().unwrap()).unwrap()[..], CHECK);
 	}
 
 	#[test]
