@@ -11,7 +11,7 @@ it disconnected from the open workspace.
 For OpenCode only, after exact project and checkout matching, walk the
 recorded directory's ancestors and take the first open project or linked
 checkout. At the same path, the explicitly opened project takes precedence.
-Qursor keeps the provider's working directory for resume. OpenCode's default
+Locus keeps the provider's working directory for resume. OpenCode's default
 store is also available through the existing project import picker.
 
 ## Consequences

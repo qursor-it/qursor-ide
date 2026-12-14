@@ -6,16 +6,16 @@ Prior art: [CodeZeno/Claude-Code-Usage-Monitor](https://github.com/CodeZeno/Clau
 
 ## Intent
 
-The user runs Claude Code and Codex sessions inside factorai on a subscription
+The user runs Claude Code and Codex sessions inside Locus on a subscription
 (Claude Max, ChatGPT Plus). They want to know, at a glance and without typing
 `/usage`, how much of their plan's limits is left before they hit the wall —
 and how much the session they are working on has consumed.
 
 Two places:
 
-- **Inside factorai**: a thin full-width status bar at the bottom of the window.
+- **Inside Locus**: a thin full-width status bar at the bottom of the window.
 - **In the Windows taskbar**: a small widget next to the clock, like CodeZeno's,
-  visible only while factorai is running.
+  visible only while Locus is running.
 
 ## Goals
 
@@ -33,7 +33,7 @@ Two places:
 ## Non-goals
 
 - OpenCode, Gemini, Copilot, Cursor or any other provider (explicitly dropped).
-- Anything running while factorai is closed (no separate process, no autostart).
+- Anything running while Locus is closed (no separate process, no autostart).
 - Desktop notifications or sounds when nearing a limit.
 - Daily / 5-hour-block / historical cost reports (ccusage-style). Cost is per session only.
 - Taskbar widget on macOS / Linux. They get the status bar only.
@@ -41,14 +41,14 @@ Two places:
 
 ## Anti-goals (would be a failure even if it works)
 
-- Signing the user out of Claude Code or Codex. factorai **never writes or
+- Signing the user out of Claude Code or Codex. Locus **never writes or
   refreshes** `~/.claude/.credentials.json` or `~/.codex/auth.json`, and never
   calls an OAuth token endpoint. Refresh-token rotation would log the CLI out.
 - Sending a credential anywhere other than the provider's own host, or logging it.
 - Spending the user's quota to measure quota (e.g. CodeZeno's 1-token Haiku
   fallback, or running `claude -p` / `codex exec` to force a token refresh).
 - Breaking the user's own Claude Code `statusLine`.
-- Hanging factorai's UI because Explorer hung (see the taskbar section).
+- Hanging Locus's UI because Explorer hung (see the taskbar section).
 
 ## Decisions (agreed in brainstorming)
 
@@ -58,8 +58,8 @@ Two places:
    estimated cost of the active session. Clicking opens a detail popover.
 2. **Taskbar: a widget embedded in the Windows taskbar** next to the clock (as
    CodeZeno does), two rows (Claude, Codex): letter, bar, 5h %, weekly %. Chosen
-   over notification-area icons and the progress bar on factorai's taskbar button.
-3. **Only while factorai is running.** The widget lives and dies with the app.
+   over notification-area icons and the progress bar on Locus's taskbar button.
+3. **Only while Locus is running.** The widget lives and dies with the app.
 4. **Claude data: official route by default, unofficial endpoint opt-in.** A
    setting, **off by default**, lets the user also poll Anthropic's undocumented
    usage endpoint, accepting the ToS grey zone and the 429s. See "Data sources".
@@ -84,18 +84,18 @@ contains:
 
 Each window may be absent independently. Doc: https://code.claude.com/docs/en/statusline
 
-factorai already builds the `claude` argv (`apps/desktop/src-tauri/src/services/terminal.rs`,
+Locus already builds the `claude` argv (`apps/desktop/src-tauri/src/services/terminal.rs`,
 around the `--mcp-config` push). For sessions it spawns, it injects a
 `statusLine` (e.g. via `--settings`) whose command forwards the JSON to
-factorai and then **runs the user's own `statusLine` command, if any, with the
+Locus and then **runs the user's own `statusLine` command, if any, with the
 same stdin, and prints its output** — so the user's status line is unchanged.
-How the command reaches factorai (a helper invocation of the factorai binary,
+How the command reaches Locus (a helper invocation of the Locus binary,
 a POST to the existing local agent-tools server, a file under the app data dir…)
 is left to the builder, with these constraints: no network beyond 127.0.0.1,
 works on Windows without a POSIX shell, fails silently (a failing status-line
 command must not disturb the session).
 
-Consequence: Claude limits update only while a Claude session in factorai is
+Consequence: Claude limits update only while a Claude session in Locus is
 running and talking. Otherwise the bar shows the last known value, labelled stale.
 Last-known snapshots (every provider and profile) **persist across app
 restarts** (my call), so a fresh launch shows stale values rather than "—".
@@ -124,7 +124,7 @@ tolerantly: unknown keys ignored, both shapes accepted.
 ### Codex — session logs (offline)
 
 Codex rollout files (`<CODEX_HOME>/sessions/YYYY/MM/DD/rollout-*.jsonl`), which
-factorai's indexer already scans, contain `event_msg` lines with
+Locus's indexer already scans, contain `event_msg` lines with
 `payload.type == "token_count"` carrying `payload.rate_limits`:
 `primary` / `secondary` = `{used_percent, window_minutes, resets_at}`, plus
 `plan_type`. Classify windows by `window_minutes` (300 = 5h, ≥ 1440 = weekly),
@@ -146,7 +146,7 @@ approvals. If it fails, fall back to the log snapshot silently.
 Token refresh (my call): the app-server may refresh Codex's OAuth token itself
 if it has expired. This is accepted: it is Codex's own code doing it, and it is
 no different from a second Codex session running under the same `CODEX_HOME`,
-which factorai already does routinely with parallel sessions. factorai itself
+which Locus already does routinely with parallel sessions. Locus itself
 still never reads or writes `auth.json` for Codex.
 
 ### Per-session tokens and cost
@@ -173,7 +173,7 @@ still never reads or writes `auth.json` for Codex.
 - Right: the active session's tokens and estimated cost. Nothing if no session
   is focused.
 - **Bar colours (agreed)**: neutral grey below 70%, amber 70–89%, red from 90%.
-  `DESIGN.md` § Colors forbids reusing Session Green (`working`) or Qursor Blue
+  `DESIGN.md` § Colors forbids reusing Session Green (`working`) or Locus Blue
   (`waiting`) for this, so the bar is colourless until it has something to say.
   This needs a new amber token (dark + light values) and a `DESIGN.md`
   amendment naming amber's single job ("a plan limit is getting close"); the
@@ -195,7 +195,7 @@ still never reads or writes `auth.json` for Codex.
 
 Shape: two rows, `C ▮▮▮▯ 62%  w 31%` and `X ▮▯▯▯ 18%  w 16%`, transparent
 background, white or black text following the taskbar theme. Click brings
-factorai's main window to the front. Advice from a design review (Fable):
+Locus's main window to the front. Advice from a design review (Fable):
 
 - **Native Win32 layered window, not a WebView.** A second Tauri window
   reparented into Explorer breaks (WebView2 composition and DPI are tied to the
@@ -220,7 +220,7 @@ factorai's main window to the front. Advice from a design review (Fable):
 - **Theme**: `HKCU\…\Themes\Personalize\SystemUsesLightTheme`, re-read
   periodically (broadcasts may not reach a child of Explorer).
 - **Lifecycle**: destroyed on clean exit (the existing kill-on-quit path); if
-  factorai crashes the kernel destroys the window, nothing dangles.
+  Locus crashes the kernel destroys the window, nothing dangles.
 - **Click**: `WM_LBUTTONUP` → unminimize + focus the `main` window.
 - **Code location**: Windows-only module behind `#[cfg(windows)]` with a no-op
   stub elsewhere; `windows-sys` features added as needed (no new `windows` crate).

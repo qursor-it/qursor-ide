@@ -8,8 +8,8 @@ Amends the "two dead ends" paragraph of `specs/roadmap/TODO.md` item 36.
 
 A user reported, 2026-09-03, that macOS asks for the same folder permissions on
 every launch — grant them, get sent to System Settings, restart, and the ask is
-back — plus a *"factorai was prevented from modifying apps on your Mac"*
-notification, with factorai's **App Management** toggle showing as off after
+back — plus a *"Locus was prevented from modifying apps on your Mac"*
+notification, with Locus's **App Management** toggle showing as off after
 they had turned it on.
 
 Both symptoms are the same cause, and it is signing. Two mechanisms are in play
@@ -23,7 +23,7 @@ and they are separate:
    made. The toggle reading off after being switched on is that: a stale row
    pointing at a cdhash no longer on disk.
 2. **App Management (`kTCCServiceSystemPolicyAppBundles`) is what the notification
-   is.** `tauri-plugin-updater` writes inside `/Applications/factorai.app`, which
+   is.** `tauri-plugin-updater` writes inside `/Applications/Locus.app`, which
    is a modification of an app bundle. Apple's rule, from WWDC22's *What's new in
    privacy*: an app modified by something "that isn't signed by the same
    development team and isn't allowed by an `NSUpdateSecurityPolicy`" is blocked.
@@ -49,20 +49,20 @@ The certificate is generated once, off any Apple programme:
 
 ```bash
 openssl req -x509 -newkey rsa:2048 -days 3650 \
-  -keyout factorai-signing.key -out factorai-signing.crt -nodes \
-  -subj "/CN=factorai Signing" \
+  -keyout locus-signing.key -out locus-signing.crt -nodes \
+  -subj "/CN=locus Signing" \
   -addext "keyUsage=critical,digitalSignature" \
   -addext "extendedKeyUsage=codeSigning"
 
 # -legacy is not optional: the macOS keychain wants the older PKCS#12 format,
 # and without it `security import` fails silently.
 openssl pkcs12 -export -legacy \
-  -in factorai-signing.crt -inkey factorai-signing.key \
-  -out factorai-signing.p12 -password pass:<passphrase>
+  -in locus-signing.crt -inkey locus-signing.key \
+  -out locus-signing.p12 -password pass:<passphrase>
 
 # Redirected, not `base64 -i`: that flag means "ignore garbage" to GNU base64
 # and "input file" to Apple's, so the obvious spelling is wrong on one of them.
-base64 < factorai-signing.p12 | tr -d '\n'   # -> the APPLE_CERTIFICATE secret
+base64 < locus-signing.p12 | tr -d '\n'   # -> the APPLE_CERTIFICATE secret
 ```
 
 The common name is free — nothing reads it. The workflow reads the identity back
@@ -116,7 +116,7 @@ previously moot. Writing it down makes it a decision: hardened runtime is what
 the eventual Developer ID step needs, and declaring it now means any breakage it
 causes surfaces on this release rather than that one. No entitlements file
 accompanies it — WKWebView's JIT lives in Apple's own WebContent process, and
-factorai's children (the PTY, `claude`) are evaluated on their own signatures,
+Locus's children (the PTY, `claude`) are evaluated on their own signatures,
 not ours.
 
 **The `.p12` is now as load-bearing as the minisign key** of ADR-0010, and for
@@ -153,7 +153,7 @@ pushed.** Neither could be tested from the Linux machine this was written on:
 1. That TCC accepts a self-signed leaf on a machine that does not trust the
    certificate. The requirement should be `certificate leaf = H"..."` and need no
    anchor trust — but the whole decision rests on it. The test is two consecutive
-   builds and `codesign -d -r- factorai.app` on each: an identical designated
+   builds and `codesign -d -r- Locus.app` on each: an identical designated
    requirement, naming the certificate rather than a cdhash, is the pass.
 2. That the import sequence works on a GitHub macOS runner at all — it leans on
    passwordless `sudo` for `add-trusted-cert`, and the whole step is untestable

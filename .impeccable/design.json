@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-08-24T12:49:06Z",
-  "title": "Design System: factorai",
+  "title": "Design System: Locus",
   "extensions": {
     "colorMeta": {
       "primary": {
@@ -335,7 +335,7 @@
   ],
   "narrative": {
     "northStar": "The Control Room",
-    "overview": "factorai is a dark console you sit in front of all day while agents work. Its job is not to be looked at; its job is to be glanced at. Everything is arranged so that a developer returning to the window after twenty minutes away can tell, without reading, which sessions are still working, which one wants them, and which stopped. That is why the surface is quiet almost everywhere: a control room where every panel glows is a control room where nothing means anything.\n\nThe system is built from four near-black lightness steps at one hue (250) and a single warm accent. Colour is spent, not applied. Amber means your move — it is the accent, the ring, the brand mark and the waiting status, all at the same value, so the one thing that asks for the human always looks the same. Green means working, grey means inert, violet means this is the development build. Every other hue in the app is categorical rather than semantic: the commit graph's eight lane colours mean only \"not the same as my neighbour\".\n\nDensity is deliberate and non-negotiable. Rows are 28-30px, type has exactly two sizes, chrome heights are fixed rather than derived from their tallest child, and icon affordances paint no background at any time. The reference points are Linear's construction discipline and Factorio's palette; the anti-reference is a 16px-body web app with generous padding, which at this row count reads as a different, chunkier application borrowed from elsewhere.",
+    "overview": "Locus is a dark console you sit in front of all day while agents work. Its job is not to be looked at; its job is to be glanced at. Everything is arranged so that a developer returning to the window after twenty minutes away can tell, without reading, which sessions are still working, which one wants them, and which stopped. That is why the surface is quiet almost everywhere: a control room where every panel glows is a control room where nothing means anything.\n\nThe system is built from four near-black lightness steps at one hue (250) and a single warm accent. Colour is spent, not applied. Amber means your move — it is the accent, the ring, the brand mark and the waiting status, all at the same value, so the one thing that asks for the human always looks the same. Green means working, grey means inert, violet means this is the development build. Every other hue in the app is categorical rather than semantic: the commit graph's eight lane colours mean only \"not the same as my neighbour\".\n\nDensity is deliberate and non-negotiable. Rows are 28-30px, type has exactly two sizes, chrome heights are fixed rather than derived from their tallest child, and icon affordances paint no background at any time. The reference points are Linear's construction discipline and Factorio's palette; the anti-reference is a 16px-body web app with generous padding, which at this row count reads as a different, chunkier application borrowed from elsewhere.",
     "keyCharacteristics": [
       "Dark-first: the dark theme is the identity, not a mode; a light theme exists and is a translation, never a tint.",
       "Two type sizes, 14px and 12px, with no third step.",

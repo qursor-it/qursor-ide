@@ -13,7 +13,7 @@ sections, show a section and find free space.
 
 ## Decision
 
-- **Four tools on the existing `factorai` MCP server**: `canvasOutline`,
+- **Four tools on the existing `locus` MCP server**: `canvasOutline`,
   `canvasRead`, `canvasFreeSpot`, `canvasPatch`. Claude and Codex sessions both
   already get that server, so no transport changes.
 - **Edits are targeted ops, not a rewrite.** `canvasPatch` applies its ops

@@ -8,6 +8,8 @@ test('either earlier name is a hit anywhere', () => {
 	assert.equal(matchLine('FACTORAI_HOME=1'), 'factorai');
 	assert.equal(matchLine('QURSOR_ENV=1'), 'qursor');
 	assert.equal(matchLine('mcp__factorai__tool'), 'factorai');
+	assert.equal(matchLine('pickInitials("factor ai")'), 'factorai');
+	assert.equal(matchLine('Factor_AI'), 'factorai');
 	assert.equal(matchLine('the qursor-core crate'), 'qursor');
 	assert.equal(matchLine('Qursor IDE'), 'qursor');
 });
@@ -53,4 +55,15 @@ test('a publisher or copyright line may not name the product', () => {
 	assert.equal(matchLine('Copyright (c) 2026 Qursor IDE'), 'qursor');
 	assert.equal(matchLine('"publisher": "Qursor-IDE"'), 'qursor');
 	assert.equal(matchLine('copyright Qursor ide'), 'qursor');
+});
+
+test('the upstream credit is allowed on a line that links its repository', () => {
+	assert.equal(matchLine('a fork of [factorai](https://github.com/Nightbr/factorai) by X'), null);
+	assert.equal(matchLine('Upstream PRs [#5](https://github.com/Nightbr/factorai/pull/5)'), null);
+	assert.equal(matchLine('It is not the official factorai project'), 'factorai');
+	assert.equal(matchLine('https://github.com/Nightbr/other and factorai'), 'factorai');
+	assert.equal(
+		matchLine('[factorai](https://github.com/Nightbr/factorai) and qursor-core'),
+		'qursor',
+	);
 });

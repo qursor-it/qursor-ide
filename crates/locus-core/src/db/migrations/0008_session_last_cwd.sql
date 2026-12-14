@@ -1,7 +1,7 @@
 -- Where a session ended up, as well as where it started (F21).
 --
 -- **Added 2026-08-21 after watching the feature fail on a real session.** An
--- agent asked to "open a new worktree" created one, moved into it, and factorai
+-- agent asked to "open a new worktree" created one, moved into it, and Locus
 -- stayed on the main checkout. Neither bridge signal had fired — no
 -- `setWorktree`, no `openFile` in the worktree — so the panel fell back to
 -- `sessions.cwd`, which is the **first** cwd the transcript records. The session

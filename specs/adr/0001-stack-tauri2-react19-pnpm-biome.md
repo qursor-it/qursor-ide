@@ -10,12 +10,12 @@ it — Electron with a vanilla JS renderer, `better-sqlite3` and
 
 - An unstructured DOM-mutation renderer makes refactors costly.
 - Electron's binary size and security model are heavier than we need.
-- We already have a sibling project (factorai-v0) on a tighter stack
+- We already have a sibling project (the v0 prototype) on a tighter stack
   with tooling and ergonomics we want to standardise on.
 
 ## Decision
 
-Use the factorai-v0 stack verbatim for the rebuild:
+Use the v0 stack verbatim for the rebuild:
 
 - **Shell:** Tauri 2 (Rust). `tauri-plugin-{shell,dialog,fs,process,store}`.
 - **Renderer:** React 19 + Vite 8 + TanStack Router (hash history) +
@@ -31,7 +31,7 @@ Use the factorai-v0 stack verbatim for the rebuild:
 
 **Positive.**
 
-- Same shape as factorai-v0 means transferable skills + tooling
+- Same shape as the v0 prototype means transferable skills + tooling
   decisions are pre-validated.
 - Tauri's Rust backend gives us a fast path to native PTYs, native SQLite
   via rusqlite, and tight control over OS resources.
@@ -51,4 +51,4 @@ Use the factorai-v0 stack verbatim for the rebuild:
 
 - `specs/00-overview.md` § "Tech stack"
 - `specs/01-architecture.md` § "Tech stack"
-- factorai-v0 reference: `/home/nightbringer/Dev/factorai-v0`
+- v0 reference: the v0 prototype repository

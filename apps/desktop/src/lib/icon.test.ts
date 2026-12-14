@@ -12,17 +12,17 @@ const lightnessOf = (c: string) => Number(c.match(/^oklch\((\d+(?:\.\d+)?)%/)?.[
 
 describe('projectSwatch', () => {
 	it('is deterministic', () => {
-		expect(projectSwatch('factorai')).toEqual(projectSwatch('factorai'));
+		expect(projectSwatch('atlas')).toEqual(projectSwatch('atlas'));
 	});
 
 	it('keys on the name the human reads, folding case and whitespace', () => {
 		// ADR-0072: the same project in two checkouts draws the same tile, and a
 		// rename that only changes case is not a new project.
-		expect(projectSwatch('Factorai ')).toEqual(projectSwatch('factorai'));
+		expect(projectSwatch('Atlas ')).toEqual(projectSwatch('atlas'));
 	});
 
 	it('only ever draws one of the palette hues', () => {
-		const samples = ['', 'a', 'factorai', 'hey-pearl', 'something-with-many-dashes-in-it', '-'];
+		const samples = ['', 'a', 'atlas', 'hey-pearl', 'something-with-many-dashes-in-it', '-'];
 		for (const s of samples) {
 			const { fill, ink } = projectSwatch(s);
 			expect(PROJECT_HUES).toContain(hueOf(fill));
@@ -33,14 +33,14 @@ describe('projectSwatch', () => {
 	it('keeps the accent band empty', () => {
 		// The One Accent Rule (DESIGN.md): the waiting badge sits on this tile's
 		// corner, so the tile itself must never be the colour that means "your
-		// turn". Qursor blue is hue 259.
+		// turn". Locus blue is hue 259.
 		for (const h of PROJECT_HUES) expect(Math.abs(h - 259)).toBeGreaterThanOrEqual(25);
 	});
 
 	it('puts enough lightness between fill and ink to carry initials', () => {
 		// The pair is a property of this file, not of the theme: neither value is
 		// a token, so the contrast is the same under both themes.
-		for (const s of ['', 'a', 'factorai', 'hey-pearl', 'x'.repeat(200)]) {
+		for (const s of ['', 'a', 'atlas', 'hey-pearl', 'x'.repeat(200)]) {
 			const { fill, ink } = projectSwatch(s);
 			expect(Math.abs(lightnessOf(fill) - lightnessOf(ink))).toBeGreaterThanOrEqual(40);
 		}
@@ -82,10 +82,10 @@ describe('assignProjectSwatches', () => {
 		// The report that led to ADR-0073 was a pair sharing one of 22 slots; at
 		// 30 this pair shares one, and the point is the same.
 		const a = projectSwatch('zack-health-planner');
-		const b = projectSwatch('factorai');
+		const b = projectSwatch('atlas');
 		expect(a).toEqual(b);
-		const assigned = assignProjectSwatches([project('zack-health-planner'), project('factorai')]);
-		expect(assigned.get('zack-health-planner')).not.toEqual(assigned.get('factorai'));
+		const assigned = assignProjectSwatches([project('zack-health-planner'), project('atlas')]);
+		expect(assigned.get('zack-health-planner')).not.toEqual(assigned.get('atlas'));
 	});
 
 	it('never repeats a tile while the palette has room', () => {
@@ -97,11 +97,11 @@ describe('assignProjectSwatches', () => {
 	});
 
 	it('bumps a collider to a different hue, not the neighbouring one', () => {
-		const assigned = assignProjectSwatches([project('zack-health-planner'), project('factorai')]);
+		const assigned = assignProjectSwatches([project('zack-health-planner'), project('atlas')]);
 		const hueOf = (c: string) => Number(c.match(/ (\d+(?:\.\d+)?)\)$/)?.[1]);
 		const [a, b] = [
 			hueOf(assigned.get('zack-health-planner')?.fill ?? ''),
-			hueOf(assigned.get('factorai')?.fill ?? ''),
+			hueOf(assigned.get('atlas')?.fill ?? ''),
 		];
 		const ia = PROJECT_HUES.indexOf(a as (typeof PROJECT_HUES)[number]);
 		const ib = PROJECT_HUES.indexOf(b as (typeof PROJECT_HUES)[number]);
@@ -128,16 +128,16 @@ describe('assignProjectSwatches', () => {
 
 	it('bumps the later project by id, so the one the user already learned stays', () => {
 		const older = project('zack-health-planner', '0000-older');
-		const newer = project('factorai', 'ffff-newer');
+		const newer = project('atlas', 'ffff-newer');
 		const assigned = assignProjectSwatches([newer, older]);
 		expect(assigned.get('zack-health-planner')).toEqual(projectSwatch('zack-health-planner'));
-		expect(assigned.get('factorai')).not.toEqual(projectSwatch('factorai'));
+		expect(assigned.get('atlas')).not.toEqual(projectSwatch('atlas'));
 	});
 
 	it('folds two projects with one name into one tile', () => {
-		const assigned = assignProjectSwatches([project('Factorai', 'a'), project('factorai ', 'b')]);
+		const assigned = assignProjectSwatches([project('Atlas', 'a'), project('atlas ', 'b')]);
 		expect(assigned.size).toBe(1);
-		expect(assigned.get('factorai')).toEqual(projectSwatch('factorai'));
+		expect(assigned.get('atlas')).toEqual(projectSwatch('atlas'));
 	});
 
 	it('keeps the hashed slot once the palette is full rather than looping', () => {
@@ -151,7 +151,7 @@ describe('assignProjectSwatches', () => {
 
 describe('pickInitials', () => {
 	it('takes one letter from each of the first two words', () => {
-		expect(pickInitials('factor ai')).toBe('FA');
+		expect(pickInitials('atlas works')).toBe('AW');
 	});
 
 	it('handles hyphen-separated names', () => {
@@ -163,7 +163,7 @@ describe('pickInitials', () => {
 	});
 
 	it('uses first two chars when single word', () => {
-		expect(pickInitials('factorai')).toBe('FA');
+		expect(pickInitials('atlas')).toBe('AT');
 	});
 
 	it('strips leading -/_/. (encoded dir names)', () => {

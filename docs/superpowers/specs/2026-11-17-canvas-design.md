@@ -5,7 +5,7 @@ Mockup: [2026-11-17-canvas/mockup.png](2026-11-17-canvas/mockup.png) (the look t
 
 ## Intent
 
-The user wants to brainstorm **with the agent** on a whiteboard. They want to reason on stickies and arrows, select a few of them, ask the agent about them, and see the agent's answer appear **on the board**. The board has to feel like Miro (infinite canvas, stickies, shapes, connectors, frames, pen, minimap) and look like the rest of Qursor IDE: the Sessions screen's rail, sidebar and white cards.
+The user wants to brainstorm **with the agent** on a whiteboard. They want to reason on stickies and arrows, select a few of them, ask the agent about them, and see the agent's answer appear **on the board**. The board has to feel like Miro (infinite canvas, stickies, shapes, connectors, frames, pen, minimap) and look like the rest of Locus: the Sessions screen's rail, sidebar and white cards.
 
 The file is the conversation medium. The agent reads and writes the `.canvas` file directly, as plain JSON, and the open board reloads when the file changes on disk.
 
@@ -35,9 +35,9 @@ The file is the conversation medium. The agent reads and writes the `.canvas` fi
 ## Anti-goals (failure even if it "works")
 
 - **Losing an edit**: either the user's unsaved moves or what the agent just wrote.
-- **A format only Qursor can read**, or one the agent cannot reasonably write by hand.
+- **A format only Locus can read**, or one the agent cannot reasonably write by hand.
 - **Dropping fields the editor doesn't know.** Unknown node and edge fields, and unknown top-level keys, must survive a load and save round-trip unchanged.
-- A board that looks like a foreign app pasted into Qursor: it must use the `DESIGN.md` tokens and follow the app theme.
+- A board that looks like a foreign app pasted into Locus: it must use the `DESIGN.md` tokens and follow the app theme.
 
 ## Constraints from the codebase
 
@@ -103,7 +103,7 @@ JSON Canvas 1.0, pretty-printed with 2-space indentation and keys in a stable or
 - `title` is an extra top-level key. If it is missing, the UI shows the file name.
 - **Colours** are the spec's presets `"1"`–`"6"` or hex. The editor's sticky palette maps onto them so they read the same in Obsidian.
 - **Round-trip rule:** the mapper keeps every unknown field, at node, edge and top level, and writes it back unchanged.
-- Still unverified: whether Obsidian preserves `x-` fields when *it* saves. If it doesn't, Qursor still reads the result: the nodes fall back to plain text cards.
+- Still unverified: whether Obsidian preserves `x-` fields when *it* saves. If it doesn't, Locus still reads the result: the nodes fall back to plain text cards.
 
 ### Backend (Rust)
 

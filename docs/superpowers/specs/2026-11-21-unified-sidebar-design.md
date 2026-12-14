@@ -62,7 +62,7 @@ over the work area; the brand moves to the top of the sidebar.
 
 ```
 ┌──┬────────────┬───────────────────────────────┐
-│◆ │ Q Qursor ⟨ │       🔍 Search…            ▣ │  h-10.5
+│◆ │ Q Locus ⟨ │       🔍 Search…            ▣ │  h-10.5
 │⑂ │ (mode      ├───────────────────────────────┤
 │▦ │  content)  │ tab tab tab                   │  h-10
 │⌘ │            │ ┌───────────────────────────┐ │

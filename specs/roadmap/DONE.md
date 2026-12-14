@@ -1,8 +1,8 @@
 # Done
 
 > **Frozen on 2026-10-01** ([ADR-0070](../adr/0070-the-roadmap-is-github-issues-and-every-change-is-a-pr.md)).
-> The roadmap moved to [GitHub issues](https://github.com/Nightbr/factorai/issues) and
-> [the factorai roadmap Project](https://github.com/users/Nightbr/projects/1); closed issues and
+> The roadmap moved to [upstream's GitHub issues](https://github.com/Nightbr/factorai/issues) and
+> [upstream's roadmap Project](https://github.com/users/Nightbr/projects/1); closed issues and
 > merged PRs are the log from here on. Nothing is added below. A "TODO item N" in an entry resolves
 > through the table in [`README.md`](./README.md); `TODO.md` itself is in git history at `205305a`.
 
@@ -111,12 +111,12 @@ Shipped work, newest first, up to 2026-10-01.
   twelve long tasks to none and a worst frame of 117 ms to 17 ms; `terminal_resize` from 60 to one,
   on release, which a smoke test now holds. The WebKit numbers are still owed.
 
-- **The hero one-pager is finished** — 2026-09-25. Roadmap 58, closed by decision rather
+- **(Upstream's site, removed by ADR-0157) The hero one-pager is finished** — 2026-09-25. Roadmap 58, closed by decision rather
   than by its checklist: after iterating on the page, the user called the current version done
   and took the item off the release gate. The remainder it carried was dropped with it — stills
   of the app beside the coded miniatures, a video of the sidebar gesture, the e2e test walking
   the five steps, and the guards on the icon's two hand copies (the byte-identity check for
-  `apps/docs/static/img/factorai-icon.svg` and a geometry test for `MetalMark.tsx`, ADR-0052).
+  `apps/docs/static/img/locus-icon.svg` and a geometry test for `MetalMark.tsx`, ADR-0052).
   None of them is scheduled; the fixture workspace they would have used is item 61's, and item
   41 still wants it for the GIF.
 
@@ -133,26 +133,26 @@ Shipped work, newest first, up to 2026-10-01.
   report name it. Release notes and the version arithmetic are `scripts/release/lib.mjs`, under
   `node --test` in `pnpm test`.
 
-- **The site counts page views with Umami** — 2026-09-22. `factorai.build` loads Umami
+- **(Upstream's site, removed by ADR-0157) The site counts page views with Umami** — 2026-09-22. The upstream site's domain loads Umami
   Cloud's tracker from its own origin as `/js/site.js`: a plugin in
   `apps/docs/docusaurus.config.ts` fetches `cloud.umami.is/script.js` in `postBuild`, so
   URL-matching blockers let it load. The beacon still goes to `gateway.umami.is` (no proxy on
-  GitHub Pages), and `data-domains` counts only `factorai.build`. Checked in a headless browser
-  with `factorai.build` mapped to `docusaurus serve`: a pageview on load and another on
+  GitHub Pages), and `data-domains` counts only the upstream site's domain. Checked in a headless browser
+  with the upstream site's domain mapped to `docusaurus serve`: a pageview on load and another on
   client-side navigation, and nothing sent from `localhost`. ADR-0063 scopes `PRODUCT.md`'s "no
   analytics" to the app, which still counts nothing.
 
-- **Codex reaches factorai's tools, and the search list says which agent** — 2026-09-22. A
-  Codex session in the app reported no factorai tools; the trace said otherwise. Codex's MCP
+- **Codex reaches Locus's tools, and the search list says which agent** — 2026-09-22. A
+  Codex session in the app reported no Locus tools; the trace said otherwise. Codex's MCP
   client connected, initialised and listed the four tools against the app's live server (replayed
-  with the session's own token), and an isolated Codex turn asked to *use the factorai MCP server
+  with the session's own token), and an isolated Codex turn asked to *use the Locus MCP server
   to list the routines* called `mcp__locus__listRoutines` and returned them. Codex keeps MCP
   tools behind its own tool search, so a vague question gets a vague no; the guide says to name
   the server. Search hits now carry the session's agent and draw its mark
   (`SearchHit.agent`, joined through the profile). The `codex debug`-less way to read Codex's
   side: its `logs_2.sqlite` under `CODEX_HOME`, table `logs`, column `feedback_log_body`.
 
-- **Codex sessions have status, titles, search and factorai's tools** — 2026-09-22, the same
+- **Codex sessions have status, titles, search and Locus's tools** — 2026-09-22, the same
   day as slice 2, after the first real session showed what was missing. Roadmap 38 slices 3, 5 and
   the tools half of 6. Two facts from the source reading were wrong on disk and the spec says so:
   a new thread is `history_mode: "paginated"`, and the `thread-id` title item is **truncated** —
@@ -181,7 +181,7 @@ Shipped work, newest first, up to 2026-10-01.
   the hollow `status-unknown` dot until slice 3 reads its title. `terminal_spawn` now returns
   `{ id, agent }` so the header mark never re-derives the resolution.
 
-  **Found on the way.** A child of a factorai that is itself running inside a Claude session
+  **Found on the way.** A child of a Locus that is itself running inside a Claude session
   inherits `CLAUDE_CODE_SSE_PORT`; a Codex or shell child now has it removed rather than merely
   not set. Vitest had no `unplugin-icons` compiler, so the first component test importing a
   `~icons/*` mark failed to load the whole file — `vitest.config.ts` runs the same plugin now.
@@ -209,8 +209,8 @@ Shipped work, newest first, up to 2026-10-01.
   a minute, telling the reader on the next boot that their sessions survived and their scroll
   position did not.
 
-- **The launch film — `seq 03` to `seq 05`, captured for a feed** — 2026-09-21.
-  `assets/brand/factorai-hero.mp4` (1080x1080, 60fps, 10.1s, silent) and a VP9 sibling for a
+- **(Upstream's site, removed by ADR-0157) The launch film — `seq 03` to `seq 05`, captured for a feed** — 2026-09-21.
+  `assets/brand/locus-hero.mp4` (1080x1080, 60fps, 10.1s, silent) and a VP9 sibling for a
   page embed, produced by `scripts/capture-hero-video.mjs`: a headed Chromium plays the built
   site on the GPU while `ffmpeg`'s `x11grab` records its viewport and the script walks the steps
   with `ArrowDown` — the visitor's own `scrollToStep` path, not a synthetic timeline. The still
@@ -222,7 +222,7 @@ Shipped work, newest first, up to 2026-10-01.
   is how they read. Halving the CSS viewport doubles every ratio and DPR 2 puts the pixels back,
   and it falls below the hero's own 760px breakpoint, which drops the left-hand HUD readout that
   at that size was noise. The three mono lines are raised 1.25x for the capture only, the same
-  cold-read adaptation B5b makes when it swaps the card's line, and `factorai.build` is injected
+  cold-read adaptation B5b makes when it swaps the card's line, and the upstream site's domain is injected
   into the page rather than composited in post so it is the site's own JetBrains Mono.
 
   **Every beat is a hold after an observed event**, never an offset from the start: a keypress
@@ -235,11 +235,11 @@ Shipped work, newest first, up to 2026-10-01.
   found by grabbing a magenta border the page draws on its own edges, because
   `outerHeight - innerHeight` was 6px out and took a strip of the window with it.
 
-- **The site, its domain and the hero one-pager — items 39 and 58** — 2026-09-21, the last of
-  it landing the day the domain resolved. `factorai.build` is live, it is one Docusaurus build,
+- **(Upstream's site, removed by ADR-0157) The site, its domain and the hero one-pager — items 39 and 58** — 2026-09-21, the last of
+  it landing the day the domain resolved. The upstream site's domain is live, it is one Docusaurus build,
   and its index is the page that sells the app.
 
-  **`apps/docs`, a third workspace** ([ADR-0051](../adr/0051-the-site-is-apps-docs-and-the-mark-may-move-there.md),
+  **`apps/docs`, a third workspace** ([ADR-0051](../adr/0051-the-site-workspace.md),
   2026-09-19), so a behaviour change and its documentation land in one commit and the site rides
   the same install, lint, turbo and knip as the app. The root `docs/` folder that would have made
   the name ambiguous was dissolved the same day: `adr/` into `specs/`, `brand/` and `images/`
@@ -252,8 +252,8 @@ Shipped work, newest first, up to 2026-10-01.
   push touching `apps/docs/`, the brand masters, the lockfile or itself, and by hand; one build,
   uploaded and deployed.
 
-  **The domain: `factorai.build`, apex, at Porkbun**
-  ([ADR-0055](../adr/0055-the-site-lives-at-factorai-build.md), 2026-09-21). The exact name was
+  **The domain: the upstream site's domain, apex, at Porkbun**
+  ([ADR-0055](../adr/0055-the-documentation-site.md), 2026-09-21). The exact name was
   taken on `.com`, `.ai`, `.dev`, `.app` and `.io`, and a prefixed `.com` would have read as a
   landing page for a differently-named product. `baseUrl` went back to `/`, and
   `apps/docs/static/CNAME` pins the domain in the build as well as in the repository setting —
@@ -297,7 +297,7 @@ Shipped work, newest first, up to 2026-10-01.
   items 47 and 49 used). A ninth settings section, last in the nav at `?settings=about`, editing
   nothing: the 64px full-colour mark over the wordmark, the README hook over B10's tagline, then
   version, build, licence, contributors, repository and updates. The version line is the copy
-  control — `factorai 0.3.0 (a6ac769), built 2026-09-16`, and no platform API, because the line
+  control — `locus 0.3.0 (a6ac769), built 2026-09-16`, and no platform API, because the line
   is about the build rather than the machine. The contributors row expands in place.
 
   **The section is the small half.** Naming a build needed facts the app did not have, and
@@ -502,7 +502,7 @@ Shipped work, newest first, up to 2026-10-01.
   renderer through the mocked bridge, and a real-window pass did the round trip with real keys.
 
 - **Windows, through WSL 2 (ADR-0044)** — 2026-09-12, user ask: more people want a Windows
-  build. What shipped is deliberately *not* a Windows port. factorai on Windows is the same
+  build. What shipped is deliberately *not* a Windows port. Locus on Windows is the same
   `x86_64` Linux AppImage the release already produced, running inside the user's own WSL 2
   distribution under WSLg. The build matrix gained no platform and the backend gained no
   `#[cfg(windows)]` arm.
@@ -531,7 +531,7 @@ Shipped work, newest first, up to 2026-10-01.
 
   **`Project.windowsFilesystem`** is the one user-visible behaviour change, and it exists because
   the failure it names is otherwise invisible. A project under `/mnt/<letter>` gets a watcher
-  that never fires — the session list simply stops updating, which reads as a bug in factorai
+  that never fires — the session list simply stops updating, which reads as a bug in Locus
   rather than a property of 9p. So: a warning glyph on the sidebar row, a line on the project
   page, and it still lets you add the folder. Computed per query rather than stored, the opposite
   call from `missing` beside it and for the opposite reason — a prefix test with no `stat` behind
@@ -623,7 +623,7 @@ Shipped work, newest first, up to 2026-10-01.
   CI would not have fixed it *and* would have invalidated the minisign signature
   the updater verifies (ADR-0010). What works is preloading the system
   `libwayland-client.so.0`, so the installer now writes
-  `~/.local/bin/factorai` and the `.desktop` entry points at that. The preload
+  `~/.local/bin/locus` and the `.desktop` entry points at that. The preload
   has to be an absolute path resolved at launch: `AppRun` puts the bundle's own
   lib directory on `LD_LIBRARY_PATH` before exec'ing, so a bare soname finds the
   bundled copy again, and a path resolved at install time breaks when a
@@ -747,7 +747,7 @@ Shipped work, newest first, up to 2026-10-01.
   has a shape to match rather than a decision to make.
 
 - **Editing and saving a file — item 2 slice 1 (F26, amended F7 and F9,
-  [ADR-0039](../adr/0039-factorai-writes-project-files-never-an-agents-store.md),
+  [ADR-0039](../adr/0039-locus-writes-project-files-never-an-agents-store.md),
   [ADR-0040](../adr/0040-an-unsaved-draft-is-content-not-a-preference.md))** — 2026-09-09.
   **The first place the app is not read-only.** `00-overview.md` § "The operating model" makes the
   human four things — supervisor, decider, reviewer, and the one who sets the rules agents run
@@ -985,7 +985,7 @@ Shipped work, newest first, up to 2026-10-01.
 
   **A profile is a name plus a config directory**, and switching profile is `CLAUDE_CONFIG_DIR` on
   one spawned child. That variable is the CLI's own isolation boundary — credentials,
-  `settings.json`, `projects/`, `ide/`, hooks and MCP config all resolve under it — so factorai
+  `settings.json`, `projects/`, `ide/`, hooks and MCP config all resolve under it — so Locus
   never holds a token, and creating a profile deliberately stops at an empty directory the CLI
   then asks the user to log into. That is what kept § "What this project does not do" intact
   rather than needing an exception.
@@ -1208,7 +1208,7 @@ Shipped work, newest first, up to 2026-10-01.
   **And `scripts/qa` was clicking the wrong window.** `wmctrl -lG` and `xdotool` both report the
   frame's position, and under mutter that disagreed with the client area by (47, 73) on a window
   whose `_NET_FRAME_EXTENTS` said the titlebar was 36px. Every click landed 73px low; three aimed
-  at the footer of a 900px window fell off its bottom edge into the release factorai maximised
+  at the footer of a 900px window fell off its bottom edge into the release Locus maximised
   behind it — the second time this class of bug has sent a click into another app. `_resolve_wid.sh`
   takes the origin from `xwininfo` now, which reports the client area by definition, and `click.sh`
   refuses twice before pressing: once when the coordinate is outside the content area, and once
@@ -1516,8 +1516,8 @@ Shipped work, newest first, up to 2026-10-01.
   CLI registers whatever it finds in `~/.claude/ide/` under the hardcoded key `ide` —
   `connectToServer("ide", …)` — and then filters that server's tools down to `executeCode` and
   `getDiagnostics` before the model is offered anything. F20's tools work because **the CLI calls
-  them**; none of them was ever model-facing, and `ideName: "factorai"` in our lockfile names a row
-  in the `/ide` picker rather than the server. So the tools moved to factorai's own MCP server —
+  them**; none of them was ever model-facing, and `ideName: "locus"` in our lockfile names a row
+  in the `/ide` picker rather than the server. So the tools moved to Locus's own MCP server —
   plain name, plain HTTP, handed to each session through `--mcp-config` at spawn — and reach the
   agent as `mcp__locus__*`. [ADR-0029](../adr/0029-model-facing-tools-need-a-server-that-is-not-the-ide.md).
 
@@ -1525,20 +1525,20 @@ Shipped work, newest first, up to 2026-10-01.
   fixed, a session asked to "create a routine that checks for the day's reminders" went to Claude
   Code's built-in `schedule` skill — cloud agents, advertised with the same words — spent a turn
   interviewing the user, and failed with a 403 against a private vault repo. It reached
-  `createRoutine` only when the human typed "on factorai". Nothing had told the session where it
+  `createRoutine` only when the human typed "on Locus". Nothing had told the session where it
   was running. Fixed with three things the CLI already offers and we were not using: MCP
-  `initialize` **instructions** (injected as `## factorai`, saying where the session is and that
+  `initialize` **instructions** (injected as `## locus`, saying where the session is and that
   scheduling here is local), `anthropic/alwaysLoad` on `createRoutine` so it is not deferred behind
   a search, and `anthropic/searchHint` on all four. `listRoutines` is marked `readOnlyHint`, which
   is true of it and of nothing else here.
 
   **The lesson is about the test, not the transport.** Everything green before the fix tested
-  factorai's half: unit tests against the protocol object, and a hand-written client speaking the
+  Locus's half: unit tests against the protocol object, and a hand-written client speaking the
   CLI's own wire protocol at a live bridge. A transport test can only ever prove the transport, and
   the client's half was assumed. `tests/agent_tools_conformance.rs` now runs the real binary with
   the real `--mcp-config`, asks it in English to schedule something, and looks in the database —
   `#[ignore]`, because it costs a model turn. A second one asks in the user's own words **without
-  naming factorai** and fails if the model picks a cloud routine — the only assertion that could
+  naming Locus** and fails if the model picks a cloud routine — the only assertion that could
   have caught the discoverability half. Both green against CLI **2.1.251**; record the version with
   any future pass.
 
@@ -1660,8 +1660,8 @@ Shipped work, newest first, up to 2026-10-01.
 - **A dev build runs under its own app identifier — ADR-0024** — 2026-08-27, user ask, after a
   dev run broke the installed release. `tauri dev` merges
   `apps/desktop/src-tauri/tauri.dev.conf.json`, whose only field is
-  `identifier: dev.factorai-dev`, so `app_data_dir()` resolves to
-  `~/.local/share/dev.factorai-dev/` — database and WebKit `localStorage` both.
+  `identifier: it.qursor.locus-dev`, so `app_data_dir()` resolves to
+  `~/.local/share/it.qursor.locus-dev/` — database and WebKit `localStorage` both.
 
   **What it fixes is not a folder collision, it is a migration.** Both builds opened one
   `locus.db`, and 0011 dropped `projects.pinned` from it while the installed release still ran
@@ -1670,7 +1670,7 @@ Shipped work, newest first, up to 2026-10-01.
   recoverable short of rebuilding it. Migrations are forward-only, so every future one had the same
   reach.
 
-  One field, not a code path, and the reasons are in the ADR: `FACTORAI_DATA_DIR` read in `setup()`
+  One field, not a code path, and the reasons are in the ADR: `LOCUS_DATA_DIR` read in `setup()`
   moves the database and leaves the webview storage behind, and so does a `#[cfg(debug_assertions)]`
   suffix — Tauri resolves that directory from the identifier before our code runs. The `--config`
   file stays at one key because the CLI merges with RFC 7386 semantics, which **replace** arrays
@@ -1977,7 +1977,7 @@ Shipped work, newest first, up to 2026-10-01.
   `MarkdownView` only, not the diff viewer.
 
 - **F21's fifth signal — the paths a shell command names — spec `05-features.md` F21, roadmap
-  item 37** — 2026-08-24, shipped as **v0.22.0**, on a user's screenshot of factorai naming `pearl` and its old branch
+  item 37** — 2026-08-24, shipped as **v0.22.0**, on a user's screenshot of Locus naming `pearl` and its old branch
   while their agent worked in `../pearl-eng-3333`. Hours after the fourth signal shipped, and
   defeated by it in the one way the fourth signal cannot see: the agent did the entire hour
   through `Bash`. 44 shell calls, and not one `Read`, `Write` or `Edit`, so a harvest of
@@ -2005,7 +2005,7 @@ Shipped work, newest first, up to 2026-10-01.
   the plan — a stale column answering the same question as its replacement is how a later reader
   picks the wrong one — until the obvious consequence: migrations run on open, one data directory
   is shared by every build on the machine, and the installed release still selects
-  `s.last_touched`. A drop turns running an older factorai after a newer one into "no such column"
+  `s.last_touched`. A drop turns running an older Locus after a newer one into "no such column"
   on the sessions list. Every migration before this one was additive and got the property for
   free; this is the first that had to choose.
 
@@ -2061,7 +2061,7 @@ Shipped work, newest first, up to 2026-10-01.
 
 - **Worktrees as a first-class session citizen — spec `05-features.md` F21, ADR-0019, roadmap
   item 37** — 2026-08-21, shipped as **v0.19.0**. An agent that runs `git worktree add` used to
-  leave factorai describing the wrong directory: tree, Changes, decorations and the graph's
+  leave Locus describing the wrong directory: tree, Changes, decorations and the graph's
   working row all keyed off one string. Now the panel follows it, the header names the checkout
   beside its branch, and a session the agent ran in a worktree appears under the project you
   actually added instead of becoming one you never asked for.
@@ -2111,7 +2111,7 @@ Shipped work, newest first, up to 2026-10-01.
   picker was deferred here and shipped three days later — see below.
 
 - **F21's fourth signal and the human's picker — spec `05-features.md` F21, roadmap item 37** —
-  2026-08-24, shipped as **v0.21.0**, on a user's screenshot of factorai naming the wrong branch while their agent worked
+  2026-08-24, shipped as **v0.21.0**, on a user's screenshot of Locus naming the wrong branch while their agent worked
   in a worktree it had just created. All three signals had fired correctly and all three pointed
   at the wrong tree.
 
@@ -2327,7 +2327,7 @@ Shipped work, newest first, up to 2026-10-01.
   accepts a bare word links the sentence "run the test" to a `test/` directory.
 
 - **IDE bridge, read-only half — roadmap item 19, spec `05-features.md` F20, ADR-0017** —
-  2026-08-19, shipped in v0.16.0. factorai presents itself to the `claude` CLI as its editor: the
+  2026-08-19, shipped in v0.16.0. Locus presents itself to the `claude` CLI as its editor: the
   agent connects over a per-session socket and can ask for a file, which opens in the viewer at the
   line it named. That is the *push* half of `00-overview.md`'s operating model — the agent asks and
   the human decides in place — and it is the first thing the app does that isn't the human going to
@@ -2371,7 +2371,7 @@ Shipped work, newest first, up to 2026-10-01.
   that routes to `AGENTS.md` rather than restating it. `LICENSE` is MIT — a public repo without
   one is all rights reserved, which is not what a Releases page means to say.
 
-  **`assets/brand/factorai-lockup.svg` is the new asset** and B5a specifies it. It is the header
+  **`assets/brand/locus-lockup.svg` is the new asset** and B5a specifies it. It is the header
   lockup from B8 drawn to a file, at the app's own proportions so the two cannot drift, in the
   amber-dominant colourway B5 had drawn and rejected — rejected *as the icon default*, on the
   grounds that it fights the UI beside it, which an asset that never appears in the UI does not
@@ -2390,7 +2390,7 @@ Shipped work, newest first, up to 2026-10-01.
   Second, **`scripts/qa/geometry.sh` has the same frame-offset bug `click.sh` does** and its
   README does not say so. It reports the `wmctrl -lG` origin, which here is (+47, +73) off the
   client area; cropping a screenshot to it slices into whatever sits behind the window, which on
-  this desktop is the *release* factorai. Captures for this work used `xwininfo -id <wid>`
+  this desktop is the *release* Locus. Captures for this work used `xwininfo -id <wid>`
   instead. Filed in [`08-inconsistencies.md`](../08-inconsistencies.md) rather than fixed, since
   the fix has callers.
 
@@ -3261,8 +3261,8 @@ Shipped work, newest first, up to 2026-10-01.
 - **Sub-agent sessions are real, marked, and read-only** — 2026-08-15. Claude Code writes each
   agent a session spawns to `<session>/subagents/agent-*.jsonl`. The watcher was treating that
   file's direct parent as a project directory, which manufactured a project literally named
-  `subagents` (its `real_path` even resolved to factorai, via the agent's own `cwd` — a second
-  "factorai" in the sidebar) and indexed the agent transcripts as ordinary sessions. Opening one
+  `subagents` (its `real_path` even resolved to Locus, via the agent's own `cwd` — a second
+  "Locus" in the sidebar) and indexed the agent transcripts as ordinary sessions. Opening one
   probed for a top-level transcript that doesn't exist and spawned a fresh `claude` under the
   agent's id.
 
@@ -3379,18 +3379,18 @@ Shipped work, newest first, up to 2026-10-01.
   the pair flickers forever. `dropIndex` is that arithmetic, unit-tested in both directions.
 
 - **A dev build says so** — 2026-08-15, shipped in v0.5.0. A violet `DEV` pill next to the
-  wordmark (`import.meta.env.DEV`, so a `vite:build` bundle never has it) and `factorai DEV` as
-  the window title (`#[cfg(debug_assertions)]` in `setup()`). Both because the release factorai
+  wordmark (`import.meta.env.DEV`, so a `vite:build` bundle never has it) and `locus DEV` as
+  the window title (`#[cfg(debug_assertions)]` in `setup()`). Both because the release Locus
   runs beside the dev one all day with live Claude sessions in it, and the two were
   indistinguishable in the window switcher.
 
-  **The real hazard was `scripts/qa/kill.sh`.** It swept `pgrep -x factorai` and every
+  **The real hazard was `scripts/qa/kill.sh`.** It swept `pgrep -x locus` and every
   `claude --resume` by name — and the release build shares that process name, its PTYs that argv.
   Verified on this machine: the agent's own session runs under the release AppImage, so the QA
   teardown could kill the app hosting the agent running it. Both sweeps are now qualified by
-  ownership — a factorai counts only if its executable is under this repo's `target/` (`/proc/PID/exe`,
+  ownership — a Locus counts only if its executable is under this repo's `target/` (`/proc/PID/exe`,
   macOS `ps -o comm=`), and a claude only through such a parent's subtree. `_resolve_wid.sh` and
-  `launch.sh` match `factorai DEV` rather than `factorai`, which also fixes screenshots landing on
+  `launch.sh` match `locus DEV` rather than `locus`, which also fixes screenshots landing on
   the wrong window.
 
 - **Sidebar rebuilt around projects you actually use** — 2026-08-14, shipped in v0.3.0. Sort by
@@ -3513,7 +3513,7 @@ Shipped work, newest first, up to 2026-10-01.
   draw them with. Cosmetic, so no ADR (`CLAUDE.md` § 5) — but this is the class of thing the
   "launch it and use the feature" step in § 2c exists to catch.
 
-- **factorai names its own sessions — `start_session` + `--session-id` (ADR-0008)** — 2026-08-13.
+- **Locus names its own sessions — `start_session` + `--session-id` (ADR-0008)** — 2026-08-13.
   Resume and "new session" collapsed into one act: point a PTY at a session id (F6). The backend
   picks `--resume` vs `--session-id` by probing for a transcript, so a brand-new id is real from
   t=0 — the route is linkable and the status dot works before `claude` prints a byte. Entry

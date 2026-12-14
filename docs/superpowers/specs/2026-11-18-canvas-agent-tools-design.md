@@ -1,7 +1,7 @@
 # Canvas agent tools: navigate and edit big canvases without rereading the file — design
 
 Date: 2026-11-18
-Builds on: F44 Canvas (`docs/superpowers/specs/2026-11-17-canvas-design.md`), the `factorai` agent-tools MCP server (`services/agent_tools/`).
+Builds on: F44 Canvas (`docs/superpowers/specs/2026-11-17-canvas-design.md`), the `locus` agent-tools MCP server (`services/agent_tools/`).
 Origin: the user's game-design canvas in another project (~250 nodes). An agent there wrote a per-repo script (`sections` / `show <prefix>` / `free <w> <h>`). The user wants this to become a standard part of the editor instead.
 
 ## Intent
@@ -10,7 +10,7 @@ On a big canvas the agent should read only what it needs and change only what it
 
 ## Goals
 
-1. **Four tools on the existing `factorai` MCP server**, available to Claude **and Codex** sessions. Both already get the server: Claude through `--mcp-config`, Codex through `-c mcp_servers.factorai.*`.
+1. **Four tools on the existing `locus` MCP server**, available to Claude **and Codex** sessions. Both already get the server: Claude through `--mcp-config`, Codex through `-c mcp_servers.locus.*`.
    - `canvasOutline({ path? })` returns the title, node and edge counts, and the **sections**. Each section has its group id, label, bbox, card count and cards per colour. Nodes in no group are listed as a "loose" bucket with their count and bbox. It also returns the file's `revision` (sha256).
    - `canvasRead({ path?, groupId? , nodeIds? })` returns only those nodes (id, type, x-kind, text, colour, x, y, width, height, x-author) and the edges that touch them, marked incoming or outgoing.
    - `canvasFreeSpot({ path?, width, height, near? })` returns an `{x, y}` where a box of that size overlaps nothing. With `near` (a group id) it looks next to that group first.

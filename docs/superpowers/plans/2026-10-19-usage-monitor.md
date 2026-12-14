@@ -4,7 +4,7 @@
 
 **Goal:** Show Claude's and Codex's plan limits (5-hour and weekly %, reset times) and the active session's tokens and estimated cost in a full-width status bar, and the limits in a widget embedded in the Windows taskbar.
 
-**Architecture:** A Rust `services::usage` module collects limit snapshots from four sources (Claude status-line JSON forwarded by a helper mode of the factorai binary, Codex rollout `token_count` events, `codex app-server`, and the opt-in Anthropic usage endpoint) into one store keyed by (agent, profile). The store persists to a JSON file and emits `usage:changed`; the renderer's `StatusBar` and a Windows-only native taskbar widget both read from it. Session cost is computed on demand from transcripts with a bundled price table.
+**Architecture:** A Rust `services::usage` module collects limit snapshots from four sources (Claude status-line JSON forwarded by a helper mode of the Locus binary, Codex rollout `token_count` events, `codex app-server`, and the opt-in Anthropic usage endpoint) into one store keyed by (agent, profile). The store persists to a JSON file and emits `usage:changed`; the renderer's `StatusBar` and a Windows-only native taskbar widget both read from it. Session cost is computed on demand from transcripts with a bundled price table.
 
 **Tech Stack:** Rust (Tauri 2, serde_json, chrono, windows-sys, new: `ureq`, `tiny-skia`, `fontdue`), React + Zustand + TanStack Query, Tailwind v4 tokens, Vitest, Playwright smoke.
 
@@ -13,14 +13,14 @@
 ## Global Constraints
 
 - Branch `feat/usage-monitor` from `develop`, in its own worktree; merged locally into `develop`. **No push, no PR** (ADR-0074).
-- factorai **never writes** `~/.claude/.credentials.json` or `~/.codex/auth.json`, never calls an OAuth token endpoint, never logs a token. `.credentials.json` is read only when the Claude-endpoint setting is on. Codex `auth.json` is never read.
+- Locus **never writes** `~/.claude/.credentials.json` or `~/.codex/auth.json`, never calls an OAuth token endpoint, never logs a token. `.credentials.json` is read only when the Claude-endpoint setting is on. Codex `auth.json` is never read.
 - No quota spent to measure quota: no Messages-API probe, no `claude -p`, no `codex exec`.
 - The user's own Claude Code `statusLine` keeps working unchanged.
 - Network: only `https://api.anthropic.com` (opt-in), and `127.0.0.1`. Nothing else.
 - Unofficial endpoint: poll ≥ 5 min apart per profile, honour `Retry-After`, skip on expired `expiresAt`.
 - `codex app-server`: at startup then every 5 min, only if the `codex` binary is found; per Codex profile with its `CODEX_HOME`; flags `-s read-only -a never app-server`; 15 s timeout.
 - Bar colours: neutral below 70%, amber 70–89%, red ≥ 90%. Stale after 15 min. A window whose reset time has passed shows 0%.
-- Taskbar widget: Windows only, only while factorai runs, primary taskbar only, on by default; fallback to a tray icon if embedding fails.
+- Taskbar widget: Windows only, only while Locus runs, primary taskbar only, on by default; fallback to a tray icon if embedding fails.
 - Status bar: on by default, hideable (renderer pref). Shows default profile per agent; popover shows all profiles.
 - Every new IPC type is mirrored by hand in `packages/types/src/index.ts`, camelCase.
 - Gate (quality-gate skill), in order: `pnpm install --frozen-lockfile && pnpm format:check && pnpm bytes:check && pnpm lint && pnpm typecheck && pnpm test && pnpm e2e && pnpm deps:check && pnpm deps:unused`, then `cd apps/desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`.
@@ -28,11 +28,11 @@
 
 ## Review Focus
 
-1. **A user who already has a `statusLine`** (in `~/.claude/settings.json`, project `.claude/settings.json` or `.claude/settings.local.json`) must see exactly their own status line in a factorai session. → Task 4 test `helper_runs_the_users_statusline_and_prints_its_output`.
+1. **A user who already has a `statusLine`** (in `~/.claude/settings.json`, project `.claude/settings.json` or `.claude/settings.local.json`) must see exactly their own status line in a Locus session. → Task 4 test `helper_runs_the_users_statusline_and_prints_its_output`.
 2. **No `statusLine` JSON `rate_limits` field** (API-key user, or before the first response) must leave the stored Claude snapshot untouched, not zero it. → Task 4 test `payload_without_rate_limits_is_ignored`.
 3. **Codex putting the weekly window in `primary`** must not show a weekly number as the 5-hour one. → Task 2 test `classifies_by_window_minutes_not_slot`.
 4. **A snapshot whose window reset time has passed** (app left open overnight) must read 0% with no reset time, not the old 95% red. → Task 1 test `expired_window_reads_as_reset`.
-5. **Explorer restarting / hung** must not hang factorai's UI: nothing outside the widget thread `SendMessage`s its window. → Task 9 review checklist item + test `widget_handle_only_posts`.
+5. **Explorer restarting / hung** must not hang Locus's UI: nothing outside the widget thread `SendMessage`s its window. → Task 9 review checklist item + test `widget_handle_only_posts`.
 
 ---
 
@@ -121,7 +121,7 @@ Window classification: `window_minutes <= 360` → five_hour; `>= 1440` → week
 **Interfaces:**
 - Consumes: `services::agent_cli` binary discovery for `codex` (same resolution the spawn uses, incl. `settings::binary_override`), `UsageStore::record`.
 - Produces: `pub fn parse_read_response(v: &serde_json::Value, observed_at: i64) -> Option<UsageReading>` — reads `result.rateLimits.{primary,secondary}.{usedPercent, windowDurationMins, resetsAt}` and `result.rateLimitsByLimitId` (entries other than `codex` → `per_model`, label = `limitName` or the id); `source: CodexAppServer`.
-- Produces: `pub fn read(codex_bin: &Path, codex_home: &Path, timeout: Duration) -> anyhow::Result<UsageReading>` — spawns `codex -s read-only -a never app-server` with `CODEX_HOME`, writes newline-delimited JSON-RPC: `initialize` (`clientInfo: {name: "factorai", version: <app version>}`), `initialized` notification, `account/rateLimits/read`; reads stdout lines until the response with the matching id; kills the child afterwards in every path.
+- Produces: `pub fn read(codex_bin: &Path, codex_home: &Path, timeout: Duration) -> anyhow::Result<UsageReading>` — spawns `codex -s read-only -a never app-server` with `CODEX_HOME`, writes newline-delimited JSON-RPC: `initialize` (`clientInfo: {name: "locus", version: <app version>}`), `initialized` notification, `account/rateLimits/read`; reads stdout lines until the response with the matching id; kills the child afterwards in every path.
 
 Poller: run at the first tick and then when ≥ 300 s since the last app-server read for that profile. Errors are logged at `debug` and ignored.
 
@@ -255,7 +255,7 @@ And in `terminal.rs` tests (next to `the_agent_tool_server_is_registered_by_name
 - Section "Usage", three `SettingRow` + `Switch`:
   1. "Show the status bar" → pref `showStatusBar`.
   2. "Show usage in the Windows taskbar" → `usageTaskbarWidget` (unset/on ⇄ `"off"`); rendered only on Windows.
-  3. "Read Claude limits from Anthropic's usage endpoint" → `usageClaudeEndpoint` (`"on"` ⇄ unset). Description, verbatim: "Polls an undocumented Anthropic endpoint with the login Claude Code saved on this computer, for fresher limits and per-model figures. Anthropic's terms restrict third-party use of Claude.ai credentials; turn this on only if you accept that. factorai only reads the login, never changes or sends it anywhere else."
+  3. "Read Claude limits from Anthropic's usage endpoint" → `usageClaudeEndpoint` (`"on"` ⇄ unset). Description, verbatim: "Polls an undocumented Anthropic endpoint with the login Claude Code saved on this computer, for fresher limits and per-model figures. Anthropic's terms restrict third-party use of Claude.ai credentials; turn this on only if you accept that. Locus only reads the login, never changes or sends it anywhere else."
 
 - [ ] **Step 1: Failing tests** — `settingsDraft.test.ts`: the `usage` section is dirty after toggling each of the three; smoke `settings.spec.ts` `@smoke usage section saves the endpoint toggle`: toggling and saving records a `set_setting` call with `{ key: 'usageClaudeEndpoint', value: 'on' }`.
 - [ ] **Step 2: Run — FAIL.** **Step 3: Implement.** **Step 4: Run `pnpm test && pnpm e2e -- settings` — PASS.**
@@ -297,6 +297,6 @@ And in `terminal.rs` tests (next to `the_agent_tool_server_is_registered_by_name
 - [ ] **Step 1: Failing test in `mod.rs`** — `widget_handle_only_posts`: on non-Windows `start` returns `None` and `update`/`stop` on a test handle built over an `mpsc` sender never block (call 1000× with no receiver draining — returns immediately). On Windows, an `#[ignore]` test `embeds_into_taskbar` starts the widget and asserts `GetParent(hwnd) == FindWindowW("Shell_TrayWnd")` within 2 s.
 - [ ] **Step 2: Run — FAIL.** **Step 3: Implement `windows.rs`, `tray.rs`, wiring, ADR and spec edits.**
 - [ ] **Step 4: Run `cargo test` and on Windows `cargo test -- --ignored embeds_into_taskbar` — PASS.**
-- [ ] **Step 5: Manual QA (manual-qa skill) on Windows 11:** widget visible left of the tray with real numbers; click focuses factorai; `taskkill /f /im explorer.exe && start explorer` → widget comes back within a few seconds; switch Windows to light mode → text turns dark within 60 s; change display scale 100% → 150% → widget re-renders sharp; toggle the setting off → widget disappears, on → returns; quit factorai → widget gone; kill factorai from Task Manager → widget gone. Screenshot each for the record.
+- [ ] **Step 5: Manual QA (manual-qa skill) on Windows 11:** widget visible left of the tray with real numbers; click focuses Locus; `taskkill /f /im explorer.exe && start explorer` → widget comes back within a few seconds; switch Windows to light mode → text turns dark within 60 s; change display scale 100% → 150% → widget re-renders sharp; toggle the setting off → widget disappears, on → returns; quit Locus → widget gone; kill Locus from Task Manager → widget gone. Screenshot each for the record.
 - [ ] **Step 6: Full gate** (Global Constraints) — PASS.
 - [ ] **Step 7: Commit** `feat(usage): taskbar widget embedded in the Windows taskbar, tray fallback (ADR-0084)`

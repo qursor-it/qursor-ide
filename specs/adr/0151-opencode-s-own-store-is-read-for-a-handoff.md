@@ -22,7 +22,7 @@ already opens read-only for the `session` table.
 3. An OpenCode 2.x store (other tables) is refused as "no transcript", as
    `supports_version` already treats 2.x.
 4. Not `opencode export` (it spawns the CLI and its output is not pinned), and
-   not OpenCode's HTTP API (Qursor runs the TUI and holds no server handle).
+   not OpenCode's HTTP API (Locus runs the TUI and holds no server handle).
 
 ## Consequences
 

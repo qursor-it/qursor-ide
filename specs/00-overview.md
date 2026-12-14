@@ -1,4 +1,4 @@
-# factorai — Overview
+# Locus — Overview
 
 ## What we're building
 
@@ -48,9 +48,9 @@ and pretending they already agree would hide the decision.
 
 | Field          | Value                          |
 | -------------- | ------------------------------ |
-| Product name   | `factorai`                     |
+| Product name   | `Locus`                     |
 | App identifier | `it.qursor.locus` (`it.qursor.locus-dev` in a dev build — ADR-0024, ADR-0088) |
-| Window title   | `factorai` (`factorai DEV` in a debug build) |
+| Window title   | `Locus` (`Locus DEV` in a debug build) |
 | pnpm scope     | `@locus/*`                  |
 | Rust crate     | `locus` (lib `locus_lib`)|
 

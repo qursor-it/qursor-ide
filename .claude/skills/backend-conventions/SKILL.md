@@ -109,7 +109,7 @@ description: Rust/Tauri house rules — command module layout, AppState and lock
   `env | grep -c .mount_` is the tell, and **expect zero**.
 - **If it is not zero, note which mounts** before working around it. Until
   2026-08-20 the strip matched only `$APPDIR` — the mount the app itself runs
-  from — so a factorai launched from inside an older factorai passed the *older*
+  from — so a Locus launched from inside an older Locus passed the *older*
   mounts straight through to every session. Three mounts existed on the machine,
   one was stripped, two leaked, and `pnpm dev` died from a build that already
   had the module. The rule now also matches any `.mount_*` path component, so a

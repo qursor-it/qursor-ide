@@ -3,11 +3,11 @@
 **Status: proposal, not decided.** The owner decided that the phone does what
 Orca's phone does, terminal input included (not the pager of
 [18](18-phone-app-proposal.md) and [19](19-phone-app-orca-style.md)). An
-independent agent designed how, from Orca's phone method table and Qursor's
+independent agent designed how, from Orca's phone method table and Locus's
 core. It assumed a PWA; [22](22-phone-android-stack.md) replaces the client with
 an Android app, and the notes at the end say what changes.
 
-## Orca's capabilities against Qursor
+## Orca's capabilities against Locus
 
 - **Offered, already in the core:** terminals (attach with snapshot, Input and
   Resize frames, list, kill), `session.start`, projects, answers

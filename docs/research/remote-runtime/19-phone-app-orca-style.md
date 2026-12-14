@@ -27,7 +27,7 @@ docs, its pairing and E2EE code and its relay and push contracts. The private
   timing and sizes. The push gateway holds the APNs and FCM keys and sees
   notification text in plaintext.
 
-## What Qursor copies and where it differs
+## What Locus copies and where it differs
 
 Copied in design:
 - a single-use 10-minute offer with the pinned host key, direct endpoints and an
@@ -51,7 +51,7 @@ standard **Noise NK** instead: `snow` in the core, and Paseo's TypeScript Noise
 
 | Option | What the owner accepts |
 |---|---|
-| A. Qursor runs a public relay | A hosted service, its cost, on-call duty, abuse handling and a privacy notice |
+| A. Locus runs a public relay | A hosted service, its cost, on-call duty, abuse handling and a privacy notice |
 | B. The human self-hosts `locus-core relay` behind their own TLS proxy | A public box, a domain and TLS on the user's side; no third party |
 | C. Reuse Paseo's relay (Elixir) or Orca's | Paseo's is small but needs Erlang and has one author; Orca's is heavy and built around accounts |
 | D. Direct by default, relay optional | What Orca does without sign-in; costs nothing |
@@ -64,7 +64,7 @@ takes effect at once. A stays possible later as only a URL in the offer.
 
 A store app needs Apple and Google developer accounts, review, and a push
 gateway holding the APNs key and FCM credentials. That key is tied to the
-publisher, so Qursor would have to run the gateway. Web Push needs no gateway.
+publisher, so Locus would have to run the gateway. Web Push needs no gateway.
 
 Costs against Orca:
 - the direct path is `wss://` through `tailscale serve` or a TLS proxy, not raw

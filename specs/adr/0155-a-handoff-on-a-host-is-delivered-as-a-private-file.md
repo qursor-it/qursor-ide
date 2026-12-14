@@ -2,7 +2,7 @@
 
 **Status.** Proposed (2026-12-10). Not accepted: the owner decides before any
 code. F53 slice 4. Builds on ADR-0150 (its argv consequence), ADR-0136 (a
-host's agent session lives on the host) and F52 (Locus).
+host's agent session lives on the host) and F52 (Locus Mobile).
 
 ## Context
 
@@ -11,7 +11,7 @@ desktop that is acceptable; on a host it is not: `/proc/<pid>/cmdline` is
 readable by every user of the server for the life of the process, and the
 handoff is a summary of someone's work, redacted only of the secrets
 `services::redact` recognises. A host's sessions also have no row menu: they
-open as server tabs (ADR-0136 §2), are not in the local index, and Locus has
+open as server tabs (ADR-0136 §2), are not in the local index, and Locus Mobile has
 no sidebar at all. So slice 4 needs two things the desktop slices did not: a
 delivery path other than argv, and a place to choose "Continue with".
 
@@ -59,5 +59,5 @@ delivery path other than argv, and a place to choose "Continue with".
 ## Consequences if accepted
 
 - No handoff text in any host process's argv or environment.
-- A new desktop surface (the server tab menu) and a new Locus action, each
+- A new desktop surface (the server tab menu) and a new Locus Mobile action, each
   with its own tests; the phone needs an APK release, which needs the owner.

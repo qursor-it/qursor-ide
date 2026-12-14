@@ -143,7 +143,7 @@ Il proprietario ha scelto A.
   tray. Non si perde lavoro e le sessioni restano visibili (**mia scelta**, da
   confermare insieme alla casella "Ricorda la scelta").
 - **Tray nel core** (feature Cargo `tray`, attiva solo nella build desktop, spenta
-  per il VPS): icona con "N sessioni accese", "Apri qursor", "Ferma tutto ed esci".
+  per il VPS): icona con "N sessioni accese", "Apri Locus", "Ferma tutto ed esci".
   La crate `tray-icon` è già nell'albero tramite Tauri. La tray compare solo
   quando nessuna app è connessa. (**Mia scelta**: Paseo non ha tray nel daemon, ma
   l'anti-obiettivo "agenti dimenticati" la richiede.)

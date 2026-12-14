@@ -12,7 +12,7 @@ where this was asked for.
 
 ## Context
 
-factorai spawns, resumes, indexes and watches exactly one CLI. `agents/mod.rs`
+Locus spawns, resumes, indexes and watches exactly one CLI. `agents/mod.rs`
 already says the store layer is a seam and refuses to write `trait AgentStore`
 until a second implementor exists, "because a trait with one implementor is a
 guess about the second one's shape". The second implementor is Codex CLI
@@ -77,7 +77,7 @@ The exact signatures are the code's to settle; what this ADR fixes is the
    sessions exist only while their PTY is live, and the sidebar says so on the
    row: *not indexed*.
 3. **Transcripts** locate a session's file and read it as a stream of
-   factorai's own `TranscriptEvent`s (user message, assistant message, tool
+   Locus's own `TranscriptEvent`s (user message, assistant message, tool
    call, rename, cwd change, subagent link). Absent → no search hits, no
    title beyond the id, no resume-by-probe; the row reads *no transcript*.
 4. **Status** maps a terminal title to `working | waiting_input`, or `None`

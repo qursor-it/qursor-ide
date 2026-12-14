@@ -30,7 +30,7 @@ Embedded PTY is the **only** path for MVP. Reasons:
 
 **Positive.**
 
-- One unified UX. The user lives in factorai when working with Claude
+- One unified UX. The user lives in Locus when working with Claude
   sessions; the embedded terminal is first-class.
 - We control the rendering, so theme parity (light/dark) and font
   control come free.
@@ -41,7 +41,7 @@ Embedded PTY is the **only** path for MVP. Reasons:
 **Negative.**
 
 - Users who love their terminal (Warp, Kitty, Alacritty) lose that
-  workflow in factorai. Mitigation: deferred external-terminal launcher.
+  workflow in Locus. Mitigation: deferred external-terminal launcher.
 - xterm.js requires WebGL for good perf; users on remote desktops may
   see slowdowns. We accept this — desktop-first product.
 

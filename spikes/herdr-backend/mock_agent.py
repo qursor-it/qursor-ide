@@ -5,7 +5,7 @@
   while no client was attached);
 - answers each input line with `ack:<line>`; `size` answers `size:<cols>x<rows>`;
 - starts a `sleep` grandchild so a kill can be checked for the whole process group
-  (qursor issue #12).
+  (Locus issue #12).
 """
 import os
 import subprocess

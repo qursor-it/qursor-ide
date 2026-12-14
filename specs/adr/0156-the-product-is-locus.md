@@ -32,14 +32,17 @@ keeps the earlier names around for compatibility.
    prefix of the identifiers (`it.qursor.`, and `it/qursor/` where Android
    turns it into folders), the GitHub organisation (`qursor-it`), and the
    publisher and copyright holder (`Qursor`, the company, already the bundle's
-   publisher). The product is never called by it.
+   publisher). The product is never called by it. The one other exception is the credit to the upstream project, on lines
+   that link its repository.
 3. **No compatibility code.** Locus reads no earlier name, path, key or
    variable. Everything that bridges an earlier install lives in one folder,
    `tools/migrate-to-locus/`, which can be deleted once colleagues have
    updated. Removing it needs that folder plus the lines elsewhere tagged
    `migrate-to-locus:`: its workspace entry, the release step that builds it,
    one import in the renderer's entry point, one include in the NSIS hooks,
-   and the gate step that runs its name check. The earlier installers' own
+   and the gate step that runs its name check, plus the root `package.json`
+   `names:check` script and the `tools/**/*.test.mjs` glob of `test:scripts`
+   (JSON cannot carry the tag). The earlier installers' own
    cleanups in the NSIS hooks are removed: an install older than the previous
    identifier change is not migrated.
 4. **Migration runs once, from the installer.** Only the released Windows

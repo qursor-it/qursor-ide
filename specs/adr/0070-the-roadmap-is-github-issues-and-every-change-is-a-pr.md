@@ -38,7 +38,7 @@ through a pull request, the owner's and their agents' included.**
 - **One issue per live `TODO.md` item.** The body is the entry as it stands,
   with relative links made absolute, and open checkboxes become a task list.
   Items made of slices get sub-issues.
-- **One public Project, "factorai roadmap"**, run as a kanban. Its Status field
+- **One public Project, upstream's "roadmap"**, run as a kanban. Its Status field
   is the board:
   - *Incoming*: filed, unread. Every new issue lands here.
   - *Needs triage*: read, but waiting on a repro, more information or a scope

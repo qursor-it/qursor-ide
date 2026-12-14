@@ -8,7 +8,7 @@ ADR-0004". Arises from [F20](../05-features.md) and roadmap item 19.
 
 ## Context
 
-Under `00-overview.md` § "The operating model", everything factorai does today
+Under `00-overview.md` § "The operating model", everything Locus does today
 is **pull** — the human goes and looks at the Changes tab, the tree, the diff.
 IDE emulation is the **push** half: the agent asks, and the human decides in
 place. Nothing else on the roadmap closes that gap.
@@ -49,7 +49,7 @@ The port *is* the session identity. Each PTY gets its own listener, its own
 lockfile, its own token, and `CLAUDE_CODE_SSE_PORT` set to its port.
 
 This is the only mechanism that answers "which tab does this `openFile` belong
-to". factorai runs many PTYs at once against the same project, so neither the
+to". Locus runs many PTYs at once against the same project, so neither the
 client pid nor `workspaceFolders` distinguishes them. Pinning the port also
 removes the exactly-one-match coin toss above.
 
@@ -93,7 +93,7 @@ hand-mirrors types across the IPC boundary and takes no code generation, and an
 MCP SDK is the same bet in a different coat. It also keeps the entire protocol
 readable in one file.
 
-### 5. We report `ideName: "factorai"`
+### 5. We report `ideName: "locus"`
 
 Discovery matches on port and `workspaceFolders`; the CLI's `ideKind` table
 (`cursor`/`windsurf`/`vscode` → `vscode`, `intellij`/`pycharm` → `jetbrains`)
@@ -107,7 +107,7 @@ superseding ADR, not a reason to guess now.
 ### 6. No writes to the working tree in this decision
 
 `openDiff` and the accept/reject-hunk surface are **out of scope here**. They are
-the first time factorai would write to a repository, which contradicts
+the first time Locus would write to a repository, which contradicts
 [ADR-0009](./0009-git2-for-repository-state.md)'s *"everything is read-only. No
 staging, no discard, no commit"* — and they need the concurrent-modification
 failure case designed, which is the one a demo never hits. That gets its own ADR

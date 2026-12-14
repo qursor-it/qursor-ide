@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** An MCP tool `startSession({ prompt })` on the `factorai` server that opens a new agent session in the caller's project, with `prompt` as its first message.
+**Goal:** An MCP tool `startSession({ prompt })` on the `locus` server that opens a new agent session in the caller's project, with `prompt` as its first message.
 
 **Architecture:** The tool lives in `services/agent_tools/tools.rs` as a new closure group bound in `TerminalManager::start_agent_tools` (project, agent, cwd baked in). The closure emits `agent-session:start`; a renderer hook mints a session id with `cmd.startSession(projectId, agent, true)` and spawns it headless exactly like a routine fire, so it shows up in the sidebar without taking focus.
 
@@ -54,9 +54,9 @@
   - `initialize_tells_the_session_where_it_is_running`: also assert `instructions.contains("startSession")`.
 - [ ] **Step 2: Run, expect FAIL.** `cd apps/desktop/src-tauri && cargo test agent_tools` (filtered run is fine for the red/green loop; the gate in Task 3 is the plain command).
 - [ ] **Step 3: Implement.**
-  - Tool definition (not `alwaysLoad`, not `readOnlyHint`; `searchHint` containing "session" and "Qursor IDE"). Description, exact copy:
+  - Tool definition (not `alwaysLoad`, not `readOnlyHint`; `searchHint` containing "session" and "Locus"). Description, exact copy:
     "Open a new agent session in this same project and folder, with `prompt` as its first message, to hand off a part of the work. Ask the human first and call this only after they agree. Write the prompt for an agent starting cold, with no memory of this conversation: the goal, the files involved, what is already decided and how to verify. The new session runs on its own; you will not see its result. Say what you handed off."
-  - `startSession` handler: trim-check `prompt`, call the closure, reply `tool_text("Started a new session with that prompt. It is in the sidebar of this project in Qursor IDE.")`; closure error → `tool_error`.
+  - `startSession` handler: trim-check `prompt`, call the closure, reply `tool_text("Started a new session with that prompt. It is in the sidebar of this project in Locus.")`; closure error → `tool_error`.
   - `instructions()`: one sentence naming `startSession` for handing off a part of the work after the human agrees.
   - `terminal.rs`: `on_session_start: Arc<dyn Fn(SessionStart) + Send + Sync>` emitting `agent-session:start` in `for_app`, no-op wherever else `TerminalManager` is constructed (tests). In `start_agent_tools` build the closure from `project_id`, `agent`, `cwd`.
   - TS type in `packages/types`.

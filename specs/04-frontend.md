@@ -81,7 +81,7 @@ apps/desktop/src/
 | `/search?q=...`            | SearchView            | global FTS; a hit opens its session         |
 | `/settings`                | SettingsView          | theme, font, paths                          |
 
-Hash history (same as factorai-v0) — no server-side routes needed.
+Hash history (same as the v0 prototype) — no server-side routes needed.
 
 ## Layout pattern
 
@@ -90,12 +90,12 @@ route content, and the right-hand panel.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ ◱ factorai [DEV]  (reserved: search, window controls)          [▣]   │  TopBar, 42px
+│ ◱ locus [DEV]  (reserved: search, window controls)          [▣]   │  TopBar, 42px
 ├───────────────┬──────────────────────────────────┬───────────────────┤
 │ [search]      │  Route content                   │ Files       ⇕ ⟳ ✕ │
-│               │                                  │ ▾ factorai        │
+│               │                                  │ ▾ locus        │
 │ Projects      │  session list, or terminal,      │   ▸ apps          │
-│ ├ factorai  • │  or search results               │   ▸ specs         │
+│ ├ locus  • │  or search results               │   ▸ specs         │
 │ ├ heypearl    │                                  │     Cargo.toml    │
 │ └ ...         │                                  │     README.md     │
 │               │                                  │                   │
@@ -145,8 +145,8 @@ Next to the wordmark, a **`DEV` badge** on development builds only —
 `DevBadge` renders `null` unless `import.meta.env.DEV`, which a
 `pnpm tauri build` bundle never is (it goes through `vite:build`). The
 window title gains the same marker, in `setup()` under
-`#[cfg(debug_assertions)]`: `factorai DEV`. Both exist because a release
-factorai runs beside the dev one all day with live Claude sessions in it,
+`#[cfg(debug_assertions)]`: `Locus DEV`. Both exist because a release
+Locus runs beside the dev one all day with live Claude sessions in it,
 and the pair must be told apart from the window switcher as readily as from
 the screen. The badge is violet — a hue reserved for exactly this, so it
 can't be read as session status or as the amber brand. It is shaped like
@@ -610,8 +610,8 @@ imports Monaco:
   `basic-languages/monaco.contribution`, which is every Monarch grammar with
   **no** web-worker requirement (the workers back language services, i.e.
   IntelliSense, which the viewer doesn't want — editing is a text buffer and a
-  Save, not a language service). Also owns the `factorai-dark` and
-  `factorai-light` themes — both defined on first use, and switched with
+  Save, not a language service). Also owns the `locus-dark` and
+  `locus-light` themes — both defined on first use, and switched with
   Monaco's global `setTheme` when the app theme moves — and language resolution
   via Monaco's own registry.
 - `FileView.tsx` — one file, modal-agnostic. Runs the `read_file` query, renders
@@ -675,7 +675,7 @@ Re-exported from `packages/ui` (Radix-based, shadcn shape):
 `Button`, `Input`, `Textarea`, `Label`, `Dialog`, `DropdownMenu`, `Tabs`,
 `ScrollArea`, `Separator`, `Tooltip`, `Card`, `Badge`, `Select`, `Avatar`.
 
-Same exact list as factorai-v0. No new primitives needed for MVP.
+Same exact list as the v0 prototype. No new primitives needed for MVP.
 
 ## Theming
 
@@ -696,7 +696,7 @@ instead:
   `--primary`; the light theme adds an ANSI palette that reads on white, and the
   dark theme keeps xterm's defaults. Every pooled terminal is repainted, hidden
   ones included.
-- **Monaco**, through `factorai-light` beside `factorai-dark` in
+- **Monaco**, through `locus-light` beside `locus-dark` in
   `viewer/monaco.ts`.
 - **Mermaid** watches `data-theme` itself and re-reads the tokens
   (`viewer/mermaid.ts`).

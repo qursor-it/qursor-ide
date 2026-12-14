@@ -1,6 +1,6 @@
 > **Sintesi (it).** Orca (MIT, Electron) ha già un runtime headless (`orcad`, Node) installato via SSH
 > sul server, raggiunto con un tunnel SSH, con un daemon PTY separato e pairing cifrato. Ha telemetria
-> (PostHog), quindi solo idee per Qursor. Rilevante per Continuum: driver di ambiente a ricette shell,
+> (PostHog), quindi solo idee per Locus. Rilevante per Continuum: driver di ambiente a ricette shell,
 > port forwarding, browser verso il localhost remoto.
 > Il resto del documento è il rapporto di analisi originale, in inglese.
 
@@ -25,7 +25,7 @@ Source: `stablyai__orca` at `5ff2ef163fd207ce64325c03e51e0e9b3e71455f` (2026-12-
   - In those 50 commits there are at least 10 human authors plus `orca-remote-automation[bot]`.
   - Engineering discipline is heavy: dozens of lint baselines in `config/`, an `AGENTS.md` per subsystem, and fuzz and integration tests on the Rust hosts.
   - The code points to a large, fast-moving, VC-scale team; `src/main` alone has about 180 top-level modules.
-- **Telemetry:** Orca ships telemetry (`posthog-node` in `package.json`, `src/main/telemetry`, and `*-telemetry.ts` files everywhere), and some removal decisions are driven by it (`src/main/ssh/legacy-relay/README.md`). That is incompatible with Qursor's no-telemetry rule, so we take the design ideas only.
+- **Telemetry:** Orca ships telemetry (`posthog-node` in `package.json`, `src/main/telemetry`, and `*-telemetry.ts` files everywhere), and some removal decisions are driven by it (`src/main/ssh/legacy-relay/README.md`). That is incompatible with Locus's no-telemetry rule, so we take the design ideas only.
 
 ## 1. Remote server architecture: is there a headless server?
 
@@ -175,20 +175,20 @@ This is not an agent host. It holds the mobile relay plus the push and connector
 | "Orca-hosted VPS" | Explicitly **not** offered |
 | Agent sandboxing | Not present (cgroup memory caps only) |
 
-## 12. Relevance to Qursor Continuum and the MVP
+## 12. Relevance to Locus Continuum and the MVP
 
 MVP goal: run the core on a VPS and reconnect from the desktop app.
 
 **Directly relevant (adopt the idea):**
 
-1. **One runtime, many clients.** Orca's key move is that the desktop app is *also* a client of a runtime RPC. Local and remote are the same protocol, and "Share this computer" is a flag. Qursor already has `crates/locus-core` as a headless terminal owner (ADR-0127). The Continuum MVP is the same move: expose core's protocol over an authenticated network transport and let the Tauri app attach to a local or a remote core.
-2. **SSH as bootstrap, not as data plane.** Deploy the core binary over SSH to `~/.<app>-remote/<version>/`, start it detached and **bound to loopback**, then reach it through an SSH local forward. Fall back to a stdio bridge when forwarding is disabled. Qursor has an advantage here: a static Rust binary needs no pinned Node download and no `node-pty` compile on the host. Orca's troubles with build tools and Node mirrors simply disappear.
+1. **One runtime, many clients.** Orca's key move is that the desktop app is *also* a client of a runtime RPC. Local and remote are the same protocol, and "Share this computer" is a flag. Locus already has `crates/locus-core` as a headless terminal owner (ADR-0127). The Continuum MVP is the same move: expose core's protocol over an authenticated network transport and let the Tauri app attach to a local or a remote core.
+2. **SSH as bootstrap, not as data plane.** Deploy the core binary over SSH to `~/.<app>-remote/<version>/`, start it detached and **bound to loopback**, then reach it through an SSH local forward. Fall back to a stdio bridge when forwarding is disabled. Locus has an advantage here: a static Rust binary needs no pinned Node download and no `node-pty` compile on the host. Orca's troubles with build tools and Node mirrors simply disappear.
 3. **Pairing model.** A short-lived offer (endpoint + one-time token + pinned server public key); per-device long-lived tokens, listed and revocable from the server's local shell; only the local user can mint pairings. Copy this. In Rust, prefer an established Noise implementation (`snow`, Noise_XX/IK) or TLS with a pinned self-signed cert over a hand-rolled NaCl handshake.
 4. **Network posture.** Bind to loopback by default, refuse public addresses unless explicitly allowed, and keep a pinned bind host so pairing cannot widen exposure. Document Tailscale/SSH tunnels as the path. This is cheap and right.
-5. **Terminal durability.** PTYs live in a daemon that outlives the UI; a per-session headless VT emulator gives reattach snapshots; on-disk scrollback history gives cold restore. Qursor core should keep the emulator state (e.g. `alacritty_terminal`/`vt100` crate) so reconnect does not depend on replaying raw bytes. The socket-ownership traps in `src/main/daemon/AGENTS.md` (`link`+`rename`, never unlink on shutdown) are worth reading before writing locus-core's endpoint code.
+5. **Terminal durability.** PTYs live in a daemon that outlives the UI; a per-session headless VT emulator gives reattach snapshots; on-disk scrollback history gives cold restore. Locus core should keep the emulator state (e.g. `alacritty_terminal`/`vt100` crate) so reconnect does not depend on replaying raw bytes. The socket-ownership traps in `src/main/daemon/AGENTS.md` (`link`+`rename`, never unlink on shutdown) are worth reading before writing locus-core's endpoint code.
 6. **Lingering and service install.** `serve service install` writes a systemd user unit and warns about `loginctl enable-linger`. Per-terminal `systemd-run --user --scope` adds cgroup memory caps. This is the right shape for a VPS daemon, and it also solves kill-on-quit semantics on the server side.
 7. **Clone-safe identity:** `ORCA_INSTANCE_ID` / `reset-identity` for VM images.
-8. **"Unreachable ≠ dead".** Detached-session retention policy (keep until reset, or 60 s to 7 days) and never presuming a remote agent died. This fits Qursor's "human decides" principle.
+8. **"Unreachable ≠ dead".** Detached-session retention policy (keep until reset, or 60 s to 7 days) and never presuming a remote agent died. This fits Locus's "human decides" principle.
 9. **Credentials stay on the server.** Agent CLIs are signed in on the VPS (`orca account add` headless). Continuum should make the same explicit statement, with no credential forwarding in the MVP.
 
 **Relevant later (Continuum phase 2+):**
@@ -201,9 +201,9 @@ MVP goal: run the core on a VPS and reconnect from the desktop app.
 **Not relevant / avoid:**
 
 - **The Orca Relay + push gateway + director/cell infrastructure** (`cloud/`). This is hosted, ops-heavy (Postgres, Cloudflare Workers, Terraform in a private repo) and needs an account. For the MVP, Tailscale/SSH covers reachability. Revisit only if mobile is a goal, and then prefer outbound-only E2EE splice (their design) over exposing ports.
-- **Mobile app, Bots, the connector service, telemetry-driven rollouts.** These are out of scope, and telemetry is forbidden by Qursor's rules.
+- **Mobile app, Bots, the connector service, telemetry-driven rollouts.** These are out of scope, and telemetry is forbidden by Locus's rules.
 - **Electron fallback runtime, Node runtime pinning and mirrors, remote `node-pty` compilation, the legacy relay bridge.** All are artifacts of a Node stack.
 - **The activation/fence/rollback transaction machinery** in `managed-server/activation`. It reflects Orca's scale and its history of live-upgrade bugs; a versioned-slot install with "refuse upgrade while terminals live" is enough for the MVP.
 - **Multi-client layout ownership and teammate views.** Useful only once several people share a core.
 
-**Main takeaway:** Orca already ships the design Continuum is aiming for: a headless runtime on any host, SSH used only to deploy the runtime and tunnel to it, E2EE pairing with per-device revocation, and PTYs that outlive every client. Its main costs come from Node. Qursor's Rust core lets it reproduce the core of this (deploy one binary, bind to loopback, SSH tunnel, pair, reattach) with much less code.
+**Main takeaway:** Orca already ships the design Continuum is aiming for: a headless runtime on any host, SSH used only to deploy the runtime and tunnel to it, E2EE pairing with per-device revocation, and PTYs that outlive every client. Its main costs come from Node. Locus's Rust core lets it reproduce the core of this (deploy one binary, bind to loopback, SSH tunnel, pair, reattach) with much less code.

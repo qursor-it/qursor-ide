@@ -38,10 +38,10 @@ Settings → Sessions). With `keep` or `stop` the dialog does not open. Counts t
 app could not refresh ask with the stale sentence. The updater's restart dialog
 opens on live agent sessions too; since plan 3 updating suspends the Claude
 sessions (see "Updates"). The installer still stops the installed core
-(`QURSOR_STOP_INSTALLED_CORE`). Its button reads "Update now".
+(`LOCUS_STOP_INSTALLED_CORE`). Its button reads "Update now".
 
 **The tray** (feature `tray`, built with `build-core.mjs --bundle`) shows "N
-active · M suspended" and the menu "Open Qursor IDE" and "Stop all and quit".
+active · M suspended" and the menu "Open Locus" and "Stop all and quit".
 The core shows it while it has live sessions with no app, and not before a
 first client joined or 10 s passed, so it does not flash at start. `pnpm dev` builds the
 core without `tray`, so checking "Leave them running" in a real window needs a

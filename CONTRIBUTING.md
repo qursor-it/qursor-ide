@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for wanting to help. Qursor IDE, a fork of
+Thanks for wanting to help. Locus, a fork of
 [factorai](https://github.com/Nightbr/factorai), is an Agentic Development
 Environment: agents are at the centre, and the human supervises, decides, reviews and sets
 the rules they run under. It is a community project with one maintainer, so a
@@ -8,12 +8,12 @@ clear issue and a small PR are the fastest way to get something in.
 
 ## How a change gets in
 
-1. **Find or file an issue.** The [open issues](https://github.com/qursor-it/qursor-ide/issues) are the
+1. **Find or file an issue.** The [open issues](https://github.com/qursor-it/locus/issues) are the
    work, and the ones labelled
-   [`good first issue`](https://github.com/qursor-it/qursor-ide/labels/good%20first%20issue)
-   and [`help wanted`](https://github.com/qursor-it/qursor-ide/labels/help%20wanted)
+   [`good first issue`](https://github.com/qursor-it/locus/labels/good%20first%20issue)
+   and [`help wanted`](https://github.com/qursor-it/locus/labels/help%20wanted)
    are the easiest way in. Every triaged issue also carries a `size:*` label,
-   from [`size:XS`](https://github.com/qursor-it/qursor-ide/labels/size%3AXS) (under
+   from [`size:XS`](https://github.com/qursor-it/locus/labels/size%3AXS) (under
    an hour) to `size:XL` (an epic that is split before it is scheduled);
    [`specs/roadmap/README.md`](specs/roadmap/README.md#size) defines them, and
    a first issue is `size:XS` or `size:S`. For anything bigger than a small
@@ -70,8 +70,8 @@ You need:
 Then:
 
 ```bash
-git clone https://github.com/<you>/qursor-ide.git
-cd qursor-ide
+git clone https://github.com/<you>/locus.git
+cd locus
 mise install
 pnpm install
 pnpm dev            # the full app
@@ -101,6 +101,7 @@ pnpm test
 pnpm e2e
 pnpm deps:check
 pnpm deps:unused
+pnpm names:check            # migrate-to-locus: fails on an earlier product name
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
@@ -159,7 +160,7 @@ PR**: read the diff, run the gate, and be ready to answer the review yourself.
 ## Questions, security and licence
 
 - **Questions and ideas** go to
-  [Discussions](https://github.com/qursor-it/qursor-ide/discussions), not issues.
+  [Discussions](https://github.com/qursor-it/locus/discussions), not issues.
 - **Security problems** are reported privately: see [SECURITY.md](SECURITY.md).
-- **Licence:** Qursor IDE is [MIT](LICENSE). By contributing, you agree your
+- **Licence:** Locus is [MIT](LICENSE). By contributing, you agree your
   contribution is released under it. There is no CLA.

@@ -1,4 +1,4 @@
-> **Sintesi (it).** Mappa del runtime Qursor su `develop` @ `12a7afc`, letta dal codice.
+> **Sintesi (it).** Mappa del runtime Locus su `develop` @ `12a7afc`, letta dal codice.
 > `locus-core` (42,5k righe) possiede già ogni PTY, il pool SSH, il vault, le policy, le deleghe,
 > i server MCP per sessione e il protocollo WebSocket verso l'app. Mancano per un server: avvio senza
 > app (oggi esce con codice 4, verificato), vita indipendente su Linux/macOS (`--parent-pid`), PTY che
@@ -8,7 +8,7 @@
 > solo per Windows, usata in `server_files.rs:283`); corretto in `d178432`.
 > Il resto del documento è il rapporto di analisi originale, in inglese.
 
-# 01 — Qursor IDE runtime architecture (develop @ 12a7afc) vs a herdr-core-like daemon
+# 01 — Locus runtime architecture (develop @ 12a7afc) vs a herdr-core-like daemon
 
 Scope: read-only map of `.` at HEAD `12a7afc` (= `origin/develop`, "docs: handoff for phase 2"). Clone is **shallow** (`git rev-parse --is-shallow-repository` = true, develop has 50 commits visible), so commit counts between branches are meaningless; branch comparison below uses content diffs.
 
@@ -48,12 +48,12 @@ Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep 
 - **Files:** `crates/locus-core/src/services/terminal.rs` (`TerminalManager`, `TerminalHandle`, `spawn` :2098, `spawn_shell` :2115, `openpty` via `portable_pty::native_pty_system` :2590, flusher `FLUSH_WINDOW` 16 ms :3111 / `BACKGROUND_FLUSH_WINDOW` 100 ms :3129 / `FLUSH_BYTES` 32 KiB :3114), `services/screen.rs` (vt100, `SCROLLBACK=5_000` :13, `SNAPSHOT_MAX=4 MiB` :18), `osc_title.rs`, `term_capture.rs`.
 - **Responsibility:** one reader thread per PTY → coalescer → `EventSink::emit(TerminalData)` → per-client binary frames; status from OSC title (ADR-0015); screen model for snapshot and for agent `terminal_read`.
 - **LOC:** ~9.9k incl. tests. **State:** IMPL. **OS:** ConPTY + Job Objects on Windows (`terminal.rs:38-40, 538-610`), Unix PTY; `portable-pty 0.8`. **Tauri:** none (EventSink). **Lives in:** core.
-- **Extractability:** already extracted. **herdr-core:** yes — this is herdr-core's core competence (PTY ownership + attach/detach + survive restarts). Qursor-specific add-ons that must survive a swap: OSC-title status parsing, `UiState` visible/background flush windows, vt100 screen for ADR-0109 agent use, title/hook-driven session adoption. **Risk: HIGH** — P1 rule "no pooled xterm destroyed/recreated" (specs/10-performance.md P1), echo/throughput budgets (P9: echo p95 ≤ baseline+1 ms), snapshot exactness under the screen lock (ADR-0130).
+- **Extractability:** already extracted. **herdr-core:** yes — this is herdr-core's core competence (PTY ownership + attach/detach + survive restarts). Locus-specific add-ons that must survive a swap: OSC-title status parsing, `UiState` visible/background flush windows, vt100 screen for ADR-0109 agent use, title/hook-driven session adoption. **Risk: HIGH** — P1 rule "no pooled xterm destroyed/recreated" (specs/10-performance.md P1), echo/throughput budgets (P9: echo p95 ≤ baseline+1 ms), snapshot exactness under the screen lock (ADR-0130).
 
 ### 2.2 Process spawning
 - **Files:** `terminal.rs` `spawn_inner`/`PtyRequest`; `services/child_env.rs` (env scrubbing: AppImage vars, `CLAUDE_CODE_CHILD_SESSION`, specs/03 §TerminalManager), `services/shell_path.rs` (login-shell PATH, `warm()`), `services/agent_cli.rs` (three-tier binary discovery), `services/wsl.rs` (ADR-0044). Other spawn sites: core `ssh/mod.rs`, `usage/statusline.rs`, `sops.rs`; app `intelligence/provider.rs` (analysis `claude -p`, kills with `kill(-pid)`), `usage/codex_app_server.rs`, `gh/run.rs`, `git_cli.rs`, `reveal.rs`, `core_link.rs`.
 - **State:** IMPL. **OS:** heavy (PATH/PATHEXT, WSL, AppImage, Windows quoting). **Tauri:** none in core. **Lives in:** core for PTY children; app for non-PTY helper processes.
-- **herdr-core:** partially — herdr can own the spawn, but argv/env construction (profiles → `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`XDG_DATA_HOME`, `--session-id`/`--resume`, `--mcp-config`, `--settings` with hooks) is Qursor domain logic and must be passed into herdr as a fully-formed command+env. **Risk: HIGH** (env bugs historically broke transcripts — specs/03 :958).
+- **herdr-core:** partially — herdr can own the spawn, but argv/env construction (profiles → `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`XDG_DATA_HOME`, `--session-id`/`--resume`, `--mcp-config`, `--settings` with hooks) is Locus domain logic and must be passed into herdr as a fully-formed command+env. **Risk: HIGH** (env bugs historically broke transcripts — specs/03 :958).
 
 ### 2.3 Supervision, kill-on-quit, process groups (#12)
 - **Files:** `terminal.rs` `TerminalHandle::kill_process_tree` :784-799, `kill` :2965, `kill_all` :3062-3087 (delegates first, 500 ms grace), `impl Drop for TerminalManager` :3089; Windows `WinProcessJob` (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, `TerminateJobObject` :610), `kill_process_tree(pid)` taskkill fallback :661.
@@ -63,18 +63,18 @@ Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep 
 
 ### 2.4 Agent lifecycle (adoption, status, hooks)
 - **Files:** `agents/{mod,claude,codex,opencode}.rs`, `terminal.rs` (`adopt_session`, `SessionAdoptedEvent`), `services/suspend.rs` (`parse_hook`, `HookState`, `should_suspend` :98, `hooks_settings` :116), per-session tools server `/hooks` route (`agent_tools/server.rs:165`).
-- Claude: id minted by Qursor (`IdSource::Ours`, `--session-id`); Codex: adopt from title (`IdSource::Agent`, ADR-0062); OpenCode: `LiveOnly` + plugin signal files in `<data_dir>/opencode` (ADR-0118/0124/0129). `/clear` re-adoption via `Stop`/`UserPromptSubmit` hooks (#14 closed); re-keying of session-keyed stores via `with_adopted_tap` (`server/wiring.rs:87`, #22).
-- **State:** IMPL. **Tauri:** none. **Lives in:** core. **herdr-core:** no — this is agent-semantic logic on top of the PTY; keep in Qursor, feed it from herdr's byte stream/events. **Risk: MED-HIGH** (subtle races documented in #22 open sub-items).
+- Claude: id minted by Locus (`IdSource::Ours`, `--session-id`); Codex: adopt from title (`IdSource::Agent`, ADR-0062); OpenCode: `LiveOnly` + plugin signal files in `<data_dir>/opencode` (ADR-0118/0124/0129). `/clear` re-adoption via `Stop`/`UserPromptSubmit` hooks (#14 closed); re-keying of session-keyed stores via `with_adopted_tap` (`server/wiring.rs:87`, #22).
+- **State:** IMPL. **Tauri:** none. **Lives in:** core. **herdr-core:** no — this is agent-semantic logic on top of the PTY; keep in Locus, feed it from herdr's byte stream/events. **Risk: MED-HIGH** (subtle races documented in #22 open sub-items).
 
 ### 2.5 Session lifecycle and suspend (ADR-0128)
 - **Files:** `terminal.rs` `suspend_idle` :1412, `suspend_all` :1449, `suspended` :1493, `SUSPENDED_FILE="suspended.json"` :383; `server/mod.rs` `suspend_idle` tick 30 s :344 — **`#[cfg(windows)]`** (:229-230); wire `core.suspendAll` :949; renderer resume-on-focus in `Terminal.tsx` (`resumeSuspended`).
 - Suspend = kill process tree + `TerminalExit{suspended:true}`; resume = renderer respawns with `--resume`. Claude only; Codex/OpenCode/shell/SSH never suspended.
-- **State:** IMPL Windows; DOC/blocked on Unix (#12). Updates suspend Claude sessions on all OSes (plan 3). **herdr-core:** partial — if herdr keeps PTYs alive across daemon restarts, `suspendAll`-for-update becomes unnecessary (#23); idle-suspend (RAM reclaim) remains Qursor policy. **Risk: MED.**
+- **State:** IMPL Windows; DOC/blocked on Unix (#12). Updates suspend Claude sessions on all OSes (plan 3). **herdr-core:** partial — if herdr keeps PTYs alive across daemon restarts, `suspendAll`-for-update becomes unnecessary (#23); idle-suspend (RAM reclaim) remains Locus policy. **Risk: MED.**
 
 ### 2.6 Session persistence
 - `core/suspended.json` (core, atomic via `fs_atomic.rs`); `core/core.json`, `core.lock`, `host-id`, `core.log` (`server/record.rs`); renderer tabs persisted in zustand `persist` stores (`store/terminalStore.ts`, `shellStore.ts`, `serverStore.ts` …, localStorage) — "Restore open tabs" (F16); `terminal.retainSuspended` prunes the core set at boot/tab close.
 - DB tables touched by the core: `session_worktrees`, `session_routines`, `delegate_sessions` (mig 9008), `agent_audit` (9005), `routines`, canvases, `settings`.
-- **State:** IMPL. **herdr-core:** no direct equivalent needed for these Qursor stores; herdr's own session registry would replace `terminal.list`/`suspended.json` semantics only if it persists PTY metadata. **Risk: MED** (two sources of truth: renderer localStorage tabs vs core).
+- **State:** IMPL. **herdr-core:** no direct equivalent needed for these Locus stores; herdr's own session registry would replace `terminal.list`/`suspended.json` semantics only if it persists PTY metadata. **Risk: MED** (two sources of truth: renderer localStorage tabs vs core).
 
 ### 2.7 Transcript indexing
 - **Files:** app `services/indexer.rs` (1,311), `watcher.rs` (notify, per-profile roots), `search.rs`; core `services/jsonl.rs` (parser, shared), migrations `0002_fts`, `0020_messages_table`, `0021_incremental_index` (ADR-0003, ADR-0053 external-content FTS5).
@@ -82,7 +82,7 @@ Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep 
 - **State:** IMPL. **OS:** fs watching (notify). **Tauri:** yes (`Indexer::for_app(db, AppHandle)`, emits `indexer:progress`, `sessions:changed`). **Lives in:** app. **Extractability:** medium — logic is plain Rust, coupling is AppHandle emit. **herdr-core:** no (out of scope for a PTY daemon); for a remote host it must move into the host-side core (handoff step 6). **Risk: MED** (FTS parity).
 
 ### 2.8 SQLite
-- **DB:** single `<app_data_dir>/factorai.db`, WAL. Migrations (29, `0001`…`9008`) live in **core** (`crates/locus-core/src/db/mod.rs:11-114`, SQL in `db/migrations/`), but **only the app runs them**: app `Db::open` (`db/mod.rs:230`, called `lib.rs:71`); core `Db::open_existing` (`:185`) requires the `_meta migration:*` ledger to match exactly, else `NotReady` → exit 4; `busy_timeout` 5 s (:196).
+- **DB:** single `<app_data_dir>/locus.db`, WAL. Migrations (29, `0001`…`9008`) live in **core** (`crates/locus-core/src/db/mod.rs:11-114`, SQL in `db/migrations/`), but **only the app runs them**: app `Db::open` (`db/mod.rs:230`, called `lib.rs:71`); core `Db::open_existing` (`:185`) requires the `_meta migration:*` ledger to match exactly, else `NotReady` → exit 4; `busy_timeout` 5 s (:196).
 - Writers: app (everything), core (adoption, worktrees, routines via agent tools, canvas links, delegations, audit). Two processes writing one WAL DB.
 - **State:** IMPL. Additive-only migration rule: DOC/PLAN (#23; past 0004/0007/0011/0012/0018/0020 were destructive). Core self-migration for a server: PLAN (handoff step 4). **herdr-core:** no; herdr would not touch this DB. **Risk: MED** (core refuses to start on ledger mismatch — any herdr-side process must not depend on it).
 
@@ -94,21 +94,21 @@ Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep 
 ### 2.10 Delegation (ADR-0119/0121/0125/0126)
 - `agent_tools/delegations.rs` (625): `Delegations`, `MAX_PER_PARENT=8` :24, `begin` :195, `pending_launches` :361 (re-announce on renderer join); MCP tools `startSession`, `getDelegation`, `completeDelegation`; wire `delegations.list/resolve`, event `delegationsChanged`, `agentSessionStart`. Kill ordering children-first (`terminal.rs:2965-2995`, `kill_all` partitions delegates :3075).
 - **Orchestration of the actual start stays in the renderer** (profile/worktree choice), which then calls `terminal.spawn`; with no renderer, starts queue in the core (ADR-0130; at-most-once accepted, #19).
-- **State:** IMPL. **herdr-core:** herdr's "agent delegation" overlaps conceptually but Qursor's version is human-confirmed (ADR-0119) and bound to MCP tool servers per session; replacing it means re-implementing confirmation + result-once semantics on herdr. Prefer keeping Qursor's. **Risk: HIGH** (ADR-0126 invariants: delegates never outlive parent).
+- **State:** IMPL. **herdr-core:** herdr's "agent delegation" overlaps conceptually but Locus's version is human-confirmed (ADR-0119) and bound to MCP tool servers per session; replacing it means re-implementing confirmation + result-once semantics on herdr. Prefer keeping Locus's. **Risk: HIGH** (ADR-0126 invariants: delegates never outlive parent).
 
 ### 2.11 Routines and scheduling (ADR-0026/0028/0030)
 - `crates/locus-core/src/services/routines.rs` (1,844) holds `Runner` + store. **The scheduler ticks in the app**: `services::routines::Runner::new(...)` `lib.rs:202` and `routines.start()` `lib.rs:295` ("Ticking starts with the window"). The **core** builds a second `Runner` (`server/mod.rs:197-198`) used only for `mark_started` on `terminal.spawn` (:619) and the agent tools `createRoutine/updateRoutine/listRoutines/setRoutineEnabled`. Fire → Tauri event `routine:fire` → renderer spawns via core. Cron via `croner`.
-- **State:** IMPL in app; moving scheduler into core = PLAN (handoff step 7). **Tauri:** app side uses `TauriSink`. **herdr-core:** no (unless herdr has a scheduler; still policy is Qursor's). **Risk: MED** (claim-before-record ADR-0030; duplicate fires if two runners tick).
+- **State:** IMPL in app; moving scheduler into core = PLAN (handoff step 7). **Tauri:** app side uses `TauriSink`. **herdr-core:** no (unless herdr has a scheduler; still policy is Locus's). **Risk: MED** (claim-before-record ADR-0030; duplicate fires if two runners tick).
 
 ### 2.12 SSH via russh (ADR-0105)
 - `services/ssh/{mod,pool,pty,tunnel,sftp}.rs` (`Pool`, one connection per server, channels as `portable_pty` master/child in `ssh/pty.rs`), `servers.rs` (1,412; `.server` files per ADR-0116), `server_files.rs` (agent file tools over SFTP), `KnownHosts`. Wire: `server.*`, `tunnel.*`, `sftp.*` in `server/remote.rs:34-250`, `server.openShell/endTab` in `server/mod.rs:787-815`. Idle reaper `SSH_REAP` 20 s.
-- **State:** IMPL. **OS:** `russh` with `ring`. **Tauri:** none. **Lives in:** core (app keeps folder CRUD + `ssh_config_hosts`). **herdr-core:** possibly for the PTY side if herdr can host non-local "PTYs"; russh pool/tunnels/SFTP/policy are Qursor-specific. **Risk: MED-HIGH.**
+- **State:** IMPL. **OS:** `russh` with `ring`. **Tauri:** none. **Lives in:** core (app keeps folder CRUD + `ssh_config_hosts`). **herdr-core:** possibly for the PTY side if herdr can host non-local "PTYs"; russh pool/tunnels/SFTP/policy are Locus-specific. **Risk: MED-HIGH.**
 
 ### 2.13 Servers management
 - Folder/file CRUD in app `commands/servers.rs` → core `servers.rs` (`create_folder` writes dirs, `fix_file` rewrites `.server`); list/save/delete over the wire. `server_agent_project` creates `<data_dir>/servers/<id>` project. Audit `agent_audit` table. **State:** IMPL. **herdr:** no. **Risk:** LOW-MED.
 
 ### 2.14 Persistent terminals (ADR-0111)
-- Remote **tmux** only: `ssh/mod.rs:321-334` (`tmux new-session -A -s qursor-<tab>`), passthrough for agent markers, rest-state asked over exec channel. Survives app *and* core (lives on the remote). **Local persistent shells: none** — local PTYs die with the core.
+- Remote **tmux** only: `ssh/mod.rs:321-334` (`tmux new-session -A -s locus-<tab>`), passthrough for agent markers, rest-state asked over exec channel. Survives app *and* core (lives on the remote). **Local persistent shells: none** — local PTYs die with the core.
 - **State:** IMPL (SSH). **herdr-core:** this is the local analogue herdr gives for free (local PTYs surviving daemon restart). **Risk:** LOW to keep as is.
 
 ### 2.15 Credential vault (ADR-0106, amended by ADR-0130/0120)
@@ -117,7 +117,7 @@ Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep 
 
 ### 2.16 Policy enforcement (ADR-0110/0109/0112)
 - `services/agent_policy.rs` (382): free/confirm/readonly, `Confirmations`, `Answer`, audit rows; `terminal/agent_use.rs` (619) markers OSC 633, clean-prompt checks, human-keeps-turn; `agent_tools/terminals.rs` MCP tools `terminals_list/run/read/send_keys`. Wire `agentTerminal.link/links/unlink/answer`, event `agentTerminalConfirm/Run`.
-- **State:** IMPL. **Depends on** reading the PTY byte stream + vt100 screen *inside the same process* as the PTY (`term_capture.rs`). **herdr-core:** if herdr owns the PTY, Qursor needs a tap on output + a typed-input path with "human is typing" timing; non-trivial. **Risk: HIGH.**
+- **State:** IMPL. **Depends on** reading the PTY byte stream + vt100 screen *inside the same process* as the PTY (`term_capture.rs`). **herdr-core:** if herdr owns the PTY, Locus needs a tap on output + a typed-input path with "human is typing" timing; non-trivial. **Risk: HIGH.**
 
 ### 2.17 Git worktrees
 - Reads: core `services/git.rs` (git2, `worktrees` :1090, `worktree_paths` :1263) used by app commands. Creation: by the agents themselves (reported via IDE bridge → `session:worktree`/`sessionWorktree` event, stored `session_worktrees`), and by app `gh/checkout.rs` (`git worktree add`, ADR-0079). Writes via git CLI (ADR-0089) in app `git_ops.rs`/`git_cli.rs`.
@@ -125,7 +125,7 @@ Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep 
 
 ### 2.18 MCP servers (ADR-0029, ADR-0017)
 - **Two** per session, both in core: (a) **agent tools** streamable-HTTP MCP, hand-rolled, loopback random port + bearer token (`agent_tools/server.rs:60-62`, routes `/mcp` and `/hooks`); tools: routines, canvas (`canvasRead/Patch/Outline/FreeSpot`), `startSession`, delegations, `getUsageLimits`, terminals. (b) **IDE bridge** WebSocket `ws-ide` + lockfile `~/.claude/ide/<port>.lock` (`services/ide/server.rs:112`, `lockfile.rs`), `openFile`/`getOpenEditors` fail with no client.
-- **State:** IMPL. **Coupling:** both are started at PTY spawn and their port/token is baked into the CLI argv/settings. **herdr-core:** no; but if herdr spawns the process, Qursor must still start these servers before spawn and pass the config — and they must live as long as the PTY (today: same process). If herdr survives a Qursor-core restart and Qursor-core does not, the MCP endpoints die under a live agent. **Risk: HIGH** (this is the main architectural mismatch).
+- **State:** IMPL. **Coupling:** both are started at PTY spawn and their port/token is baked into the CLI argv/settings. **herdr-core:** no; but if herdr spawns the process, Locus must still start these servers before spawn and pass the config — and they must live as long as the PTY (today: same process). If herdr survives a Locus-core restart and Locus-core does not, the MCP endpoints die under a live agent. **Risk: HIGH** (this is the main architectural mismatch).
 
 ### 2.19 Usage monitoring (ADR-0086)
 - App: `services/usage/{poller,claude_api,codex_app_server,codex_log,session_cost,prices}.rs` (1,799) writes `usage.json`, emits `usage:changed`, feeds Windows taskbar widget (`platform/taskbar_widget`, 3,306). Core: `usage/store.rs` read-only, `usage/mcp.rs` (Go key + `getUsageLimits` tool), `usage/statusline.rs` (statusline command injected into Claude `--settings`), `usage/child_guard.rs`.
@@ -137,7 +137,7 @@ Columns: files/symbols · responsibility · LOC · state · OS dep · Tauri dep 
 
 ### 2.21 Event streaming / app↔core WebSocket — see §5 for the exact protocol.
 - Core side `server/mod.rs` (1,185), `server/client.rs` (304), `protocol/{messages,frame}.rs`; app side `core_link.rs` (`CoreLink`, `CoreCell::keep_linked` relink 100 ms→2 s); renderer `lib/core/client.ts` (`connectCore`, `coreClient(hostId='local')` :496).
-- **State:** IMPL (v1). **herdr-core:** herdr has its own protocol; adopting it means either (a) Qursor-core becomes a herdr client and keeps serving the renderer (two hops, loses the "shortest data path" goal of design §4), or (b) the renderer speaks herdr's protocol for bytes and Qursor-core's for control (two sockets, two auth secrets). **Risk: HIGH.**
+- **State:** IMPL (v1). **herdr-core:** herdr has its own protocol; adopting it means either (a) Locus-core becomes a herdr client and keeps serving the renderer (two hops, loses the "shortest data path" goal of design §4), or (b) the renderer speaks herdr's protocol for bytes and Locus-core's for control (two sockets, two auth secrets). **Risk: HIGH.**
 
 ---
 
@@ -179,7 +179,7 @@ graph TD
     C_git["git.rs files.rs jsonl.rs sops.rs canvas.rs"]
     C_sink["event_sink (CoreEvent)"]
   end
-  DB[("factorai.db WAL")]
+  DB[("locus.db WAL")]
   CL[("~/.claude, ~/.codex, opencode stores")]
   R_client -- "WS 127.0.0.1 JSON+binary" --> C_srv
   R_tauri -- "Tauri IPC" --> A_cmds
@@ -202,7 +202,7 @@ graph TD
   C_term --> CL
 ```
 
-Cargo: workspace members `apps/desktop/src-tauri` (crate `qursor-ide`, lib `factorai_lib`) and `crates/locus-core` (`Cargo.toml:2`). The app depends on the core lib and re-exports `agents, db, error, models` (`lib.rs:8`) and `services::{agent_cli, agent_policy, agent_tools, canvas, child_env, event_sink, files, git, hash, ide, jsonl, routines, servers, settings, shell_path, sops, terminal}` (`services/mod.rs` end). Core has no Tauri/GUI deps; optional `tray` feature (Windows: `tray-icon`, `png`).
+Cargo: workspace members `apps/desktop/src-tauri` (crate `locus`, lib `locus_lib`) and `crates/locus-core` (`Cargo.toml:2`). The app depends on the core lib and re-exports `agents, db, error, models` (`lib.rs:8`) and `services::{agent_cli, agent_policy, agent_tools, canvas, child_env, event_sink, files, git, hash, ide, jsonl, routines, servers, settings, shell_path, sops, terminal}` (`services/mod.rs` end). Core has no Tauri/GUI deps; optional `tray` feature (Windows: `tray-icon`, `png`).
 
 ---
 
@@ -281,12 +281,12 @@ Transport: `ws://127.0.0.1:<random>` (`server/mod.rs:199`); one TCP+WS per clien
 |---|---|---|---|
 | PTY ownership, attach/detach, multi-client | IMPL (slots, vt100 snapshot, 8 MiB drop) | core feature | Replaceable; must keep P9 budgets and snapshot fidelity (vt100 limits #18/#21 — herdr may be better) |
 | PTYs survive **daemon** restart/update | NO (approach C deferred; #23) | core feature | **Main gain** — removes `suspendAll`-for-update and most of #23 |
-| PTYs survive **app** on macOS/Linux | NO (#16, needs #12 + tray) | daemon-native | Gain, but the "forgotten agents" indicator (tray/notice) is still Qursor's to provide |
+| PTYs survive **app** on macOS/Linux | NO (#16, needs #12 + tray) | daemon-native | Gain, but the "forgotten agents" indicator (tray/notice) is still Locus's to provide |
 | Unix process-group kill | NO (#12) | verify | Gain if herdr does killpg |
-| Agent semantics (ids, adoption, hooks, suspend policy, OSC status) | IMPL in `terminal.rs` | absent/different | Keep in Qursor; needs an output tap + event stream from herdr |
+| Agent semantics (ids, adoption, hooks, suspend policy, OSC status) | IMPL in `terminal.rs` | absent/different | Keep in Locus; needs an output tap + event stream from herdr |
 | Per-session MCP tools + IDE bridge + `/hooks` | IMPL, same process as PTY | absent | **Mismatch**: their lifetime must equal the agent's; if herdr outlives locus-core, these must either move into a herdr plugin or be restartable with stable port/token (argv baked at spawn) |
 | Agent-terminal policy (ADR-0109/0110/0112) | IMPL, reads PTY+screen in-process | absent | Needs low-latency input/output hooks; HIGH risk |
-| Delegation (ADR-0119/0125/0126) | IMPL, human-confirmed, children-first kill | has "agent delegation" | Semantic conflict; keep Qursor's, map onto herdr spawn/kill |
+| Delegation (ADR-0119/0125/0126) | IMPL, human-confirmed, children-first kill | has "agent delegation" | Semantic conflict; keep Locus's, map onto herdr spawn/kill |
 | SSH pool/SFTP/tunnels/vault | IMPL | likely absent | Keep in locus-core |
 | Disk-bound features (files/git/indexer/intelligence/usage) | in app, ~85 commands | absent | Unaffected; remote-host story still needs them in a host core (handoff step 6, biggest block) |
 | Routines scheduler | app (ticks only with window open) | maybe | Independent; moving to a daemon is PLAN either way |

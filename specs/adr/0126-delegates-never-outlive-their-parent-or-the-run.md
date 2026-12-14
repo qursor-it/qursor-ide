@@ -8,7 +8,7 @@ back in the session lists like any other session.
 
 ## Decision
 
-Closing a session closes its running delegates first. Qursor signals them,
+Closing a session closes its running delegates first. Locus signals them,
 waits up to three seconds for them to stop, then closes the parent. A parent
 that exits on its own takes its running delegates with it. On quit, delegates
 are signalled before every other PTY. Closing a session with live delegates
@@ -26,5 +26,5 @@ name the parent by its title.
 ## Consequences
 
 This supersedes the last two consequences of ADR-0125. The transcripts stay
-where their agents wrote them (ADR-0004); only Qursor's lists hide them, for
+where their agents wrote them (ADR-0004); only Locus's lists hide them, for
 good. A parent that crashes still takes its delegates with it.

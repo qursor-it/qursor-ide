@@ -3,7 +3,7 @@
 > [secondary]. Non è un parere legale. Le conclusioni usate dalla decisione sono in `11-security-model.md`.
 > Il resto del documento è il rapporto originale, in inglese.
 
-# 06 — Provider terms, headless login, licenses and security for a Qursor VPS runtime
+# 06 — Provider terms, headless login, licenses and security for a Locus VPS runtime
 
 All sources accessed **2026-12-04** unless noted. Not legal advice. Where a host could not be
 reached from this research sandbox (openai.com, developers.openai.com, learn.chatgpt.com,
@@ -29,8 +29,8 @@ closed, sometimes started by a schedule with nobody watching.
 | **OpenCode** | Allowed (MIT, BYO provider) | Per provider | Per provider | Per provider | Claude Pro/Max via OAuth plugin: **Anthropic prohibits it**, OpenCode removed it in 1.3.0. New "Claude Agent" provider that drives the official `claude` binary: **unclear** |
 | **xAI Grok Build CLI** | Unknown | Unknown | Unknown | Unknown | Exists as a beta ("Grok Build", May 2026); terms **not verified** |
 
-Bottom line for Qursor: the VPS runtime is fine **if** Qursor is a process supervisor for the
-official CLIs, each user logs in inside the CLI's own flow, and Qursor never reads, copies,
+Bottom line for Locus: the VPS runtime is fine **if** Locus is a process supervisor for the
+official CLIs, each user logs in inside the CLI's own flow, and Locus never reads, copies,
 stores, proxies or injects provider subscription tokens. That matches the existing rule in
 `AGENTS.md` ("No Claude OAuth helper"). Multi-user/company mode must be one provider account per
 human (or API keys / Team / Enterprise), never one shared subscription.
@@ -62,7 +62,7 @@ human (or API keys / Team / Enterprise), never one shared subscription.
   credentials on behalf of their users. Moreover, developers may not collect, store, or
   intermediate Claude.ai credentials or session tokens — sign-in to a Claude account must complete
   through Anthropic's own flow."
-- The carve-out that matters for Qursor: "Nor does it prevent an end user from signing in to the
+- The carve-out that matters for Locus: "Nor does it prevent an end user from signing in to the
   unmodified Claude Code binary with their own Claude subscription, including where a platform
   hosts Claude Code as described under *Can customers offer Claude Code in their products?*"
 - Hosting Claude Code in a product: "preinstalling or running Claude Code in your products or
@@ -108,7 +108,7 @@ harnesses moved to "extra usage" billing
 a June 15 SDK-credit plan was paused (support article above). The **current** official text is
 the legal-and-compliance page quoted above.
 
-**Classification for Qursor**
+**Classification for Locus**
 
 | Use | Status |
 |---|---|
@@ -116,9 +116,9 @@ the legal-and-compliance page quoted above.
 | Scheduled / unattended runs of the official CLI with your own subscription | **Allowed in principle** (setup-token "for CI pipelines, scripts"; unattended sessions discussed) but bounded by "ordinary, individual usage" — high-volume 24/7 automation is a **grey zone**; API key is the safe choice for heavy automation |
 | Several concurrent `claude` sessions for one person | **Not forbidden**; all draw the same plan limits; "ordinary, individual" applies — **unclear** at large scale |
 | Two or more people using one subscription (incl. a "company VPS" on one Max login) | **Explicitly forbidden** |
-| Qursor capturing `/login` output, reading `~/.claude/.credentials.json`, storing `CLAUDE_CODE_OAUTH_TOKEN` in Qursor's vault and injecting it | **Forbidden or very close to it** ("collect, store, or intermediate … session tokens"). The user should paste/keep the token in their own environment, or log in inside the PTY. |
-| Qursor built on the Agent SDK offering claude.ai login to users | **Forbidden** without approval; use API keys |
-| Qursor (or a company) hosting Claude Code for others | Needs **Commercial Terms**; each end user brings their own credential; no resale |
+| Locus capturing `/login` output, reading `~/.claude/.credentials.json`, storing `CLAUDE_CODE_OAUTH_TOKEN` in Locus's vault and injecting it | **Forbidden or very close to it** ("collect, store, or intermediate … session tokens"). The user should paste/keep the token in their own environment, or log in inside the PTY. |
+| Locus built on the Agent SDK offering claude.ai login to users | **Forbidden** without approval; use API keys |
+| Locus (or a company) hosting Claude Code for others | Needs **Commercial Terms**; each end user brings their own credential; no resale |
 
 ### 1.2 OpenAI — Codex CLI with ChatGPT Plus / Pro / Business
 
@@ -174,7 +174,7 @@ opening subscription use to third-party apps).
 - Quotas (per user per day): Code Assist individual 1,000; Google AI Pro 1,500; Ultra 2,000; API
   free tier 250.
 
-**Classification**: Running the **official `gemini` binary** under Qursor is fine; reusing its OAuth
+**Classification**: Running the **official `gemini` binary** under Locus is fine; reusing its OAuth
 token from anything else is **explicitly forbidden**. VPS: **allowed**, with `NO_BROWSER=true`
 manual flow or API key. Unattended with a personal Google account: **unclear** (nothing found
 either way; API key / Vertex is the documented headless path). Sharing: not verified for Code
@@ -202,7 +202,7 @@ plan: **allowed** (OpenAI partner [secondary]). OpenCode + Claude subscription v
 **forbidden**. OpenCode "Claude Agent" (drives the official binary but swaps its tools and prompt,
 i.e. uses Claude Code as a model backend for another harness): **unclear** — it sits between
 Anthropic's "unmodified binary with own subscription" carve-out and the April 2026 "third-party
-harness → extra usage" policy. Qursor should not market or default to this path.
+harness → extra usage" policy. Locus should not market or default to this path.
 
 ### 1.5 xAI — Grok
 
@@ -231,14 +231,14 @@ projects are not xAI's.)
   Claude always uses a file on Linux. Persist `~/.claude`, `~/.codex`, `~/.gemini`,
   `~/.local/share/opencode` on a volume, writable (token refresh writes back), mode 0700/0600, owned
   by the agent user. Rebuilding a container without the volume logs you out.
-- Never bake credential files or env tokens into an image, a git repo or Qursor's DB.
+- Never bake credential files or env tokens into an image, a git repo or Locus's DB.
 - Do not copy one `auth.json`/`.credentials.json` to several hosts or containers that run at the
   same time (Codex refresh tokens are single-use; Anthropic says sign-in must go through its flow).
   One login per host per CLI.
 - A container is **not** a secret boundary against the agent inside it. Paseo SECURITY.md: "In
   Docker … Mounted workspaces and credentials are still fully available to anything the agents run
   inside the container." The agent needs its own provider credential to work, so it can always read
-  it; isolation only protects *other* secrets (Qursor's vault, SSH keys, other users).
+  it; isolation only protects *other* secrets (Locus's vault, SSH keys, other users).
 - `CLAUDE_CONFIG_DIR` / `CODEX_HOME` let one Linux user keep separate profiles, but they are not
   a security boundary between them either.
 
@@ -250,28 +250,28 @@ projects are not xAI's.)
 
 | Project | License (verified locally) | Notes |
 |---|---|---|
-| **Qursor IDE** | **MIT** — `LICENSE` ("Copyright (c) 2026 Titouan BENOIT and contributors / Copyright (c) 2026 Qursor"), root `package.json` `"license": "MIT"` | **No `license` field in any `Cargo.toml`** (root, `crates/*`, `apps/desktop/src-tauri`) — add `license = "MIT"` to `[workspace.package]`. No NOTICE / third-party notices file in the repo. |
+| **Locus** | **MIT** — `LICENSE` ("Copyright (c) 2026 Titouan BENOIT and contributors / Copyright (c) 2026 Qursor"), root `package.json` `"license": "MIT"` | **No `license` field in any `Cargo.toml`** (root, `crates/*`, `apps/desktop/src-tauri`) — add `license = "MIT"` to `[workspace.package]`. No NOTICE / third-party notices file in the repo. |
 | **herdr-core** | **Apache-2.0** (`Cargo.toml license = "Apache-2.0"`, workspace-inherited) | Links **libghostty-vt** (MIT, git submodule `vendor/ghostty`) plus simdutf, highway, wuffs, Zig compiler_rt, uucode, musl, Rust std. Ships aggregated notices from `distribution/notices/` via `just notices` / `hc --licenses`. No top-level NOTICE file. herdr-app is also Apache-2.0. |
 | **Paseo** | **Apache-2.0** for Paseo's own code (root and per-package LICENSE: "Except for those third-party components, Paseo is licensed under the Apache License, Version 2.0"). Was **AGPL** before **0.7.0 (2026-08-31)**: CHANGELOG "Changed the project license to Apache-2.0 (#3944)"; later "Fixed Nix packages reporting the AGPL license instead of Apache-2.0 (#7415)". | Third-party portions under MIT: `packages/react-native-enriched-markdown` (Software Mansion), `packages/expo-two-way-audio` (Cantab Research), `packages/highlight/src/astro`, `packages/highlight/src/hcl` (Marijn Haverbeke), `plugins/openrouter-host-usage-source`, `plugins/worktree-include`. No FSL/BSL found. **Code from tags before 0.7.0 is AGPL-3.0.** |
 | **T3 Code** | **MIT** (Copyright 2026 T3 Tools Inc.) | Contains `.repos/alchemy-effect` (Apache-2.0 with a NOTICE) — a reference checkout; don't copy from it without honouring its NOTICE. |
 | **Orca** | **MIT** (Copyright 2026 Lovecast Inc.) | Bundles shadcn MIT notice in `resources/licenses/`. |
 
-### 3.2 Compatibility matrix (Qursor stays MIT)
+### 3.2 Compatibility matrix (Locus stays MIT)
 
 | Component → mode | Separate process (spawn binary, talk over socket) | Link as library (Cargo / npm dep) | Vendor (copy source into repo) | Fork (maintain modified copy) |
 |---|---|---|---|---|
-| **herdr-core (Apache-2.0)** | OK. No obligations unless you **distribute** the binary; then ship its LICENSE and its notices (`hc --licenses` output / `distribution/notices`). | OK. Combined binary may be distributed with Qursor still MIT for Qursor's files; include Apache-2.0 text + all transitive notices (ghostty MIT, simdutf, highway, wuffs, zig, uucode, musl). Apache §3 patent licence; patent-termination clause applies to you. | OK. Keep Apache-2.0 headers/LICENSE in the vendored dir (§4a), keep any NOTICE (§4d — none at top level today), **mark modified files** (§4b). Those files stay Apache-2.0, not MIT. | OK, same as vendor. Fork stays Apache-2.0; your changes may be Apache or MIT. State changes. |
+| **herdr-core (Apache-2.0)** | OK. No obligations unless you **distribute** the binary; then ship its LICENSE and its notices (`hc --licenses` output / `distribution/notices`). | OK. Combined binary may be distributed with Locus still MIT for Locus's files; include Apache-2.0 text + all transitive notices (ghostty MIT, simdutf, highway, wuffs, zig, uucode, musl). Apache §3 patent licence; patent-termination clause applies to you. | OK. Keep Apache-2.0 headers/LICENSE in the vendored dir (§4a), keep any NOTICE (§4d — none at top level today), **mark modified files** (§4b). Those files stay Apache-2.0, not MIT. | OK, same as vendor. Fork stays Apache-2.0; your changes may be Apache or MIT. State changes. |
 | **Paseo ≥ 0.7.0 (Apache-2.0)** | OK, same as herdr. | OK; same notice duties, plus the MIT third-party sub-packages' notices. | OK; same as herdr; keep MIT notices of the third-party sub-packages you copy. | OK. **Never pull from pre-0.7.0 history** (AGPL-3.0: vendoring/forking that into an MIT desktop app would force AGPL on distribution and on network use). |
-| **Paseo < 0.7.0 (AGPL-3.0)** | Running unmodified as a separate process is legally possible, but if Qursor offers it over a network you must provide source of *modified* versions. Avoid. | **Incompatible** with keeping Qursor MIT. | **Incompatible.** | **Incompatible.** |
+| **Paseo < 0.7.0 (AGPL-3.0)** | Running unmodified as a separate process is legally possible, but if Locus offers it over a network you must provide source of *modified* versions. Avoid. | **Incompatible** with keeping Locus MIT. | **Incompatible.** | **Incompatible.** |
 | **T3 Code / Orca (MIT)** | OK. | OK; include their copyright + permission notice. | OK; keep the MIT notice with the copied code (one THIRD_PARTY_NOTICES entry suffices). | OK. |
 
-**NOTICE / attribution obligations Qursor must add when it distributes anything from these:**
+**NOTICE / attribution obligations Locus must add when it distributes anything from these:**
 1. A `THIRD_PARTY_NOTICES` (or `LICENSES/`) file shipped inside the app bundle and the VPS runtime
    archive, containing the full Apache-2.0 text, each MIT copyright line, and any upstream NOTICE
    contents verbatim (Apache §4d). herdr-core's `just notices` output can be included as-is if its
    binary is shipped.
 2. "Prominent notices" on files you change in vendored/forked Apache code (§4b).
-3. Do not use "herdr", "Paseo", "T3", "Orca" marks to name Qursor features (Apache §6; MIT grants no
+3. Do not use "herdr", "Paseo", "T3", "Orca" marks to name Locus features (Apache §6; MIT grants no
    trademark rights). Same for "Claude Code" (Anthropic: you may say a product "runs Claude Code",
    not use the name/logo in your product name).
 4. Add `license = "MIT"` to the Rust crates and consider `cargo-deny`/`cargo about` as herdr does
@@ -291,7 +291,7 @@ projects are not xAI's.)
   same-user process can read this credential, so the password protects against network clients and
   other OS users, not processes running as the daemon user." and "Coding agents and terminals run as
   the daemon user and can still read `$PASEO_HOME` directly." herdr: "Other programs running as your
-  account are part of the trust boundary." The same is true of Qursor's vault (ADR-0127) and of the
+  account are part of the trust boundary." The same is true of Locus's vault (ADR-0127) and of the
   core's WebSocket secret.
 - **State is sensitive.** herdr: "terminal output and saved screens may contain secrets. State is
   not encrypted by core."
@@ -299,7 +299,7 @@ projects are not xAI's.)
 ### 4.2 Transport (VPS ↔ desktop)
 | Option | Verdict |
 |---|---|
-| **SSH tunnel / `ssh -L` or SSH-stdio transport to a loopback/unix-socket core** | **Recommended for MVP.** herdr's model: "SSH handles login, host keys, and encryption … Core does not add another encryption layer or authenticate a remote user itself." Qursor already owns an SSH pool. No public port. |
+| **SSH tunnel / `ssh -L` or SSH-stdio transport to a loopback/unix-socket core** | **Recommended for MVP.** herdr's model: "SSH handles login, host keys, and encryption … Core does not add another encryption layer or authenticate a remote user itself." Locus already owns an SSH pool. No public port. |
 | Direct TLS on a public port | **Not for MVP.** Needs a real auth layer (per-device keys, rate limiting, revocation, Host/Origin checks against DNS rebinding — see Paseo's Host allowlist). One bug = remote shell. |
 | E2E relay (Paseo-style Noise NK, QR pairing) | Good later for mobile/no-SSH access; relay must be untrusted by design (Paseo: "The relay is designed to be untrusted"; protected mode, counters, no legacy fallback by default). Larger surface and a hosted service to run. Phase 2+. |
 | Tailscale/WireGuard to a loopback core | Acceptable alternative to SSH; still keep the core bound to loopback/unix socket and authenticated. |
@@ -308,7 +308,7 @@ Rule: **never expose terminal access publicly** — no `0.0.0.0` bind, no revers
 API, no "share link" to a terminal.
 
 ### 4.3 Local endpoint
-- Prefer a **unix socket** in `$XDG_RUNTIME_DIR/qursor/` (else `~/.local/state/qursor/`), directory
+- Prefer a **unix socket** in `$XDG_RUNTIME_DIR/locus/` (else `~/.local/state/locus/`), directory
   **0700**, socket 0600, refuse symlinks, check `SO_PEERCRED` uid == own uid. (herdr does 0700
   dirs and refuses symlinks.) The current 127.0.0.1 WebSocket (ADR-0127) is reachable by every
   local user and some forwarders (Paseo: "Loopback is reachable by other users on the machine"); on
@@ -316,12 +316,12 @@ API, no "share link" to a terminal.
 - Run the runtime as a **dedicated unprivileged user**, never root (herdr: "Do not run core as root").
 
 ### 4.4 Tokens and secrets
-- Qursor's own pairing/device tokens: 0600 files in a 0700 dir or the OS keyring on the desktop
+- Locus's own pairing/device tokens: 0600 files in a 0700 dir or the OS keyring on the desktop
   side; store only hashes server-side; rotate on re-pair; revoke per device.
-- **Provider credentials are the CLIs' business.** Qursor must not read or copy
+- **Provider credentials are the CLIs' business.** Locus must not read or copy
   `~/.claude/.credentials.json`, `~/.codex/auth.json`, `~/.gemini/oauth_creds.json`; the user logs
   in inside the PTY. (Also required by Anthropic's "collect, store, or intermediate" clause.)
-- Keep separate high-value secrets (deploy keys, cloud creds, Qursor vault) **out of the agent
+- Keep separate high-value secrets (deploy keys, cloud creds, Locus vault) **out of the agent
   user's reach** if they matter: a second Linux user for the core, agents spawned as an agent user
   via a small privileged helper or `systemd-run --uid`, or accept and document that same-user agents
   can read them. MVP: document it plainly; Phase 2: split users.
@@ -336,10 +336,10 @@ API, no "share link" to a terminal.
 
 ### 4.6 Prompt injection and cross-agent delegation
 - Treat everything an agent reads (repo files, issues, web pages, another agent's output) as
-  untrusted. An agent that can call Qursor's API to start/steer other agents is a privilege
+  untrusted. An agent that can call Locus's API to start/steer other agents is a privilege
   escalator: a poisoned README can fan out.
 - MVP boundaries: (1) agents get **no** access to the core control socket by default (don't put
-  its path/secret in their env; scrub `QURSOR_*` from child env); (2) delegation, if offered, goes
+  its path/secret in their env; scrub `LOCUS_*` from child env); (2) delegation, if offered, goes
   through a narrow per-session capability (e.g. "may spawn ≤N children in this worktree with this
   agent profile"), never the owner API; (3) child inherits **equal or fewer** permissions than the
   parent; (4) irreversible actions (push, deploy, delete, spend) stay behind a human confirmation,
@@ -348,12 +348,12 @@ API, no "share link" to a terminal.
   budget, time limit), not with "dangerously skip permissions" by default; (6) do not auto-run
   setup scripts from untrusted repos (Paseo gates `paseo.json` setup for foreign PR checkouts).
 - Use each CLI's own sandbox/permission modes as the inner layer (Claude permission modes/sandbox,
-  Codex sandbox modes, Gemini sandbox); Qursor's policy is the outer layer.
+  Codex sandbox modes, Gemini sandbox); Locus's policy is the outer layer.
 
 ### 4.7 Resource limits (systemd)
 - Run the core as a **systemd user service** (`loginctl enable-linger <user>` so it survives
-  logout) under a slice, e.g. `qursor.slice`, with each agent session in its own transient scope
-  (`systemd-run --user --scope --slice=qursor-agents.slice -p MemoryMax=… -p CPUQuota=… -p
+  logout) under a slice, e.g. `locus.slice`, with each agent session in its own transient scope
+  (`systemd-run --user --scope --slice=locus-agents.slice -p MemoryMax=… -p CPUQuota=… -p
   TasksMax=…`). Set `MemoryHigh`/`MemoryMax`, `CPUWeight`/`CPUQuota`, `TasksMax` (fork bombs),
   `IOWeight`; a global cap on concurrent agents and a per-run wall-clock timeout; disk quota or a
   separate filesystem for worktrees.
@@ -385,7 +385,7 @@ Primary, fetched:
 - https://github.com/openai/codex (cloned, commit 2026-12-04): `codex-rs/cli/src/main.rs`, `codex-rs/cli/src/login.rs`, `codex-rs/config/src/types.rs`, `codex-rs/login/src/auth/manager.rs`
 - https://github.com/google-gemini/gemini-cli (cloned, 2026-12-04): `docs/resources/tos-privacy.md`, `docs/get-started/authentication.mdx`, `docs/resources/quota-and-pricing.md`, `packages/core/src/services/keychainService.ts`, `packages/core/src/config/storage.ts`
 - https://github.com/anomalyco/opencode (cloned, 2026-12-04): `services/site/src/docs/v1/content/providers.mdx`, `services/site/src/docs/content/claude-agent.mdx`
-- Local: herdr-core `docs/security.md`, `distribution/notices/README.md`, `Cargo.toml`; Paseo `SECURITY.md`, `LICENSE`, `CHANGELOG.md`; T3 Code / Orca `LICENSE`; Qursor `LICENSE`, `package.json`, `SECURITY.md`, `specs/adr/0127-sessions-run-in-a-core-outside-the-app.md`
+- Local: herdr-core `docs/security.md`, `distribution/notices/README.md`, `Cargo.toml`; Paseo `SECURITY.md`, `LICENSE`, `CHANGELOG.md`; T3 Code / Orca `LICENSE`; Locus `LICENSE`, `package.json`, `SECURITY.md`, `specs/adr/0127-sessions-run-in-a-core-outside-the-app.md`
 
 Secondary (search snippets / press; hosts unreachable from the sandbox):
 - https://developers.openai.com/codex/auth ; https://developers.openai.com/codex/auth/ci-cd-auth ; https://developers.openai.com/codex/noninteractive

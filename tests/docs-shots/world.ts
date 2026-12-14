@@ -4,9 +4,9 @@ import type { TestFixture } from '../smoke/fixtures';
 /**
  * The invented workspace every guide image is taken in (ADR-0066).
  *
- * The same names as `scripts/qa/fixture-workspace.py` and the site's mock —
- * four repositories, two groups, the same session titles — so the hero, the
- * README and the guide show one world. Nothing here is anyone's real work, so
+ * The same names as `scripts/qa/fixture-workspace.py` —
+ * four repositories, two groups, the same session titles — so the README
+ * images and the guide images show one world. Nothing here is anyone's real work, so
  * nothing in a picture needs blurring.
  *
  * A factory, because every shot mutates its copy into the state it needs.

@@ -189,7 +189,7 @@ export function AboutSection() {
 
 				<SettingRow
 					label="Licence"
-					description="© 2026 Titouan BENOIT and contributors, © 2026 Qursor."
+					description="Copyright © 2026 Titouan BENOIT and contributors, © 2026 Qursor."
 				>
 					<button
 						type="button"

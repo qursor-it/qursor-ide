@@ -125,7 +125,7 @@ operazioni sul disco via core (6, il più lungo), resto (7-10).
 - **Terminal worker staccato.** In fase 1 è stato rimandato (approccio C). Paseo ce
   l'ha, ed è ciò che fa sopravvivere i PTY agli aggiornamenti del daemon. Sul server
   rende inutile gran parte di #23. Va fatto adesso?
-- **Un DB per host?** L'app oggi ha `factorai.db` locale e il core lo condivide.
+- **Un DB per host?** L'app oggi ha `locus.db` locale e il core lo condivide.
   Con un host remoto ci sono due DB: cosa resta all'app (progetti, impostazioni,
   layout) e cosa va all'host (sessioni, routine, deleghe, worktree)? Un progetto
   appartiene a un host o può stare su più host?

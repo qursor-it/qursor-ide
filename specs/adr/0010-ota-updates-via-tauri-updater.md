@@ -21,7 +21,7 @@ Adopt **`tauri-plugin-updater`**, with the manifest served from the GitHub
 release itself:
 
 ```
-https://github.com/Nightbr/factorai/releases/latest/download/latest.json
+https://github.com/qursor-it/locus/releases/latest/download/latest.json
 ```
 
 `tauri-action` generates `latest.json` and the per-artifact `.sig` files during
@@ -39,7 +39,7 @@ Four consequences of that choice, each of which forced something else:
    skips prereleases, so the endpoint would resolve to nothing. They stay
    **drafts** until published by hand, which is what actually gates a rollout.
    → **Amended 2026-08-18 by
-   [ADR-0014](0014-alpha-releases-publish-themselves.md)**: while factorai is
+   [ADR-0014](0014-alpha-releases-publish-themselves.md)**: while Locus is
    alpha the workflow publishes the draft itself, once a check confirms both
    platforms' artefacts are present. The draft and the not-a-prerelease rule
    both stand; only the hand does not.
@@ -80,6 +80,6 @@ empty passphrase. Losing it means every installed copy stops accepting updates
 
 **Rejected: shipping an update without a restart.** The plugin can only swap
 files on disk; the running process keeps its old code either way. Restarting is
-the user's call because factorai holds live PTYs — see F14, where the restart
+the user's call because Locus holds live PTYs — see F14, where the restart
 goes through the same confirmation as a quit (ADR-0005), since `relaunch()`
 kills children without firing `CloseRequested`.

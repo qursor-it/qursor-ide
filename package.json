@@ -22,7 +22,7 @@
 		"deps:fix": "syncpack fix-mismatches",
 		"deps:unused": "knip",
 		"bytes:check": "node scripts/check-text-bytes.mjs",
-		"capture:hero": "node scripts/capture-hero-video.mjs",
+		"names:check": "node tools/migrate-to-locus/check-names.mjs",
 		"docs:shots": "playwright test --config playwright.shots.config.ts"
 	},
 	"devDependencies": {

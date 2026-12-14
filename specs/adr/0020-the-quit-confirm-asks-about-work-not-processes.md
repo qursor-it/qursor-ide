@@ -27,7 +27,7 @@ whole-app gestures on the old signal:
 - the updater's restart, gated in the renderer on the size of
   `bySession`.
 
-So factorai stopped you on the way out to warn that "3 running Claude
+So Locus stopped you on the way out to warn that "3 running Claude
 sessions will be terminated" when all three had handed the turn back
 hours earlier. A confirmation that fires when there is nothing to
 confirm is not insurance, it is a keystroke — and the cost of that is
@@ -99,7 +99,7 @@ claims only what is live. See `specs/05-features.md` § "Quit guard".
 
 ADR-0005's "no config flag for detaching sessions" stands, and so does
 its reasoning about stray agents costing real money. This ADR narrows
-*when factorai asks a question*. It does not narrow what factorai kills,
+*when Locus asks a question*. It does not narrow what Locus kills,
 and it does not add a preference — unlike the per-session close, which
 has two switches, this one stays mandatory when it fires, because it is
 about losing every live session at once.

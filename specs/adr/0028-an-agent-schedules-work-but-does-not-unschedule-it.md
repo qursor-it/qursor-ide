@@ -45,12 +45,12 @@ Three things make a routine different from everything else the bridge touches.
 
 **It is a standing instruction, not an action.** `openFile` shows a file and is
 over. A routine keeps running after the session that wrote it has exited, in a
-project the human may not open for a week. It is the first object in factorai
+project the human may not open for a week. It is the first object in Locus
 that a process other than the human can bring into existence and leave behind.
 
 **It is a write to our own database, which ADR-0017 § 6 did not settle.** That
 section put `openDiff` and the accept/reject-hunk surface out of scope because
-they would be the first time factorai wrote to a *repository*, contradicting
+they would be the first time Locus wrote to a *repository*, contradicting
 ADR-0009. Our own tables are a different boundary, and one the bridge has
 already crossed: `setWorktree` writes `session_worktrees` (F21). The rule that
 actually held there was scope — a path is checked against the session's

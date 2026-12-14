@@ -19,7 +19,7 @@ macOS and Windows x64) already does exactly this layer. Holder processes own the
 PTYs; the core can crash, restart or update while programs keep running. Its
 public API is framed JSON-RPC over a Unix socket or a named pipe, versioned
 ("generation 1", "the API only grows"), and reachable over SSH stdio
-(`herdr-core connect`). It does not do anything else Qursor's core does: no hooks,
+(`herdr-core connect`). It does not do anything else Locus's core does: no hooks,
 MCP tools, policies, delegation approval, vault or routines.
 
 A spike (`spikes/herdr-backend/`, herdr-core 0.1.23, an SSH "VPS" user) ran 20
@@ -40,18 +40,19 @@ reattach. Echo added about 2 ms above the network round trip.
    implementation of `portable-pty`'s `MasterPty`, `Child` and `ChildKiller`.
    No public "runtime interface" and no new crate. The native backend stays for
    Windows and macOS local use until a spike says otherwise.
-4. Qursor pins one herdr-core release, checks its SHA-256, ships its licence and
+4. Locus pins one herdr-core release, checks its SHA-256, ships its licence and
    notices, and uses about ten methods. A Rust integration test (the spike's
    checks) guards the pin.
 5. `locus-core` finds its terminals again after a restart through herdr labels
-   (`locus.session`, `qursor.terminal`); herdr is the source of truth for
+   (`locus.session`, `locus.project`, `locus.kind`, `locus.agent`, `locus.key`,
+   `locus.tools`, `locus.ide`, `locus.dir`, `locus.id`); herdr is the source of truth for
    process state.
 6. The first transport to a server is an SSH tunnel to `locus-core` on
    loopback. Nothing is exposed publicly.
 
 ## Consequences
 
-- Approach C, the Linux part of #16, #12 and #21 are not built in Qursor; #23
+- Approach C, the Linux part of #16, #12 and #21 are not built in Locus; #23
   shrinks to protocol and database compatibility.
 - A new external dependency with one main maintainer and six weeks of public
   history. The exit is to port the holder design into `locus-core`

@@ -8,21 +8,21 @@ macOS + Linux.
 
 ## M0 — Skeleton (1 day)
 
-**Goal.** `pnpm dev` opens an empty Tauri window with the factorai-v0
+**Goal.** `pnpm dev` opens an empty Tauri window with the v0
 toolchain wired up.
 
 **Deliverables.**
 - Workspace files: `package.json`, `pnpm-workspace.yaml`, `turbo.json`,
   `biome.json`, `knip.json`, `.syncpackrc.json`, `.mise.toml`, `Cargo.toml`.
 - `apps/desktop` with Tauri 2 + Vite + React 19 + TanStack Router (hash).
-- `packages/types` + `packages/ui` (copied from factorai-v0, names and
+- `packages/types` + `packages/ui` (copied from the v0 prototype, names and
   components intact).
 - Root scripts: dev, build, lint, format, typecheck, deps:check,
   deps:unused.
 - `mise install` produces a working dev env.
 
 **Exit criteria.**
-- `pnpm dev` boots the Tauri window with "Hello factorai" rendered.
+- `pnpm dev` boots the Tauri window with "Hello Locus" rendered.
 - `pnpm lint`, `pnpm typecheck` pass clean.
 - `pnpm deps:check` and `pnpm deps:unused` produce no findings.
 
@@ -149,7 +149,7 @@ not gate it.
   terminal), so this needs a real binding scheme, not one `useEffect`.
 - Empty states, error toasts, friendly indexing UI.
 - Icons — **done**, see [`09-branding.md`](./09-branding.md). Generated from
-  `assets/brand/factorai-icon.svg`, which `tauri icon` takes directly; the
+  `assets/brand/locus-icon.svg`, which `tauri icon` takes directly; the
   "feed it a 1024px master" note this file used to carry was wrong, since
   rasterising each size from vector beats downsampling one bitmap.
 - README with install instructions.
@@ -159,7 +159,7 @@ not gate it.
   ADR-0044 — so its smoke pass is the Ubuntu one, run inside a distribution.)
 
 **Exit criteria.**
-- A teammate can install the .dmg or the .AppImage and use factorai for an
+- A teammate can install the .dmg or the .AppImage and use Locus for an
   hour without hitting a bug that breaks their flow.
 
 ---
@@ -172,7 +172,7 @@ trusted by people nobody told about it, a site that explains what this is, and
 a performance pass before the first unfamiliar machine runs it.
 
 **Deliverables**, in build order. Each was an item in the roadmap, now
-[an issue](https://github.com/users/Nightbr/projects/1), which holds the detail
+an issue in [upstream's roadmap Project](https://github.com/users/Nightbr/projects/1), which holds the detail
 and the open questions; this list is the arc.
 
 - **A signed, notarized macOS app** (item 51, **shipped in v0.52.0**,
@@ -189,15 +189,11 @@ and the open questions; this list is the arc.
   55 as its first two known findings). Budgets written down first, measured in
   the real window on both engines, and nothing paid for by disposing a pooled
   xterm.
-- **The site** (item 39): one Docusaurus build deployed to GitHub Pages, the
-  user guide under `/docs`, a custom domain to decide before the links are
-  written.
-- **The hero one-pager** (item 58, done 2026-09-25), which is that site's
-  index — what factorai is, the four verbs of the operating model, and the
-  download.
+- **The site** (items 39 and 58) was the upstream project's and is not part of this
+  repository (ADR-0157).
 
 **Exit criteria.**
-- Someone who has never heard of factorai lands on the hero, installs it for
+- Someone who has never heard of Locus lands on the README, installs it for
   their platform with no Gatekeeper detour on macOS, and is running an agent
   session without asking anyone a question.
 - An installed copy moves itself from one release to the next on its channel,
@@ -219,7 +215,7 @@ cost of shipping without them was stated in the M6 block of `roadmap/TODO.md`
    item 19 (#25), and **designed 2026-08-19** — see `05-features.md` F20 and
    ADR-0017. **The read-only bridge shipped 2026-08-19**; `openDiff` and the
    write path are what is left, in item 19. A WebSocket MCP server so Claude routes
-   file opens and diff approvals through factorai instead of an external
+   file opens and diff approvals through Locus instead of an external
    editor, including the "accept / reject hunk" UI we skipped. It moved
    because the ADE operating model (`00-overview.md`) makes it the *push* half
    of review — the agent asks and the human decides in place — rather than a
@@ -250,8 +246,8 @@ cost of shipping without them was stated in the M6 block of `roadmap/TODO.md`
    (ADR-0069).
 8. ~~**Crash reporting / Sentry.**~~ **Ruled out**, not deferred: `AGENTS.md`
    § "What this project does not do" excludes telemetry, analytics and crash
-   reporting from the app, and ADR-0063's cookieless page counts on the site
-   stop there. The crash screen (F17) builds a report the user files
+   reporting from the app 
+   and the upstream site's page counts (ADR-0063) stop there. The crash screen (F17) builds a report the user files
    themselves.
 9. ~~**Windows support.**~~ **Graduated 2026-09-12** — see ADR-0044. The
    PTY validation and path-encoding edge cases this item was scoped around

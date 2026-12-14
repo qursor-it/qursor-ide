@@ -5,7 +5,7 @@
 
 Related:
 [ADR-0005 — kill on quit is non-optional](0005-kill-on-quit-non-optional.md) ·
-[ADR-0008 — factorai assigns new session ids](0008-factorai-assigns-new-session-ids.md) ·
+[ADR-0008 — Locus assigns new session ids](0008-locus-assigns-new-session-ids.md) ·
 [ADR-0011 — a project is a folder in the workspace](0011-a-project-is-a-folder-in-the-workspace.md) ·
 [ADR-0013 — preferences storage split](0013-preferences-storage-split.md)
 
@@ -24,7 +24,7 @@ about how this app runs terminals were built on assumptions a routine breaks.
 mounted for a route you navigated to, and `useStartSession` says so in as many
 words: *"Nothing else is needed to get a terminal: the session route mounts
 `Terminal`, which spawns the PTY for whatever id is in the URL."* Nothing in
-factorai has ever started an agent that a human did not, at that moment, ask for.
+Locus has ever started an agent that a human did not, at that moment, ask for.
 
 **Scrollback exists only in the renderer.** Terminals are pooled — one xterm per
 session for the app's lifetime — and Rust keeps no copy of what a PTY printed.
@@ -60,7 +60,7 @@ Concretely:
    It reads `routines`, compares against `last_run_at` in real time — never a
    tick count, because a suspended laptop counts no ticks — and emits
    `routine:fire { routineId, projectId, sessionId, prompt, cwd }`. The session
-   id is minted here, by factorai, exactly as ADR-0008 has it.
+   id is minted here, by Locus, exactly as ADR-0008 has it.
 
 2. **The renderer performs the spawn, into a hidden pooled host.** It mounts the
    same `Terminal` every session uses, with its host never made visible and no
@@ -113,7 +113,7 @@ Concretely:
    process to elect a leader among. Against that it is a **loadable SQLite
    extension** — a native artefact to build, ship inside a `.app` and an
    AppImage, and load at runtime — which is a packaging change of exactly the
-   kind that costs a release. Revisit if factorai ever splits into a daemon and
+   kind that costs a release. Revisit if Locus ever splits into a daemon and
    a GUI, which is the other case B.1 names.
 
 7. **A fire is recorded when the session starts.** `last_run_at` is written at
@@ -150,7 +150,7 @@ Concretely:
   moment it starts, and roadmap item 35's notification trigger inherits a
   requirement not to assume an open tab.
 
-- **The runner is a new writer of session ids**, which makes ADR-0008's "factorai
+- **The runner is a new writer of session ids**, which makes ADR-0008's "Locus
   mints the id" load-bearing in a second place. `session_routines` records the
   origin, with no foreign key, for the reason migration 0007 found the hard way:
   the `sessions` row does not exist yet when the runner writes.

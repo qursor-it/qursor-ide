@@ -28,14 +28,14 @@ tree out from under whoever else is in it. Give each task its own worktree:
 
 ```bash
 git fetch origin
-git worktree add ../factorai-<slug> -b <type>/<slug> origin/main
-cd ../factorai-<slug> && pnpm install
+git worktree add ../locus-<slug> -b <type>/<slug> origin/main
+cd ../locus-<slug> && pnpm install
 ```
 
 `<type>` is the commit prefix: `feat`, `fix`, `refactor`, `test`, `docs` or
 `chore`. When there is an issue, put its number in the slug, as in
 `fix/123-resume-hang`. When the PR has merged, run
-`git worktree remove ../factorai-<slug>`.
+`git worktree remove ../locus-<slug>`.
 
 ## While working
 

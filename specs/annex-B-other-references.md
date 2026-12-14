@@ -1,6 +1,6 @@
 # Annex B — Other reference projects considered
 
-Short notes on other projects we evaluated for factorai. Each gets a
+Short notes on other projects we evaluated for Locus. Each gets a
 verdict: **lift now**, **revisit later**, or **not applicable**.
 
 ---
@@ -15,11 +15,11 @@ rows in the same `.db` file as your business tables. Replaces
 "add Redis + Celery" for projects that committed to SQLite as the
 primary datastore.
 
-**Verdict for factorai: not now, revisit if scheduler comes back.**
+**Verdict for Locus: not now, revisit if scheduler comes back.**
 
 Why it doesn't fit MVP:
 
-- factorai is **single-process**. The indexer, watcher, and terminal
+- Locus is **single-process**. The indexer, watcher, and terminal
   manager all live in one Tauri process, sharing one tokio runtime
   and one rusqlite connection pool. Honker's killer feature
   (cross-process notification on a single `.db`) buys us nothing here.
@@ -36,7 +36,7 @@ Where it would shine in a future version:
 - If we add the deferred scheduler ("run this prompt at this cron"),
   honker gives us atomic write + enqueue + leader election out of the
   box. That's much better than rolling our own cron in Rust.
-- If we ever split factorai into a daemon + GUI (so the daemon keeps
+- If we ever split Locus into a daemon + GUI (so the daemon keeps
   indexing while the GUI is closed), honker handles the cross-process
   signalling cleanly.
 

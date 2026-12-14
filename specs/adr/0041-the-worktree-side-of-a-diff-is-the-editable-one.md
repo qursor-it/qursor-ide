@@ -63,7 +63,7 @@ of VS Code.** VS Code lets you edit the staged version of a file and writes it
 back through `git hash-object` + `update-index`. Doing the same here means a new
 Rust command that mutates the index, its failure modes, and a second write
 boundary beside `write_file` — which
-[ADR-0039](./0039-factorai-writes-project-files-never-an-agents-store.md) drew
+[ADR-0039](./0039-locus-writes-project-files-never-an-agents-store.md) drew
 deliberately narrowly. It is a coherent later feature and not a gap in this one:
 the staged pane already says *why* it is read-only, so nothing about it reads as
 broken.
@@ -93,7 +93,7 @@ broken.
 - Saving a worktree side until it matches the other one leaves a diff with
   nothing in it, so the editor is replaced by "No changes." mid-session. Honest,
   and briefly surprising.
-- Editing the index remains a thing VS Code does and factorai does not.
+- Editing the index remains a thing VS Code does and Locus does not.
 
 ## Alternatives rejected
 
@@ -112,6 +112,6 @@ broken.
 ## Related
 
 - `specs/05-features.md` F26 § "Editing a diff", F8, F13
-- ADR-0039 (factorai writes project files, never an agent's store), ADR-0040 (an
+- ADR-0039 (Locus writes project files, never an agent's store), ADR-0040 (an
   unsaved draft is content), ADR-0007 (Monaco for the file viewer), ADR-0037
   (the viewer is a column)

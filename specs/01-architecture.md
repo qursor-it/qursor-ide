@@ -3,7 +3,7 @@
 ## Repository layout
 
 ```
-factorai/
+locus/
 ├── apps/
 │   └── desktop/                 # Tauri 2 app
 │       ├── src/                 # React 19 renderer
@@ -47,7 +47,7 @@ factorai/
 └── README.md
 ```
 
-Mirror of factorai-v0 exactly — same workspace shapes, same package names,
+Mirror of the v0 prototype exactly — same workspace shapes, same package names,
 same tooling versions.
 
 ## Tech stack
@@ -75,7 +75,7 @@ same tooling versions.
 | ------------------- | -------------------------------------------------------------------- |
 | Runtime             | React 19                                                             |
 | Build               | Vite 8 + `@vitejs/plugin-react`                                      |
-| Router              | `@tanstack/react-router` (hash history, like factorai-v0)            |
+| Router              | `@tanstack/react-router` (hash history, like the v0 prototype)            |
 | Server state        | `@tanstack/react-query`                                              |
 | Client state        | `zustand`                                                            |
 | Styling             | `tailwindcss@4` + `@tailwindcss/vite`                                |
@@ -139,7 +139,7 @@ CLI's merge replaces arrays wholesale, so nothing else belongs in it (ADR-0024).
 | ------------ | --------------------------------------------- |
 | macOS        | `.dmg` and `.app` (arm64 + x64)               |
 | Linux        | `.AppImage` (x86_64 only)                     |
-| Windows      | `factorai-setup.exe` — installs the AppImage into WSL 2 |
+| Windows      | `locus-setup.exe` — installs the AppImage into WSL 2 |
 
 **Windows is not a build target. It is the Linux build, running inside a WSL 2
 distribution under WSLg** (ADR-0044). There is no `windows-msvc` compile, no

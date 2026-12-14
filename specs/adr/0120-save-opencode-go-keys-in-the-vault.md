@@ -3,7 +3,7 @@
 ## Context
 
 OpenCode Go limits are optional. Configuring the key through the process
-environment is inconvenient for users who launch Qursor from their desktop.
+environment is inconvenient for users who launch Locus from their desktop.
 
 ## Decision
 

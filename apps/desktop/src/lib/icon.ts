@@ -58,7 +58,7 @@ interface ProjectSwatch {
  * to the tile, so it is the identity the colour should follow: a project moved
  * on disk keeps its colour, and the same project in two checkouts (a clone on
  * two machines, a worktree beside its repository) draws the same tile. Case and
- * surrounding whitespace are folded so `Factorai` and `factorai ` are one
+ * surrounding whitespace are folded so `Atlas` and `atlas ` are one
  * project rather than two colours.
  */
 export function projectSwatch(name: string): ProjectSwatch {

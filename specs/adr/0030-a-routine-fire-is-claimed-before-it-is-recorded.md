@@ -5,7 +5,7 @@
 
 Related:
 [ADR-0026 — a routine runs without a tab, and Rust decides when](0026-a-routine-runs-without-a-tab.md) ·
-[ADR-0008 — factorai assigns new session ids](0008-factorai-assigns-new-session-ids.md) ·
+[ADR-0008 — Locus assigns new session ids](0008-locus-assigns-new-session-ids.md) ·
 [ADR-0005 — kill on quit is non-optional](0005-kill-on-quit-non-optional.md)
 
 Specified as [F22](../05-features.md) § "The fire"; storage in

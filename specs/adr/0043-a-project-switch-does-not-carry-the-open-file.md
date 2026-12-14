@@ -9,7 +9,7 @@ session, starting a new one or opening a project's Routines tab all go through a
 link that asks for a route and nothing else, and the pane went blank.
 
 It carries them across *every* navigation, including the one that changes the
-subject. Switching from a session in `panora` to a session in `factorai` leaves
+subject. Switching from a session in `panora` to a session in `locus` leaves
 `?file=/…/panora/apps/backoffice-api/src/features/health/health.module.ts` in
 the URL, and `AppShell`'s re-seed rule only replaced it when the checkout being
 switched to had a file of its own on record — "a checkout with no history of its

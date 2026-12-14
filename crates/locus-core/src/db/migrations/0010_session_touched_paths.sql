@@ -1,7 +1,7 @@
 -- The recent absolute paths a session's tools named, as a list (F21).
 --
 -- **Added 2026-08-24, hours after 0009, because a fifth shape of "the agent
--- moved and factorai did not" reached the same user in the same afternoon.** The
+-- moved and Locus did not" reached the same user in the same afternoon.** The
 -- agent created `../pearl-eng-3333`, worked in it for an hour, and did it
 -- entirely through `Bash`: 44 shell calls, and not one `Read`, `Write` or
 -- `Edit`. 0009 harvests `file_path` and `notebook_path`, so it found nothing at
@@ -35,7 +35,7 @@ ALTER TABLE sessions ADD COLUMN touched_paths TEXT;
 -- exactly the wrong thing to do here. Migrations run on open, and one data
 -- directory is shared by every build on the machine: the installed release still
 -- selects `s.last_touched` in `list_sessions`, so dropping the column turns
--- running an older factorai after a newer one — or after a `git bisect` — into a
+-- running an older Locus after a newer one — or after a `git bisect` — into a
 -- "no such column" on the sessions list rather than a downgrade. Every migration
 -- before this one was additive and so had the property for free; this is the
 -- first that had to choose.

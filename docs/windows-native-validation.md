@@ -1,13 +1,13 @@
 # Native Windows smoke validation
 
-`pnpm windows:smoke` drives the real Windows WebView2, Tauri IPC and PowerShell ConPTY paths. It uses no browser automation package, model, or provider CLI. The script first calls the read-only `plugin:app|identifier` command and requires `it.qursor.locus-windows-smoke`; until that succeeds it creates no fixture, registers no event listener, and sends no mutating command. This FactorAI-namespaced identifier is a stable internal smoke boundary, separate from the release app identity. It uses `__TAURI_INTERNALS__.invoke` and `transformCallback` with `withGlobalTauri` left `false`.
+`pnpm windows:smoke` drives the real Windows WebView2, Tauri IPC and PowerShell ConPTY paths. It uses no browser automation package, model, or provider CLI. The script first calls the read-only `plugin:app|identifier` command and requires `it.qursor.locus-windows-smoke`; until that succeeds it creates no fixture, registers no event listener, and sends no mutating command. This Locus-namespaced identifier is a stable internal smoke boundary, separate from the release app identity. It uses `__TAURI_INTERNALS__.invoke` and `transformCallback` with `withGlobalTauri` left `false`.
 
 ## Launch an isolated smoke app
 
 Use Windows 10 version 1809 or later, x64, and the regular native build prerequisites in [windows-native.md](windows-native.md). Open PowerShell at the repository root and run:
 
 ```powershell
-$smokeRoot = Join-Path $env:TEMP 'factorai-windows-native-smoke'
+$smokeRoot = Join-Path $env:TEMP 'locus-windows-native-smoke'
 $env:CLAUDE_CONFIG_DIR = Join-Path $smokeRoot 'claude'
 $env:CODEX_HOME = Join-Path $smokeRoot 'codex'
 New-Item -ItemType Directory -Force -Path $env:CLAUDE_CONFIG_DIR | Out-Null
@@ -30,13 +30,13 @@ pnpm windows:smoke
 
 A passing report has `fileRoundTrip: true`, `powershellPty: true`, `terminalCleanup: true`, and `remainingTerminals: 0`. The file check adds a temporary project whose directory and filename include spaces and `è`, then reads and writes one synthetic text file through Tauri and reads it back. The PTY check asks the app for `core_endpoint`, connects to locus-core over its WebSocket as a `cli` client, starts the project shell with `shell.spawn`, sends a PowerShell command as a binary input frame, and waits for its executed `Desktop` or `Core` edition plus the fixture directory in the output frames. After `terminal.kill`, it polls `terminal.list` until the shell and all other terminals have been removed. It does not start Claude or Codex.
 
-The harness kills the shell, closes its core connection, removes the temporary project from the smoke app, deletes its temporary fixture directory, and closes the CDP socket. Stop the dev app with Ctrl+C in the launch terminal after the report is printed. The `factorai-windows-native-smoke` directory contains only the empty agent roots used for isolation; remove it after closing the app if desired.
+The harness kills the shell, closes its core connection, removes the temporary project from the smoke app, deletes its temporary fixture directory, and closes the CDP socket. Stop the dev app with Ctrl+C in the launch terminal after the report is printed. The `locus-windows-native-smoke` directory contains only the empty agent roots used for isolation; remove it after closing the app if desired.
 
 The smoke Tauri overlay is [tauri.windows.smoke.conf.json](../apps/desktop/src-tauri/tauri.windows.smoke.conf.json). The harness checks the app identity before touching its isolated database or filesystem, so pointing port `9230` at another WebView fails closed.
 
-## Historical FactorAI validation — 2026-10-09
+## Historical validation — 2026-10-09
 
-The following records validation of the FactorAI-named native build before the Qursor IDE product rename. It is evidence for that historical build only; it does not verify the Qursor IDE package or its installer.
+The following records validation of the earlier-named native build before the product rename. It is evidence for that historical build only; it does not verify the current package or its installer.
 
 The native x86_64 MSVC build was tested with Node 24, Rust stable and WebView2:
 
@@ -49,4 +49,4 @@ The native x86_64 MSVC build was tested with Node 24, Rust stable and WebView2:
 
 The tests use temporary projects and isolated agent data roots. Live model calls and signed updater delivery were not exercised. The native installer uses manual upgrades until the fork supplies its own signing key and update feed.
 
-The historical release build produced `factorai_0.55.0_x64-setup.exe` (9,583,194 bytes). The extracted application is a valid x86_64 PE and matches the release executable apart from Tauri's expected three-byte NSIS bundle-type marker (`UNK` to `NSS`). The setup is an unsigned local build. Packaging and payload extraction were verified; installation and uninstallation through the wizard remain available for a manual user trial.
+The historical release build produced an x64 setup (9,583,194 bytes). The extracted application is a valid x86_64 PE and matches the release executable apart from Tauri's expected three-byte NSIS bundle-type marker (`UNK` to `NSS`). The setup is an unsigned local build. Packaging and payload extraction were verified; installation and uninstallation through the wizard remain available for a manual user trial.

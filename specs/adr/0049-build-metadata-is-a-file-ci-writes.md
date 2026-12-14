@@ -62,7 +62,7 @@ not a release build".**
 
 ## Consequences
 
-- The shipped metadata is a readable file. `unzip -p factorai.app … build-info.json`
+- The shipped metadata is a readable file. `unzip -p Locus.app … build-info.json`
   answers "what is this build" without a debugger, and the release job can be
   checked by looking at its own output.
 - A contributor list is generated once per release, from CI's own

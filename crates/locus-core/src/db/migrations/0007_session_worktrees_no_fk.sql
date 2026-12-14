@@ -10,7 +10,7 @@
 -- that the write-then-emit ordering was supposed to prevent.
 --
 -- The constraint was the design error, not the ordering. `session_worktrees` is
--- a **record of what the agent said**, keyed by an id factorai itself minted
+-- a **record of what the agent said**, keyed by an id Locus itself minted
 -- (ADR-0008); `sessions` is derived state the scan owns. Making the record's
 -- lifetime depend on the scan noticing a transcript is the same mistake
 -- ADR-0011 was written to correct, one level down — and it is why 0006's own

@@ -9,7 +9,7 @@ A server marked production must be recognisable at a glance in the address
 book, on its tab and around its terminal — that is where a wrong command costs
 most. Every existing signal colour already has its one job: Build Violet is the
 dev build, Usage Amber a plan limit getting close, Destructive Red destroying
-something, Qursor Blue the human's turn, Session Green a working agent.
+something, Locus Blue the human's turn, Session Green a working agent.
 
 ## Decision
 

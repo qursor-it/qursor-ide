@@ -15,7 +15,7 @@ esecuzione sui server Linux (strategia B, ADR-0131 proposto).**
   #12, #16, #21, #23: stimato 4-7k righe). Il resto (hook, MCP, policy, deleghe
   con conferma umana, routine, vault, SSH, attenzione, sospensione) Herdr non lo
   ha e non vuole averlo.
-- Usare Herdr **direttamente** dall'app (strategia D) toglierebbe a Qursor
+- Usare Herdr **direttamente** dall'app (strategia D) toglierebbe a Locus
   l'unico posto dove applicare policy e approvazioni, proprio quando l'app è
   chiusa. D ricostruirebbe `locus-core` sotto un altro nome.
 - L'app continua a parlare **solo** con `locus-core`, con il protocollo v1 già
@@ -41,16 +41,16 @@ Decidono l'evidenza sperimentale e il codice da mantenere: B è l'unica provata
 | 2 | Quanto lavoro per renderlo headless? | Avvio autonomo su Linux: 5-8 gp (P0). MVP remoto completo: 41-67 gp con B | [13](13-migration-roadmap.md) |
 | 3 | Herdr risolve i nostri problemi? | Sì per l'esecuzione: persistenza, riaggancio, multi-client, sopravvivenza a crash e aggiornamenti, kill del gruppo, TUI a schermo intero, SSH. No per il control plane, e non autentica i client | [02](02-herdr-analysis.md), [15](15-poc-results.md) |
 | 4 | Cosa eliminare o riutilizzare? | Eliminare (sui server): spawn/lettura/kill PTY, `vt100`, `osc_title`, parte di `term_capture`; evitare terminal worker, #12, #21, gran parte di #23. Riutilizzare: tutto il resto del core e il protocollo v1 | [07](07-build-vs-integrate.md) |
-| 5 | Ha ancora senso un Qursor Core proprietario? | Sì, come control plane. No come proprietario dei PTY sul server | [08](08-target-architecture.md) |
+| 5 | Ha ancora senso un Locus Core proprietario? | Sì, come control plane. No come proprietario dei PTY sul server | [08](08-target-architecture.md) |
 | 6 | Quali responsabilità tiene il core? | Sessioni, hook, MCP, policy, deleghe, approvazioni, routine, DB, vault/SSH, protocollo verso i client, traduzione degli eventi | [08](08-target-architecture.md) |
 | 7 | Quale protocollo usa l'IDE? | Il v1 di oggi, con poche aggiunte additive (controllo versione, `features`, `seq` ed `events.since`, idempotenza), via tunnel SSH | [09](09-runtime-contract.md) |
 | 8 | Quanto costa l'MVP remoto? | 41-67 gp (B); 48-81 (A); 32-53 per un A-minimo che perde le sessioni a ogni aggiornamento | [07](07-build-vs-integrate.md), [13](13-migration-roadmap.md) |
-| 9 | Vantaggi/svantaggi rispetto a T3 Code e Orca? | Loro sono avanti su server headless, pairing, mobile, relay. Qursor ha: TUI ufficiale nel PTY (coerente con i termini Anthropic per gli abbonamenti, mentre T3 e Paseo usano l'Agent SDK), governance umana delle deleghe, binario Rust, nessuna telemetria | [06](06-competitive-landscape.md) |
+| 9 | Vantaggi/svantaggi rispetto a T3 Code e Orca? | Loro sono avanti su server headless, pairing, mobile, relay. Locus ha: TUI ufficiale nel PTY (coerente con i termini Anthropic per gli abbonamenti, mentre T3 e Paseo usano l'Agent SDK), governance umana delle deleghe, binario Rust, nessuna telemetria | [06](06-competitive-landscape.md) |
 | 10 | Direzione con più valore strategico? | Un control plane self-hosted che governa le CLI ufficiali di più provider sull'infrastruttura dell'utente: policy e audit unici, deleghe visibili e approvabili. L'esecuzione remota di un solo provider è già offerta dai vendor (Claude `remote-control`, Codex remoto), quindi da sola non è un vantaggio | [06](06-competitive-landscape.md) |
 
 ## Cosa è stato fatto in questa revisione
 
-- Analisi del codice di Qursor e di cinque progetti esterni (Herdr core e app,
+- Analisi del codice di Locus e di cinque progetti esterni (Herdr core e app,
   T3 Code, Orca, Paseo), ognuno con commit SHA ([01](01-current-architecture.md)-[05](05-paseo-analysis.md)).
 - Termini dei provider, login headless e licenze ([11a](11a-providers-and-licenses.md)).
 - Spike riproducibile in `spikes/herdr-backend/` ([14](14-poc-plan.md), [15](15-poc-results.md)).
@@ -83,7 +83,7 @@ su Windows e macOS ([15](15-poc-results.md) § "Cosa non è stato provato").
 | [17](17-handoff.md) | Handoff: stato, come provare, prossimi passi |
 | [18](18-phone-app-proposal.md) | App per telefono: proposta, da decidere |
 | [19](19-phone-app-orca-style.md) | App per telefono come Orca: proposta rivista |
-| [20](20-orca-or-qursor.md) | Passare a Orca o tenere Qursor: raccomandazione |
+| [20](20-orca-or-locus.md) | Passare a Orca o tenere Locus: raccomandazione |
 | [21](21-phone-full-control.md) | Telefono come controllo completo: permessi, scrittura, conferme |
 | [22](22-phone-android-stack.md) | Telefono: app Android con Tauri 2 (APK) |
 

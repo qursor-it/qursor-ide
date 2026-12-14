@@ -12,8 +12,8 @@ Stato del lavoro sul runtime remoto, per riprenderlo da un'altra macchina.
 
   ```bash
   git fetch origin
-  git worktree add ../qursor-remote -b feat/<slug> origin/develop
-  cd ../qursor-remote && pnpm install
+  git worktree add ../locus-remote -b feat/<slug> origin/develop
+  cd ../locus-remote && pnpm install
   ```
 
 ## Che cosa è fatto
@@ -37,7 +37,7 @@ Il gate completo è in `AGENTS.md`. In più, per questo lavoro:
 - **Test herdr.** Senza il binario i test passano senza fare niente:
 
   ```bash
-  QURSOR_HERDR_BIN=/percorso/herdr-core cargo test -p locus-core \
+  LOCUS_HERDR_BIN=/percorso/herdr-core cargo test -p locus-core \
     --test herdr_integration --test herdr_ide_adoption
   ```
 
@@ -82,7 +82,7 @@ Il gate completo è in `AGENTS.md`. In più, per questo lavoro:
    [14](14-poc-plan.md).
 2. Il primo tag `v*`, solo con il permesso del proprietario.
 3. La PR `develop` → `main`, solo con il permesso del proprietario.
-4. Da decidere: un'app per telefono, proposta in [18](18-phone-app-proposal.md), rivista come Orca in [19](19-phone-app-orca-style.md); Orca o Qursor in [20](20-orca-or-qursor.md); controllo completo in [21](21-phone-full-control.md); app Android in [22](22-phone-android-stack.md) (vedi anche [04](04-orca-analysis.md) §5 e
+4. Da decidere: un'app per telefono, proposta in [18](18-phone-app-proposal.md), rivista come Orca in [19](19-phone-app-orca-style.md); Orca o Locus in [20](20-orca-or-locus.md); controllo completo in [21](21-phone-full-control.md); app Android in [22](22-phone-android-stack.md) (vedi anche [04](04-orca-analysis.md) §5 e
    [03](03-t3-code-analysis.md)).
 
 ## Regole di lavoro usate
@@ -94,6 +94,6 @@ Il gate completo è in `AGENTS.md`. In più, per questo lavoro:
 - Commit di codice e commit di documentazione separati.
 - Nessun merge automatico in `main`, nessun force push, nessun branch
   cancellato, nessuna modifica a server, credenziali o configurazioni SSH reali
-  senza approvazione. Qursor non raccoglie credenziali. Nessuna API di terminale
+  senza approvazione. Locus non raccoglie credenziali. Nessuna API di terminale
   esposta in pubblico.
 - Un test che non è stato eseguito non è dichiarato passato.

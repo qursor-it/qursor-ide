@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-14-session-attention-design.md` (read it first; this plan amends it in three places, listed under "Spec amendments").
 
-All paths below are relative to the worktree root `E:\Developing\factorai-session-attention`. Rust root: `apps/desktop/src-tauri`. Renderer root: `apps/desktop/src`.
+All paths below are relative to the worktree root `E:\Developing\locus-session-attention`. Rust root: `apps/desktop/src-tauri`. Renderer root: `apps/desktop/src`.
 
 ## Global Constraints
 
@@ -23,7 +23,7 @@ All paths below are relative to the worktree root `E:\Developing\factorai-sessio
 - `@locus/ui` primitives only (`Switch`, `SettingRow` already used in `SettingsModal`).
 - Code comments cite `specs/`, an ADR or `DESIGN.md` (use "F32" and "ADR-0081"), never AGENTS.md or `.claude/`.
 - Commits prefixed `feat:` / `test:` / `docs:` / `chore:`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- Work only in the worktree `E:\Developing\factorai-session-attention` on branch `feat/session-attention`. Never touch the `develop` checkout.
+- Work only in the worktree `E:\Developing\locus-session-attention` on branch `feat/session-attention`. Never touch the `develop` checkout.
 
 ## Spec amendments (apply to the spec doc in Task 7)
 

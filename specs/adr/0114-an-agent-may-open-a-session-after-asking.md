@@ -12,7 +12,7 @@ behind the human's back or in another project.
 
 ## Decision
 
-1. **A tool, `startSession({ prompt })`** on the `factorai` server. Project,
+1. **A tool, `startSession({ prompt })`** on the `locus` server. Project,
    agent and folder come from the session that calls it, never from arguments.
 2. **Consent is the agent asking in chat**, as the tool's description tells it
    to, plus the CLI's own MCP permission prompt.
@@ -22,7 +22,7 @@ behind the human's back or in another project.
 
 Alternatives:
 
-- **A Qursor confirmation banner** (reusing the agent confirmations of
+- **A Locus confirmation banner** (reusing the agent confirmations of
   ADR-0110). Consent that always holds, at the cost of more UI and a double
   ask. Not needed yet.
 - **A one-shot `createRoutine`.** Rejected: a routine fire carries a routine origin

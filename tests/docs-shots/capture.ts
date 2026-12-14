@@ -8,8 +8,8 @@ import type { Locator, Page } from '@playwright/test';
  * Writing the guide's images (ADR-0066).
  *
  * Every image is taken at device scale 2 and named `<page>-<subject>@2x`, and
- * the site's `Shot` component displays it at half its pixel size — so the
- * app's type is as sharp on the page as it is in the window.
+ * is displayed at half its pixel size, so the app's type is as sharp on the page
+ * as it is in the window.
  */
 export const OUT = resolve(__dirname, '../../assets/images/guide');
 
@@ -52,11 +52,11 @@ export const README_OUT = resolve(__dirname, '../../assets/images');
 
 /**
  * A README picture: the whole 1440×900 window, at device scale 2, as
- * `assets/images/factorai-<subject>.png` (ADR-0071). Taken from the same
+ * `assets/images/locus-<subject>.png` (ADR-0071). Taken from the same
  * state a guide shot is, so the README and the guide show one world.
  */
 export async function windowShot(page: Page, subject: string): Promise<string> {
-	const path = join(README_OUT, `factorai-${subject}.png`);
+	const path = join(README_OUT, `locus-${subject}.png`);
 	await page.mouse.move(-10, -10).catch(() => undefined);
 	await page.screenshot({ path, animations: 'disabled', caret: 'hide' });
 	return path;
@@ -90,7 +90,7 @@ export async function agentWrites(page: Page, id: string, text: string): Promise
  * shimmer between frames.
  */
 export class Gif {
-	private readonly dir = mkdtempSync(join(tmpdir(), 'factorai-gif-'));
+	private readonly dir = mkdtempSync(join(tmpdir(), 'locus-gif-'));
 	private readonly frames: { file: string; holdMs: number }[] = [];
 
 	constructor(

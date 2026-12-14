@@ -1,11 +1,11 @@
 > **Sintesi (it).** T3 Code (MIT, Node + Effect-TS) guida gli agenti solo con i protocolli strutturati
 > (Claude Agent SDK, `codex app-server`, `opencode serve`), mai con la TUI in un PTY. Ha server headless,
 > pairing, token per dispositivo, approvazioni persistite (`RuntimeRequest`). Le sessioni del provider
-> non sopravvivono al riavvio del server: le riprende con "continue". Riutilizzabile per Qursor: idee e
+> non sopravvivono al riavvio del server: le riprende con "continue". Riutilizzabile per Locus: idee e
 > schemi (modello delle approvazioni, ripresa da numero di sequenza), non codice.
 > Il resto del documento è il rapporto di analisi originale, in inglese.
 
-# T3 Code — analysis for Qursor IDE
+# T3 Code — analysis for Locus
 
 Repo: `pingdotgg/t3code`, SHA `1876a9ee92e8679f32ebd8726d21f543dfe72f35` (2026-12-04). Read-only study; paths below are relative to the repo root. Source code was primary; `docs/internals/*` used as a map and verified against code.
 
@@ -16,7 +16,7 @@ Repo: `pingdotgg/t3code`, SHA `1876a9ee92e8679f32ebd8726d21f543dfe72f35` (2026-1
 - It **does** run headless on a VPS (`t3 serve` / `t3 service install`, systemd user unit), with pairing, scoped DPoP-bound sessions, Tailscale, desktop-managed SSH, and a Cloudflare-tunnel relay ("T3 Connect").
 - Sessions survive **client** disconnect (server owns them). They do **not** survive **server** restart as live processes: on startup, in-flight turns are interrupted, pending approvals are marked `expired`/`not_resumable`, and the server optionally sends a "Continue where you left off" prompt on the resumed native thread.
 - MIT code, but **aggressive trademark policy**, opt-out telemetry, and an enormous codebase (~360k LOC server non-test TS, ~570k LOC web, ~34k LOC contracts) moving at very high velocity (PR numbers ~#49 000, 10+ authors/day, nightlies every ≥6 h, version 0.1.13). Not something to vendor.
-- Best takeaways for Qursor: **protocol ideas and schemas, not code** — the runtime-request (approval) model, the capability-honesty rules for adapters, the command → event → projection + outbox split, `afterSequence` resumable subscriptions, and the observation that **Codex's app-server protocol schema is upstream Rust** (`openai/codex` `codex-rs/app-server-protocol`), directly consumable from Qursor's Rust core.
+- Best takeaways for Locus: **protocol ideas and schemas, not code** — the runtime-request (approval) model, the capability-honesty rules for adapters, the command → event → projection + outbox split, `afterSequence` resumable subscriptions, and the observation that **Codex's app-server protocol schema is upstream Rust** (`openai/codex` `codex-rs/app-server-protocol`), directly consumable from Locus's Rust core.
 
 ## 1. Client/server separation
 
@@ -71,7 +71,7 @@ Testing: **replay fixtures recorded from real providers** (`apps/server/package.
 ## 5. Structured interactions, threads, conversations
 
 - Thread → Run → RunAttempt → ProviderTurn → execution `Node` tree (tools, subagents) → `TurnItem`s/`Message`s, all in `orchestrationV2.ts`. Steering mid-turn, queued runs (`QueuedRunOrder.ts`), forks (`ThreadForkService.ts`), imports of native CLI threads (`ThreadImportService.ts`, `importedNativeThread` in `thread.create`), checkpoints via hidden git refs with rollback coordinated with provider conversation rollback (`CheckpointRollbackService.ts`; architecture doc: reject revert before touching files if provider cannot roll back).
-- Mid-thread provider/model switch with context handoff (`ProviderSwitchService.ts`, `ContextHandoffService.ts`), subagents, delegated tasks across machines, workflows, PR sync, scheduled tasks — far beyond Qursor's scope.
+- Mid-thread provider/model switch with context handoff (`ProviderSwitchService.ts`, `ContextHandoffService.ts`), subagents, delegated tasks across machines, workflows, PR sync, scheduled tasks — far beyond Locus's scope.
 
 ## 6. Approval handling (how approvals reach the UI)
 
@@ -110,56 +110,56 @@ Testing: **replay fixtures recorded from real providers** (`apps/server/package.
 ## 11. Credentials: subscription vs API key
 
 - "T3 Code does not resell tokens. It drives the agents you are already signed in to." (README). It runs the official binaries, so `claude auth login` / `codex login` subscription credentials are used; API keys/endpoint overrides are optional per-instance env vars (`docs/user/providers-claude.md:17,52`). It also implements Codex ChatGPT login flows itself (`apps/server/src/provider/CodexChatGptAuth.ts`, `CodexManagedRuntime.ts`).
-- Note for Qursor: driving the Claude subscription through the **Agent SDK** in a third-party product is a different posture from running the interactive `claude` TUI in a PTY. Check Anthropic's current terms before relying on it; the PTY path is the conservative one.
+- Note for Locus: driving the Claude subscription through the **Agent SDK** in a third-party product is a different posture from running the interactive `claude` TUI in a PTY. Check Anthropic's current terms before relying on it; the PTY path is the conservative one.
 
 ## 12. License, trademark, maturity
 
 - **License:** MIT, "Copyright (c) 2026 T3 Tools Inc." (`LICENSE`). Third-party notices in `third-party-licenses/`.
-- **TRADEMARK.md:** MIT covers code only. "T3 Code", "T3 Connect", "T3 Tools", wordmark, icons, trade dress and domains are protected; forks must rebrand and state they are unofficial; enforcement language is explicit ("pursued to the full extent of the law"). Copying code is fine with MIT attribution; **never** reuse names, icons, or describe Qursor as T3-compatible in a way implying affiliation.
+- **TRADEMARK.md:** MIT covers code only. "T3 Code", "T3 Connect", "T3 Tools", wordmark, icons, trade dress and domains are protected; forks must rebrand and state they are unofficial; enforcement language is explicit ("pursued to the full extent of the law"). Copying code is fine with MIT attribution; **never** reuse names, icons, or describe Locus as T3-compatible in a way implying affiliation.
 - **Maturity/velocity:** clone is shallow (50 commits, all within ~5 h on 2026-12-04, 10+ distinct authors; top: Julius Marminge 13, Victor 9, Wout Stiens 6). PR numbers ≈ #49 000. Version 0.1.13 (`apps/server/package.json`). Release pipeline: nightly every 30 min check, published when ≥6 h since the last (`docs/operations/03_release.md`), stable promoted from a nightly. GitHub API was unavailable from this session, so star count/release list were not verified.
 - **Stability statements:** pre-1.0; "Beta is a product label"; orchestration protocol already at v2 with `orchestration-v2/legacy` and migration code; CONTRIBUTING: limited review capacity, features need an approved discussion. Expect internal APIs to churn weekly.
-- **Telemetry:** on by default, opt-out (`T3CODE_TELEMETRY_ENABLED=false` / `DO_NOT_TRACK=1`, `docs/user/telemetry.md`); `ws.ts` records `feature.used` analytics per RPC. Incompatible with Qursor's no-telemetry rule — any borrowed code must not carry this.
+- **Telemetry:** on by default, opt-out (`T3CODE_TELEMETRY_ENABLED=false` / `DO_NOT_TRACK=1`, `docs/user/telemetry.md`); `ws.ts` records `feature.used` analytics per RPC. Incompatible with Locus's no-telemetry rule — any borrowed code must not carry this.
 
-## 13. What Qursor could reuse
+## 13. What Locus could reuse
 
 Code (small, isolated, MIT, attribute):
 - Practically **none of the TS runtime** — it is Effect-TS end to end; lifting even `effect-codex-app-server` drags in Effect, `effect/rpc`, Node. Adopting it means a second full TS runtime, which is the thing to avoid.
 - Better: the **upstream sources** T3 itself depends on:
-  - Codex: `openai/codex` `codex-rs/app-server-protocol` is a Rust crate with the JSON-RPC types (T3 generates its TS from its JSON Schema). Qursor's Rust core can depend on/vendor those types (Apache-2.0 upstream) and speak `codex app-server` natively.
-  - Claude: the Agent SDK is a thin wrapper over `claude -p --input-format stream-json --output-format stream-json` with a permission-prompt control channel; Qursor can speak that from Rust without Node, or use `--permission-prompt-tool` via MCP. (Verify flags against the installed CLI; T3 uses the SDK so this was not exercised here.)
+  - Codex: `openai/codex` `codex-rs/app-server-protocol` is a Rust crate with the JSON-RPC types (T3 generates its TS from its JSON Schema). Locus's Rust core can depend on/vendor those types (Apache-2.0 upstream) and speak `codex app-server` natively.
+  - Claude: the Agent SDK is a thin wrapper over `claude -p --input-format stream-json --output-format stream-json` with a permission-prompt control channel; Locus can speak that from Rust without Node, or use `--permission-prompt-tool` via MCP. (Verify flags against the installed CLI; T3 uses the SDK so this was not exercised here.)
   - OpenCode: `opencode serve` HTTP API — trivially callable from Rust.
   - ACP (`agentclientprotocol`) has a Rust crate upstream; T3's strict-ACP stance is a good rule to copy.
 
-Protocol ideas / schemas (re-express in `packages/types` + Rust serde, hand-mirrored per Qursor rules):
-- **`RuntimeRequest`** shape: `kind`, `status`, `nativeRequestRef`, `responseCapability (live | message | not_resumable)`, decision set `accept | acceptForSession | acceptAlways | decline | cancel`, native option IDs passed through. This is exactly the "structured approval" object Qursor needs.
+Protocol ideas / schemas (re-express in `packages/types` + Rust serde, hand-mirrored per Locus rules):
+- **`RuntimeRequest`** shape: `kind`, `status`, `nativeRequestRef`, `responseCapability (live | message | not_resumable)`, decision set `accept | acceptForSession | acceptAlways | decline | cancel`, native option IDs passed through. This is exactly the "structured approval" object Locus needs.
 - **Capability-honesty rules** (`03_providers.md`): declare only what the provider supports; never fake a permission mode by auto-answering; every request must be declinable; startup phases from real protocol signals, not timers; gate Stop on turn-started; every terminal path settles open requests.
-- **Command → event → projection + outbox in one SQLite transaction**, side effects after commit, `commandId` idempotency receipts, bounded replay window, `afterSequence` subscribe with `snapshot-required` on gaps. Qursor-core can do this in Rust with rusqlite in a fraction of the size.
+- **Command → event → projection + outbox in one SQLite transaction**, side effects after commit, `commandId` idempotency receipts, bounded replay window, `afterSequence` subscribe with `snapshot-required` on gaps. Locus-core can do this in Rust with rusqlite in a fraction of the size.
 - **Restart semantics**: be explicit that processes die with the runtime, pending approvals become `expired`, and resume is a new turn on the native session with a cautious "continue" prompt plus a loop guard. Even for PTY sessions this is the right honesty model if the core restarts.
 - **Remote auth**: pairing link with secret in URL fragment, scoped narrowing-only sessions, short-lived WS tickets instead of tokens in URLs, DPoP binding, "routes are untrusted hints", never fall back to loopback, SSH launcher only stops a server it started.
 - **Replay-fixture testing** of provider protocols recorded from real CLIs.
 
 ## 14. What would be a mistake to adopt
 
-- Embedding or forking `apps/server` (Node 26 + Effect + Electron assumptions, 360k LOC, high churn) as Qursor's remote runtime — it duplicates locus-core, violates the "no second TS runtime" goal and brings telemetry and T3 Connect coupling.
-- Making the chat transcript the primary surface. Qursor is terminal-first; T3 is structured-only (it never runs the agent TUI in a PTY). Replacing the PTY with SDK-driven turns loses the official TUI, its slash commands, and the conservative subscription-use posture.
-- The T3 Connect relay (Clerk + Cloudflare Worker + managed cloudflared tunnels): a hosted service, not a library. Tailscale/SSH cover Qursor's VPS case.
+- Embedding or forking `apps/server` (Node 26 + Effect + Electron assumptions, 360k LOC, high churn) as Locus's remote runtime — it duplicates locus-core, violates the "no second TS runtime" goal and brings telemetry and T3 Connect coupling.
+- Making the chat transcript the primary surface. Locus is terminal-first; T3 is structured-only (it never runs the agent TUI in a PTY). Replacing the PTY with SDK-driven turns loses the official TUI, its slash commands, and the conservative subscription-use posture.
+- The T3 Connect relay (Clerk + Cloudflare Worker + managed cloudflared tunnels): a hosted service, not a library. Tailscale/SSH cover Locus's VPS case.
 - Over-scoping: workflows, peer links, cross-machine thread moves, guest shares, PR watch reactors, load balancing. Each is large and orthogonal to "sessions survive the desktop closing".
 - Any T3 naming, iconography, or "T3-compatible" framing (TRADEMARK.md).
 
 ## 15. Terminal-first + provider-aware: concrete coexistence statement
 
-They can coexist, and T3's own code shows the seam exists: `claudeTranscriptHasUnseenMessages` handles a terminal `claude --resume` writing to the same session T3 drives. The workable model for Qursor:
+They can coexist, and T3's own code shows the seam exists: `claudeTranscriptHasUnseenMessages` handles a terminal `claude --resume` writing to the same session T3 drives. The workable model for Locus:
 
 1. **The PTY stays the primary, authoritative surface** for every agent session in locus-core (on the desktop or the VPS). The user always sees and can type into the real CLI.
 2. **A structured side channel per session carries only approvals and status**, not the transcript. Sources, in order of preference:
-   - Claude Code **hooks** (`PreToolUse`, `Notification`, `Stop`, ...) or a permission MCP tool, configured by Qursor for the PTY-launched `claude`, posting to a local socket in locus-core. This keeps the interactive TUI and the user's subscription login untouched.
+   - Claude Code **hooks** (`PreToolUse`, `Notification`, `Stop`, ...) or a permission MCP tool, configured by Locus for the PTY-launched `claude`, posting to a local socket in locus-core. This keeps the interactive TUI and the user's subscription login untouched.
    - Codex: `codex app-server` only if a session is run headless; for a TUI session, read status from its session files/notify hook.
    - OpenCode: its local HTTP server events alongside the TUI.
 3. locus-core turns those into `RuntimeRequest`-shaped records (T3's schema, in Rust/serde), persists them (SQLite, append-only with a sequence), and pushes them over its existing client protocol with `afterSequence` resume. A phone or second desktop can then **approve** without attaching to the PTY; the answer goes back through the same hook/socket, and the PTY simply proceeds. If the hook channel is unavailable, approval falls back to typing into the PTY — `responseCapability` captures which path is live.
 4. Never auto-answer to emulate a mode, never let the structured channel and the PTY both answer the same request (first answer wins; the other is marked `resolved`), and on core restart mark pending requests `expired` exactly as T3 does.
 5. Optional later: a fully structured "headless run" mode (Codex app-server / Claude stream-json) for unattended tasks, implemented in Rust against upstream protocol types, sharing the same `RuntimeRequest` and event schema — so the UI has one approval model regardless of how the agent was launched.
 
-Net: borrow T3's **schemas, invariants and auth model**; keep Qursor's Rust core and PTYs; add a thin structured approvals/status channel rather than a second runtime.
+Net: borrow T3's **schemas, invariants and auth model**; keep Locus's Rust core and PTYs; add a thin structured approvals/status channel rather than a second runtime.
 
 ## Not verified
 - GitHub release list, stars and full commit history (shallow clone, GitHub API blocked in this session).

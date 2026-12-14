@@ -1,6 +1,6 @@
-# Qursor IDE for native Windows
+# Locus for native Windows
 
-This fork adds an x86_64 Windows desktop build of Qursor IDE. It runs directly on Windows and does not require WSL. The existing macOS, Linux, and WSL 2 distribution paths remain available.
+This fork adds an x86_64 Windows desktop build of Locus. It runs directly on Windows and does not require WSL. The existing macOS, Linux, and WSL 2 distribution paths remain available.
 
 ## Install the desktop app
 
@@ -25,7 +25,7 @@ pnpm install
 pnpm dev:windows
 ```
 
-`dev:windows` combines the Windows configuration with the existing development configuration, so the development app keeps its separate `it.qursor.locus-dev` identifier. The release identifier is `it.qursor.locus`; data from `dev.factorai` builds is not migrated (ADR-0088).
+`dev:windows` combines the Windows configuration with the existing development configuration, so the development app keeps its separate `it.qursor.locus-dev` identifier. The release identifier is `it.qursor.locus`; data from development builds is not migrated, and an install of the earlier release is migrated once by the installer (ADR-0156 §4).
 
 Build the NSIS setup executable with:
 
@@ -34,7 +34,7 @@ $env:CARGO_BUILD_JOBS = '2'
 pnpm build:windows
 ```
 
-The output is under the workspace `target\release\bundle\nsis` directory. The product and executable use the `locus` name, and version 0.58.0 produces `Locus_0.58.0_x64-setup.exe`. The application identifier is `it.qursor.locus`, which sets the data location; data from `dev.factorai` builds is not migrated (ADR-0088). The Windows configuration selects NSIS and points the updater at this fork's own signed feed (see below); it never polls the upstream project. Local builds do not produce updater artifacts, so a local build is updated by installing a newer setup executable.
+The output is under the workspace `target\release\bundle\nsis` directory. The product and executable use the `locus` name, and version 0.58.0 produces `Locus_0.58.0_x64-setup.exe`. The application identifier is `it.qursor.locus`, which sets the data location; data from development builds is not migrated, and an install of the earlier release is migrated once by the installer (ADR-0156 §4). The Windows configuration selects NSIS and points the updater at this fork's own signed feed (see below); it never polls the upstream project. Local builds do not produce updater artifacts, so a local build is updated by installing a newer setup executable.
 
 Run `pnpm windows:check` to verify the native bundle defaults before packaging.
 
@@ -44,8 +44,8 @@ Installed Windows builds poll `https://github.com/qursor-it/locus/releases/lates
 
 One-time setup:
 
-1. Generate the signing key: `pnpm tauri signer generate -w ~/.tauri/qursor-updater.key`.
-2. Paste the public key into `plugins.updater.pubkey` in `apps/desktop/src-tauri/tauri.windows.conf.json`, replacing `REPLACE_WITH_QURSOR_UPDATER_PUBKEY`. `pnpm windows:check` fails until this is done.
+1. Generate the signing key: `pnpm tauri signer generate -w ~/.tauri/locus-updater.key`.
+2. Paste the public key into `plugins.updater.pubkey` in `apps/desktop/src-tauri/tauri.windows.conf.json`, replacing `REPLACE_WITH_LOCUS_UPDATER_PUBKEY`. `pnpm windows:check` fails until this is done. Do not regenerate the updater key for the rename: keep the existing key and the pubkey already in `tauri.windows.conf.json`, so installed copies keep updating (ADR-0156 Consequences).
 3. Add the repository secrets `TAURI_SIGNING_PRIVATE_KEY` (the key file contents) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
 Keep the private key safe: if it is lost, no installed build can verify a new release, and every install has to be reinstalled by hand.

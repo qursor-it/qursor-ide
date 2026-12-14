@@ -3,7 +3,7 @@
 Plumbing patterns for driving a CLI agent from a Tauri 2 + React app:
 binary discovery, streaming events across the IPC boundary, file
 watching, and a renderer that runs without the shell. Each entry states
-what the pattern is, why it matters, and how factorai uses it.
+what the pattern is, why it matters, and how Locus uses it.
 
 This annex is reference material, not a contract — the contracts are the
 numbered specs. Where a pattern is already implemented, the spec that
@@ -28,9 +28,9 @@ owns it is named.
 
 **Why it matters.** Without (2), users who installed `claude` via
 homebrew on macOS hit "command not found" 100% of the time when launching
-factorai from the dock. This is the single most important pattern here.
+Locus from the dock. This is the single most important pattern here.
 
-**In factorai.** Wired into `03-backend-rust.md`
+**In Locus.** Wired into `03-backend-rust.md`
 § `find_claude_binary()`, no Windows entries (Q1).
 
 ---
@@ -64,7 +64,7 @@ const unlisten = await listen<ClaudeStreamEvent>('claude-stream', ...);
 **Why it matters.** `#[serde(tag = "kind")]` produces a TypeScript-friendly
 discriminated union, no codegen needed. Mirror it by hand on the TS side.
 
-**Reuse for factorai.** Our PTY data is bytes, not text deltas, so the
+**Reuse for Locus.** Our PTY data is bytes, not text deltas, so the
 analogous enum is smaller:
 
 ```rust
@@ -118,7 +118,7 @@ where
 command, and centralises the `spawn_blocking` + emit wiring so emit
 errors can never silently break a stream.
 
-**In factorai.** Streaming commands register via this macro:
+**In Locus.** Streaming commands register via this macro:
 `terminal_spawn`, etc.
 
 ---
@@ -137,7 +137,7 @@ pub async fn get_ai_agents_status() -> AiAgentsStatus {
 **Why it matters.** Probing several CLIs in serial costs seconds on cold
 launches. `spawn_blocking` + `tokio::join!` parallelizes binary lookup.
 
-**In factorai.** MVP only ships Claude Code, so this is not wired in —
+**In Locus.** MVP only ships Claude Code, so this is not wired in —
 but keep the shape in mind so adding Codex later is a small
 diff (rename `check_cli` to `check_claude_cli`; later add
 `check_codex_cli` next to it; expose as `get_agents_status()`).
@@ -147,7 +147,7 @@ diff (rename `check_cli` to `check_claude_cli`; later add
 ## A.5 — JSONL session parsing — **the one with no prior art**
 
 The patterns above all concern Claude's **streaming** stdout (`-p` mode
-with `--output-format stream-json`). factorai reads something else: the
+with `--output-format stream-json`). Locus reads something else: the
 persisted `~/.claude/projects/**/*.jsonl` history files, which nothing
 else parses and Anthropic does not document.
 
@@ -170,7 +170,7 @@ Uses `notify = "6"` with a `tokio::sync::mpsc` channel. Watcher runs in
 a dedicated thread; events get coalesced over a short window before
 firing.
 
-**In factorai.** Same crate. Our debounce window is 1s (per `Q5` in
+**In Locus.** Same crate. Our debounce window is 1s (per `Q5` in
 `07-open-questions.md`). The coalescing detail that matters: keep a
 `HashSet<PathBuf>` of dirty paths, flush on timer.
 
@@ -188,7 +188,7 @@ function tauriCall<T>(command: string, args?: object): Promise<T> {
 (without `tauri dev`) for fast UI iteration, with the Rust calls
 stubbed. Also useful for Playwright-style tests.
 
-**In factorai.** Worth having from the start: a pure-renderer dev loop is
+**In Locus.** Worth having from the start: a pure-renderer dev loop is
 much faster than full Tauri rebuilds, and the mock layer naturally
 documents what each command is supposed to return.
 
@@ -201,7 +201,7 @@ Numbered ADRs under `specs/adr/`, one per architectural decision
 in the **same commit** as the code that implements it. Existing ADRs are
 never edited — superseding ones are created.
 
-**In factorai.** `specs/adr/` from day one. Seed:
+**In Locus.** `specs/adr/` from day one. Seed:
 
 | #     | Title                                                       |
 | ----- | ----------------------------------------------------------- |

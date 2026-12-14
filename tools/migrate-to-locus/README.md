@@ -3,7 +3,7 @@
 One-time migration of an install of the earlier product (Qursor IDE, earlier
 still factorai) to Locus (ADR-0156). This folder is the only place in the
 repository that names them. Delete it once nobody runs the earlier app; the
-lines elsewhere that use it are tagged `migrate-to-locus:`.
+lines elsewhere that use it are tagged `migrate-to-locus:`. The name check also lets a line that links the upstream repository (`github.com/Nightbr/factorai`) keep the upstream project's name, as the credit.
 
 ## Names
 

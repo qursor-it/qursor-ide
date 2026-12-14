@@ -9,7 +9,7 @@ it.
 ## Context
 
 Users asked for a Windows build. The question is not whether to have one — it is
-which of four architectures a Windows build means, because factorai's backend is
+which of four architectures a Windows build means, because Locus's backend is
 unusually entangled with the machine the agent runs on:
 
 - The indexer reads `~/.claude/projects/**/*.jsonl` directly and the watcher
@@ -26,13 +26,13 @@ Four candidates:
 1. **Native `windows-msvc` build, reaching into WSL** over `\\wsl.localhost` and
    spawning through `wsl.exe`.
 2. **Native build, no WSL** — everything on Windows, `claude` native.
-3. **Split backend** — a thin Tauri shell on Windows, a headless factorai server
+3. **Split backend** — a thin Tauri shell on Windows, a headless Locus server
    inside the distribution, the VS Code Remote-WSL model.
 4. **The Linux build, running inside the distribution under WSLg.**
 
 ## Decision
 
-**Option 4.** On Windows, factorai is the Linux build, running inside a WSL 2
+**Option 4.** On Windows, Locus is the Linux build, running inside a WSL 2
 distribution under WSLg. There is no `windows-msvc` target, no second bundle, no
 platform port. The Windows deliverable is a bootstrapper that provisions nothing
 and installs the AppImage into the user's own distribution.
@@ -57,7 +57,7 @@ It is the one that looks cheapest and has three holes we could not close:
   reachable from inside the distribution under the default NAT networking at all,
   and under `networkingMode=mirrored` it is reachable only when it works —
   microsoft/WSL#40343 has the SYN-ACK returning from a different ephemeral port
-  and Linux answering RST. Both of factorai's servers depend on the agent dialling
+  and Linux answering RST. Both of Locus's servers depend on the agent dialling
   back.
 - **git is slow**, for the same 9p reason, on the operation the Changes tab and
   the graph run constantly.
@@ -76,7 +76,7 @@ It is the architecturally correct answer and it is what Anthropic shipped for
 Claude Code Desktop. Read what that product still cannot do inside a WSL session:
 *"the integrated terminal, connectors and plugins, session forking, the file
 browser pane, and file suggestions when you type `@`"*. The integrated terminal is
-ADR-0002 and the file browser is F12 — between them they are most of factorai.
+ADR-0002 and the file browser is F12 — between them they are most of Locus.
 Option 3 means rebuilding precisely the parts a much larger team has not shipped,
 in exchange for a native title bar.
 
@@ -128,7 +128,7 @@ in exchange for a native title bar.
    further, but Windows 10 needs the Microsoft Store WSL package (`wsl --update`)
    to have WSLg at all.
 3. **Windows is tier 2 for support and tier 1 for the release gate.** Bug reports
-   are answered; the promise is not "equal to macOS". But `factorai-setup.exe` is
+   are answered; the promise is not "equal to macOS". But `locus-setup.exe` is
    in the publish job's required-asset list and its job is a `needs:` edge on
    `publish`, so a release that failed to build it stays a draft. The installer is
    built with `makensis` on the Linux runner, so this adds no Windows runner and

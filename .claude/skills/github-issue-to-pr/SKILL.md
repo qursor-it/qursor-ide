@@ -85,7 +85,7 @@ The `spec-and-adr-workflow` skill is the rule; this is its application:
 
 Write a short plan against the acceptance criteria:
 
-- the area touched (`apps/desktop/src`, `src-tauri`, `packages/*`, `apps/docs`,
+- the area touched (`apps/desktop/src`, `src-tauri`, `packages/*`,
   `tests/smoke`), and the files you expect to change;
 - the tests to write or touch, and whether a smoke test is the right lane
   (`.claude/rules/tests.md`);
@@ -113,8 +113,8 @@ slug is the title, shortened to a few words, kebab-case.
 
 ```bash
 git fetch origin
-git worktree add ../factorai-<N>-<slug> -b <type>/<N>-<slug> origin/main
-cd ../factorai-<N>-<slug> && pnpm install --frozen-lockfile
+git worktree add ../locus-<N>-<slug> -b <type>/<N>-<slug> origin/main
+cd ../locus-<N>-<slug> && pnpm install --frozen-lockfile
 ```
 
 Push early and open the PR as a **draft** as soon as there is one commit, with
@@ -187,4 +187,4 @@ Move the Project item to *In review* (option `55972ad9`, same command as step
 slices left for a `size:L`.
 
 After the merge, in the main checkout: `git pull`, then
-`git worktree remove ../factorai-<N>-<slug>`.
+`git worktree remove ../locus-<N>-<slug>`.

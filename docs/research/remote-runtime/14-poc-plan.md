@@ -1,7 +1,7 @@
 # 14 — Piano dello spike
 
 Scopo: verificare con prove se herdr-core può essere il backend di esecuzione di
-Qursor su un server remoto. Codice: `spikes/herdr-backend/` (isolato, nessun
+Locus su un server remoto. Codice: `spikes/herdr-backend/` (isolato, nessun
 import dal resto del repository; per toglierlo basta cancellare la cartella).
 
 ## Ambiente

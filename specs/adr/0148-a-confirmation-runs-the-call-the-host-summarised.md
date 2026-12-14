@@ -1,7 +1,7 @@
 # ADR-0148 — A confirmation runs the call the host summarised
 
 **Status.** Accepted (2026-12-09). Decided by an independent agent while
-planning Locus's answer cards. Refines ADR-0139 §6.
+planning Locus Mobile's answer cards. Refines ADR-0139 §6.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 06 — Panorama e differenziazione
 
-Scopo: dire dove Qursor aggiunge valore reale e dove no. Evidenze e URL in
+Scopo: dire dove Locus aggiunge valore reale e dove no. Evidenze e URL in
 [06a](06a-landscape-evidence.md) (ricerca web) e in [02](02-herdr-analysis.md)-[05](05-paseo-analysis.md)
 (codice).
 
@@ -16,7 +16,7 @@ un'innovazione** e non va presentato come tale.
 
 ## Confronto con i progetti analizzati
 
-| | Qursor (oggi + B) | T3 Code | Orca | Paseo | Herdr |
+| | Locus (oggi + B) | T3 Code | Orca | Paseo | Herdr |
 |---|---|---|---|---|---|
 | Licenza | MIT | MIT (+ marchio rigido) | MIT | Apache-2.0 | Apache-2.0 |
 | Telemetria | Nessuna (regola) | Sì, attiva | Sì (PostHog) | — | core: no; app: sì |
@@ -27,17 +27,17 @@ un'innovazione** e non va presentato come tale.
 | Policy e conferma umana delle deleghe | **Sì** (ADR-0110, 0119) | Approvazioni per tool | No | No | No (deleghe libere) |
 | Runtime | Rust | Node + Effect | Node + Rust (helper) | Node | Rust |
 
-**Svantaggi di Qursor:** niente mobile, niente pairing, niente server ancora;
+**Svantaggi di Locus:** niente mobile, niente pairing, niente server ancora;
 path Linux mai eseguito; team piccolo; nessun canale strutturato per le
 approvazioni.
 
-**Vantaggi di Qursor:**
+**Vantaggi di Locus:**
 
 1. **TUI ufficiale nel PTY.** I termini di Anthropic vietano ai prodotti di
    terzi basati sull'Agent SDK di usare il login claude.ai, e da giugno 2026
    `claude -p` e l'Agent SDK pagano da un pool di crediti separato
    ([11a](11a-providers-and-licenses.md), [06a](06a-landscape-evidence.md)).
-   T3 Code e Paseo usano l'Agent SDK. Qursor, che fa girare il binario non
+   T3 Code e Paseo usano l'Agent SDK. Locus, che fa girare il binario non
    modificato con il login dell'utente, resta nel caso esplicitamente permesso.
    È un vantaggio reale ma dipende da termini che sono cambiati tre volte nel
    2026.
@@ -49,7 +49,7 @@ approvazioni.
 ## Direzioni di differenziazione
 
 Classificazione: **gap** = nessuno lo fa bene in open source self-hosted;
-**affollato** = esistono già molte soluzioni; **funzione** = manca a Qursor ma
+**affollato** = esistono già molte soluzioni; **funzione** = manca a Locus ma
 è comune altrove.
 
 | Direzione | Classe | Commento |
@@ -57,9 +57,9 @@ Classificazione: **gap** = nessuno lo fa bene in open source self-hosted;
 | Policy-based execution | **gap** | Prodotti enterprise a pagamento (Coder, Warp Oz, Ona); paper 2026 lo trattano come problema aperto |
 | Auditability | **gap** | Come sopra, insieme alle policy |
 | Usage-aware delegation | **gap** (piccolo) | Solo progetti hobby; dipende dai termini dei provider |
-| Human approval workflows | funzione | Dal telefono lo fanno già i vendor, Happy, Omnara; il valore di Qursor è l'inbox unica tra provider |
+| Human approval workflows | funzione | Dal telefono lo fanno già i vendor, Happy, Omnara; il valore di Locus è l'inbox unica tra provider |
 | Cross-agent orchestration | affollato a metà | Deleghe via MCP esistono, ma in headless; deleghe come sessioni PTY visibili e approvabili sono rare |
-| Scheduling avanzato | funzione | Cron è comune; Qursor ha già le routine (da spostare nel core) |
+| Scheduling avanzato | funzione | Cron è comune; Locus ha già le routine (da spostare nel core) |
 | Context portability | affollato | 8+ strumenti piccoli |
 | Persistent project intelligence | affollato | Memorie dei vendor e progetti dedicati |
 | Agent interoperability (MCP, ACP, A2A) | affollato | Standard esistenti: adottarli, non inventarne |
@@ -83,7 +83,7 @@ Tutte e tre stanno nel **control plane** (`locus-core`), non nel runtime di
 esecuzione. Questo è il motivo strategico per riusare Herdr: il tempo che non si
 spende su PTY, holder e snapshot si spende qui.
 
-## Qursor Core oltre lo sviluppo software
+## Locus Core oltre lo sviluppo software
 
 Il control plane (sessioni persistenti, policy, approvazioni, audit, routine,
 più provider) non ha nulla di specifico del codice, tranne worktree e bridge IDE.

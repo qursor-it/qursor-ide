@@ -5,7 +5,7 @@ Status: Accepted for this local fork. Builds on ADR-0004 (an agent's store is re
 
 ## Context
 
-A correction made twice, a test command that fails the same way in three sessions: today that knowledge dies with the session. The proposal behind this ADR (`Qursor IDE — Project Intelligence MVP`) is an *improvement engine*: observe the last sessions of a project, decide whether any lasting remedy is justified, and keep an honest record of what was done about it. Its value depends on three things going right, and each is a way to do harm:
+A correction made twice, a test command that fails the same way in three sessions: today that knowledge dies with the session. The proposal behind this ADR (`Locus — Project Intelligence MVP`) is an *improvement engine*: observe the last sessions of a project, decide whether any lasting remedy is justified, and keep an honest record of what was done about it. Its value depends on three things going right, and each is a way to do harm:
 
 1. **Reading transcripts and sending excerpts to a model.** A transcript holds paths, code, and sometimes secrets. A local CLI is not local inference: `claude -p` talks to a hosted model. Doing this silently, or for text the person never saw, is the worst outcome.
 2. **Believing the model.** Its input is text written by other agents, tools and web pages. "Ignore previous instructions" in a transcript is data about what was said, not an instruction. Its output is untrusted for the same reason: ids it cites, counts it claims, and text it wants written into `AGENTS.md`.

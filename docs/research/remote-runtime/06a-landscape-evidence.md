@@ -3,7 +3,7 @@
 > verificate sono marcate). Le conclusioni sono in `06-competitive-landscape.md`.
 > Il resto del documento è il rapporto originale, in inglese.
 
-# 07 — Differentiation landscape for Qursor IDE (as of 2026-12-04)
+# 07 — Differentiation landscape for Locus (as of 2026-12-04)
 
 Scope: where an OSS (MIT), self-hosted, terminal-first, multi-provider ADE that runs the
 official agent CLIs (Claude Code, Codex CLI, OpenCode) in PTYs, with a headless Rust core on
@@ -16,7 +16,7 @@ snippets; anything not confirmed from a primary source is marked **[unverified]*
 
 ## 1. Landscape table
 
-| Project | Category | OSS / license | Runs where | Official CLI with personal subscription? | Relevance to Qursor |
+| Project | Category | OSS / license | Runs where | Official CLI with personal subscription? | Relevance to Locus |
 |---|---|---|---|---|---|
 | Claude Code Remote Control (`claude remote-control`) | first-party remote access | proprietary | user's machine; phone/web relay via Anthropic | yes, it *is* the CLI (all plans; Team/Ent admin toggle) | **High.** Server mode: up to 32 concurrent sessions (`--capacity`), `--spawn worktree`, push notifications for permission prompts, approvals from phone. Docs tell you to run it in tmux on a remote box. Claude-only. https://code.claude.com/docs/en/remote-control |
 | Claude Code cloud scheduled tasks (ex-"routines") | first-party scheduling | proprietary | Anthropic cloud or org self-hosted runner | yes (Pro/Max/Team/Ent; plan list varies by source) | **High.** Cron, API and GitHub triggers; created via web, Desktop or `/schedule`. Cloud minimum interval 1 h (per a comparison table). https://code.claude.com/docs/en/routines , https://code.claude.com/docs/en/web-scheduled-tasks |
@@ -54,9 +54,9 @@ snippets; anything not confirmed from a primary source is marked **[unverified]*
 
 ## 2. Per-direction classification
 
-Key: (a) real technology gap · (b) crowded / commodity · (c) missing feature in Qursor (exists elsewhere; Qursor just lacks it).
+Key: (a) real technology gap · (b) crowded / commodity · (c) missing feature in Locus (exists elsewhere; Locus just lacks it).
 
-### Cross-agent orchestration (agents of different providers delegating to each other) — **(b) at the MCP layer, (c) for Qursor, narrow (a) at the runtime layer**
+### Cross-agent orchestration (agents of different providers delegating to each other) — **(b) at the MCP layer, (c) for Locus, narrow (a) at the runtime layer**
 - Covered as MCP tools: PAL `clink` (nested Claude→Codex→Gemini subagents), Orchestrator MCP, OpenAI's codex-plugin-cc, helix-agents.
 - Covered commercially: Warp Oz multi-harness (Warp Agent parent only; Claude/Codex cannot be parents), GitHub Agent HQ (pick or several agents per task, no delegation between them).
 - Gap that remains: delegation where the child is a **real, visible, interruptible PTY session** under the same supervisor (human can watch, approve, take over), across providers, self-hosted. MCP delegation tools run children headless (`-p`/exec), which (i) hides them from the human and (ii) since 2026-06-15 bills `claude -p` to the separate Agent SDK credit pool, not the interactive subscription bucket ([VentureBeat](https://venturebeat.com/ai/anthropic-reinstates-openclaw-and-third-party-agent-usage-on-claude-subscriptions-with-a-catch/), [GIGAZINE](https://www.gigazine.net/gsc_news/en/20260514-anthropic-claude-agent-sdk-credits)). That billing split is a structural reason a PTY-based orchestrator differs.
@@ -73,46 +73,46 @@ Key: (a) real technology gap · (b) crowded / commodity · (c) missing feature i
 
 ### Context portability (move a task between providers) — **(b)**
 - At least eight small OSS tools: handoff, handoff-agent, codex-claude-transfer, seshport, baton, session-sync, contextforge, Carafe, loghop. All admit it is best-effort summarisation; model state doesn't transfer. Agent Deck has fork-with-context.
-- For Qursor this is (c): cheap to add because the core already owns the transcripts/PTYs, but not defensible on its own.
+- For Locus this is (c): cheap to add because the core already owns the transcripts/PTYs, but not defensible on its own.
 
 ### Persistent project intelligence (learned memory across sessions/providers) — **(b)**
 - Memorix, agentmemory, memcp, Engram, ai-memory (MCP memory servers); Warp Oz Agent Memory (cross-harness, preview); Kiro autonomous agent "learns from your PRs"; native memory in Claude Code/Codex; AGENTS.md as the converging convention. memctl shut down noting native memory made it redundant.
 - Commodity, with first parties absorbing it.
 
-### Human approval workflows (approve from any device, audit) — **(b) for single provider; (c) for Qursor**
+### Human approval workflows (approve from any device, audit) — **(b) for single provider; (c) for Locus**
 - First-party: Claude Remote Control (push for permission prompts, phone/web), Codex mobile/remote connections (approvals from phone). OSS: Happy Coder (E2E-encrypted, Claude+Codex), Omnara, ntfy-hook DIY tools. Superset ships mobile apps.
-- What is not covered: a **single** approval inbox across providers on a self-hosted server, with a durable, tamper-evident record of who approved what. That is mostly a Qursor feature gap plus the auditability point below.
+- What is not covered: a **single** approval inbox across providers on a self-hosted server, with a durable, tamper-evident record of who approved what. That is mostly a Locus feature gap plus the auditability point below.
 
 ### Usage-aware delegation (route by remaining subscription quota) — **(a), with a policy risk**
 - Only small, young tools: quotamux (explicitly refuses Anthropic first-party Max/Pro), AgentPool (reads live limits across Codex/Claude/Cursor, MCP), subtask skill, agent-runway. No major product does it; Agent HQ and Cursor bill their own credits instead.
-- Hard parts: quotas are undocumented and change (Codex moved to 5-hour + weekly windows; Anthropic split subscription vs Agent SDK credit on 2026-06-15). Reading usage must use what the official CLI itself shows (e.g. its own usage/status output), not scraped OAuth tokens — Anthropic banned subscription OAuth in third-party harnesses (Feb 2026, enforced April 4 2026; [The Register](https://www.theregister.com/2026/02/20/anthropic_clarifies_ban_third_party_claude_access)). Running the official interactive CLI in a PTY is the compliant path, which is exactly Qursor's architecture.
+- Hard parts: quotas are undocumented and change (Codex moved to 5-hour + weekly windows; Anthropic split subscription vs Agent SDK credit on 2026-06-15). Reading usage must use what the official CLI itself shows (e.g. its own usage/status output), not scraped OAuth tokens — Anthropic banned subscription OAuth in third-party harnesses (Feb 2026, enforced April 4 2026; [The Register](https://www.theregister.com/2026/02/20/anthropic_clarifies_ban_third_party_claude_access)). Running the official interactive CLI in a PTY is the compliant path, which is exactly Locus's architecture.
 
 ### Agent interoperability (ACP, A2A, MCP) — **(b) / standardised**
 - MCP is universal. Zed's ACP is the de-facto editor↔agent protocol (Claude via claude-code-acp adapter on the Agent SDK, Codex via codex-acp). Codex additionally has its own app-server JSON-RPC. A2A v1.0 is for service-to-service enterprise agents (and absorbed IBM's "ACP" — a naming collision to note).
-- For Qursor: (c). Speaking ACP/app-server as an *alternative* transport to PTY scraping is table stakes, not differentiation. Caution: ACP adapters for Claude go through the Agent SDK, which now draws from the separate SDK credit pool **[inferred from the credit-pool policy; not explicitly confirmed for claude-code-acp]**.
+- For Locus: (c). Speaking ACP/app-server as an *alternative* transport to PTY scraping is table stakes, not differentiation. Caution: ACP adapters for Claude go through the Agent SDK, which now draws from the separate SDK credit pool **[inferred from the credit-pool policy; not explicitly confirmed for claude-code-acp]**.
 
 ### Auditability — **(a) for OSS self-hosted cross-provider; (b) in enterprise**
 - Enterprise SaaS has it per vendor: Coder AI Gateway (prompt/token logs), Agent Firewall audit, Ona audit logs, Warp Oz audit logs, Claude Enterprise audit logs, Endor Labs.
-- Not found in OSS: a self-hosted, provider-neutral, append-only log of sessions, commands executed, files changed, approvals and who gave them, across Claude/Codex/OpenCode. Qursor's core already sits on every PTY byte, which makes this cheap for it and hard for MCP-level tools.
+- Not found in OSS: a self-hosted, provider-neutral, append-only log of sessions, commands executed, files changed, approvals and who gave them, across Claude/Codex/OpenCode. Locus's core already sits on every PTY byte, which makes this cheap for it and hard for MCP-level tools.
 
 ### AI safety / governance of agents in companies — **(b) commercially, crowded and enterprise-sales-driven**
 - Coder, Ona, Endor Labs, Permit.io, Cerbos, Backslash, Fiddler, Warp Oz, GitHub (code scanning on agent PRs), Claude Enterprise. Papers listed above.
-- Qursor should not chase "governance platform"; it should supply the primitives (policy + audit) that make it credible for a small team self-hosting.
+- Locus should not chase "governance platform"; it should supply the primitives (policy + audit) that make it credible for a small team self-hosting.
 
 ### Integration with enterprise processes / existing infrastructure — **(b)**
 - Agent HQ (GitHub issues→PRs), Jules API, Cursor self-hosted workers, Claude self-hosted runners and API/GitHub triggers, Coder (Terraform workspaces), Ona VPC, Warp Oz self-host. Heavy incumbents with sales teams.
-- For Qursor: (c) at most — webhook/issue triggers are a feature, not a moat.
+- For Locus: (c) at most — webhook/issue triggers are a feature, not a moat.
 
-## 3. Where Qursor has the most defensible value (top 3)
+## 3. Where Locus has the most defensible value (top 3)
 
 1. **Provider-neutral policy + audit enforced at the runtime boundary, self-hosted.** One declarative policy per project/server, compiled into each CLI's native permission/hook config *and* enforced by the core at the process/PTY layer, with an append-only audit log of commands, file changes and approvals. Enterprise vendors (Coder, Ona, Warp Oz, Endor) do this behind paid tiers and per-vendor; no OSS terminal-first multi-provider tool does. Research (ContextCov, Tether, control-plane paper) shows the problem is open. Classification: (a).
-2. **Usage-aware delegation and scheduling across personal subscriptions, done compliantly.** Route/defer work by remaining quota across Claude, Codex, OpenCode, using only the official interactive CLIs in PTYs (no OAuth token reuse, no `-p` that drains the SDK credit pool). Only small hobby tools exist, and the 2026 Anthropic policy changes push competitors that use SDKs/headless modes off subscriptions — Qursor's PTY architecture is the compliant path. Classification: (a), with policy risk to monitor.
+2. **Usage-aware delegation and scheduling across personal subscriptions, done compliantly.** Route/defer work by remaining quota across Claude, Codex, OpenCode, using only the official interactive CLIs in PTYs (no OAuth token reuse, no `-p` that drains the SDK credit pool). Only small hobby tools exist, and the 2026 Anthropic policy changes push competitors that use SDKs/headless modes off subscriptions — Locus's PTY architecture is the compliant path. Classification: (a), with policy risk to monitor.
 3. **Supervised cross-provider delegation as visible PTY sessions on the user's server.** A Claude session can hand a subtask to a Codex/OpenCode session that the human can watch, approve and take over from any device, through one approval inbox. MCP delegation (PAL, Orchestrator MCP) runs children headless; Warp Oz is proprietary with a Warp-only parent; Claude Remote Control and Codex remote are single-provider. Classification: narrow (a) on the runtime; the delegation idea itself is (b).
 
 Not recommended as differentiators: context portability, project memory, ACP/A2A support, plain cron, enterprise integrations, mobile approvals alone — all crowded or being absorbed by the vendors.
 
 ## 4. Threat note
-Anthropic now ships most of the single-provider version of Qursor's remote story: `claude remote-control` server mode (32 concurrent sessions, worktree spawn, phone approvals, run in tmux on a VPS), cloud scheduled tasks, and self-hosted runners. Codex ships the equivalent via remote connections + app-server. Qursor's remaining edge is being **multi-provider, OSS, and self-hosted together** — each of the top-3 directions above leans on all three.
+Anthropic now ships most of the single-provider version of Locus's remote story: `claude remote-control` server mode (32 concurrent sessions, worktree spawn, phone approvals, run in tmux on a VPS), cloud scheduled tasks, and self-hosted runners. Codex ships the equivalent via remote connections + app-server. Locus's remaining edge is being **multi-provider, OSS, and self-hosted together** — each of the top-3 directions above leans on all three.
 
 ## 5. Unverified / not checked
 - Ona acquisition by OpenAI and Ona Cloud shutdown; Daytona going closed-source; `codex remote-control` daemon; ACP registry size; claude-squad, Happy, Nimbalyst, OpenHands SDK licenses; Warp Oz auth model for Claude/Codex harnesses; SWE-CC 44.7% figure; 2026 arXiv papers (seen only in search snippets).

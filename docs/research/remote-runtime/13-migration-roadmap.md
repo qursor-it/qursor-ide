@@ -22,7 +22,7 @@ flowchart TD
 | Fase | Contenuto | Dipende da | gp |
 |---|---|---|---|
 | **P0** Core autonomo su Linux | (a) build Linux nel gate (`d178432` è il primo passo); (b) modalità servizio: niente `--parent-pid`, niente uscita a vuoto, niente sospensione per finestre; (c) il core crea e migra il DB se è solo (oggi codice 4); (d) porta fissa o socket in config; (e) vault con chiave in file 0600 quando non c'è portachiavi; (f) `hello` controlla `protocolVersion`, `features` riempito | — | 5-8 |
-| **P1** Backend Herdr (B1) | (a) client Rust del protocollo a frame (~300 righe, modello: `herdr-app/src/hc.rs`); (b) `HerdrPty` che implementa `MasterPty`/`Child`/`ChildKiller`; (c) label `locus.session`, `qursor.terminal` su ogni terminale; (d) all'avvio il core riadotta i terminali per label e ricostruisce lo schermo dal primo paint; (e) porte e token MCP/hook stabili tra riavvii del core; (f) avvio di Herdr fissato dal core; (g) lo spike portato in un test d'integrazione Rust (`tests/herdr_integration.rs`), saltato se il binario manca | P0 | 14-23 |
+| **P1** Backend Herdr (B1) | (a) client Rust del protocollo a frame (~300 righe, modello: `herdr-app/src/hc.rs`); (b) `HerdrPty` che implementa `MasterPty`/`Child`/`ChildKiller`; (c) label `locus.session`, `locus.terminal` su ogni terminale; (d) all'avvio il core riadotta i terminali per label e ricostruisce lo schermo dal primo paint; (e) porte e token MCP/hook stabili tra riavvii del core; (f) avvio di Herdr fissato dal core; (g) lo spike portato in un test d'integrazione Rust (`tests/herdr_integration.rs`), saltato se il binario manca | P0 | 14-23 |
 | **P2** Trasporto e multi-host | (a) host in Impostazioni (utente@host, config SSH dell'utente); (b) tunnel con il pool `russh` del core locale verso `127.0.0.1:<porta>` remota; (c) `coreClient(hostId)` con più host (oggi solo `local`); (d) host sulla tab; (e) stato "host irraggiungibile" e riconnessione con backoff; (f) identità dell'host salvata, avviso se cambia | P0 | 8-12 |
 | **P3** Progetti e sessioni remoti | (a) progetto = `(hostId, percorso)`; (b) scelta di una cartella sull'host (`fs.list` nel core); (c) `session.start` sull'host con profilo; (d) elenco delle sessioni vive dell'host; (e) i pannelli che leggono il disco locale (file, git, ricerca, intelligence) mostrano "non disponibile su un host remoto" invece di dati sbagliati | P1, P2 | 8-14 |
 | **P4** Installazione | Script d'installazione con SHA-256; `locus-core install/status/logs`; unità `systemd --user`; linger; cartelle per versione; aggiornamento e rollback ([12](12-deployment-strategy.md)) | P3 | 3-5 |
@@ -39,7 +39,7 @@ Windows.
 
 1. L'installazione su un VPS pulito termina con `locus-core status` verde.
 2. Login di `claude` e `codex` fatto dall'utente nel terminale dell'host;
-   Qursor non legge i file di credenziali (controllo: nessun accesso a
+   Locus non legge i file di credenziali (controllo: nessun accesso a
    `~/.claude/.credentials.json` nei log di audit e con `strace` durante una
    sessione).
 3. L'host si registra dall'app; un host con chiave cambiata produce un avviso.

@@ -1,16 +1,16 @@
 import { cn } from '@locus/ui';
 
 /**
- * The Qursor mark: a Q whose tail is an arrow cursor, in the brand's
- * blue-to-violet gradient. Served from `public/qursor-mark.svg` (copied from the
- * Qursor website), so it is full-colour only — it does not take `currentColor`.
+ * The Locus mark: a Q whose tail is an arrow cursor, in the brand's
+ * blue-to-violet gradient. Served from `public/locus-mark.svg` (copied from the
+ * company website), so it is full-colour only — it does not take `currentColor`.
  *
  * Decorative by default: the wordmark beside it already says "Locus".
  */
 function BrandMark({ className }: { className?: string }) {
 	return (
 		<img
-			src="/qursor-mark.svg"
+			src="/locus-mark.svg"
 			alt=""
 			aria-hidden="true"
 			draggable={false}
@@ -33,7 +33,7 @@ export function BrandWordmark({ className }: { className?: string }) {
 export function BrandIcon({ className }: { className?: string }) {
 	return (
 		<img
-			src="/qursor-mark.svg"
+			src="/locus-mark.svg"
 			alt=""
 			aria-hidden="true"
 			draggable={false}

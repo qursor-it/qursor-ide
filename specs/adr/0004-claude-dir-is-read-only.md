@@ -18,7 +18,7 @@ long sessions).
 
 ## Decision
 
-`~/.claude/` is **read-only ground truth** from factorai's perspective.
+`~/.claude/` is **read-only ground truth** from Locus's perspective.
 We do not:
 
 - Mutate session JSONLs.
@@ -39,9 +39,9 @@ Code and follow whatever conventions Claude Code expects.
 **Positive.**
 
 - Claude Code's own behaviour is never confused by our writes. If
-  factorai is buggy, the worst case is a stale cache, not a corrupt
+  Locus is buggy, the worst case is a stale cache, not a corrupt
   session.
-- The user can uninstall factorai and lose nothing — their session
+- The user can uninstall Locus and lose nothing — their session
   history is intact in `~/.claude/`.
 - We don't need to coordinate with Claude Code's own writes to JSONL
   files (would be a race condition nightmare).

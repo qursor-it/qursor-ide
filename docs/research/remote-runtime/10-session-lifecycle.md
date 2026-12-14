@@ -27,7 +27,7 @@ Cinque livelli di persistenza, separati:
 | Crash dell'holder Herdr | **Morto** (nessun orfano) | Evento `lost` → stato "fermata" | Fino all'ultimo byte | `--resume` proposto | Ultimo snapshot su disco | Misurato (T16) |
 | Riavvio del VPS | **Morto** | DB intatto | Intatto | `--resume` per Claude; `codex resume` | Terminali `keep` → shell nuova; agenti → ripresa | Misurato in parte (T17) |
 | Rate limit del provider | Vive, l'agente aspetta o esce | Lo scheduler non lancia nuove routine per quel provider | — | — | — | Progetto |
-| La subscription chiede un nuovo login | L'agente mostra il login nella TUI | Stato "needs_login" dal testo dello schermo o dall'uscita | — | — | L'utente fa il login nel terminale | Progetto; Qursor non tocca le credenziali |
+| La subscription chiede un nuovo login | L'agente mostra il login nella TUI | Stato "needs_login" dal testo dello schermo o dall'uscita | — | — | L'utente fa il login nel terminale | Progetto; Locus non tocca le credenziali |
 | Routine schedulata senza client | Parte | Registrata nel DB | — | — | Visibile al rientro | Progetto: lo scheduler va spostato nel core (oggi nell'app, [01](01-current-architecture.md) §2.11) |
 
 ## Regole che ne derivano
@@ -46,6 +46,6 @@ Cinque livelli di persistenza, separati:
   `herdr-core server start` all'avvio del servizio, così le routine trovano un
   runtime anche a client spenti.
 - **Ripresa del provider.** Claude Code accetta già `--resume` (usato da
-  ADR-0128/0130). Codex e OpenCode hanno comandi di ripresa propri; Qursor salva
+  ADR-0128/0130). Codex e OpenCode hanno comandi di ripresa propri; Locus salva
   l'id di sessione (`sessionAdopted`). Herdr OSC 7577 non serve: le CLI non lo
   emettono, e la ripresa la guida il core.

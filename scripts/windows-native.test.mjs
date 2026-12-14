@@ -48,7 +48,7 @@ test('Windows overlay cannot replace the product name or stable release identity
 test('Windows native configuration fails closed if the updater feed or key is wrong', () => {
 	const config = structuredClone(windowsConfig);
 	config.plugins.updater.endpoints = ['https://example.invalid/latest.json'];
-	config.plugins.updater.pubkey = 'REPLACE_WITH_QURSOR_UPDATER_PUBKEY';
+	config.plugins.updater.pubkey = 'REPLACE_WITH_LOCUS_UPDATER_PUBKEY';
 
 	assert.deepEqual(windowsConfigProblems(config, appConfig), [
 		'plugins.updater.endpoints must be exactly [https://github.com/qursor-it/locus/releases/latest/download/latest.json]',

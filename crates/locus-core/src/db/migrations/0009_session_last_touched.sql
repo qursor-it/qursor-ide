@@ -1,6 +1,6 @@
 -- The file the agent last worked on, and a version stamp for the parse (F21).
 --
--- **Added 2026-08-24, after a third shape of "the agent moved and factorai did
+-- **Added 2026-08-24, after a third shape of "the agent moved and Locus did
 -- not" reached a user.** The agent ran
 -- `git worktree add -b … ../pearl-eng-3834` and then drove that checkout
 -- entirely through `git -C ../pearl-eng-3834 …` and absolute paths. Its own cwd

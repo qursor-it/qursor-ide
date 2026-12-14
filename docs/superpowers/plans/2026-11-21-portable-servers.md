@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Worktree `E:\Developing\factorai-portable-servers`, branch `feat/portable-servers`, based on `origin/develop` (servers are not on `main`). PR targets `develop`.
+- Worktree `E:\Developing\locus-portable-servers`, branch `feat/portable-servers`, based on `origin/develop` (servers are not on `main`). PR targets `develop`.
 - No secret ever goes into a `.server` file. Secrets stay in the vault under `server:<id>:<kind>`.
 - **The scan never writes a file.** Only an explicit human action writes (save, create, move, delete, folder ops, *Make it a separate server*, *Give it an id*).
 - A file that is not valid JSON or fails validation is never written over. A create uses `create_new` and never overwrites. Unknown JSON fields survive a rewrite unchanged.
