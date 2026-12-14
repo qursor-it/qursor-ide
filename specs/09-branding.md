@@ -12,17 +12,25 @@ The desktop app is **Locus**; its phone companion is **Locus Mobile**
 
 ## B1 — The mark
 
-**The mark is pending.** It is being redesigned. The concept is a point with its
-locus around it: the point is where a session is, the locus is everything that
-can be reached from it.
+**The drop** ([ADR-0159](adr/0159-the-drop-is-the-mark.md)): an organic blob
+in a blue-to-violet gradient (`#7193c8` top left to `#694f9c` bottom right) with
+a white dot inside it, on a 64-unit grid. The concept is a point with its locus
+around it: the dot is where a session is, the blob is everything that can be
+reached from it.
 
-Until the new mark lands, the app ships a placeholder gradient mark
-(`apps/desktop/public/locus-mark.svg`, full colour only, drawn by the `Brand`
-components as an image) and the icon files in `assets/brand/` are placeholders
-too. Nothing in this file specifies their geometry, and nothing should be built
-that depends on it. When the new mark is drawn, B1 and B5 are written from it.
+The master is `assets/brand/locus-icon.svg`, the drop on a transparent ground.
+It is full colour only and does not take `currentColor`. The app draws it as an
+image from `apps/desktop/public/locus-mark.svg`, a copy of the master.
 
-Locus Mobile uses the same mark and palette on the phone.
+The phone's launcher icon is the same drop on a dark rounded tile
+(`locus-icon-tile.svg`), because a phone launcher wants an opaque square. On
+the desktop the drop goes untiled: at 16 to 32px a tile shrinks it to a speck,
+and the bare drop reads at every size.
+
+The mark has an animated form, `locus-mark-animated.svg`: the blob slowly
+changes shape and the dot drifts, on a seamless 7-second loop whose first frame
+is the still master. It is a reference copy; where the app may move the mark is
+decided separately.
 
 ---
 
@@ -42,8 +50,7 @@ light theme of its own for the app.
 | Violet | `#694f9c` | the mark's gradient end; light-theme `--dev` |
 | Light violet | `#9b86d9` | dark-theme `--dev` |
 
-The placeholder mark's gradient is `linear-gradient(118deg, #7193c8 0%, #694f9c
-100%)`.
+The mark's gradient runs from Blue to Violet, top left to bottom right.
 
 In `packages/ui/src/styles/globals.css` the accent is `oklch(65.9% 0.088 259)`
 (`#7193c8`) in the dark theme: 6.3:1 against `--background`, with near-black
@@ -58,19 +65,24 @@ value in every theme.
 
 | File | What it is |
 |---|---|
-| `locus-icon.svg` | the app icon master — every shipped icon derives from this |
-| `locus-mark.svg` | the mark on its own |
+| `locus-icon.svg` | the app icon master, the drop on a transparent ground; every desktop icon derives from this |
+| `locus-mark.svg` | the mark on its own, the same drawing as the master |
+| `locus-icon-tile.svg` | the drop on a dark rounded tile, the master of the phone's icons |
+| `locus-mark-animated.svg` | the animated form (B1), for reference |
 | `locus-icon-1024.png`, `locus-icon-256.png` | raster masters, for release art and anywhere a PNG is required |
-| `locus-lockup.svg`, `locus-lockup.png` | mark + wordmark on a dark ground, for places outside the app (a README, a release page, a social card) |
-| `locus-social-github.png` | 1280 × 640, the repository's social preview, uploaded by hand in the repository settings (under 1 MB, GitHub's limit) |
+| `locus-lockup.svg`, `locus-lockup.png` | mark + wordmark on a dark ground, for places outside the app (a README, a release page, a social card); **still the earlier mark, pending regeneration** |
+| `locus-social-github.png` | 1280 × 640, the repository's social preview, uploaded by hand in the repository settings (under 1 MB, GitHub's limit); **still the earlier mark, pending regeneration** |
 | `locus-hero.mp4`, `locus-hero.webm` | a short film of the upstream site's hero, kept as a release asset; the script that captured it left with the site (ADR-0157) |
 
-`apps/desktop/public/favicon.svg` is a copy of the icon master, kept by hand
+`apps/desktop/public/favicon.svg` and `apps/desktop/public/locus-mark.svg` are
+copies of the icon master, kept by hand
 (nothing enforces it), because Vite only serves `public/`.
 Anything standalone and single-fill has to set an explicit `fill`: `currentColor`
 has nothing to inherit when an SVG is the document.
 
-The amber icon (`locus-icon.svg` and the rasters derived from it) is the earlier mark, kept until the new logo lands (B1); these files are then replaced.
+The lockups in `apps/desktop/public/` that the README shows
+(`locus-lockup-dark.png`, `locus-lockup-light.png`) and the hero film still carry
+the earlier mark, pending regeneration.
 
 ---
 
@@ -99,6 +111,20 @@ The amber icon (`locus-icon.svg` and the rasters derived from it) is the earlier
 ```bash
 cd apps/desktop && pnpm tauri icon ../../assets/brand/locus-icon.svg
 ```
+
+The phone's icons come from the tiled master. `tauri icon` writes more files
+than the phone ships, so write them elsewhere and copy over only the files
+`apps/mobile/src-tauri/icons/` already holds:
+
+```bash
+cd apps/mobile && pnpm tauri icon ../../assets/brand/locus-icon-tile.svg -o <tmp>
+```
+
+The Android project builds from its own copies: copy the generated
+`android/mipmap-*` files into `apps/mobile/src-tauri/gen/android/app/src/main/res/`
+as well. The adaptive icon's background colour
+(`icons/android/values/ic_launcher_background.xml`) is the tile's `#0B0B0F`, so a
+launcher's mask shows no light corners around the tile.
 
 **Feed it the SVG, not a raster master**: `tauri icon` then rasterises each size
 natively from vector. The command overwrites; nothing in `src-tauri/icons/`
