@@ -406,7 +406,7 @@ export function ServerDialog({
 										onCheckedChange={(v) => set('coreHost', v === true)}
 									/>
 									<Label htmlFor="srv-core-host" className="font-normal">
-										Run tabs on the server's Qursor core (installed with scripts/server/install.sh)
+										Run tabs on the server's Locus core (installed with scripts/server/install.sh)
 									</Label>
 								</div>
 							</div>,

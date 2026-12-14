@@ -35,7 +35,7 @@ pub trait TerminalUse: Send + Sync {
 }
 
 pub const INSTRUCTIONS: &str = concat!(
-	"The human can lend you terminals on remote servers (SSH sessions in Qursor IDE). ",
+	"The human can lend you terminals on remote servers (SSH sessions in Locus). ",
 	"Call `terminals_list` to see which ones you have, on which server and in which directory; ",
 	"run commands there with `terminal_run`, never with your local shell or `ssh`. ",
 	"Your own working directory and file tools are on this computer, not on those servers. ",
@@ -64,7 +64,7 @@ pub fn definitions() -> Vec<Value> {
 							again whenever you are unsure where a terminal is.",
 			"inputSchema": { "type": "object", "properties": {} },
 			"annotations": { "title": "List lent terminals", "readOnlyHint": true },
-			"_meta": { "anthropic/searchHint": "run commands in remote server SSH terminals the human lent this session in Qursor IDE" },
+			"_meta": { "anthropic/searchHint": "run commands in remote server SSH terminals the human lent this session in Locus" },
 		}),
 		json!({
 			"name": "terminal_run",
@@ -88,7 +88,7 @@ pub fn definitions() -> Vec<Value> {
 				"required": ["terminal", "command"],
 			},
 			"annotations": { "title": "Run in a remote terminal", "destructiveHint": true },
-			"_meta": { "anthropic/searchHint": "run commands in remote server SSH terminals the human lent this session in Qursor IDE" },
+			"_meta": { "anthropic/searchHint": "run commands in remote server SSH terminals the human lent this session in Locus" },
 		}),
 		json!({
 			"name": "terminal_read",
@@ -101,7 +101,7 @@ pub fn definitions() -> Vec<Value> {
 				"required": ["terminal"],
 			},
 			"annotations": { "title": "Read a remote terminal", "readOnlyHint": true },
-			"_meta": { "anthropic/searchHint": "run commands in remote server SSH terminals the human lent this session in Qursor IDE" },
+			"_meta": { "anthropic/searchHint": "run commands in remote server SSH terminals the human lent this session in Locus" },
 		}),
 		json!({
 			"name": "terminal_send_keys",
@@ -118,7 +118,7 @@ pub fn definitions() -> Vec<Value> {
 				"required": ["terminal", "keys"],
 			},
 			"annotations": { "title": "Press keys in a remote terminal", "destructiveHint": true },
-			"_meta": { "anthropic/searchHint": "run commands in remote server SSH terminals the human lent this session in Qursor IDE" },
+			"_meta": { "anthropic/searchHint": "run commands in remote server SSH terminals the human lent this session in Locus" },
 		}),
 		json!({
 			"name": "file_read",
@@ -131,7 +131,7 @@ pub fn definitions() -> Vec<Value> {
 				"required": ["terminal", "path"],
 			},
 			"annotations": { "title": "Read a remote file", "readOnlyHint": true },
-			"_meta": { "anthropic/searchHint": "read a file on a remote server terminal lent in Qursor IDE" },
+			"_meta": { "anthropic/searchHint": "read a file on a remote server terminal lent in Locus" },
 		}),
 		json!({
 			"name": "file_edit",
@@ -150,7 +150,7 @@ pub fn definitions() -> Vec<Value> {
 				"required": ["terminal", "path", "old_string", "new_string"],
 			},
 			"annotations": { "title": "Edit a remote file", "destructiveHint": true },
-			"_meta": { "anthropic/searchHint": "edit a file on a remote server terminal lent in Qursor IDE" },
+			"_meta": { "anthropic/searchHint": "edit a file on a remote server terminal lent in Locus" },
 		}),
 		json!({
 			"name": "file_write",
@@ -167,7 +167,7 @@ pub fn definitions() -> Vec<Value> {
 				"required": ["terminal", "path", "content"],
 			},
 			"annotations": { "title": "Write a remote file", "destructiveHint": true },
-			"_meta": { "anthropic/searchHint": "write a file on a remote server terminal lent in Qursor IDE" },
+			"_meta": { "anthropic/searchHint": "write a file on a remote server terminal lent in Locus" },
 		}),
 	]
 }

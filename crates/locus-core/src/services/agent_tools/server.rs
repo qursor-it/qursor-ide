@@ -56,7 +56,7 @@ impl AgentToolsServer {
 	/// **Bound synchronously**, before anything is spawned: the port has to be
 	/// known to write the `--mcp-config` argument, and a bind failure has to
 	/// reach the caller rather than disappearing into a task nobody awaits. Port
-	/// 0 lets the OS choose, so nothing here collides with a second factorai.
+	/// 0 lets the OS choose, so nothing here collides with a second locus.
 	pub fn start(handler: Handler, hooks: Option<HookHandler>) -> AppResult<Self> {
 		Self::start_at(None, handler, hooks)
 	}

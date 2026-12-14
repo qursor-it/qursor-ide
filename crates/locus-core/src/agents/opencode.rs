@@ -223,7 +223,7 @@ fn open_v1(database: &Path) -> rusqlite::Result<Connection> {
 		))
 	};
 	if v2_used || (v2 && !v1) {
-		return refuse("an OpenCode 2.x store, which Qursor does not read");
+		return refuse("an OpenCode 2.x store, which Locus does not read");
 	}
 	if !v1 {
 		return refuse("an OpenCode store without its message tables");
@@ -254,7 +254,7 @@ const PLUGIN_V2_FILE: &str = "locus-session-v2.mjs";
 /// terminal in the app's signal folder, removed when the handle drops
 /// (ADR-0122, ADR-0129).
 pub struct SessionSignal {
-	/// Present only for a session Qursor started provisionally: a resume already
+	/// Present only for a session Locus started provisionally: a resume already
 	/// knows the id OpenCode owns and has nothing to adopt.
 	id_path: Option<PathBuf>,
 	status_path: PathBuf,

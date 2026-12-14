@@ -17,7 +17,7 @@
 //! command. [`super::shell_path`] resolves the real one by asking the login
 //! shell once at startup; [`EnvChanges::with_path`] is where it is put back.
 //!
-//! **The AppImage runtime is in front of everything else.** When factorai is
+//! **The AppImage runtime is in front of everything else.** When locus is
 //! running as an AppImage, "ours" is the user's environment with the AppImage's
 //! private runtime prepended. Handing that to a child means every `claude`
 //! session, and everything it ever runs, resolves libraries and data files out
@@ -110,7 +110,7 @@ const RUNTIME_MOUNT_PREFIX: &[u8] = b".mount_";
 /// and fails with "already in use". The symptom lands one step from the cause,
 /// like every other bug this module exists for.
 ///
-/// Reachable whenever factorai is itself started from inside a Claude session,
+/// Reachable whenever locus is itself started from inside a Claude session,
 /// which is exactly how it gets developed. Found 2026-08-18 while probing the CLI
 /// for F10's title sequences.
 const AGENT_MARKERS: &[&str] = &["CLAUDE_CODE_CHILD_SESSION"];
@@ -480,7 +480,7 @@ mod tests {
 		cmd.env_clear();
 		let inherited = [
 			("APPDIR", APPDIR),
-			("APPIMAGE", "/home/me/Applications/FactorAI.AppImage"),
+			("APPIMAGE", "/home/me/Applications/Locus.AppImage"),
 			("PYTHONHOME", "/tmp/.mount_Factorfa/usr/"),
 			("PATH", "/tmp/.mount_Factorfa/usr/bin:/usr/bin"),
 			("HOME", "/home/me"),
@@ -554,7 +554,7 @@ mod tests {
 	fn the_appimage_markers_go_with_the_paths_they_describe() {
 		let out = run(&[
 			("APPDIR", APPDIR),
-			("APPIMAGE", "/home/me/Applications/FactorAI.AppImage"),
+			("APPIMAGE", "/home/me/Applications/Locus.AppImage"),
 			("HOME", "/home/me"),
 		]);
 		assert_eq!(out, vec![("HOME".to_string(), "/home/me".to_string())]);
@@ -651,7 +651,7 @@ mod tests {
 	fn stale_markers_go_even_when_we_are_not_the_appimage() {
 		let out = run_without_appdir(&[
 			("APPDIR", "/tmp/.mount_Factorfa"),
-			("APPIMAGE", "/home/me/Applications/FactorAI.AppImage"),
+			("APPIMAGE", "/home/me/Applications/Locus.AppImage"),
 			("OWD", "/home/me"),
 			("HOME", "/home/me"),
 		]);

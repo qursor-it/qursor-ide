@@ -1,7 +1,7 @@
 //! One WebSocket server per session, and the two checks that guard it
 //! (F20, ADR-0017 §§ 2–4).
 //!
-//! **The port is the session identity.** factorai runs many PTYs against one
+//! **The port is the session identity.** locus runs many PTYs against one
 //! project, so neither the connecting pid nor the workspace folder would tell
 //! two sessions apart — but a request arriving on this socket can only have
 //! come from the session whose environment carries this port.
@@ -98,7 +98,7 @@ impl IdeServer {
 	/// spawned. Two reasons: the port has to be known to name the lockfile, and
 	/// a bind failure has to reach the caller as an error rather than
 	/// disappearing into a task nobody awaits. Port 0 lets the OS choose, so
-	/// nothing here can collide with a second factorai or a previous run.
+	/// nothing here can collide with a second locus or a previous run.
 	///
 	/// Order matters on the way up too: the socket is listening before the
 	/// lockfile exists, so the CLI's TCP probe can never find a handle pointing

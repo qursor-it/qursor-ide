@@ -102,7 +102,7 @@ interface ServerState {
  */
 const LAUNCHED = 'locus.servers.launched';
 /** Why a tab restored after a restart is not connected. */
-const RESTORED = 'Not connected since Qursor was restarted.';
+const RESTORED = 'Not connected since Locus was restarted.';
 
 export const useServerStore = create<ServerState>()(
 	persist(

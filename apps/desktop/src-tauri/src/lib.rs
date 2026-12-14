@@ -23,7 +23,7 @@ use crate::services::watcher;
 use crate::state::AppState;
 use crate::tauri_sink::TauriSink;
 
-/// `factorai --usage-statusline <sink dir>`: the status line a factorai Claude
+/// `locus --usage-statusline <sink dir>`: the status line a locus Claude
 /// session runs (`services::usage::statusline`). Returns whether this process
 /// was that helper — it has then done its work and must exit before any Tauri
 /// code runs.
@@ -72,7 +72,7 @@ pub fn run() {
 			let db = Db::open(&data_dir).expect("failed to open db");
 
 			let cd = claude_dir();
-			info!(?cd, ?data_dir, "factorai booting");
+			info!(?cd, ?data_dir, "locus booting");
 
 			// **The default profile has to exist before anything resolves one**
 			// (F25, ADR-0036). `CLAUDE_HOME` — or `$HOME/.claude` — *seeds* it the
@@ -294,12 +294,12 @@ pub fn run() {
 
 			// A dev build says so in its title, because that is the only part of
 			// it the window switcher, the dock and `wmctrl -l` can see — and the
-			// release factorai runs beside it all day with live Claude sessions
+			// release locus runs beside it all day with live Claude sessions
 			// in it. The header shows the same marker (components/layout/
 			// DevBadge.tsx) for when the window itself is in front of you.
 			#[cfg(debug_assertions)]
 			if let Some(window) = app.get_webview_window("main") {
-				let _ = window.set_title("Qursor IDE DEV");
+				let _ = window.set_title("Locus DEV");
 			}
 
 			// Devtools is opt-in via LOCUS_DEVTOOLS=1 so screenshot-driven
@@ -492,7 +492,7 @@ pub fn run() {
 			commands::usage::session_plan,
 		])
 		.run(tauri::generate_context!())
-		.expect("error while running factorai");
+		.expect("error while running locus");
 }
 
 /// How long the quit guard waits for fresh counts before it uses the last ones.

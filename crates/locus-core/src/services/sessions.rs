@@ -28,7 +28,7 @@ use crate::error::AppResult;
 /// rather than "refuse to start it". The caller's own cwd is then used, which is
 /// exactly the behaviour that predates this function.
 ///
-/// `None` is also the ordinary answer for a session factorai just minted: there
+/// `None` is also the ordinary answer for a session locus just minted: there
 /// is no transcript yet, so there is no row and nothing to recover.
 pub fn recorded_cwds(db: &Db, session_id: &str) -> Vec<PathBuf> {
 	let row: Option<(Option<String>, Option<String>)> = db

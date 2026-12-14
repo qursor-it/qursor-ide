@@ -832,9 +832,9 @@ mod tests {
 		assert!(parsed.uuid.is_none());
 		assert!(parsed.timestamp.is_none());
 
-		let ai_title = r#"{"type":"ai-title","aiTitle":"Build factorai","sessionId":"abc"}"#;
+		let ai_title = r#"{"type":"ai-title","aiTitle":"Build locus","sessionId":"abc"}"#;
 		let parsed: SessionEvent = serde_json::from_str(ai_title).unwrap();
-		assert_eq!(parsed.extra.get("aiTitle").and_then(|v| v.as_str()), Some("Build factorai"));
+		assert_eq!(parsed.extra.get("aiTitle").and_then(|v| v.as_str()), Some("Build locus"));
 
 		let snapshot = r#"{"type":"file-history-snapshot","isSnapshotUpdate":true,"messageId":"m1","snapshot":{}}"#;
 		let parsed: SessionEvent = serde_json::from_str(snapshot).unwrap();

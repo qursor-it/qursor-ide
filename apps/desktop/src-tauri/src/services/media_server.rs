@@ -65,7 +65,7 @@ pub struct MediaServer {
 impl MediaServer {
 	/// Bind and start serving.
 	///
-	/// Port 0, so the OS picks one and a second factorai cannot collide with
+	/// Port 0, so the OS picks one and a second locus cannot collide with
 	/// this one — the same bargain the IDE bridge strikes for the same reason.
 	/// The task runs on Tauri's runtime, so the listener dies with the process
 	/// and there is no socket to leak on quit.

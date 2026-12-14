@@ -20,7 +20,7 @@ describe('crashReport', () => {
 		const body = crashReport(ctx());
 		expect(body).toContain('TypeError: Cannot read properties of undefined');
 		expect(body).toContain('at SessionHeader (session.tsx:118)');
-		expect(body).toContain('Qursor IDE 0.1.0');
+		expect(body).toContain('Locus 0.1.0');
 		expect(body).toContain('channel: alpha');
 		expect(body).toContain('AppleWebKit');
 	});
@@ -60,7 +60,7 @@ describe('issueUrl', () => {
 
 	it('opens the bug form and fills the fields it has', () => {
 		const params = new URL(issueUrl(ctx())).searchParams;
-		expect(issueUrl(ctx())).toContain('https://github.com/qursor-it/qursor-ide/issues/new?');
+		expect(issueUrl(ctx())).toContain('https://github.com/qursor-it/locus/issues/new?');
 		// Blank issues are off, so without a template the report is dropped.
 		expect(params.get('template')).toBe('bug.yml');
 		expect(params.get('title')).toMatch(/^Crash: /);

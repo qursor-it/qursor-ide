@@ -142,7 +142,7 @@ async fn live_read_of_a_public_pull_request() {
 	let repo = git2::Repository::init(dir.path()).unwrap();
 	repo.remote("origin", "https://github.com/example/locus.git").unwrap();
 	// A second remote that must be ignored.
-	repo.remote("upstream", "https://github.com/qursor-it/qursor-ide.git").unwrap();
+	repo.remote("upstream", "https://github.com/qursor-it/locus.git").unwrap();
 	let project = dir.path().to_string_lossy().into_owned();
 
 	let status = gh::status(&project, true).await;

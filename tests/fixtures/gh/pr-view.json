@@ -8,7 +8,7 @@
  },
  "baseRefName": "main",
  "baseRefOid": "403bcf037948897f8aeaba39fefecf27dd242c0e",
- "body": "## What and why\n\nfactorai now has a light theme. Settings → Appearance has a **Theme** row: System (default), Light or Dark. System follows the OS appearance and switches with it, without a reload.\n\nThe light palette was already in `@locus/ui`, but nothing set `data-theme`, so it never rendered. This PR builds the three missing parts that #28 names, and does the pass over every surface:\n\n- **Th",
+ "body": "## What and why\n\nlocus now has a light theme. Settings → Appearance has a **Theme** row: System (default), Light or Dark. System follows the OS appearance and switches with it, without a reload.\n\nThe light palette was already in `@locus/ui`, but nothing set `data-theme`, so it never rendered. This PR builds the three missing parts that #28 names, and does the pass over every surface:\n\n- **Th",
  "changedFiles": 32,
  "createdAt": "2026-10-07T10:20:56Z",
  "deletions": 191,

@@ -598,20 +598,20 @@ pub fn sidecar() -> anyhow::Result<PathBuf> {
 	Ok(dir.join(format!("locus-core{}", std::env::consts::EXE_SUFFIX)))
 }
 
-/// The other Qursor IDE's core, if it is running: the dev build and the
+/// The other Locus's core, if it is running: the dev build and the
 /// installed app keep sibling data folders, named by their identifiers, and
 /// each runs a core over the same `~/.claude`, so both can resume one session
 /// (issue #11). One sentence for the renderer, or `None`.
 pub fn sibling_core_notice(data_dir: &Path, identifier: &str) -> Option<String> {
 	let (sibling, name) = match identifier {
-		"it.qursor.ide" => ("it.qursor.ide-dev", "dev build"),
-		"it.qursor.ide-dev" => ("it.qursor.ide", "installed"),
+		"it.qursor.locus" => ("it.qursor.locus-dev", "dev build"),
+		"it.qursor.locus-dev" => ("it.qursor.locus", "installed"),
 		_ => return None,
 	};
 	let rec = read_record(&data_dir.parent()?.join(sibling).join("core"))?;
 	pid_is_alive(rec.pid).then(|| {
 		format!(
-			"Another Qursor IDE ({name}) is running. Opening the same session in both can \
+			"Another Locus ({name}) is running. Opening the same session in both can \
 			 resume it twice."
 		)
 	})
@@ -870,22 +870,22 @@ mod tests {
 	#[test]
 	fn the_other_instance_s_live_core_is_noticed() {
 		let base = tempfile::tempdir().unwrap();
-		let installed = base.path().join("it.qursor.ide");
-		let dev = base.path().join("it.qursor.ide-dev");
-		assert_eq!(sibling_core_notice(&installed, "it.qursor.ide"), None, "no record");
+		let installed = base.path().join("it.qursor.locus");
+		let dev = base.path().join("it.qursor.locus-dev");
+		assert_eq!(sibling_core_notice(&installed, "it.qursor.locus"), None, "no record");
 
-		sibling_record(base.path(), "it.qursor.ide-dev", std::process::id());
-		let notice = sibling_core_notice(&installed, "it.qursor.ide").unwrap();
+		sibling_record(base.path(), "it.qursor.locus-dev", std::process::id());
+		let notice = sibling_core_notice(&installed, "it.qursor.locus").unwrap();
 		assert_eq!(
 			notice,
-			"Another Qursor IDE (dev build) is running. Opening the same session in both can \
+			"Another Locus (dev build) is running. Opening the same session in both can \
 			 resume it twice."
 		);
 		// Only the two that share `~/.claude` are siblings.
-		assert_eq!(sibling_core_notice(&installed, "it.qursor.ide-windows-smoke"), None);
+		assert_eq!(sibling_core_notice(&installed, "it.qursor.locus-windows-smoke"), None);
 
-		sibling_record(base.path(), "it.qursor.ide", std::process::id());
-		assert!(sibling_core_notice(&dev, "it.qursor.ide-dev").unwrap().contains("(installed)"));
+		sibling_record(base.path(), "it.qursor.locus", std::process::id());
+		assert!(sibling_core_notice(&dev, "it.qursor.locus-dev").unwrap().contains("(installed)"));
 	}
 
 	#[test]
@@ -898,8 +898,11 @@ mod tests {
 			.unwrap();
 		let dead = child.id();
 		child.wait().unwrap();
-		sibling_record(base.path(), "it.qursor.ide-dev", dead);
-		assert_eq!(sibling_core_notice(&base.path().join("it.qursor.ide"), "it.qursor.ide"), None);
+		sibling_record(base.path(), "it.qursor.locus-dev", dead);
+		assert_eq!(
+			sibling_core_notice(&base.path().join("it.qursor.locus"), "it.qursor.locus"),
+			None
+		);
 	}
 
 	/// What the fake core does with `core.suspendAll`.

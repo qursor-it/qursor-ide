@@ -15,7 +15,7 @@ import { type UpdatePhase, useUpdaterStore } from '@store/updaterStore';
 
 /** How often to look for a new release while the app is open.
  *
- *  factorai is meant to sit open for days beside running agents, so a
+ *  locus is meant to sit open for days beside running agents, so a
  *  launch-only check would rarely fire. One request for a static JSON. */
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 

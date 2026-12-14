@@ -1,13 +1,13 @@
 # The Windows installer
 
-factorai on Windows is **the Linux build, running inside a WSL 2 distribution
+locus on Windows is **the Linux build, running inside a WSL 2 distribution
 under WSLg** — see [ADR-0044](../../../specs/adr/0044-windows-is-wsl2-not-a-second-port.md).
 There is no `windows-msvc` target and no Windows bundle. What lives here is the
 bootstrapper that gets the Linux build into the user's own distribution.
 
 | file | what it is |
 | --- | --- |
-| `factorai.nsi` | the `.exe`. Checks the machine, picks the distribution, hands over. Built with `makensis` **on the Linux release runner** — no Windows runner is involved. |
+| `locus.nsi` | the `.exe`. Checks the machine, picks the distribution, hands over. Built with `makensis` **on the Linux release runner** — no Windows runner is involved. |
 | `setup-in-distro.sh` | everything that happens inside the distribution: the glibc floor, the two packages, the AppImage, the `.desktop` entry. |
 
 ## What it does, and what it deliberately does not
@@ -20,7 +20,7 @@ of which is this product.
 
 It **names the distribution before using it**. The default is taken, because
 that is where a WSL user's work lives, but a user with three of them must not
-discover afterwards where factorai went. `/DISTRO=Debian` overrides.
+discover afterwards where locus went. `/DISTRO=Debian` overrides.
 
 It **runs once**. The app updates itself from there through the AppImage
 updater (F14), so the installer is never the upgrade path and carries no
@@ -52,7 +52,7 @@ code still reaches the installer.
 blank.** The AppImage bundles its own `libwayland-client.so.0`, and WebKitGTK
 initialising EGL against it rather than the system one fails on WSLg's d3d12
 Mesa stack — `Could not create default EGL display: EGL_BAD_PARAMETER` — with
-the app running fine behind an empty window. `~/.local/bin/factorai` resolves
+the app running fine behind an empty window. `~/.local/bin/locus` resolves
 the system library through `ldconfig` at each start and preloads it by absolute
 path. It has to be absolute and it has to be resolved at run time: `AppRun` puts
 the bundle's lib directory on `LD_LIBRARY_PATH` before exec'ing, so a bare
@@ -91,8 +91,8 @@ repacking the AppImage in CI, invalidating the updater signature for nothing.
 sudo apt-get install -y nsis
 cd apps/desktop/installer
 makensis -DVERSION=0.1.0 \
-  -DAPPIMAGE_URL=https://github.com/Nightbr/factorai/releases/download/v0.1.0/factorai_0.1.0_amd64.AppImage \
-  factorai.nsi
+  -DAPPIMAGE_URL=https://github.com/qursor-it/locus/releases/download/v0.1.0/locus_0.1.0_amd64.AppImage \
+  locus.nsi
 ```
 
 ## Testing it

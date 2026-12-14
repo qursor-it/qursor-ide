@@ -1,8 +1,8 @@
-//! The IDE bridge: factorai presenting itself to the `claude` CLI as an editor
+//! The IDE bridge: locus presenting itself to the `claude` CLI as an editor
 //! (specs/05-features.md F20, ADR-0017).
 //!
 //! One server per session, because the port *is* the session identity — a
-//! request arriving on it needs no other attribution, and factorai runs many
+//! request arriving on it needs no other attribution, and locus runs many
 //! PTYs against one project so neither the client pid nor the workspace folder
 //! would distinguish them.
 //!

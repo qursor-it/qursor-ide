@@ -4,8 +4,8 @@ import { branchSubtitle, stateChip } from '@components/session/CheckoutMenu';
 
 function worktree(over: Partial<GitWorktree> = {}): GitWorktree {
 	return {
-		path: '/home/alice/code/worktrees/factorai-eng-3759-arrow-enforce',
-		name: 'factorai-eng-3759-arrow-enforce',
+		path: '/home/alice/code/worktrees/locus-eng-3759-arrow-enforce',
+		name: 'locus-eng-3759-arrow-enforce',
 		branch: 'feature/eng-3759-arrow-enforce',
 		head: 'b'.repeat(40),
 		isMain: false,

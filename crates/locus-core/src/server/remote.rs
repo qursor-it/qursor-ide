@@ -179,7 +179,7 @@ impl Shared {
 		}
 	}
 
-	/// A Qursor core running as a service on a saved server (ADR-0131): read
+	/// A Locus core running as a service on a saved server (ADR-0131): read
 	/// its `core.json` over SSH, forward a loopback port to it, and hand back
 	/// the endpoint a client connects to. Nothing listens beyond loopback on
 	/// either side, and the secret travels only inside SSH and this socket.

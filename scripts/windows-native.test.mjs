@@ -19,29 +19,29 @@ test('Windows native configuration creates only an NSIS bundle without updater a
 	assert.deepEqual(windowsConfigProblems(windowsConfig, appConfig), []);
 });
 
-test('native product metadata is branded while the app data identity stays compatible', () => {
-	assert.equal(appConfig.productName, 'qursor-ide');
-	assert.equal(appConfig.identifier, 'it.qursor.ide');
-	assert.ok(appConfig.app.windows.some((window) => window.title === 'Qursor IDE'));
+test('native product metadata is branded', () => {
+	assert.equal(appConfig.productName, 'Locus');
+	assert.equal(appConfig.identifier, 'it.qursor.locus');
+	assert.ok(appConfig.app.windows.some((window) => window.title === 'Locus'));
 
 	const renamed = structuredClone(appConfig);
-	renamed.productName = 'factorai';
-	renamed.identifier = 'dev.qursor-ide';
-	renamed.app.windows[0].title = 'factorai';
+	renamed.productName = 'other';
+	renamed.identifier = 'dev.other';
+	renamed.app.windows[0].title = 'other';
 	assert.deepEqual(windowsConfigProblems(windowsConfig, renamed), [
-		'Tauri productName must be "qursor-ide"',
-		'Tauri identifier must be "it.qursor.ide"',
-		'Tauri window title must be "Qursor IDE"',
+		'Tauri productName must be "Locus"',
+		'Tauri identifier must be "it.qursor.locus"',
+		'Tauri window title must be "Locus"',
 	]);
 });
 
 test('Windows overlay cannot replace the product name or stable release identity', () => {
 	const config = structuredClone(windowsConfig);
-	config.productName = 'factorai';
-	config.identifier = 'dev.qursor-ide';
+	config.productName = 'other';
+	config.identifier = 'dev.other';
 	assert.deepEqual(windowsConfigProblems(config, appConfig), [
-		'Windows productName override must be "qursor-ide"',
-		'Windows identifier override must be "it.qursor.ide"',
+		'Windows productName override must be "Locus"',
+		'Windows identifier override must be "it.qursor.locus"',
 	]);
 });
 
@@ -51,8 +51,8 @@ test('Windows native configuration fails closed if the updater feed or key is wr
 	config.plugins.updater.pubkey = 'REPLACE_WITH_QURSOR_UPDATER_PUBKEY';
 
 	assert.deepEqual(windowsConfigProblems(config, appConfig), [
-		'plugins.updater.endpoints must be exactly [https://github.com/qursor-it/qursor-ide/releases/latest/download/latest.json]',
-		'plugins.updater.pubkey must be the Qursor updater public key',
+		'plugins.updater.endpoints must be exactly [https://github.com/qursor-it/locus/releases/latest/download/latest.json]',
+		'plugins.updater.pubkey must be the updater public key',
 	]);
 	config.plugins.updater.pubkey = '';
 	assert.equal(windowsConfigProblems(config, appConfig).length, 2);
@@ -77,7 +77,7 @@ test('Windows native configuration fails closed if a non-NSIS target or updater 
 	]);
 });
 
-test('Windows installer keeps the hook that removes the pre-rename factorai install', () => {
+test('Windows installer keeps the hook that runs the migration', () => {
 	const config = structuredClone(windowsConfig);
 	delete config.bundle.windows;
 	assert.deepEqual(windowsConfigProblems(config, appConfig), [

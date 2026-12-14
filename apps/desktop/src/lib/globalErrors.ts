@@ -160,19 +160,19 @@ export function installGlobalErrorHandlers(hooks: GlobalErrorHooks): () => void 
 		const d = classify(err, hooks.isMounted());
 		if (d.kind === 'ignore') {
 			// Not silent — findable in DevTools — but never on screen.
-			console.debug(`[factorai] ignored ${label}: ${d.why}`);
+			console.debug(`[locus] ignored ${label}: ${d.why}`);
 			return;
 		}
 		// console.error first and unguarded: whatever else fails, the error itself
 		// reaches DevTools.
-		console.error(`[factorai] ${label}`, err);
+		console.error(`[locus] ${label}`, err);
 		if (reporting) return;
 		reporting = true;
 		try {
 			if (d.kind === 'boot-failure') hooks.onBootFailure(`[${label}] ${d.text}`);
 			else hooks.onRuntimeError(`[${label}] ${d.text}`);
 		} catch (reportErr) {
-			console.error('[factorai] error handler itself failed', reportErr);
+			console.error('[locus] error handler itself failed', reportErr);
 		} finally {
 			reporting = false;
 		}

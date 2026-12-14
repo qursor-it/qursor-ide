@@ -94,13 +94,6 @@ pub fn configured_endpoints(
 			if url.scheme() != "https" {
 				return Err(AppError::InvalidInput("Update feeds must use HTTPS.".into()));
 			}
-			if url.host_str() == Some("github.com")
-				&& url.path().to_ascii_lowercase().starts_with("/nightbr/factorai/")
-			{
-				return Err(AppError::InvalidInput(
-					"Configure this fork's own native Windows update feed.".into(),
-				));
-			}
 			Ok(url)
 		})
 		.collect()
@@ -112,13 +105,21 @@ mod windows_tests {
 	use serde_json::json;
 
 	#[test]
-	fn a_local_build_cannot_check_the_upstream_feed() {
+	fn a_build_without_a_feed_cannot_check() {
 		assert!(configured_endpoints(None).is_err());
 		assert!(configured_endpoints(Some(&json!({"pubkey": "", "endpoints": []}))).is_err());
-		assert!(configured_endpoints(Some(
-			&json!({"pubkey": "synthetic", "endpoints": ["https://github.com/Nightbr/factorai/releases/latest/download/latest.json"]})
-		))
-		.is_err());
+	}
+
+	#[test]
+	fn the_shipped_feed_is_accepted() {
+		let conf: serde_json::Value =
+			serde_json::from_str(include_str!("../../tauri.windows.conf.json")).expect("conf");
+		let endpoints =
+			configured_endpoints(Some(&conf["plugins"]["updater"])).expect("shipped feed");
+		assert_eq!(
+			endpoints[0].as_str(),
+			"https://github.com/qursor-it/locus/releases/latest/download/latest.json"
+		);
 	}
 
 	#[test]

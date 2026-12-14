@@ -1,5 +1,5 @@
 //! Claude's limits, from the JSON Claude Code pipes to its `statusLine`
-//! command. A factorai session gets a `statusLine` of ours (through
+//! command. A locus session gets a `statusLine` of ours (through
 //! `--settings`) that runs this binary as a helper: it drops the payload's
 //! `rate_limits` into a sink file for the poller, then runs the user's own
 //! `statusLine` command with the same stdin and prints what it printed — so the
@@ -21,7 +21,7 @@ use serde_json::{json, Map, Value};
 use super::child_guard::KillOnDrop;
 use crate::models::{UsageReading, UsageSource, UsageWindow};
 
-/// The argv[1] that turns the factorai binary into the status-line helper.
+/// The argv[1] that turns the locus binary into the status-line helper.
 pub const HELPER_FLAG: &str = "--usage-statusline";
 
 /// How long the user's own status-line command may take.
@@ -36,7 +36,7 @@ pub struct UserStatusLine {
 }
 
 /// The helper's whole job when the binary was started as
-/// `factorai --usage-statusline <sink dir> [<profile config dir>]`: read stdin,
+/// `locus --usage-statusline <sink dir> [<profile config dir>]`: read stdin,
 /// run, print. Returns whether `args` (argv without argv[0]) was a helper
 /// invocation; if it was, the caller exits without starting the app. The
 /// two-argument form (sessions started by an older build) still works.
@@ -64,9 +64,9 @@ pub fn helper_main(mut args: impl Iterator<Item = OsString>) -> bool {
 /// the user's `statusLine` with the same `stdin` and return what it printed
 /// (empty when there is none or it failed).
 ///
-/// The sink names `profile_dir` — the profile's config directory as factorai
+/// The sink names `profile_dir` — the profile's config directory as locus
 /// stores it, passed on the command line — so the poller matches it exactly
-/// even when factorai and the session see different `CLAUDE_CONFIG_DIR`s.
+/// even when locus and the session see different `CLAUDE_CONFIG_DIR`s.
 /// Without one (the two-argument form) it names the directory the session
 /// reads, `env_config_dir` or `~/.claude`, which is also where the user's own
 /// settings are looked up.
@@ -208,7 +208,7 @@ pub enum StatusShell {
 /// run its status line in: Git Bash on Windows when Claude Code would find it,
 /// else PowerShell; `sh` elsewhere.
 ///
-/// Judged against the session's environment, not factorai's: a
+/// Judged against the session's environment, not locus's: a
 /// `CLAUDE_CODE_GIT_BASH_PATH` in the settings' `env` (which Claude Code
 /// applies to itself) wins over the process variable, and `path` is the `PATH`
 /// the session is given (`shell_path::child_path()`).
@@ -242,7 +242,7 @@ fn settings_git_bash_path(config_dir: &Path, project: &Path) -> Option<String> {
 	})
 }
 
-/// The `statusLine` value of the `--settings` JSON for a factorai Claude session: the user's own
+/// The `statusLine` value of the `--settings` JSON for a locus Claude session: the user's own
 /// `statusLine` object with every field kept but `command`, which runs the
 /// helper (and the helper runs theirs), written for `shell`. `config_dir` is
 /// the profile's config directory, which the helper writes into each sink file
@@ -517,7 +517,7 @@ mod tests {
 		assert_eq!(std::fs::read_dir(&sink).unwrap().count(), 1);
 	}
 
-	/// factorai's own view of the profile's directory names the reading, even
+	/// locus's own view of the profile's directory names the reading, even
 	/// when the session reads another one (an inherited `CLAUDE_CONFIG_DIR`);
 	/// the user's settings still come from the directory the session reads.
 	#[test]
@@ -896,7 +896,7 @@ mod tests {
 		let config = tmp.path().join("config");
 		write_settings(
 			&config,
-			json!({"type": "command", "command": format!("factorai {HELPER_FLAG} x")}),
+			json!({"type": "command", "command": format!("locus {HELPER_FLAG} x")}),
 		);
 		assert!(user_statusline(&config, &tmp.path().join("work")).is_none());
 	}
@@ -931,8 +931,8 @@ mod tests {
 
 	#[test]
 	fn settings_arg_is_valid_json_with_quoted_paths() {
-		let exe = Path::new(r"C:\Users\Fyruz DEV\factorai\factorai.exe");
-		let sink = Path::new(r"C:\Users\Fyruz DEV\AppData\Roaming\factorai\usage\statusline");
+		let exe = Path::new(r"C:\Users\Fyruz DEV\locus\locus.exe");
+		let sink = Path::new(r"C:\Users\Fyruz DEV\AppData\Roaming\locus\usage\statusline");
 		let config = Path::new(r"C:\Users\Fyruz DEV\.claude-work");
 		let command = |shell| {
 			let line = settings_arg(exe, sink, config, None, shell);
@@ -942,8 +942,8 @@ mod tests {
 		};
 		#[cfg(windows)]
 		let (exe_text, sink_text, config_text) = (
-			"C:/Users/Fyruz DEV/factorai/factorai.exe",
-			"C:/Users/Fyruz DEV/AppData/Roaming/factorai/usage/statusline",
+			"C:/Users/Fyruz DEV/locus/locus.exe",
+			"C:/Users/Fyruz DEV/AppData/Roaming/locus/usage/statusline",
 			"C:/Users/Fyruz DEV/.claude-work",
 		);
 		#[cfg(unix)]
@@ -964,7 +964,7 @@ mod tests {
 		let user =
 			json!({"type": "command", "command": "mine", "padding": 1, "refreshInterval": 5});
 		let line = settings_arg(
-			Path::new("/opt/factorai"),
+			Path::new("/opt/locus"),
 			Path::new("/data/sink"),
 			Path::new("/home/me/.claude"),
 			Some(&user),

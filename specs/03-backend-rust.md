@@ -67,7 +67,7 @@ the NSIS pre-install hook (`windows/hooks.nsh`) stops a `locus-core.exe` still
 running from this install's own path before it overwrites the binary; a core of
 another install is left alone.
 
-The dev build (`it.qursor.ide-dev`) and the installed app (`it.qursor.ide`) have
+The dev build (`it.qursor.locus-dev`) and the installed app (`it.qursor.locus`) have
 sibling data folders and a core each, and both read the same `~/.claude`, so both
 can resume one session. The renderer asks `sibling_core_notice` on boot: if the
 other identifier's `core/core.json` names a live pid, it shows one toast, "Another
@@ -1920,7 +1920,7 @@ and there were four more fields. What is there now, after PERF-02
   outside the single-writer discipline.
 
 Constructed in `setup()` after `app.path().app_data_dir()` resolves — which is
-derived from `identifier`, so a dev build lands in `it.qursor.ide-dev` rather
+derived from `identifier`, so a dev build lands in `it.qursor.locus-dev` rather
 than beside the installed release (ADR-0024). The indexer kicks off its first
 scan from `setup()` on a **named `std::thread`**, not `tokio::spawn`: it is a
 long synchronous walk, and the runner and the watcher are started the same way

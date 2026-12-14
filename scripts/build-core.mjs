@@ -44,4 +44,7 @@ if (!process.argv.includes('--bundle')) {
 		resolve(ROOT, process.env.CARGO_TARGET_DIR ?? 'target', triple, 'release', `locus-core${exe}`),
 		resolve(out, `locus-core-${triple}${exe}`),
 	);
+	// migrate-to-locus: the Windows installer carries the migrator (ADR-0156 §4).
+	if (windows)
+		execFileSync('node', [resolve(ROOT, 'tools/migrate-to-locus/build.mjs')], { stdio: 'inherit' });
 }

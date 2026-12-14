@@ -22,7 +22,7 @@ use std::path::PathBuf;
 /// decide whether a spawn needs `CLAUDE_CONFIG_DIR` set at all.
 ///
 /// **`CLAUDE_CONFIG_DIR` first, because it is the CLI's own variable.** If it is
-/// exported in the environment factorai was launched from, that *is* this
+/// exported in the environment locus was launched from, that *is* this
 /// machine's config directory, and reading `~/.claude` instead would have us
 /// index one store while every session used another. `CLAUDE_HOME` stays honoured
 /// after it — see specs/07-open-questions.md Q3, which this refines.

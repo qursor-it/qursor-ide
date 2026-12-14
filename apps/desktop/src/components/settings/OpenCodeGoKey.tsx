@@ -122,7 +122,7 @@ export function OpenCodeGoKey() {
 					<DialogHeader>
 						<DialogTitle>Remove OpenCode Go API key?</DialogTitle>
 						<DialogDescription>
-							The key will be removed from Qursor’s encrypted vault.
+							The key will be removed from Locus’s encrypted vault.
 						</DialogDescription>
 					</DialogHeader>
 					<DialogFooter>

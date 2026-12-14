@@ -122,7 +122,7 @@ agent it started.
 
 ### Windows
 
-1. Download `qursor-ide_<version>_x64-setup.exe` from the
+1. Download `Locus_<version>_x64-setup.exe` from the
    [latest release](https://github.com/qursor-it/qursor-ide/releases/latest).
 2. Run it. The installer fetches WebView2 if your system lacks it.
 3. Install and sign in to [Claude Code](https://claude.com/claude-code) or

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Send keyboard input to the factorai window.
+# Send keyboard input to the locus window.
 #
 # Usage:  scripts/qa/key.sh KEY [KEY...]
 #
@@ -27,7 +27,7 @@ xdotool windowactivate --sync "$DEC"
 WANT_PID=$(xdotool getwindowpid "$WID")
 GOT_PID=$(xdotool getactivewindow getwindowpid)
 if [[ "$WANT_PID" != "$GOT_PID" ]]; then
-	echo "[qa] refusing to send keys: focused window belongs to pid $GOT_PID, factorai is $WANT_PID" >&2
+	echo "[qa] refusing to send keys: focused window belongs to pid $GOT_PID, locus is $WANT_PID" >&2
 	exit 1
 fi
 

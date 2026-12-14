@@ -168,10 +168,7 @@ mod tests {
 			("github.com:o/r.git", Some("github.com/o/r")),
 			("ssh://git@github.com/o/r.git", Some("github.com/o/r")),
 			("ssh://git@ghe.corp.example:2222/o/r", Some("ghe.corp.example/o/r")),
-			(
-				"https://github.com/qursor-it/qursor-ide.git",
-				Some("github.com/qursor-it/qursor-ide"),
-			),
+			("https://github.com/qursor-it/locus.git", Some("github.com/qursor-it/locus")),
 			("https://github.com/o/r", Some("github.com/o/r")),
 			("https://github.com/o/r/", Some("github.com/o/r")),
 			("https://github.com/o/r.git/", Some("github.com/o/r")),
@@ -236,9 +233,9 @@ mod tests {
 		repo.remote("upstream", "https://github.com/example/locus.git").unwrap();
 		assert_eq!(resolve(&path), Err(Unresolved::NoOrigin(vec![])));
 
-		repo.remote("origin", "https://github.com/qursor-it/qursor-ide.git").unwrap();
+		repo.remote("origin", "https://github.com/qursor-it/locus.git").unwrap();
 		let resolved = resolve(&path).unwrap();
-		assert_eq!(resolved.repo.slug, "github.com/qursor-it/qursor-ide");
+		assert_eq!(resolved.repo.slug, "github.com/qursor-it/locus");
 		assert_eq!(resolved.repo.remote, "origin");
 	}
 
@@ -255,9 +252,9 @@ mod tests {
 	fn upstream_is_skipped_when_another_github_remote_exists() {
 		let (_dir, repo, path) = init();
 		repo.remote("upstream", "https://github.com/example/locus.git").unwrap();
-		repo.remote("mine", "https://github.com/me/factorai.git").unwrap();
+		repo.remote("mine", "https://github.com/me/locus.git").unwrap();
 		let resolved = resolve(&path).unwrap();
-		assert_eq!(resolved.repo.slug, "github.com/me/factorai");
+		assert_eq!(resolved.repo.slug, "github.com/me/locus");
 		assert_eq!(resolved.repo.remote, "mine");
 	}
 

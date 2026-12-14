@@ -283,7 +283,7 @@ function RootLayout() {
 					return;
 				}
 				// **The two ways a shell dies, answered differently** (F23). One it
-				// ended itself loses its chip; one factorai killed — the quit, in
+				// ended itself loses its chip; one locus killed — the quit, in
 				// practice — keeps it, dead, holding its cwd. Rust decides which,
 				// because on the quit path this renderer may not outlive the event.
 				const shells = useShellStore.getState();

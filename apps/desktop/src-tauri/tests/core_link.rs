@@ -2,7 +2,7 @@
 //! (docs/superpowers/specs/2026-11-26-local-core-design.md §1).
 //!
 //! Runs the real binary: `cargo test --workspace` builds it beside this test;
-//! `cargo test -p qursor-ide --test core_link` alone needs
+//! `cargo test -p locus --test core_link` alone needs
 //! `cargo build -p locus-core` first.
 
 use std::path::{Path, PathBuf};

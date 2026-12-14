@@ -523,7 +523,7 @@ test.describe('servers', () => {
 		await installMockBridge(page, { serverBook: book });
 		await page.goto('/');
 		await page.getByTestId('mode-servers').click();
-		await expect(page.getByText('Not connected since Qursor was restarted.')).toBeVisible();
+		await expect(page.getByText('Not connected since Locus was restarted.')).toBeVisible();
 		const opens = () =>
 			page.evaluate(
 				() =>
@@ -656,7 +656,7 @@ test.describe('servers', () => {
 		await installMockBridge(page, { serverBook: hostBook, liveTerminals: [shell] });
 		await page.goto('/');
 		await page.getByTestId('mode-servers').click();
-		await expect(page.getByText('Not connected since Qursor was restarted.')).toBeVisible();
+		await expect(page.getByText('Not connected since Locus was restarted.')).toBeVisible();
 		// Closing does not log in to end it: that is the human's act (F45).
 		await page.getByRole('button', { name: 'Close web01' }).click();
 		await expect(page.getByTestId('server-tab')).toHaveCount(0);

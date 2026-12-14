@@ -1,6 +1,6 @@
 //! Claude Code's transcript store: `~/.claude/projects/<encoded-path>/*.jsonl`.
 //!
-//! The path encoding used to *be* a project's identity in factorai. It isn't
+//! The path encoding used to *be* a project's identity in locus. It isn't
 //! any more — a project is a folder you added, keyed by a uuid — and the
 //! encoding is what it always actually was: how one agent names its own
 //! directories. Everything that needs to turn a folder into a transcript

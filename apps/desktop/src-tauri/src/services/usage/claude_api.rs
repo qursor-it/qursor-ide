@@ -1,7 +1,7 @@
 //! Claude limits from Anthropic's usage endpoint (unofficial, opt-in).
 //!
 //! `GET /api/oauth/usage` with the profile's own OAuth access token, read from
-//! `<config dir>/.credentials.json`. factorai never writes that file and never
+//! `<config dir>/.credentials.json`. locus never writes that file and never
 //! refreshes the token: an expired one is reported and the profile skipped until
 //! Claude Code itself renews it. The token appears in no log line, error string
 //! or `Debug` output.
@@ -25,7 +25,7 @@ const MAX_INTERVAL_S: u64 = 3600;
 #[derive(PartialEq, Eq)]
 pub enum TokenState {
 	Ok(String),
-	/// `expiresAt` has passed. Never refreshed by factorai.
+	/// `expiresAt` has passed. Never refreshed by locus.
 	Expired,
 	/// No file, unreadable, or no access token in it.
 	Missing,

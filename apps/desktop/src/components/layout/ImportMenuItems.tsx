@@ -7,7 +7,7 @@ import { useAddProjectStore } from '@store/addProjectStore';
 /**
  * One import item per agent, for any menu that offers the import door (F1 §
  * "Import"): the sidebar's header menu and the first-run hero's. Every agent
- * factorai knows is listed whether or not it is installed — a door that
+ * locus knows is listed whether or not it is installed — a door that
  * appears when a probe answers moves the menu under the cursor. One that is
  * not installed says so but stays enabled: the dialog reads the agent's store
  * on disk, not its binary, and history outlives an uninstall or a CLI that is

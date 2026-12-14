@@ -8,9 +8,14 @@
 
 	"workspaces": {
 		".": {
-			// migrate-to-locus: the renderer imports this across workspaces, which
-			// knip does not follow; it goes with the folder (ADR-0156 §3).
-			"entry": ["package.json", "tools/migrate-to-locus/web/index.ts"]
+			// migrate-to-locus: the renderer imports web/ across workspaces, which knip
+			// does not follow; build.mjs is run by scripts/build-core.mjs, by path. They go
+			// with the folder (ADR-0156 §3).
+			"entry": [
+				"package.json",
+				"tools/migrate-to-locus/web/index.ts",
+				"tools/migrate-to-locus/build.mjs"
+			]
 		},
 		"apps/desktop": {
 			// Colocated tests are **entry points, not ignored**. This is the

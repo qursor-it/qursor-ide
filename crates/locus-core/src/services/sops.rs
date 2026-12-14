@@ -13,7 +13,7 @@
 //!
 //! Nothing here reads a key, caches one, or prompts for a passphrase. Key
 //! material is the user's: `SOPS_AGE_KEY_FILE`, the GPG agent and the cloud
-//! credentials are whatever the child process inherits, and factorai never
+//! credentials are whatever the child process inherits, and locus never
 //! looks at any of it.
 
 use std::ffi::OsString;

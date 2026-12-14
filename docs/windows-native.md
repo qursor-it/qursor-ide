@@ -4,7 +4,7 @@ This fork adds an x86_64 Windows desktop build of Qursor IDE. It runs directly o
 
 ## Install the desktop app
 
-Run the generated `qursor-ide_0.57.1_x64-setup.exe` and follow the setup wizard. The installed application runs directly on Windows with WebView2. The installer can download WebView2 when needed. Install the native Claude Code or Codex CLI separately to start agent sessions; Git is needed for command-line worktree operations, and SOPS is optional for encrypted files.
+Run the generated `Locus_0.57.1_x64-setup.exe` and follow the setup wizard. The installed application runs directly on Windows with WebView2. The installer can download WebView2 when needed. Install the native Claude Code or Codex CLI separately to start agent sessions; Git is needed for command-line worktree operations, and SOPS is optional for encrypted files.
 
 ## Build requirements
 
@@ -25,7 +25,7 @@ pnpm install
 pnpm dev:windows
 ```
 
-`dev:windows` combines the Windows configuration with the existing development configuration, so the development app keeps its separate `it.qursor.ide-dev` identifier. The release identifier is `it.qursor.ide`; data from `dev.factorai` builds is not migrated (ADR-0088).
+`dev:windows` combines the Windows configuration with the existing development configuration, so the development app keeps its separate `it.qursor.locus-dev` identifier. The release identifier is `it.qursor.locus`; data from `dev.factorai` builds is not migrated (ADR-0088).
 
 Build the NSIS setup executable with:
 
@@ -34,13 +34,13 @@ $env:CARGO_BUILD_JOBS = '2'
 pnpm build:windows
 ```
 
-The output is under the workspace `target\release\bundle\nsis` directory. The product and executable use the `qursor-ide` name, and version 0.58.0 produces `qursor-ide_0.58.0_x64-setup.exe`. The application identifier is `it.qursor.ide`, which sets the data location; data from `dev.factorai` builds is not migrated (ADR-0088). The Windows configuration selects NSIS and points the updater at this fork's own signed feed (see below); it never polls the upstream project. Local builds do not produce updater artifacts, so a local build is updated by installing a newer setup executable.
+The output is under the workspace `target\release\bundle\nsis` directory. The product and executable use the `locus` name, and version 0.58.0 produces `Locus_0.58.0_x64-setup.exe`. The application identifier is `it.qursor.locus`, which sets the data location; data from `dev.factorai` builds is not migrated (ADR-0088). The Windows configuration selects NSIS and points the updater at this fork's own signed feed (see below); it never polls the upstream project. Local builds do not produce updater artifacts, so a local build is updated by installing a newer setup executable.
 
 Run `pnpm windows:check` to verify the native bundle defaults before packaging.
 
 ## Fork updater and releases
 
-Installed Windows builds poll `https://github.com/qursor-it/qursor-ide/releases/latest/download/latest.json` (`tauri.windows.conf.json`, ADR-0087). Pushing a `v*` tag runs `.github/workflows/windows-release.yml`, which checks the tag equals `v` + the `tauri.conf.json` version, builds the signed NSIS installer with `tauri.windows.release.conf.json` (the only place `createUpdaterArtifacts` is on) and publishes it with `latest.json` to this repository's releases.
+Installed Windows builds poll `https://github.com/qursor-it/locus/releases/latest/download/latest.json` (`tauri.windows.conf.json`, ADR-0087). Pushing a `v*` tag runs `.github/workflows/windows-release.yml`, which checks the tag equals `v` + the `tauri.conf.json` version, builds the signed NSIS installer with `tauri.windows.release.conf.json` (the only place `createUpdaterArtifacts` is on) and publishes it with `latest.json` to this repository's releases.
 
 One-time setup:
 

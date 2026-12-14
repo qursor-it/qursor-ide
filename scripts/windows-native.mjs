@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WINDOWS_CONFIG = resolve(ROOT, 'apps/desktop/src-tauri/tauri.windows.conf.json');
-const FORK_FEED = 'https://github.com/qursor-it/qursor-ide/releases/latest/download/latest.json';
+const FORK_FEED = 'https://github.com/qursor-it/locus/releases/latest/download/latest.json';
 const PUBKEY_PLACEHOLDER = 'REPLACE_WITH_QURSOR_UPDATER_PUBKEY';
 const APP_CONFIG = resolve(ROOT, 'apps/desktop/src-tauri/tauri.conf.json');
 
-/** Validate the Windows bundle defaults from ADR-0074 and product identity from ADR-0075 and ADR-0088. */
+/** Validate the Windows bundle defaults from ADR-0074 and product identity from ADR-0156. */
 export function windowsConfigProblems(config, appConfig) {
 	const problems = [];
 	const bundle = config?.bundle;
@@ -33,7 +33,7 @@ export function windowsConfigProblems(config, appConfig) {
 		updater.pubkey.trim() === '' ||
 		updater.pubkey === PUBKEY_PLACEHOLDER
 	) {
-		problems.push('plugins.updater.pubkey must be the Qursor updater public key');
+		problems.push('plugins.updater.pubkey must be the updater public key');
 	}
 	const appEndpoints = appConfig?.plugins?.updater?.endpoints;
 	if (!Array.isArray(appEndpoints) || appEndpoints.length !== 0) {
@@ -41,23 +41,23 @@ export function windowsConfigProblems(config, appConfig) {
 		problems.push('tauri.conf.json plugins.updater.endpoints must be an empty array');
 	}
 	if (bundle?.windows?.nsis?.installerHooks !== './windows/hooks.nsh') {
-		// The hook removes the pre-rename factorai install (ADR-0085).
+		// The hook runs the one-time migration from the earlier install (ADR-0156).
 		problems.push('bundle.windows.nsis.installerHooks must be "./windows/hooks.nsh"');
 	}
-	if (config?.productName !== undefined && config.productName !== 'qursor-ide') {
-		problems.push('Windows productName override must be "qursor-ide"');
+	if (config?.productName !== undefined && config.productName !== 'Locus') {
+		problems.push('Windows productName override must be "Locus"');
 	}
-	if (config?.identifier !== undefined && config.identifier !== 'it.qursor.ide') {
-		problems.push('Windows identifier override must be "it.qursor.ide"');
+	if (config?.identifier !== undefined && config.identifier !== 'it.qursor.locus') {
+		problems.push('Windows identifier override must be "it.qursor.locus"');
 	}
-	if (appConfig?.productName !== 'qursor-ide') {
-		problems.push('Tauri productName must be "qursor-ide"');
+	if (appConfig?.productName !== 'Locus') {
+		problems.push('Tauri productName must be "Locus"');
 	}
-	if (appConfig?.identifier !== 'it.qursor.ide') {
-		problems.push('Tauri identifier must be "it.qursor.ide"');
+	if (appConfig?.identifier !== 'it.qursor.locus') {
+		problems.push('Tauri identifier must be "it.qursor.locus"');
 	}
-	if (!appConfig?.app?.windows?.some((window) => window.title === 'Qursor IDE')) {
-		problems.push('Tauri window title must be "Qursor IDE"');
+	if (!appConfig?.app?.windows?.some((window) => window.title === 'Locus')) {
+		problems.push('Tauri window title must be "Locus"');
 	}
 
 	return problems;
@@ -72,7 +72,7 @@ export async function checkWindowsConfig(configPath = WINDOWS_CONFIG, appConfigP
 	if (problems.length > 0) {
 		throw new Error(`Invalid Windows native configuration:\n- ${problems.join('\n- ')}`);
 	}
-	return 'Qursor IDE Windows native NSIS defaults are valid.';
+	return 'Locus Windows native NSIS defaults are valid.';
 }
 
 const invokedFile = process.argv[1] ? resolve(process.argv[1]) : null;

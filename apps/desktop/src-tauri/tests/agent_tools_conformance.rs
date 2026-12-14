@@ -1,4 +1,4 @@
-//! Does a real `claude` actually call factorai's tools? (F22 slice 3, ADR-0029.)
+//! Does a real `claude` actually call locus's tools? (F22 slice 3, ADR-0029.)
 //!
 //! **This test exists because its absence shipped a broken feature.** Slice 3
 //! was first built on the IDE bridge and verified by driving that bridge's
@@ -162,15 +162,15 @@ fn a_real_claude_can_schedule_a_routine() {
 
 #[test]
 #[ignore = "runs the real claude binary and costs a model turn"]
-fn the_word_factorai_is_not_needed_to_find_the_tool() {
+fn the_word_locus_is_not_needed_to_find_the_tool() {
 	// **The failure this is written from** (2026-08-30, from a real transcript).
 	// Asked in exactly these terms, a session went to Claude Code's built-in
 	// `schedule` skill — cloud agents, advertised with the same words the user
 	// used — interviewed the human for a turn, and died on an HTTP 403 because
 	// the vault was a private repository the cloud could not read. It only
-	// reached `mcp__locus__createRoutine` after the human typed "on factorai".
+	// reached `mcp__locus__createRoutine` after the human typed "on locus".
 	//
-	// Nothing had told that session it was running inside factorai. Two things
+	// Nothing had told that session it was running inside locus. Two things
 	// fix it and both are asserted by unit tests: `anthropic/alwaysLoad` keeps
 	// `createRoutine` out of the deferred set, and the server's `initialize`
 	// instructions say where the session is. This is the end-to-end proof that
@@ -192,7 +192,7 @@ fn the_word_factorai_is_not_needed_to_find_the_tool() {
 	assert_eq!(
 		rows.len(),
 		1,
-		"the model did not reach for factorai's own tool without being told to. \
+		"the model did not reach for locus's own tool without being told to. \
 		 stdout was:\n{stdout}"
 	);
 	assert_eq!(rows[0].created_by_session_id.as_deref(), Some(session));

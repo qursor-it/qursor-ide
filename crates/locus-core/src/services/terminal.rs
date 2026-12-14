@@ -73,7 +73,7 @@ pub type ServerLabelCb = Arc<dyn Fn(&str) -> String + Send + Sync>;
 
 /// What a PTY *is*, which is not the same question as what it is doing.
 ///
-/// Everything in factorai was a Claude session until F23, and several passes over
+/// Everything in locus was a Claude session until F23, and several passes over
 /// the handle map still mean "session" when they say "terminal": the new-session
 /// reuse rule, the set of ids the indexer must not reap, the `OSC 0` status
 /// parse, the bridge resync. A shell is none of them.
@@ -120,7 +120,7 @@ pub enum TerminalStatus {
 	WaitingInput,
 	/// The process is gone.
 	Stopped,
-	/// The PTY is live and its agent has said nothing factorai can read (F30,
+	/// The PTY is live and its agent has said nothing locus can read (F30,
 	/// ADR-0060): a Codex session before its first title, or any agent with no
 	/// status source. A fourth status and **not a default** — `Working` stays
 	/// the launch state for Claude because its title answers within 300ms; this
@@ -132,7 +132,7 @@ pub enum TerminalStatus {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnOpts {
-	/// The session this PTY runs. factorai always names the session — for an
+	/// The session this PTY runs. locus always names the session — for an
 	/// existing one that is Claude's id, for a new one an id we minted (see
 	/// `next_session_id` and ADR-0008). Whether it becomes `--resume` or
 	/// `--session-id` is decided by `session_flag`, not by the caller.
@@ -351,7 +351,7 @@ impl IdeSlot {
 }
 
 /// `session:adopted` (F30, ADR-0062): a session that started under an id
-/// factorai minted has been named by its agent. Emitted once per PTY for
+/// locus minted has been named by its agent. Emitted once per PTY for
 /// Codex and OpenCode, when the agent's id appears on disk, and for Claude on
 /// each hook under a new id (`/clear`); `provisional` is the id it had until
 /// now. The renderer re-keys the route, the tab, the pool and the store in one go.
@@ -362,7 +362,7 @@ pub struct SessionAdoptedEvent {
 	pub provisional: String,
 	pub adopted: String,
 	pub project_id: String,
-	/// The agent named a session factorai started under an id it minted
+	/// The agent named a session locus started under an id it minted
 	/// (Codex, OpenCode): the same conversation under its real id. `false` for
 	/// a Claude `/clear`, which moves to a new conversation. Core-only.
 	#[serde(skip)]
@@ -374,7 +374,7 @@ pub struct SessionAdoptedEvent {
 pub struct TerminalExitEvent {
 	pub id: TerminalId,
 	pub code: Option<i32>,
-	/// True when **factorai** killed this process — the quit, a session close,
+	/// True when **locus** killed this process — the quit, a session close,
 	/// a restart — rather than it ending on its own.
 	///
 	/// It exists because F23 answers the two cases differently: a shell you
@@ -576,7 +576,7 @@ pub struct WorktreeStore {
 }
 
 /// Owns the Windows process tree for one ConPTY. The kill-on-close limit is a
-/// final backstop if factorai exits before its normal shutdown path can run.
+/// final backstop if locus exits before its normal shutdown path can run.
 #[cfg(windows)]
 struct WinProcessJob {
 	handle: OwnedHandle,
@@ -953,7 +953,7 @@ struct TerminalHandle {
 	/// This session's agent tool server (F22 slice 3, ADR-0029), held for the
 	/// same reason and with the same lifetime: dropping the handle stops the
 	/// listener. `None` when it could not bind — the session then runs without
-	/// factorai's own tools rather than not at all.
+	/// locus's own tools rather than not at all.
 	///
 	/// Never read after the spawn that created it. Its port and token left in
 	/// the child's argv, and its `Drop` is the teardown.
@@ -1340,7 +1340,7 @@ impl TerminalManager {
 		self
 	}
 
-	/// Whether a Claude session gets factorai's status line, per spawn
+	/// Whether a Claude session gets locus's status line, per spawn
 	/// (`SettingKey::UsageStatusLine`). Wired to the `settings` table in `lib.rs`.
 	pub fn with_usage_statusline_enabled(
 		mut self,
@@ -2440,7 +2440,7 @@ impl TerminalManager {
 		let mut v = vec![bin.to_string_lossy().to_string()];
 		if agent.id == agents::OPENCODE {
 			if !opencode::supports_version(opencode_version(&bin).as_deref()) {
-				return Err(AppError::InvalidInput("Qursor requires OpenCode 1.x".into()));
+				return Err(AppError::InvalidInput("Locus requires OpenCode 1.x".into()));
 			}
 			let resume = opencode::is_session_id(session_id).then_some(session_id);
 			v.extend(opencode::argv(resume, initial_prompt));
@@ -2448,7 +2448,7 @@ impl TerminalManager {
 		}
 		// **Codex takes no id for a new thread** (ADR-0062): it mints one, and
 		// the id is adopted from the title. An id with a rollout is a resume.
-		// factorai's tools ride in as `-c mcp_servers.locus.*` (F30 § "Spawn").
+		// locus's tools ride in as `-c mcp_servers.locus.*` (F30 § "Spawn").
 		if agent.id == agents::CODEX {
 			// A rollout under the store means Codex knows this id: resume it.
 			let resume = codex::transcript_path(claude_dir, session_id).map(|_| session_id);
@@ -2458,7 +2458,7 @@ impl TerminalManager {
 			v.extend(codex::argv(resume, tools.as_ref(), initial_prompt));
 			return Ok(v);
 		}
-		// **factorai's own tools, registered by name** (ADR-0029). Inline JSON
+		// **locus's own tools, registered by name** (ADR-0029). Inline JSON
 		// rather than a file, because the config dies with the session and a file
 		// would have to survive a `SIGKILL` to be cleaned up.
 		//
@@ -2470,7 +2470,7 @@ impl TerminalManager {
 			v.push(tools.mcp_config_arg());
 		}
 		// **Claude's limits ride on the status line** (usage monitor): ours runs
-		// the factorai binary as a helper that forwards `rate_limits` and then
+		// the locus binary as a helper that forwards `rate_limits` and then
 		// runs the user's own `statusLine`, whose other fields are kept here.
 		let statusline_on = self.usage_statusline_enabled.as_ref().is_none_or(|cb| cb());
 		let mut settings = serde_json::Map::new();
@@ -2638,11 +2638,11 @@ impl TerminalManager {
 
 		// **Started before argv, because its port goes into argv.** A failure is
 		// logged and dropped, the same rule the bridge follows: a session without
-		// factorai's own tools is every session before this landed, whereas
+		// locus's own tools is every session before this landed, whereas
 		// refusing to spawn `claude` because a socket would not bind trades the
 		// whole feature for one of its conveniences.
 		// Shells get neither this nor the IDE bridge below: both exist to let an
-		// *agent* reach back into factorai, and a shell has no model in it to
+		// *agent* reach back into locus, and a shell has no model in it to
 		// hand a tool to. Standing them up anyway would put two more listeners
 		// and two more lockfiles behind every `ls`.
 		let hook_target = Arc::new(OnceLock::new());
@@ -2678,7 +2678,7 @@ impl TerminalManager {
 				agent_tools.as_ref(),
 			)?,
 			// A shell's argv is its `$SHELL` and is always passed in; an agent
-			// without a session id cannot exist, since factorai mints one before
+			// without a session id cannot exist, since locus mints one before
 			// any process (ADR-0008).
 			(None, None) => {
 				return Err(AppError::InvalidInput(
@@ -2724,7 +2724,7 @@ impl TerminalManager {
 		// `CLAUDE_CONFIG_DIR` is the CLI's own isolation boundary: credentials,
 		// `settings.json`, `projects/`, `ide/`, hooks and MCP config all come from
 		// under it. So switching profile is this one variable on one child, and no
-		// token ever passes through factorai.
+		// token ever passes through locus.
 		//
 		// **Setting it to the ambient directory is not the same as leaving it
 		// unset**, which is why this is a branch and not one line. With the
@@ -2738,7 +2738,7 @@ impl TerminalManager {
 		// So the default profile is spelled **no variable at all**, and
 		// `env_remove` rather than "don't call `env`": what we inherited is not
 		// necessarily empty, and a `CLAUDE_CONFIG_DIR` leaking in from whatever
-		// launched factorai would silently hand this session a foreign identity.
+		// launched locus would silently hand this session a foreign identity.
 		//
 		// **The shell in the footer follows the same rule**, which is a deliberate
 		// departure from the `CLAUDE_CODE_SSE_PORT` treatment directly below. That
@@ -2846,7 +2846,7 @@ impl TerminalManager {
 			}
 		}
 
-		// **Withheld means absent, not inherited.** factorai itself may be
+		// **Withheld means absent, not inherited.** locus itself may be
 		// running inside a Claude session — a developer's, a routine's — whose
 		// `CLAUDE_CODE_SSE_PORT` is in our environment; a shell or a Codex
 		// child must not pick that bridge up by accident any more than by design.
@@ -5031,7 +5031,7 @@ mod tests {
 	/// `$HOME/.claude.json` and asks the user to log in again.
 	///
 	/// A leaked value is removed rather than left, so the answer does not depend
-	/// on what launched factorai. That is asserted by seeding the parent's own
+	/// on what launched locus. That is asserted by seeding the parent's own
 	/// environment with a value the child must not see.
 	#[cfg(unix)]
 	#[test]
@@ -6563,7 +6563,7 @@ mod tests {
 	fn the_agent_tool_server_is_registered_by_name_in_argv() {
 		// **The whole point of the flag** (ADR-0029): the CLI hardcodes the IDE
 		// bridge's server key to `ide` and shows the model two of its tools, so
-		// factorai's own tools have to arrive under a name of their own. If this
+		// locus's own tools have to arrive under a name of their own. If this
 		// argument stops being passed, every tool in `agent_tools` becomes
 		// invisible to the agent while every unit test in it still passes.
 		let tmp = tempfile::TempDir::new().unwrap();
@@ -7271,7 +7271,7 @@ mod windows_tests {
 	fn powershell_runs_in_conpty_and_streams_output() {
 		let _spawn = crate::test_support::spawn_lock();
 		let temp = tempfile::Builder::new()
-			.prefix("factorai ConPTY ü ")
+			.prefix("locus ConPTY ü ")
 			.tempdir()
 			.expect("temporary directory");
 		let (manager, data) = make_manager(temp.path());

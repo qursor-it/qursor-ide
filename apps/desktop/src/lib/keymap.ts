@@ -150,7 +150,7 @@ export const SHORTCUT_SPECS: readonly ShortcutSpec[] = [
 	},
 	{
 		action: 'quit',
-		label: 'Quit Qursor IDE',
+		label: 'Quit Locus',
 		defaultHotkey: 'Mod+Q',
 		overTerminal: true,
 		linuxOnly: true,

@@ -230,7 +230,7 @@ function CoreMark({ server }: { server: Server }) {
 		<span
 			data-testid="core-mark"
 			data-state={status?.state ?? 'idle'}
-			title={`On ${server.name}'s Qursor core`}
+			title={`On ${server.name}'s Locus core`}
 			className="flex shrink-0"
 		>
 			<ServerCog className={`size-3.5 ${tone}`} />
@@ -562,7 +562,7 @@ export function ServerBook() {
 					{s.coreHost && (
 						<span
 							data-testid="core-badge"
-							title="Tabs run on this server's Qursor core"
+							title="Tabs run on this server's Locus core"
 							className="rounded px-1 text-[10px] font-semibold leading-4 tracking-wide text-muted-foreground bg-secondary"
 						>
 							CORE

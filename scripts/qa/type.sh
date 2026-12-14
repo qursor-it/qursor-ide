@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Type literal text into the factorai window.
+# Type literal text into the locus window.
 #
 # Usage:  scripts/qa/type.sh [--enter] "string to type"
 #
@@ -35,7 +35,7 @@ xdotool windowactivate --sync "$DEC"
 WANT_PID=$(xdotool getwindowpid "$WID")
 GOT_PID=$(xdotool getactivewindow getwindowpid)
 if [[ "$WANT_PID" != "$GOT_PID" ]]; then
-	echo "[qa] refusing to type: focused window belongs to pid $GOT_PID, factorai is $WANT_PID" >&2
+	echo "[qa] refusing to type: focused window belongs to pid $GOT_PID, locus is $WANT_PID" >&2
 	exit 1
 fi
 

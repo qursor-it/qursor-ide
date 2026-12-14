@@ -35,7 +35,7 @@ pub fn core_resume_after_failed_update(state: State<'_, AppState>) {
 	state.core.resume_after_failed_update();
 }
 
-/// One sentence if the other Qursor IDE's core is running (the dev build beside
+/// One sentence if the other Locus's core is running (the dev build beside
 /// the installed app, issue #11). Asked on boot and answered once per app run:
 /// a reloaded renderer is not told again.
 #[tauri::command]

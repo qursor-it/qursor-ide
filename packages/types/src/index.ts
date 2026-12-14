@@ -292,7 +292,7 @@ export interface Spawned {
 }
 
 /** `session:adopted` (F30, ADR-0062): a session that started under an id
- *  factorai minted has been named by its agent. Emitted once per PTY; the
+ *  locus minted has been named by its agent. Emitted once per PTY; the
  *  renderer re-keys the route, the tab, the pool and the store in one go.
  *  Mirrors `services::terminal::SessionAdoptedEvent`. */
 export interface SessionAdoptedEvent {
@@ -358,7 +358,7 @@ export interface ShellSpawnOpts {
 }
 
 export interface SpawnOpts {
-	/** The session this PTY runs. Always set: factorai names its own sessions
+	/** The session this PTY runs. Always set: locus names its own sessions
 	 *  (ADR-0008), so a brand-new one has an id before any process exists. The
 	 *  backend decides `--resume` vs `--session-id` by probing for the
 	 *  transcript — callers never say which they want. */
@@ -758,7 +758,7 @@ export interface TerminalStatusEvent {
 export interface TerminalExitEvent {
 	id: TerminalId;
 	code: number | null;
-	/** True when **factorai** killed this process — the quit, a session close, a
+	/** True when **locus** killed this process — the quit, a session close, a
 	 *  restart — rather than it ending on its own.
 	 *
 	 *  F23 answers the two differently: a shell you typed `exit` in loses its

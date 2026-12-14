@@ -8,9 +8,9 @@ export const buildMessage = (absPath: string, selectedIds: string[], text: strin
 	`${buildContextLine(absPath, selectedIds)}\n${text}`;
 
 /** What the agent is told once per conversation: the canvas is shared and the
- *  factorai tools are the way to work on it (F44, ADR-0104). */
+ *  locus tools are the way to work on it (F44, ADR-0104). */
 export const CANVAS_RULES =
-	'This canvas is our shared whiteboard for this conversation. Work on it with the factorai canvas tools: canvasOutline for its sections, canvasRead for a group, the loose cards ({loose:true}) or given nodes, canvasFreeSpot to place new content, canvasPatch for targeted edits. Do not read or rewrite the whole file. My later messages may come without the [canvas] line: keep using this canvas.';
+	'This canvas is our shared whiteboard for this conversation. Work on it with the locus canvas tools: canvasOutline for its sections, canvasRead for a group, the loose cards ({loose:true}) or given nodes, canvasFreeSpot to place new content, canvasPatch for targeted edits. Do not read or rewrite the whole file. My later messages may come without the [canvas] line: keep using this canvas.';
 
 /** The first message of a session the canvas starts: context, rules, then the text. */
 export const buildFirstMessage = (absPath: string, selectedIds: string[], text: string): string =>

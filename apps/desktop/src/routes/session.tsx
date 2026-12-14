@@ -52,7 +52,7 @@ import { rootRoute } from './__root';
 /**
  * What to call this session in the header.
  *
- * A session factorai just started has no index row until claude writes its
+ * A session locus just started has no index row until claude writes its
  * transcript and the watcher reindexes, so it gets a name rather than the raw
  * uuid it is routed by. An indexed session with no derived title falls back to
  * its short id, matching the session list.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Spike: herdr-core as Qursor's execution backend on a "VPS" reached over SSH.
+"""Spike: herdr-core as Locus's execution backend on a "VPS" reached over SSH.
 
 Runs the mandatory checks of docs/research/remote-runtime/13-poc-plan.md and
 collects the metrics. Each check records PASS / FAIL / INFO with what it saw;

@@ -1,4 +1,4 @@
-//! Qursor IDE's own tools, and the only ones the model can actually call
+//! Locus's own tools, and the only ones the model can actually call
 //! (F22 slice 3, ADR-0029).
 //!
 //! **Why these are not on the IDE bridge**, which is where they were first
@@ -96,7 +96,7 @@ pub struct DelegationTools {
 	pub on_complete: Arc<dyn Fn() + Send + Sync>,
 }
 
-/// One session's view of Qursor IDE's tools.
+/// One session's view of Locus's tools.
 pub struct AgentTools {
 	routines: Routines,
 	canvases: Canvases,
@@ -142,14 +142,14 @@ impl AgentTools {
 	/// execute on a cron schedule", the user's exact words — spent a turn
 	/// interviewing them, and failed with a 403 because the vault is a private
 	/// repository the cloud cannot read. Nothing had told the session it was
-	/// running inside Qursor IDE at all, so a local routine was not a thing it could
+	/// running inside Locus at all, so a local routine was not a thing it could
 	/// have chosen.
 	///
-	/// Claude Code injects this as `## Qursor IDE` followed by the text
+	/// Claude Code injects this as `## Locus` followed by the text
 	/// (`mcp_instructions_delta`, observed 2.1.251). It is short on purpose: it is
-	/// paid for in context on every session Qursor IDE starts.
+	/// paid for in context on every session Locus starts.
 	///
-	/// **The "only while Qursor IDE is open" line is a property of the tool, not a
+	/// **The "only while Locus is open" line is a property of the tool, not a
 	/// hedge against the recommendation.** F22 insists that limit is stated as
 	/// behaviour rather than buried as a caveat, and a session that schedules
 	/// something without knowing it would be reporting work it cannot promise.
@@ -159,10 +159,10 @@ impl AgentTools {
 		// which put tabs in the middle of sentences. Caught by the test below.
 		const BODY: &str = concat!(
 			"To schedule recurring work in this project, use `createRoutine` from this server ",
-			"rather than a cloud routine. A Qursor IDE routine starts a new agent session in this ",
+			"rather than a cloud routine. A Locus routine starts a new agent session in this ",
 			"same folder, on this machine, with your prompt as its first message — nothing has ",
 			"to be pushed to a remote and no repository access has to be granted to anyone. ",
-			"It runs only while Qursor IDE is open.",
+			"It runs only while Locus is open.",
 		);
 		const CANVAS: &str = concat!(
 			"Canvases (`canvas/*.canvas`, JSON Canvas) are edited with `canvasOutline`, ",
@@ -173,12 +173,12 @@ impl AgentTools {
 		);
 		let handoff = match &self.delegations {
 			Some(tools) if tools.state.is_child(&tools.caller) =>
-				"You are a Qursor delegate. When the task is done, publish your result with completeDelegation as your last action: Qursor then closes this session.",
-			Some(_) => "To delegate to another installed agent, pass its id as agent to startSession. Qursor follows the user's delegation confirmation setting and returns a delegation id. Retrieve its result with getDelegation. For a same-agent hand-off without an explicit agent, ask the human first.",
+				"You are a Locus delegate. When the task is done, publish your result with completeDelegation as your last action: Locus then closes this session.",
+			Some(_) => "To delegate to another installed agent, pass its id as agent to startSession. Locus follows the user's delegation confirmation setting and returns a delegation id. Retrieve its result with getDelegation. For a same-agent hand-off without an explicit agent, ask the human first.",
 			None => "To hand a part of the work to a new session in this project, use startSession once the human agrees.",
 		};
 		format!(
-			"This session is running inside Qursor IDE, in the project at {}.
+			"This session is running inside Locus, in the project at {}.
 
 {BODY}
 
@@ -269,7 +269,7 @@ impl AgentTools {
 						"routines": rows,
 						"note": "These are the routines of the project this session is running \
 								 in. A routine starts a new agent session with its prompt as the \
-								 first message, and only while Qursor IDE is open.",
+								 first message, and only while Locus is open.",
 					})
 					.to_string(),
 				)
@@ -445,7 +445,7 @@ impl AgentTools {
 			Ok(()) => {
 				info!("an agent started a new session");
 				tool_text(
-					"Asked Qursor IDE to open a new session with that prompt; it appears in this project's sidebar.",
+					"Asked Locus to open a new session with that prompt; it appears in this project's sidebar.",
 				)
 			}
 			Err(e) => tool_error(&format!("could not start a new session: {e}")),
@@ -611,7 +611,7 @@ fn schedule_answer(routine: &Routine) -> String {
 		return format!("Schedule: {} — no upcoming runs.", routine.cron);
 	}
 	format!(
-		"Schedule: {} — next runs {}. It runs only while Qursor IDE is open.",
+		"Schedule: {} — next runs {}. It runs only while Locus is open.",
 		routine.cron,
 		next.iter().map(|at| stamp(*at)).collect::<Vec<_>>().join(", ")
 	)
@@ -666,7 +666,7 @@ fn tools_list(delegations: Option<&DelegationTools>, usage_limits: bool) -> Valu
 		if usage_limits {
 			list.push(json!({
 				"name": "getUsageLimits",
-				"description": "Read Qursor's latest known subscription limits for this project's agent profiles. Optionally filter by agent id.",
+				"description": "Read Locus's latest known subscription limits for this project's agent profiles. Optionally filter by agent id.",
 				"inputSchema": {
 					"type": "object",
 					"properties": { "agent": { "type": "string" } }
@@ -679,7 +679,7 @@ fn tools_list(delegations: Option<&DelegationTools>, usage_limits: bool) -> Valu
 				list.retain(|tool| tool["name"] != "startSession");
 				list.push(json!({
 					"name": "completeDelegation",
-					"description": "Send your final summary to the session that delegated this task. Call it last: Qursor closes this session right after.",
+					"description": "Send your final summary to the session that delegated this task. Call it last: Locus closes this session right after.",
 					"inputSchema": {
 						"type": "object", "required": ["summary"],
 						"properties": { "summary": { "type": "string" } }
@@ -719,23 +719,23 @@ fn routine_tools() -> Value {
 								with its prompt as the first message. Call this before \
 								updating one, for its id and its current schedule.",
 				"inputSchema": { "type": "object", "properties": {} },
-				"annotations": { "title": "List Qursor IDE routines", "readOnlyHint": true },
+				"annotations": { "title": "List Locus routines", "readOnlyHint": true },
 				"_meta": {
 					"anthropic/searchHint": "list existing routines, schedules, cron jobs or \
 											 recurring tasks configured for this project in \
-											 Qursor IDE",
+											 Locus",
 				},
 			},
 			{
 				"name": "createRoutine",
 				"description": "Schedule recurring work in this project — use this rather \
-								than a cloud routine when the session is running in Qursor IDE. \
-								Qursor IDE starts a new agent session in this same folder, on \
+								than a cloud routine when the session is running in Locus. \
+								Locus starts a new agent session in this same folder, on \
 								this machine, on the schedule you give, with `prompt` as its \
 								first message. Nothing has to be pushed to a remote and no \
 								repository access has to be granted. Write the prompt for an \
 								agent starting cold, with no memory of this conversation. \
-								Routines run only while Qursor IDE is open; one due while it is \
+								Routines run only while Locus is open; one due while it is \
 								closed runs when it next opens, if it is still inside its \
 								catch-up window. Say what you scheduled and when it will run.",
 				"inputSchema": {
@@ -769,14 +769,14 @@ fn routine_tools() -> Value {
 					},
 					"required": ["name", "cron", "prompt"],
 				},
-				"annotations": { "title": "Create a Qursor IDE routine", "readOnlyHint": false },
+				"annotations": { "title": "Create a Locus routine", "readOnlyHint": false },
 				// The one tool that has to exist before anyone thinks to look for
 				// it — see this function's own comment.
 				"_meta": {
 					"anthropic/alwaysLoad": true,
 					"anthropic/searchHint": "schedule a recurring task, routine, cron job, \
 											 daily or weekly agent run for this project in \
-											 Qursor IDE, running locally on this machine",
+											 Locus, running locally on this machine",
 				},
 			},
 			{
@@ -802,9 +802,9 @@ fn routine_tools() -> Value {
 					},
 					"required": ["id"],
 				},
-				"annotations": { "title": "Change a Qursor IDE routine", "readOnlyHint": false },
+				"annotations": { "title": "Change a Locus routine", "readOnlyHint": false },
 				"_meta": {
-					"anthropic/searchHint": "change or edit an existing Qursor IDE routine's \
+					"anthropic/searchHint": "change or edit an existing Locus routine's \
 											 schedule, cron, prompt or catch-up window",
 				},
 			},
@@ -823,12 +823,12 @@ fn routine_tools() -> Value {
 					"required": ["id", "enabled"],
 				},
 				"annotations": {
-					"title": "Enable or disable a Qursor IDE routine",
+					"title": "Enable or disable a Locus routine",
 					"readOnlyHint": false,
 				},
 				"_meta": {
 					"anthropic/searchHint": "stop, pause, resume, enable or disable a \
-											 Qursor IDE routine without deleting it",
+											 Locus routine without deleting it",
 				},
 			},
 			{
@@ -848,7 +848,7 @@ fn routine_tools() -> Value {
 				},
 				"annotations": { "title": "Outline a canvas", "readOnlyHint": true },
 				"_meta": {
-					"anthropic/searchHint": "outline, list sections or groups of a Qursor IDE \
+					"anthropic/searchHint": "outline, list sections or groups of a Locus \
 											 canvas board without reading the whole file",
 				},
 			},
@@ -876,7 +876,7 @@ fn routine_tools() -> Value {
 				},
 				"annotations": { "title": "Read part of a canvas", "readOnlyHint": true },
 				"_meta": {
-					"anthropic/searchHint": "read nodes of a Qursor IDE canvas board by group \
+					"anthropic/searchHint": "read nodes of a Locus canvas board by group \
 											 or id",
 				},
 			},
@@ -903,7 +903,7 @@ fn routine_tools() -> Value {
 				"annotations": { "title": "Find a free spot on a canvas", "readOnlyHint": true },
 				"_meta": {
 					"anthropic/searchHint": "find an empty position to place a new card on a \
-											 Qursor IDE canvas board",
+											 Locus canvas board",
 				},
 			},
 			{
@@ -956,7 +956,7 @@ fn routine_tools() -> Value {
 				"annotations": { "title": "Patch a canvas", "readOnlyHint": false },
 				"_meta": {
 					"anthropic/searchHint": "add, move, edit or remove cards and arrows on a \
-											 Qursor IDE canvas board",
+											 Locus canvas board",
 				},
 			},
 			{
@@ -981,7 +981,7 @@ fn routine_tools() -> Value {
 				"annotations": { "title": "Start a new session", "readOnlyHint": false },
 				"_meta": {
 					"anthropic/searchHint": "hand off work to a new agent session in this \
-											 Qursor IDE project",
+											 Locus project",
 				},
 			},
 		]
@@ -1188,12 +1188,12 @@ mod tests {
 		// reached for Claude Code's built-in `schedule` skill — cloud agents,
 		// whose description carries the same words — interviewed the user, and
 		// died on a 403 against a private repo. Nothing had told it that it was
-		// running inside Qursor IDE, so a local routine was never a candidate.
+		// running inside Locus, so a local routine was never a candidate.
 		let f = fixture();
 		let reply = call(&f.tools, "initialize", json!({ "protocolVersion": "2025-11-25" }));
 		let instructions = reply["result"]["instructions"].as_str().expect("instructions");
 
-		assert!(instructions.contains("Qursor IDE"), "{instructions}");
+		assert!(instructions.contains("Locus"), "{instructions}");
 		assert!(instructions.contains("/p/session"), "it names the project folder");
 		assert!(instructions.contains("createRoutine"), "it names the tool to reach for");
 		assert!(instructions.contains("cloud routine"), "it names what it is preferred over");
@@ -1201,10 +1201,10 @@ mod tests {
 		assert!(instructions.contains("startSession"), "it names the hand-off tool");
 		// The limit is stated rather than buried, which F22 requires of every
 		// surface that mentions a routine at all.
-		assert!(instructions.contains("only while Qursor IDE is open"), "{instructions}");
+		assert!(instructions.contains("only while Locus is open"), "{instructions}");
 		// No stray indentation inside the sentences: rustfmt joins `\`-continued
 		// lines and leaves the source's tabs in the literal, which is how this
-		// text first shipped reading "It runs only while\t\t\tQursor IDE is open".
+		// text first shipped reading "It runs only while\t\t\tLocus is open".
 		assert!(!instructions.contains('\t'), "{instructions:?}");
 	}
 
@@ -1268,7 +1268,7 @@ mod tests {
 				"routine"
 			};
 			assert!(hint.contains(topic), "{} has no usable search hint", t["name"]);
-			assert!(hint.contains("Qursor IDE"), "{} does not name the app", t["name"]);
+			assert!(hint.contains("Locus"), "{} does not name the app", t["name"]);
 		}
 	}
 
@@ -1285,7 +1285,7 @@ mod tests {
 		);
 		let (text, is_error) = tool_result(&reply);
 		assert!(!is_error, "{text}");
-		assert!(text.contains("Asked Qursor IDE"), "{text}");
+		assert!(text.contains("Asked Locus"), "{text}");
 		assert_eq!(*f.started.lock(), ["Fix the flaky test"]);
 	}
 
@@ -1396,7 +1396,7 @@ mod tests {
 		// The next-fire line is what stops a schedule that silently never runs —
 		// the editor shows it to a human, and this is the agent's copy of it.
 		assert!(text.contains("next runs"), "{text}");
-		assert!(text.contains("only while Qursor IDE is open"), "{text}");
+		assert!(text.contains("only while Locus is open"), "{text}");
 	}
 
 	#[test]

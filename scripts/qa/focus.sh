@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bring the factorai window to the foreground.
+# Bring the locus window to the foreground.
 #
 # Usage:  scripts/qa/focus.sh
 

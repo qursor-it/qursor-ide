@@ -1,4 +1,4 @@
-//! Agents — the CLIs factorai runs, and the places they keep their transcripts.
+//! Agents — the CLIs locus runs, and the places they keep their transcripts.
 //!
 //! A project is a folder in the workspace (`projects`); an agent store is a
 //! **discovery source** we read to find out which folders an agent has worked
@@ -177,7 +177,7 @@ pub const CLAUDE: &str = "claude";
 pub const CODEX: &str = "codex";
 pub const OPENCODE: &str = "opencode";
 
-/// What an agent *is* to factorai before any capability is asked of it
+/// What an agent *is* to locus before any capability is asked of it
 /// (ADR-0060). Everything the settings card, the binary probe and the spawn
 /// environment need to know, and nothing about how the agent behaves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,12 +202,12 @@ pub struct AgentDescriptor {
 /// Where a new session's id comes from (ADR-0062).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdSource {
-	/// factorai mints it and hands it to the CLI (`claude --session-id`).
+	/// locus mints it and hands it to the CLI (`claude --session-id`).
 	Ours,
-	/// The CLI mints it; factorai starts under a provisional id and adopts the
+	/// The CLI mints it; locus starts under a provisional id and adopts the
 	/// agent's once it appears in the terminal title.
 	Agent,
-	/// Qursor tracks the live PTY only (ADR-0118).
+	/// Locus tracks the live PTY only (ADR-0118).
 	LiveOnly,
 }
 
@@ -238,13 +238,13 @@ const REGISTRY: [AgentDescriptor; 3] = [
 	},
 ];
 
-/// Every agent factorai knows, in the order the Settings cards show them.
+/// Every agent locus knows, in the order the Settings cards show them.
 pub fn registry() -> &'static [AgentDescriptor] {
 	&REGISTRY
 }
 
 /// The descriptor for an `agent` column value, or `None` for a string no
-/// release of factorai ever wrote — which a caller treats as an error rather
+/// release of locus ever wrote — which a caller treats as an error rather
 /// than as Claude.
 pub fn descriptor(id: &str) -> Option<&'static AgentDescriptor> {
 	REGISTRY.iter().find(|d| d.id == id)
@@ -257,7 +257,7 @@ pub fn default_id() -> &'static str {
 }
 
 /// The directory an agent reads when no profile is passed: its own variable if
-/// exported in the environment factorai was launched from, else its home
+/// exported in the environment locus was launched from, else its home
 /// directory. For Claude that is `CLAUDE_CONFIG_DIR`, then `CLAUDE_HOME`, then
 /// `~/.claude` (Q3); for Codex `CODEX_HOME`, then `~/.codex`. OpenCode uses the XDG data root.
 pub fn ambient_dir(agent: &AgentDescriptor) -> std::path::PathBuf {

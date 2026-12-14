@@ -942,7 +942,7 @@ pub enum SettingKey {
 	/// Which agent a project with no assigned profile runs (F30, ADR-0061):
 	/// `claude` or `codex`. Unset → `claude`.
 	AgentDefault,
-	/// How many hours late a routine may still run when factorai was closed at
+	/// How many hours late a routine may still run when locus was closed at
 	/// its scheduled time (F22). The app-wide default; a routine's own
 	/// `catchup_hours` overrides it, and `0` means "never run late".
 	RoutinesCatchupHours,
@@ -969,7 +969,7 @@ pub enum SettingKey {
 	UsageClaudeEndpoint,
 	/// Whether the usage monitor draws its taskbar widget. Unset → on; `off` → off.
 	UsageTaskbarWidget,
-	/// Whether Claude sessions get factorai's `statusLine` injected, which hides
+	/// Whether Claude sessions get locus's `statusLine` injected, which hides
 	/// Claude Code's footer hints for users with no status line of their own.
 	/// Unset → on; `off` → off.
 	UsageStatusLine,

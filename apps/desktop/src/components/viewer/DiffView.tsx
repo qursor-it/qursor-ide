@@ -54,7 +54,7 @@ import { usePrefsStore } from '@store/prefsStore';
  * "Editing a diff", ADR-0041). Reviewing your own uncommitted work is where
  * you notice the thing you want to change, and having to leave the diff to
  * change it is the same "leave the app" the whole feature exists to end. Every
- * other side is a git object — the index, a commit's blob — and factorai has
+ * other side is a git object — the index, a commit's blob — and locus has
  * no command that writes one, so a diff of a commit is read-only whichever end
  * of it you click into.
  */

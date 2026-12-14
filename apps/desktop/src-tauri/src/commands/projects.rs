@@ -268,7 +268,7 @@ mod tests {
 
 	#[test]
 	fn a_store_that_does_not_exist_has_nothing_to_import() {
-		let gone = Path::new("/nonexistent/factorai-test-store");
+		let gone = Path::new("/nonexistent/locus-test-store");
 		assert!(import_candidates(agents::CODEX, gone, &[]).unwrap().is_empty());
 		assert!(import_candidates(agents::CLAUDE, gone, &[]).unwrap().is_empty());
 	}

@@ -155,9 +155,7 @@ mod tests {
 
 	#[test]
 	fn every_call_names_its_repository_or_host_explicitly() {
-		for url in
-			["https://github.com/qursor-it/qursor-ide.git", "git@ghe.corp.example:team/app.git"]
-		{
+		for url in ["https://github.com/qursor-it/locus.git", "git@ghe.corp.example:team/app.git"] {
 			let (repo, calls) = all_calls(url);
 			for (name, args) in calls {
 				let joined = args.join(" ");

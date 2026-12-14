@@ -3,7 +3,7 @@ import { CHIP_SHAPE } from '@lib/gitGraph';
 /**
  * Marks the window as a development build.
  *
- * A release factorai sits open all day beside the dev one — it is where the
+ * A release locus sits open all day beside the dev one — it is where the
  * agents building this app actually run — and the two are otherwise identical
  * on screen. Getting that wrong costs a live Claude session, so the marker is
  * violet, the one hue the palette reserves for nothing else.
@@ -52,7 +52,7 @@ export function DevBadge() {
 	return (
 		<span
 			data-testid="dev-badge"
-			title="Development build — not your installed Qursor IDE"
+			title="Development build — not your installed Locus"
 			className={`${CHIP_SHAPE} shrink-0 border-dev/30 bg-dev/12 text-dev uppercase tracking-wider`}
 		>
 			dev

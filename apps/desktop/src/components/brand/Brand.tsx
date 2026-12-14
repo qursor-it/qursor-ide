@@ -5,7 +5,7 @@ import { cn } from '@locus/ui';
  * blue-to-violet gradient. Served from `public/qursor-mark.svg` (copied from the
  * Qursor website), so it is full-colour only — it does not take `currentColor`.
  *
- * Decorative by default: the wordmark beside it already says "Qursor IDE".
+ * Decorative by default: the wordmark beside it already says "Locus".
  */
 function BrandMark({ className }: { className?: string }) {
 	return (
@@ -20,15 +20,10 @@ function BrandMark({ className }: { className?: string }) {
 }
 
 /**
- * The wordmark. One text node split by a span, so it still selects, copies and
- * reads as "Qursor IDE"; the last word takes the accent.
+ * The wordmark: "Locus", one text node.
  */
 export function BrandWordmark({ className }: { className?: string }) {
-	return (
-		<span className={cn('font-bold text-sm tracking-tight', className)}>
-			Qursor <span className="text-primary">IDE</span>
-		</span>
-	);
+	return <span className={cn('font-bold text-sm tracking-tight', className)}>Locus</span>;
 }
 
 /**

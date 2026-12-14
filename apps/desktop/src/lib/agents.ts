@@ -1,7 +1,7 @@
 import type { AgentId, SettingKey } from '@locus/types';
 
 /**
- * The agents factorai knows, in the order the Agents section shows them
+ * The agents locus knows, in the order the Agents section shows them
  * (F30, ADR-0060). A mirror of `agents::registry()` in Rust: the id is the
  * `agent` column value, the name is what the UI calls it.
  */
