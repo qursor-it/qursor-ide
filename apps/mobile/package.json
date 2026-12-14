@@ -3,7 +3,7 @@
 	"private": true,
 	"version": "0.1.0",
 	"type": "module",
-	"description": "Locus, the phone app that controls a Qursor host (F52)",
+	"description": "Locus Mobile, the phone app that controls a Locus desktop (F52)",
 	"scripts": {
 		"vite:dev": "vite",
 		"vite:build": "tsc --noEmit && vite build",

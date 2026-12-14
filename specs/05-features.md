@@ -9598,7 +9598,7 @@ one notice instead. **Phones…** marks the phones not on the list and offers
 **Keep these phones**, which adds the live phones it shows. A pairing whose
 answer is lost stays on the list by its key. Deleting the server forgets it.
 
-**The app (M2, `apps/mobile`).** A Tauri 2 app, `it.qursor.locus`, Android 12
+**The app (M2, `apps/mobile`).** A Tauri 2 app, `it.qursor.locus.mobile` (Locus Mobile), Android 12
 or later. Its screens: **Hosts** (empty: how to pair), **Pair a host** (scan
 the desk's code on a phone, or paste the `locus://pair?code=` link; the phone's
 name; its own key fingerprint while it waits), **a host** (Waiting for you, then its terminals), **a terminal** (read only until the

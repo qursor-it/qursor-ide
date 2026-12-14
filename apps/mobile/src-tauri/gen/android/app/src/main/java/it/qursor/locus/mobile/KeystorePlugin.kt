@@ -1,4 +1,4 @@
-package it.qursor.locus
+package it.qursor.locus.mobile
 
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -132,7 +132,7 @@ class KeystorePlugin(private val activity: Activity) : Plugin(activity) {
     activity.runOnUiThread {
       val executor = activity.mainExecutor
       val dialog = BiometricPrompt.Builder(activity)
-        .setTitle("Locus")
+        .setTitle("Locus Mobile")
         .setSubtitle(reason)
         .setAllowedAuthenticators(BIOMETRIC_STRONG)
         // The framework reports Cancel here only, never to the callback.

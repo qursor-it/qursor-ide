@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use locus_lib::phone::Phone;
+use locus_mobile_lib::phone::Phone;
 use qursor_core::server::{self, Config, Server, Service};
 use serde_json::{json, Value};
 use tokio::net::TcpStream;
