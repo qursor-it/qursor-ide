@@ -58,3 +58,28 @@ test('an empty storage only gets the marker', () => {
 	renameStorage(s);
 	assert.deepEqual([...s.map.keys()], [MARKER_KEY]);
 });
+
+test('a full storage does not throw and is retried on the next load', () => {
+	const s = memory({ 'factorai.zoom': '1' });
+	const real = s.setItem;
+	s.setItem = () => {
+		throw new DOMException('full', 'QuotaExceededError');
+	};
+	assert.doesNotThrow(() => renameStorage(s));
+	assert.equal(s.getItem('locus.zoom'), null);
+	s.setItem = real;
+	renameStorage(s);
+	assert.equal(s.getItem('locus.zoom'), '1');
+});
+
+test('a storage that throws on access does not throw', () => {
+	const s = {
+		getItem: () => {
+			throw new Error('blocked');
+		},
+		setItem: () => {
+			throw new Error('blocked');
+		},
+	};
+	assert.doesNotThrow(() => renameStorage(s));
+});

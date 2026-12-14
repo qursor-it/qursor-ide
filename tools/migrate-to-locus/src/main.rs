@@ -27,6 +27,9 @@ fn parse() -> Result<Config> {
 			other => return Err(anyhow!("unknown argument {other}\n{USAGE}")),
 		}
 	}
+	if from_id == to_id {
+		return Err(anyhow!("--from-id and --to-id are the same\n{USAGE}"));
+	}
 	let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
 	let appdata = appdata.or_else(|| env("APPDATA")).context("APPDATA is not set")?;
 	let localappdata =

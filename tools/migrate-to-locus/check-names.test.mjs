@@ -40,3 +40,17 @@ test('findHits reports lines and the path', () => {
 	);
 	assert.deepEqual(findHits('crates/locus-core/a.rs', 'nothing here'), []);
 });
+
+test('the earlier identifier is a hit, with its suffixes', () => {
+	assert.equal(matchLine('identifier: "it.qursor.ide"'), 'qursor');
+	assert.equal(matchLine('it.qursor.ide-dev'), 'qursor');
+	assert.equal(matchLine('it.qursor.ide-windows-smoke'), 'qursor');
+	assert.equal(matchLine('src/main/java/it/qursor/ide/Main.kt'), 'qursor');
+	assert.equal(matchLine('IT.QURSOR.IDE'), 'qursor');
+});
+
+test('a publisher or copyright line may not name the product', () => {
+	assert.equal(matchLine('Copyright (c) 2026 Qursor IDE'), 'qursor');
+	assert.equal(matchLine('"publisher": "Qursor-IDE"'), 'qursor');
+	assert.equal(matchLine('copyright Qursor ide'), 'qursor');
+});

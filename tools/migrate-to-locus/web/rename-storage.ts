@@ -28,11 +28,24 @@ const RENAMES: Record<string, string> = {
 
 export const MARKER_KEY = 'locus.storageRenamed';
 
+/** Never throws: a blocked or full storage leaves the earlier keys, which is what the stores fall back on. */
 export function renameStorage(storage: Storage): void {
-	if (storage.getItem(MARKER_KEY) !== null) return;
-	for (const [from, to] of Object.entries(RENAMES)) {
-		const value = storage.getItem(from);
-		if (value !== null && storage.getItem(to) === null) storage.setItem(to, value);
+	try {
+		if (storage.getItem(MARKER_KEY) !== null) return;
+	} catch {
+		return;
 	}
-	storage.setItem(MARKER_KEY, '1');
+	for (const [from, to] of Object.entries(RENAMES)) {
+		try {
+			const value = storage.getItem(from);
+			if (value !== null && storage.getItem(to) === null) storage.setItem(to, value);
+		} catch {
+			// This key only; the next load tries it again, as no marker is set below.
+		}
+	}
+	try {
+		storage.setItem(MARKER_KEY, '1');
+	} catch {
+		// Without the marker a later load repeats the copy, which never overwrites.
+	}
 }

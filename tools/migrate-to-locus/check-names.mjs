@@ -16,11 +16,16 @@ const ALLOWED_PREFIXES = [/it\.qursor\./gi, /it\/qursor\//gi, /qursor-it/gi];
 /** The rule a line breaks, or null. */
 export function matchLine(line) {
 	if (/factorai/i.test(line)) return 'factorai';
+	// The earlier identifier (with -dev, -windows-smoke) is the product's, not the company's.
+	if (/it[./\\]qursor[./\\]ide/i.test(line)) return 'qursor';
 	let rest = line;
 	for (const allowed of ALLOWED_PREFIXES) rest = rest.replace(allowed, '');
 	const found = rest.match(/qursor/gi);
 	if (!found) return null;
-	const holder = /publisher|copyright/i.test(line) && found.every((m) => m === 'Qursor');
+	const holder =
+		/publisher|copyright/i.test(line) &&
+		found.every((m) => m === 'Qursor') &&
+		!/qursor[\s-]*ide/i.test(line);
 	return holder ? null : 'qursor';
 }
 

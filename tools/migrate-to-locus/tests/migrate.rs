@@ -35,7 +35,11 @@ impl KeyStore for Keys {
 	fn get(&self, service: &str) -> Result<Option<Vec<u8>>> {
 		let v = self.map.lock().unwrap().get(service).cloned();
 		Ok(match v {
-			Some(mut v) if self.corrupt_readback && service == TO => {
+			Some(mut v)
+				if self.corrupt_readback
+					&& service == TO
+					&& self.map.lock().unwrap().get(FROM) == Some(&v) =>
+			{
 				v.push(0);
 				Some(v)
 			}
@@ -55,10 +59,21 @@ impl KeyStore for Keys {
 	}
 }
 
-struct Alive(Vec<String>);
+struct Alive {
+	names: Vec<String>,
+	locked: bool,
+}
+impl Alive {
+	fn none() -> Alive {
+		Alive { names: vec![], locked: false }
+	}
+}
 impl Processes for Alive {
 	fn running(&self) -> Result<Vec<String>> {
-		Ok(self.0.clone())
+		Ok(self.names.clone())
+	}
+	fn profile_locked(&self, _lockfile: &Path) -> bool {
+		self.locked
 	}
 }
 
@@ -96,7 +111,7 @@ impl Env {
 		}
 	}
 	fn run(&self, keys: &Keys) -> Result<Outcome> {
-		run(&self.cfg(false), keys, &Alive(vec![]))
+		run(&self.cfg(false), keys, &Alive::none())
 	}
 	/// A source folder: a database, a vault file, the core's runtime files and a
 	/// WebView2 profile with one cache and one login.
@@ -122,13 +137,24 @@ impl Env {
 			fs::write(web.join(dir).join(file), file).unwrap();
 		}
 		let conn = Connection::open(data.join("factorai.db")).unwrap();
+		conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;").unwrap();
+		// The app's own schema: every migration file in order. The ledger rows are
+		// written by the core's Rust, so they are added here the same way.
+		let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+			.join("../../crates/qursor-core/src/db/migrations");
+		let mut files: Vec<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+		files.sort();
+		for f in files {
+			conn.execute_batch(&fs::read_to_string(&f).unwrap()).unwrap();
+			let name = f.file_stem().unwrap().to_string_lossy().into_owned();
+			conn.execute(
+				"INSERT OR IGNORE INTO _meta(key, value) VALUES (?1, '1')",
+				[format!("migration:{name}")],
+			)
+			.unwrap();
+		}
 		conn.execute_batch(
-			"PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
-			 CREATE TABLE _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-			 INSERT INTO _meta VALUES ('migration:0001_init', '1');
-			 CREATE TABLE projects (id INTEGER PRIMARY KEY, real_path TEXT NOT NULL UNIQUE);
-			 CREATE TABLE sessions (id INTEGER PRIMARY KEY, cwd TEXT, last_cwd TEXT);
-			 CREATE TABLE messages (id INTEGER PRIMARY KEY, body TEXT);",
+			"INSERT INTO discovered_projects(profile_id, key) SELECT id, 'k' FROM profiles LIMIT 1;",
 		)
 		.unwrap();
 		conn
@@ -160,6 +186,17 @@ impl Env {
 	}
 }
 
+fn project(path: &str) -> String {
+	format!("INSERT INTO projects(id, real_path, display_name, opened_at) VALUES ('{path}', '{path}', 'n', 0);")
+}
+
+fn session(id: &str, cwd: &str, last_cwd: &str) -> String {
+	format!(
+		"INSERT INTO sessions(id, discovered_id, created_at, updated_at, file_mtime, file_size, cwd, last_cwd)
+		 VALUES ('{id}', (SELECT id FROM discovered_projects LIMIT 1), 0, 0, 0, 0, '{cwd}', '{last_cwd}');"
+	)
+}
+
 fn count(db: &Path, sql: &str) -> i64 {
 	Connection::open(db).unwrap().query_row(sql, [], |r| r.get(0)).unwrap()
 }
@@ -172,14 +209,11 @@ fn migrates_everything_including_rows_only_in_the_wal() {
 	let user_path = r"C:\work\it.qursor.ide\servers\mine";
 	writer
 		.execute_batch(&format!(
-			"INSERT INTO projects(real_path) VALUES ('{}'), ('{}'), ('{}');
-			 INSERT INTO sessions(cwd, last_cwd) VALUES ('{}', '{}');
-			 INSERT INTO messages(body) VALUES ('hello it.qursor.ide');",
-			servers.display(),
-			user_path,
-			env.src().join("servers").display(),
-			servers.display(),
-			user_path,
+			"{} {} {} {} INSERT INTO messages(session_id, role, body) VALUES ('s1', 'user', 'hello it.qursor.ide');",
+			project(&servers.to_string_lossy()),
+			project(user_path),
+			project(&env.src().join("servers").to_string_lossy()),
+			session("s1", &servers.to_string_lossy(), user_path),
 		))
 		.unwrap();
 	assert!(env.src().join("factorai.db-wal").metadata().unwrap().len() > 0);
@@ -193,7 +227,7 @@ fn migrates_everything_including_rows_only_in_the_wal() {
 	let new_servers = env.dst().join("servers");
 	let conn = Connection::open(&db).unwrap();
 	let paths: Vec<String> = conn
-		.prepare("SELECT real_path FROM projects ORDER BY id")
+		.prepare("SELECT real_path FROM projects ORDER BY rowid")
 		.unwrap()
 		.query_map([], |r| r.get(0))
 		.unwrap()
@@ -322,20 +356,10 @@ fn failures_leave_nothing_behind() {
 }
 
 #[test]
-fn an_existing_credential_is_kept_and_not_deleted_on_failure() {
-	let env = Env::new();
-	drop(env.seed());
-	let keys = Keys::with_old(b"old");
-	keys.map.lock().unwrap().insert(TO.into(), b"new".to_vec());
-	assert_eq!(env.run(&keys).unwrap(), Outcome::Migrated);
-	assert_eq!(keys.get(TO).unwrap().unwrap(), b"new");
-}
-
-#[test]
 fn the_earlier_app_still_running_is_exit_30() {
 	let env = Env::new();
 	drop(env.seed());
-	let alive = Alive(vec!["qursor-core.exe (pid 1)".into()]);
+	let alive = Alive { names: vec!["qursor-core.exe (pid 1)".into()], locked: false };
 	assert_eq!(run(&env.cfg(false), &Keys::default(), &alive).unwrap(), Outcome::StillRunning);
 	assert!(!env.dst().exists());
 	assert!(env.leftovers().is_empty());
@@ -348,7 +372,7 @@ fn dry_run_changes_nothing() {
 	let before = (Env::snapshot(&env.appdata), Env::snapshot(&env.local));
 	let keys = Keys::with_old(b"k");
 
-	assert_eq!(run(&env.cfg(true), &keys, &Alive(vec![])).unwrap(), Outcome::Migrated);
+	assert_eq!(run(&env.cfg(true), &keys, &Alive::none()).unwrap(), Outcome::Migrated);
 
 	assert_eq!((Env::snapshot(&env.appdata), Env::snapshot(&env.local)), before);
 	assert!(!keys.has(TO));
@@ -367,4 +391,124 @@ fn the_real_keychain_round_trips() {
 	assert_eq!(keys.get(service).unwrap().unwrap(), b"secret");
 	keys.delete(service).unwrap();
 	assert_eq!(keys.get(service).unwrap(), None);
+}
+
+fn paths_of(db: &Path) -> Vec<String> {
+	let conn = Connection::open(db).unwrap();
+	let mut stmt = conn.prepare("SELECT real_path FROM projects ORDER BY rowid").unwrap();
+	stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+}
+
+#[test]
+fn rewrite_ignores_case_on_windows_and_siblings_and_user_content_stay() {
+	let env = Env::new();
+	let conn = env.seed();
+	let servers = env.src().join("servers");
+	let upper = servers.to_string_lossy().to_uppercase();
+	let sibling = format!("{}-old{}x", servers.display(), std::path::MAIN_SEPARATOR);
+	let user = format!(r"C:\work\{}\servers\mine", FROM);
+	conn.execute_batch(&format!(
+		"{} {} {}",
+		project(&format!("{upper}{}srv9", std::path::MAIN_SEPARATOR)),
+		project(&sibling),
+		project(&user)
+	))
+	.unwrap();
+	drop(conn);
+	assert_eq!(env.run(&Keys::default()).unwrap(), Outcome::Migrated);
+	let paths = paths_of(&env.dst().join("locus.db"));
+	let moved = env.dst().join("servers").join("srv9").to_string_lossy().into_owned();
+	assert_eq!(paths[0], if cfg!(windows) { moved } else { format!("{upper}/srv9") });
+	assert_eq!(paths[1], sibling);
+	assert_eq!(paths[2], user);
+}
+
+#[test]
+fn a_junction_or_symlink_is_skipped_not_followed() {
+	let env = Env::new();
+	drop(env.seed());
+	let outside = env.appdata.join("outside");
+	fs::create_dir_all(&outside).unwrap();
+	fs::write(outside.join("big"), "x").unwrap();
+	let link = env.src().join("servers").join("srv1").join("node_modules");
+	fs::create_dir_all(link.parent().unwrap()).unwrap();
+	#[cfg(windows)]
+	let made = std::process::Command::new("cmd")
+		.args(["/C", "mklink", "/J"])
+		.arg(&link)
+		.arg(&outside)
+		.output()
+		.map(|o| o.status.success())
+		.unwrap_or(false);
+	#[cfg(not(windows))]
+	let made = std::os::unix::fs::symlink(&outside, &link).is_ok();
+	assert!(made, "could not make a link");
+	assert_eq!(env.run(&Keys::default()).unwrap(), Outcome::Migrated);
+	assert!(!env.dst().join("servers/srv1/node_modules").exists());
+	assert!(outside.join("big").exists());
+}
+
+#[test]
+fn a_failure_after_the_data_folder_is_in_place_rolls_everything_back() {
+	let env = Env::new();
+	drop(env.seed());
+	// The marker's name taken by a folder: the copy brings it along and the
+	// marker write, the last step before the source's, fails.
+	fs::create_dir_all(env.src().join("migrated-from-qursor.json")).unwrap();
+	let keys = Keys::with_old(b"k");
+	let before = Env::snapshot(&env.src());
+	assert!(env.run(&keys).is_err());
+	assert!(!env.dst().exists());
+	assert!(!env.local.join(TO).join("EBWebView").exists());
+	assert!(!keys.has(TO));
+	assert!(!env.src().join("MIGRATED-TO-LOCUS.json").exists());
+	assert!(env.leftovers().iter().all(|n| !n.contains("failed")), "{:?}", env.leftovers());
+	assert_eq!(Env::snapshot(&env.src()), before);
+
+	fs::remove_dir(env.src().join("migrated-from-qursor.json")).unwrap();
+	assert_eq!(env.run(&keys).unwrap(), Outcome::Migrated);
+}
+
+#[test]
+fn a_different_key_under_the_new_service_is_replaced_and_restored_on_failure() {
+	let env = Env::new();
+	drop(env.seed());
+	let keys = Keys::with_old(b"old");
+	keys.map.lock().unwrap().insert(TO.into(), b"new".to_vec());
+	assert_eq!(env.run(&keys).unwrap(), Outcome::Migrated);
+	assert_eq!(keys.get(TO).unwrap().unwrap(), b"old");
+
+	let env = Env::new();
+	drop(env.seed());
+	let keys = Keys { corrupt_readback: true, ..Keys::with_old(b"old") };
+	keys.map.lock().unwrap().insert(TO.into(), b"new".to_vec());
+	assert!(env.run(&keys).is_err());
+	assert_eq!(keys.map.lock().unwrap().get(TO).unwrap(), b"new");
+}
+
+#[test]
+fn a_locked_webview_profile_counts_as_the_app_running() {
+	let env = Env::new();
+	drop(env.seed());
+	fs::write(env.local.join(FROM).join("EBWebView").join("lockfile"), "").unwrap();
+	let alive = Alive { names: vec![], locked: true };
+	assert_eq!(run(&env.cfg(false), &Keys::default(), &alive).unwrap(), Outcome::StillRunning);
+	assert!(!env.dst().exists());
+}
+
+#[test]
+fn dry_run_leaves_a_wal_mode_empty_target_untouched() {
+	let env = Env::new();
+	drop(env.seed());
+	fs::create_dir_all(env.dst()).unwrap();
+	let target = Connection::open(env.dst().join("locus.db")).unwrap();
+	target
+		.execute_batch("PRAGMA journal_mode = WAL; CREATE TABLE projects (id INTEGER); CREATE TABLE sessions (id INTEGER);")
+		.unwrap();
+	drop(target);
+	let before = fs::read_dir(env.dst()).unwrap().count();
+	let bytes = Env::snapshot(&env.dst());
+	assert_eq!(run(&env.cfg(true), &Keys::default(), &Alive::none()).unwrap(), Outcome::Migrated);
+	assert_eq!(fs::read_dir(env.dst()).unwrap().count(), before);
+	assert_eq!(Env::snapshot(&env.dst()), bytes);
 }

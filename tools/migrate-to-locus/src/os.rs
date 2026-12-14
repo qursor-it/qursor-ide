@@ -43,13 +43,29 @@ pub struct OsProcesses {
 }
 
 impl Processes for OsProcesses {
+	/// Only for the released install: a development folder migrated by hand
+	/// belongs to a build the user closes themselves, while the installed app
+	/// may rightly keep running.
 	#[cfg(windows)]
 	fn running(&self) -> Result<Vec<String>> {
-		windows::running(self.install_dir.as_deref())
+		match self.install_dir.as_deref() {
+			Some(dir) => windows::running(Some(dir)),
+			None => Ok(Vec::new()),
+		}
 	}
 	#[cfg(not(windows))]
 	fn running(&self) -> Result<Vec<String>> {
 		Ok(Vec::new())
+	}
+	/// Chromium holds `lockfile` open without sharing for as long as the profile is in use.
+	#[cfg(windows)]
+	fn profile_locked(&self, lockfile: &std::path::Path) -> bool {
+		use std::os::windows::fs::OpenOptionsExt;
+		std::fs::OpenOptions::new().read(true).share_mode(0).open(lockfile).is_err()
+	}
+	#[cfg(not(windows))]
+	fn profile_locked(&self, _lockfile: &std::path::Path) -> bool {
+		false
 	}
 }
 
@@ -67,7 +83,7 @@ mod windows {
 		OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
 	};
 
-	const CORE_IMAGE: &str = "qursor-core.exe";
+	const IMAGES: [&str; 2] = ["qursor-core.exe", "qursor-ide.exe"];
 
 	fn image_path(pid: u32) -> Option<String> {
 		let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
@@ -102,7 +118,7 @@ mod windows {
 				(Some(d), Some(p)) => p.to_lowercase().starts_with(d.as_str()),
 				_ => false,
 			};
-			if under_install || name.eq_ignore_ascii_case(CORE_IMAGE) {
+			if under_install || IMAGES.iter().any(|i| name.eq_ignore_ascii_case(i)) {
 				found.push(format!("{} (pid {})", path.unwrap_or(name), entry.th32ProcessID));
 			}
 			more = unsafe { Process32NextW(snapshot, &mut entry) } != 0;

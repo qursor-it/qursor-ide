@@ -57,6 +57,8 @@ pub trait KeyStore {
 /// The earlier app's processes still alive, described for the log.
 pub trait Processes {
 	fn running(&self) -> Result<Vec<String>>;
+	/// Whether another process holds the WebView2 profile's `lockfile` open.
+	fn profile_locked(&self, lockfile: &Path) -> bool;
 }
 
 pub struct Config {
@@ -161,7 +163,8 @@ struct Undo {
 	aside: Vec<(PathBuf, PathBuf)>,
 	/// Renamed into place by the commit.
 	committed: Vec<PathBuf>,
-	credential: Option<String>,
+	/// `(service, the value it held before, if any)`
+	credential: Option<(String, Option<Vec<u8>>)>,
 	src_marker: Option<PathBuf>,
 }
 
@@ -175,12 +178,33 @@ impl Undo {
 		if let Some(m) = &self.src_marker {
 			report(format!("remove {}", m.display()), fs::remove_file(m));
 		}
-		if let Some(service) = &self.credential {
-			if let Err(e) = keys.delete(service) {
-				log.line(format!("rollback: delete credential {service}: {e}"));
+		if let Some((service, previous)) = &self.credential {
+			let undone = match previous {
+				Some(old) => keys.set(service, old),
+				None => keys.delete(service),
+			};
+			if let Err(e) = undone {
+				log.line(format!("rollback: restore credential {service}: {e}"));
 			}
 		}
-		for p in self.committed.iter().chain(&self.staging) {
+		for p in &self.committed {
+			if !p.exists() {
+				continue;
+			}
+			// Renamed first, which is atomic: the final name is free at once, and a
+			// folder that cannot be deleted entirely is left under a name that says so.
+			let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+			let failed = p.with_file_name(format!("{name}.failed-{}", now()));
+			match fs::rename(p, &failed) {
+				Ok(()) => {
+					if let Err(e) = fs::remove_dir_all(&failed) {
+						log.line(format!("rollback: remove {}: {e}", failed.display()));
+					}
+				}
+				Err(e) => log.line(format!("rollback: rename {}: {e}", p.display())),
+			}
+		}
+		for p in &self.staging {
 			if p.exists() {
 				report(format!("remove {}", p.display()), fs::remove_dir_all(p));
 			}
@@ -213,7 +237,11 @@ pub fn run(cfg: &Config, keys: &dyn KeyStore, procs: &dyn Processes) -> Result<O
 
 	let deadline = Instant::now() + cfg.wait;
 	loop {
-		let alive = procs.running()?;
+		let mut alive = procs.running()?;
+		let lockfile = p.src_web.join("lockfile");
+		if lockfile.exists() && procs.profile_locked(&lockfile) {
+			alive.push(format!("the WebView2 profile is in use ({})", lockfile.display()));
+		}
 		if alive.is_empty() {
 			break;
 		}
@@ -315,7 +343,7 @@ fn migrate(
 
 	let stage_db = p.stage_data.join(TO_DB);
 	copy_database(&p.src_db, &stage_db, log)?;
-	let copied = copy_tree(&p.src_data, &p.stage_data, &|rel| skipped(rel, &SKIP_DATA))?;
+	let copied = copy_tree(&p.src_data, &p.stage_data, &|rel| skipped(rel, &SKIP_DATA), log)?;
 	log.line(format!("copied {copied} files from {}", p.src_data.display()));
 
 	let old_dir = servers_dir(&p.src_data);
@@ -325,7 +353,7 @@ fn migrate(
 
 	let web = p.stage_local.join("EBWebView");
 	if p.src_web.is_dir() {
-		let n = copy_tree_into(&p.src_web, &web, &|rel| skipped(rel, &SKIP_WEBVIEW))?;
+		let n = copy_tree_into(&p.src_web, &web, &|rel| skipped(rel, &SKIP_WEBVIEW), log)?;
 		log.line(format!("copied {n} WebView2 files"));
 	}
 
@@ -335,9 +363,9 @@ fn migrate(
 		"from": cfg.from_id, "to": cfg.to_id, "at": ts, "tool": env!("CARGO_PKG_VERSION"),
 	});
 	let marker = serde_json::to_string_pretty(&marker)?;
-	fs::write(p.stage_data.join(DST_MARKER), &marker)?;
 
-	// Commit: nothing below can leave a half-written folder at the final name.
+	// Commit. The marker that says "done" is written last, after everything it
+	// vouches for is in place; any failure before it rolls the lot back.
 	fs::rename(&p.stage_data, &p.dst_data).context("move the data folder into place")?;
 	undo.committed.push(p.dst_data.clone());
 	if web.is_dir() {
@@ -351,11 +379,15 @@ fn migrate(
 		fs::rename(&web, &dst_web).context("move the WebView2 profile into place")?;
 		undo.committed.push(dst_web);
 	}
+	fs::write(p.dst_data.join(DST_MARKER), &marker)
+		.context("write the marker in the new data folder")?;
 	let src_marker = p.src_data.join(SRC_MARKER);
+	undo.src_marker = Some(src_marker.clone());
 	fs::write(&src_marker, &marker).context("write the marker in the earlier data folder")?;
-	undo.src_marker = Some(src_marker);
 	if p.stage_local.exists() {
-		fs::remove_dir_all(&p.stage_local)?;
+		if let Err(e) = fs::remove_dir_all(&p.stage_local) {
+			log.line(format!("could not remove {}: {e}", p.stage_local.display()));
+		}
 	}
 	Ok(())
 }
@@ -369,14 +401,39 @@ fn target_has_data(db: &Path) -> Result<bool> {
 	if !db.is_file() {
 		return Ok(false);
 	}
-	let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
-		.with_context(|| format!("open {}", db.display()))?;
+	// Without a log beside it the file is read as it is: an immutable open does
+	// not create `-wal` or `-shm`, so looking at the target changes nothing.
+	let wal = PathBuf::from(format!("{}-wal", db.display()));
+	let conn = if wal.exists() {
+		Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+	} else {
+		Connection::open_with_flags(
+			immutable_uri(db),
+			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
+		)
+	}
+	.with_context(|| format!("open {}", db.display()))?;
 	for table in ["projects", "sessions"] {
 		if table_count(&conn, table)?.unwrap_or(0) > 0 {
 			return Ok(true);
 		}
 	}
 	Ok(false)
+}
+
+/// `file:///C:/x/y.db?immutable=1`, with everything but unreserved characters escaped.
+fn immutable_uri(db: &Path) -> String {
+	let path = db.to_string_lossy().replace('\\', "/");
+	let mut out = String::from(if path.starts_with('/') { "file:" } else { "file:///" });
+	for b in path.bytes() {
+		if b.is_ascii_alphanumeric() || b"-._~/:".contains(&b) {
+			out.push(b as char);
+		} else {
+			out.push_str(&format!("%{b:02X}"));
+		}
+	}
+	out.push_str("?immutable=1");
+	out
 }
 
 fn table_count(conn: &Connection, table: &str) -> Result<Option<i64>> {
@@ -427,12 +484,27 @@ fn copy_database(src: &Path, dst: &Path, log: &Log) -> Result<()> {
 	Ok(())
 }
 
+/// The ways the earlier servers folder may be written in the database: as the
+/// app joined it, and canonicalised without the verbatim prefix.
+fn old_forms(old_dir: &Path) -> Vec<String> {
+	let mut forms = vec![old_dir.to_string_lossy().into_owned()];
+	if let Ok(real) = fs::canonicalize(old_dir) {
+		let real = real.to_string_lossy();
+		let real = real.strip_prefix(r"\\?\").unwrap_or(&real).to_string();
+		if !forms.contains(&real) {
+			forms.push(real);
+		}
+	}
+	forms
+}
+
 /// Rows whose path is the servers folder or inside it, under the earlier id.
+/// Windows paths differ by case only, so there the match ignores it; the
+/// separator after `servers` is required, so a sibling `servers-old` is not it.
 fn rewrite_paths(db: &Path, old_dir: &Path, new_dir: &Path) -> Result<usize> {
 	let conn = Connection::open(db)?;
-	let old = old_dir.to_string_lossy().into_owned();
-	let prefix = format!("{old}{MAIN_SEPARATOR}");
 	let new = new_dir.to_string_lossy().into_owned();
+	let fold = |c: &str| if cfg!(windows) { format!("lower({c})") } else { c.to_string() };
 	let mut total = 0;
 	for (table, column) in PATH_COLUMNS {
 		let has: bool = conn.query_row(
@@ -443,13 +515,21 @@ fn rewrite_paths(db: &Path, old_dir: &Path, new_dir: &Path) -> Result<usize> {
 		if !has {
 			continue;
 		}
-		total += conn.execute(
-			&format!(
-				"UPDATE \"{table}\" SET \"{column}\" = ?3 || substr(\"{column}\", length(?1) + 1) \
-				 WHERE \"{column}\" = ?1 OR substr(\"{column}\", 1, length(?2)) = ?2"
-			),
-			[&old, &prefix, &new],
-		)?;
+		for old in old_forms(old_dir) {
+			let prefix = format!("{old}{MAIN_SEPARATOR}");
+			let col = format!("\"{column}\"");
+			total += conn.execute(
+				&format!(
+					"UPDATE \"{table}\" SET {col} = ?3 || substr({col}, length(?1) + 1) \
+					 WHERE {} = {} OR {} = {}",
+					fold(&col),
+					fold("?1"),
+					fold(&format!("substr({col}, 1, length(?2))")),
+					fold("?2"),
+				),
+				[&old, &prefix, &new],
+			)?;
+		}
 	}
 	Ok(total)
 }
@@ -463,16 +543,29 @@ fn skipped(rel: &Path, list: &[&str]) -> bool {
 	list.iter().any(|s| s.eq_ignore_ascii_case(&key))
 }
 
-fn copy_tree(src: &Path, dst: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<usize> {
-	copy_dir(src, dst, Path::new(""), skip)
+fn copy_tree(src: &Path, dst: &Path, skip: &dyn Fn(&Path) -> bool, log: &Log) -> Result<usize> {
+	copy_dir(src, dst, Path::new(""), skip, log)
 }
 
-fn copy_tree_into(src: &Path, dst: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<usize> {
+fn copy_tree_into(
+	src: &Path,
+	dst: &Path,
+	skip: &dyn Fn(&Path) -> bool,
+	log: &Log,
+) -> Result<usize> {
 	fs::create_dir_all(dst)?;
-	copy_dir(src, dst, Path::new(""), skip)
+	copy_dir(src, dst, Path::new(""), skip, log)
 }
 
-fn copy_dir(src: &Path, dst: &Path, rel: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<usize> {
+/// Links are never followed: a junction (a pnpm `node_modules`, say) cannot be
+/// read with `fs::copy`, and one that points outside the folder is not its data.
+fn copy_dir(
+	src: &Path,
+	dst: &Path,
+	rel: &Path,
+	skip: &dyn Fn(&Path) -> bool,
+	log: &Log,
+) -> Result<usize> {
 	let mut n = 0;
 	for entry in fs::read_dir(src.join(rel)).with_context(|| format!("read {}", src.display()))? {
 		let entry = entry?;
@@ -481,9 +574,12 @@ fn copy_dir(src: &Path, dst: &Path, rel: &Path, skip: &dyn Fn(&Path) -> bool) ->
 			continue;
 		}
 		let to = dst.join(&rel);
-		if entry.file_type()?.is_dir() {
+		let kind = entry.file_type()?;
+		if kind.is_symlink() {
+			log.line(format!("skipped the link {}", entry.path().display()));
+		} else if kind.is_dir() {
 			fs::create_dir_all(&to)?;
-			n += copy_dir(src, dst, &rel, skip)?;
+			n += copy_dir(src, dst, &rel, skip, log)?;
 		} else {
 			fs::copy(entry.path(), &to)
 				.with_context(|| format!("copy {}", entry.path().display()))?;
@@ -499,12 +595,16 @@ fn copy_key(cfg: &Config, keys: &dyn KeyStore, log: &Log, undo: &mut Undo) -> Re
 		log.line(format!("no vault key under {}", cfg.from_id));
 		return Ok(());
 	};
-	if keys.get(&cfg.to_id)?.is_some() {
-		log.line(format!("{} already has a vault key: left as it is", cfg.to_id));
+	let previous = keys.get(&cfg.to_id)?;
+	if previous.as_deref() == Some(key.as_slice()) {
+		log.line(format!("{} already has this vault key", cfg.to_id));
 		return Ok(());
 	}
-	// Recorded first: a set that fails half-way must still be deleted.
-	undo.credential = Some(cfg.to_id.clone());
+	if previous.is_some() {
+		log.line(format!("{} holds another vault key: replaced by the earlier one", cfg.to_id));
+	}
+	// Recorded first: a set that fails half-way must still be undone.
+	undo.credential = Some((cfg.to_id.clone(), previous));
 	keys.set(&cfg.to_id, &key)?;
 	if keys.get(&cfg.to_id)?.as_deref() != Some(key.as_slice()) {
 		bail!("the vault key read back from {} is not the one written", cfg.to_id);

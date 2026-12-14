@@ -35,26 +35,27 @@ if [ -n "$herdr" ]; then
 		fail "terminals labelled qursor.* are still running; close them, then run this again"
 	fi
 fi
+# Every refusal comes before anything is stopped.
+if [ -f "$OLD/factorai.db" ]; then
+	command -v sqlite3 >/dev/null 2>&1 || fail "sqlite3 is needed to copy the database safely: install it, then run this again"
+fi
 
 if command -v systemctl >/dev/null 2>&1; then
 	systemctl --user stop "$UNIT" 2>/dev/null || true
 	systemctl --user disable "$UNIT" 2>/dev/null || true
 fi
+if command -v pgrep >/dev/null 2>&1 && pgrep -u "$(id -u)" -x qursor-core >/dev/null 2>&1; then
+	fail "a qursor-core process is still running (started by hand?): stop it, then run this again"
+fi
 
 tmp="$NEW.migrating"
 rm -rf "$tmp"
 mkdir -p "$tmp"
-cp -a "$OLD/." "$tmp/"
-rm -f "$tmp/core/core.json" "$tmp/core/core.lock"
-if [ -f "$tmp/factorai.db" ]; then
-	if command -v sqlite3 >/dev/null 2>&1; then
-		sqlite3 "$tmp/factorai.db" 'PRAGMA wal_checkpoint(TRUNCATE);' >/dev/null
-	elif [ -f "$tmp/factorai.db-wal" ]; then
-		rm -rf "$tmp"
-		fail "the database has a write-ahead log and sqlite3 is not installed: install it, then run this again"
-	fi
-	mv "$tmp/factorai.db" "$tmp/locus.db"
-	rm -f "$tmp/factorai.db-wal" "$tmp/factorai.db-shm"
+# The database is copied by sqlite3, which reads its log; the files are not.
+(cd "$OLD" && tar -cf - --exclude=./factorai.db --exclude=./factorai.db-wal --exclude=./factorai.db-shm \
+	--exclude=./core/core.json --exclude=./core/core.lock .) | (cd "$tmp" && tar -xf -)
+if [ -f "$OLD/factorai.db" ]; then
+	sqlite3 "$OLD/factorai.db" ".backup '$tmp/locus.db'" || { rm -rf "$tmp"; fail "could not copy the database"; }
 fi
 mv "$tmp" "$NEW"
 

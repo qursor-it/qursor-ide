@@ -2,4 +2,8 @@
 // store reads its Locus key (ADR-0156 §6).
 import { renameStorage } from './rename-storage.ts';
 
-if (typeof globalThis.localStorage !== 'undefined') renameStorage(globalThis.localStorage);
+try {
+	if (typeof globalThis.localStorage !== 'undefined') renameStorage(globalThis.localStorage);
+} catch {
+	// Reading `localStorage` itself throws when storage is blocked.
+}
