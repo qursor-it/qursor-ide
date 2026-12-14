@@ -80,7 +80,7 @@ export function QuitConfirm() {
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
 						<AlertTriangle className="size-5 text-destructive" />
-						Quit Qursor IDE?
+						Quit Locus?
 					</DialogTitle>
 					<DialogDescription>
 						{keepSupported

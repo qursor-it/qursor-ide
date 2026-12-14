@@ -43,7 +43,7 @@ function HostProjectView() {
 			<EmptyHero
 				icon={<ServerOff />}
 				title={`Not connected to ${name}`}
-				description="Open the server's core in Server mode to see this project. Qursor never connects by itself."
+				description="Open the server's core in Server mode to see this project. Locus never connects by itself."
 			/>
 		);
 	}

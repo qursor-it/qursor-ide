@@ -37,7 +37,7 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 /// The exit code reported when the stream ended without one: the connection
 /// to herdr was lost, which does not mean the program ended.
 const NO_STATUS: u32 = 255;
-/// The label that maps a herdr terminal back to its Qursor session (ADR-0131 §5).
+/// The label that maps a herdr terminal back to its Locus session (ADR-0131 §5).
 pub const SESSION_LABEL: &str = "locus.session";
 /// Every terminal the core starts carries its project, a shell included.
 pub const PROJECT_LABEL: &str = "locus.project";
@@ -57,7 +57,7 @@ pub const IDE_LABEL: &str = "locus.ide";
 /// a restart, it could differ (a profile reassigned meanwhile), and Claude
 /// reads its lockfile and transcripts only in the one it started with.
 pub const DIR_LABEL: &str = "locus.dir";
-/// The terminal's id in Qursor, kept by a restarted core so a client that
+/// The terminal's id in Locus, kept by a restarted core so a client that
 /// re-attaches by id finds it again (F51).
 pub const ID_LABEL: &str = "locus.id";
 /// Scrollback painted first when a restarted core attaches again.

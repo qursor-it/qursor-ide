@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Launch factorai in dev mode, wait for the window to appear, print the PID.
+# Launch locus in dev mode, wait for the window to appear, print the PID.
 #
 # Usage:  scripts/qa/launch.sh [logfile]
 # Default logfile: /tmp/locus-qa.log
 #
-# The script returns once the window manager reports a "factorai DEV"
+# The script returns once the window manager reports a "locus DEV"
 # window (so callers can immediately focus/screenshot/kill). A debug build
-# titles itself that; a release factorai open on the same desktop is titled
-# plain "factorai" and must never be mistaken for ours. If the window never
+# titles itself that; a release locus open on the same desktop is titled
+# plain "locus" and must never be mistaken for ours. If the window never
 # appears within $LAUNCH_TIMEOUT_S seconds, exits non-zero.
 #
 # Designed to be called by an AI agent in a verification loop; the safety rules
@@ -37,7 +37,7 @@ echo "[qa] launch pid: $(cat "$PID_FILE")" >&2
 # Poll for the window.
 deadline=$((SECONDS + LAUNCH_TIMEOUT_S))
 while (( SECONDS < deadline )); do
-	if wmctrl -l 2>/dev/null | grep -qi 'factorai dev'; then
+	if wmctrl -l 2>/dev/null | grep -qi 'locus dev'; then
 		echo "[qa] window detected after ${SECONDS}s" >&2
 		exit 0
 	fi

@@ -1,4 +1,4 @@
-//! The handle factorai advertises itself with, at `~/.claude/ide/<port>.lock`
+//! The handle locus advertises itself with, at `~/.claude/ide/<port>.lock`
 //! (F20, ADR-0017 §§ 1–2).
 //!
 //! **This is the only thing we ever write under `~/.claude/`**, and ADR-0017
@@ -245,7 +245,7 @@ pub fn read(path: &Path) -> Option<Lockfile> {
 /// litter is the easiest way to stop being that one.
 ///
 /// **Only ours, and only dead ones.** A file from a running VS Code, or one
-/// belonging to a second factorai that is very much alive, is left alone.
+/// belonging to a second locus that is very much alive, is left alone.
 /// `is_alive` is injected so the decision is testable without spawning
 /// processes.
 pub fn sweep(claude_dir: &Path, is_alive: impl Fn(u32) -> bool) -> usize {

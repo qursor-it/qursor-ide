@@ -34,7 +34,7 @@ export interface CloseConfirmPrefs {
  * about.
  *
  * **The preference does not contradict the operating model.** "Every irreversible
- * action keeps its confirmation" binds *the app* — it forbids factorai deciding
+ * action keeps its confirmation" binds *the app* — it forbids locus deciding
  * on its own that an ask isn't worth it. A human turning it off is the fourth
  * verb in `00-overview.md` § "The operating model": setting the rules agents run
  * under. The quit dialog is not covered by it and stays mandatory (F5,

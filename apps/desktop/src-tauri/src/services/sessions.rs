@@ -82,7 +82,7 @@ pub fn clear_worktree(db: &Db, session_id: &str) -> AppResult<()> {
 /// NULL` case search already filters on. There is no list to tell about then.
 ///
 /// **The one write into an agent's store that is not fork.** ADR-0004 forbade
-/// moving or deleting a transcript to stop factorai corrupting a file Claude
+/// moving or deleting a transcript to stop locus corrupting a file Claude
 /// Code is reading; a delete the human asked for by name is not that failure
 /// mode, and ADR-0027 amends the clause for it — as a *move* to the trash,
 /// which is also the shape ADR-0004's own escape hatch describes.
@@ -476,7 +476,7 @@ mod tests {
 	#[test]
 	fn an_unknown_session_is_none() {
 		let (_tmp, db) = db();
-		// The ordinary case for a session factorai just minted: no transcript, so
+		// The ordinary case for a session locus just minted: no transcript, so
 		// no row, so nothing to recover — and the caller's cwd is used.
 		assert!(recorded_cwds(&db, "never-indexed").is_empty());
 	}

@@ -85,7 +85,7 @@ describe('keepOrStopSentence', () => {
 
 describe('restartSentence', () => {
 	const ready =
-		'Qursor IDE 0.2.0 is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.';
+		'Locus 0.2.0 is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.';
 
 	it('says what pauses and what stops when nothing is working', () => {
 		expect(restartSentence('0.2.0', 0)).toBe(ready);

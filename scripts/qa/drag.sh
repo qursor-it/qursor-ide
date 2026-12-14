@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Drag inside the factorai window, from one point to another.
+# Drag inside the locus window, from one point to another.
 #
 # Usage:  scripts/qa/drag.sh FROM_X FROM_Y TO_X TO_Y [STEPS]
 #         STEPS defaults to 12 — the number of intermediate mousemoves.
@@ -23,7 +23,7 @@
 # window origin once put a QA click into the user's Slack; a press-move-release
 # is worse, because a drag across another app's window can move or destroy
 # something. Geometry is re-resolved on every invocation and the press only
-# happens once X agrees the focused window belongs to the factorai process. A
+# happens once X agrees the focused window belongs to the locus process. A
 # **pid** check rather than a window-id or title check, per the README: a GTK
 # popup is a different id with no name, so a title check fails where a pid check
 # holds.
@@ -57,7 +57,7 @@ xdotool windowactivate --sync "$DEC"
 WANT_PID=$(xdotool getwindowpid "$WID")
 GOT_PID=$(xdotool getactivewindow getwindowpid)
 if [[ "$GOT_PID" != "$WANT_PID" ]]; then
-	echo "[qa] refusing to drag: focused window belongs to pid $GOT_PID, factorai is $WANT_PID" >&2
+	echo "[qa] refusing to drag: focused window belongs to pid $GOT_PID, locus is $WANT_PID" >&2
 	exit 1
 fi
 

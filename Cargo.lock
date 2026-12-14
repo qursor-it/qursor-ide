@@ -3093,6 +3093,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "locus"
+version = "0.58.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dashmap",
+ "dirs 5.0.1",
+ "dunce",
+ "fontdue",
+ "futures-util",
+ "git2",
+ "libc",
+ "locus-core",
+ "notify",
+ "notify-debouncer-mini",
+ "parking_lot",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-dialog",
+ "tauri-plugin-fs",
+ "tauri-plugin-notification",
+ "tauri-plugin-process",
+ "tauri-plugin-shell",
+ "tauri-plugin-updater",
+ "tempfile",
+ "tiny-skia",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "tracing-subscriber",
+ "trash",
+ "tungstenite",
+ "ureq",
+ "uuid",
+ "webkit2gtk",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
 name = "locus-client"
 version = "0.58.0"
 dependencies = [
@@ -4452,51 +4497,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924"
 dependencies = [
  "proc-macro2",
-]
-
-[[package]]
-name = "qursor-ide"
-version = "0.58.0"
-dependencies = [
- "anyhow",
- "chrono",
- "dashmap",
- "dirs 5.0.1",
- "dunce",
- "fontdue",
- "futures-util",
- "git2",
- "libc",
- "locus-core",
- "notify",
- "notify-debouncer-mini",
- "parking_lot",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-dialog",
- "tauri-plugin-fs",
- "tauri-plugin-notification",
- "tauri-plugin-process",
- "tauri-plugin-shell",
- "tauri-plugin-updater",
- "tempfile",
- "tiny-skia",
- "tokio",
- "tokio-tungstenite",
- "tracing",
- "tracing-subscriber",
- "trash",
- "tungstenite",
- "ureq",
- "uuid",
- "webkit2gtk",
- "windows-sys 0.61.2",
- "zeroize",
 ]
 
 [[package]]

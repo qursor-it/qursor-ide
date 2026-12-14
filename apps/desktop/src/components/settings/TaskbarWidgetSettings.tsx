@@ -290,7 +290,7 @@ export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettings
 					description="What a click on the widget does. Drag it to move it; drag its left or right edge to resize it."
 					value={value.click}
 					options={[
-						['focus', 'Open Qursor IDE'],
+						['focus', 'Open Locus'],
 						['details', 'Open usage details'],
 						['none', 'Nothing'],
 					]}

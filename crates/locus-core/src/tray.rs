@@ -125,7 +125,7 @@ mod windows {
 		// Clicks on the icon itself do nothing; without a handler they would
 		// pile up in the crate's channel.
 		TrayIconEvent::set_event_handler(Some(|_| {}));
-		let open = MenuItem::new("Open Qursor IDE", true, None);
+		let open = MenuItem::new("Open Locus", true, None);
 		let stop = MenuItem::new("Stop all and quit", true, None);
 		let menu = Menu::new();
 		let built = menu
@@ -198,11 +198,10 @@ mod windows {
 	/// Plan 3 changes this. The app is started detached: the core never waits
 	/// for it and does not end it.
 	fn open_app() {
-		let result = std::env::current_exe().and_then(|exe| {
-			std::process::Command::new(exe.with_file_name("qursor-ide.exe")).spawn()
-		});
+		let result = std::env::current_exe()
+			.and_then(|exe| std::process::Command::new(exe.with_file_name("locus.exe")).spawn());
 		if let Err(error) = result {
-			warn!(%error, "could not open Qursor IDE");
+			warn!(%error, "could not open Locus");
 		}
 	}
 

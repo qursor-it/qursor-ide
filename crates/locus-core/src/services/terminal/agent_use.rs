@@ -393,7 +393,7 @@ impl TerminalUse for SessionTerminals {
 		json!({
 			"terminals": rows,
 			"note": if rows.is_empty() {
-				"No terminal is lent to this session. Ask the human to attach one from a server tab in Qursor IDE."
+				"No terminal is lent to this session. Ask the human to attach one from a server tab in Locus."
 			} else {
 				"Run commands with terminal_run. `cwd` is known after your first command there."
 			},

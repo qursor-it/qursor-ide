@@ -8,7 +8,7 @@ import { LocusSession } from '../crates/locus-core/src/agents/opencode-session.m
 import OpenCodeV2 from '../crates/locus-core/src/agents/opencode-session-v2.mjs';
 
 function paths() {
-	const dir = mkdtempSync(join(tmpdir(), 'qursor-opencode-'));
+	const dir = mkdtempSync(join(tmpdir(), 'locus-opencode-'));
 	return { id: join(dir, 'id'), status: join(dir, 'status') };
 }
 

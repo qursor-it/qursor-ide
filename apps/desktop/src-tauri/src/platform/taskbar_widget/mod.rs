@@ -211,7 +211,7 @@ impl TaskbarWidget {
 #[cfg(windows)]
 pub(crate) const OPEN_DETAILS_EVENT: &str = "usage:open-details";
 
-/// Bring factorai's main window to the front: what a click on the tray icon
+/// Bring locus's main window to the front: what a click on the tray icon
 /// means, and the widget's default click.
 #[cfg(windows)]
 pub(crate) fn focus_main(app: &AppHandle) {

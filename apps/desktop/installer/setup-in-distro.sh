@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# factorai's in-distro half of the Windows install (ADR-0044).
+# locus's in-distro half of the Windows install (ADR-0044).
 #
 # The `.exe` beside this file has already decided *which* distribution to use and
 # that the machine is capable of running us. This script runs inside that
@@ -20,8 +20,8 @@ URL="${1:?an AppImage URL is required}"
 VERSION="${2:?a version is required}"
 
 BIN_DIR="$HOME/.local/bin"
-APP="$BIN_DIR/factorai.AppImage"
-LAUNCHER="$BIN_DIR/factorai"
+APP="$BIN_DIR/locus.AppImage"
+LAUNCHER="$BIN_DIR/locus"
 DESKTOP_DIR="$HOME/.local/share/applications"
 ICON_DIR="$HOME/.local/share/icons/hicolor/128x128/apps"
 
@@ -66,7 +66,7 @@ glibc_version() {
 GLIBC="$(glibc_version || true)"
 [ -n "$GLIBC" ] || die "could not read the glibc version in this distribution"
 if [ "$(printf '%s\n2.39\n' "$GLIBC" | sort -V | head -1)" != "2.39" ]; then
-	die "this distribution has glibc $GLIBC; factorai needs 2.39 or newer.
+	die "this distribution has glibc $GLIBC; locus needs 2.39 or newer.
 Ubuntu 24.04+, Debian 13+ or Fedora 40+ all qualify. Install one with:
   wsl --install -d Ubuntu-24.04"
 fi
@@ -106,38 +106,38 @@ elif . /etc/os-release 2>/dev/null && [[ "${ID:-} ${ID_LIKE:-}" == *debian* || "
 	# be in the cache already, and `install` below is the real test.
 	sudo apt-get update -qq || true
 	sudo apt-get install -y "$PKG" || die "could not install $PKG.
-factorai's AppImage needs the FUSE 2 runtime to start. Install it by hand:
+locus's AppImage needs the FUSE 2 runtime to start. Install it by hand:
   sudo apt-get install -y $PKG
 then run this installer again. Do NOT install the package called 'fuse' --
 that removes fuse3 and breaks the distribution."
 else
 	die "this distribution (${ID:-unknown}) does not have the FUSE 2 runtime.
-factorai's AppImage needs it to start. Install your distribution's libfuse2
+locus's AppImage needs it to start. Install your distribution's libfuse2
 package -- NOT the one called 'fuse', which removes fuse3 -- then run this
 installer again."
 fi
 
 # ── The binary ───────────────────────────────────────────────────────────────
-say "Downloading factorai $VERSION"
+say "Downloading locus $VERSION"
 mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 TMP="$(mktemp -d)"
 FINISH_TMP="$TMP"
 # curl is in the Ubuntu WSL image and is not guaranteed anywhere else, so wget
 # is accepted too rather than making the presence of one tool the thing that
-# decides whether factorai installs.
+# decides whether locus installs.
 if command -v curl >/dev/null 2>&1; then
-	curl --fail --location --progress-bar --output "$TMP/factorai.AppImage" "$URL"
+	curl --fail --location --progress-bar --output "$TMP/locus.AppImage" "$URL"
 elif command -v wget >/dev/null 2>&1; then
-	wget --show-progress -qO "$TMP/factorai.AppImage" "$URL"
+	wget --show-progress -qO "$TMP/locus.AppImage" "$URL"
 else
 	die "neither curl nor wget is installed in this distribution; install one and run this again"
 fi
 # A partial download that still parses as a file is the failure worth catching:
 # the AppImage's ELF magic is cheap and decisive.
-head -c 4 "$TMP/factorai.AppImage" | grep -q $'\x7fELF' \
+head -c 4 "$TMP/locus.AppImage" | grep -q $'\x7fELF' \
 	|| die "the download is not an executable — check your network and try again"
-chmod +x "$TMP/factorai.AppImage"
-mv "$TMP/factorai.AppImage" "$APP"
+chmod +x "$TMP/locus.AppImage"
+mv "$TMP/locus.AppImage" "$APP"
 
 # ── The launcher ─────────────────────────────────────────────────────────────
 # **Without this the window comes up blank white**, with
@@ -168,7 +168,7 @@ mv "$TMP/factorai.AppImage" "$APP"
 say "Writing the launcher"
 cat > "$LAUNCHER" <<'LAUNCH'
 #!/usr/bin/env bash
-# Written by factorai's Windows installer. See apps/desktop/installer/.
+# Written by locus's Windows installer. See apps/desktop/installer/.
 set -u
 LDCONFIG="$(command -v ldconfig || echo /sbin/ldconfig)"
 WL="$("$LDCONFIG" -p 2>/dev/null | awk '/libwayland-client\.so\.0/ {print $NF; exit}')"
@@ -177,7 +177,7 @@ WL="$("$LDCONFIG" -p 2>/dev/null | awk '/libwayland-client\.so\.0/ {print $NF; e
 if [ -n "${WL:-}" ] && [ -e "$WL" ]; then
 	export LD_PRELOAD="$WL${LD_PRELOAD:+:$LD_PRELOAD}"
 fi
-exec "$HOME/.local/bin/factorai.AppImage" "$@"
+exec "$HOME/.local/bin/locus.AppImage" "$@"
 LAUNCH
 chmod +x "$LAUNCHER"
 
@@ -188,9 +188,9 @@ chmod +x "$LAUNCHER"
 # would put a few thousand small files across the 9p share for no reason, so it
 # happens in the temp dir the trap already cleans up. Best-effort: a missing
 # icon costs a generic glyph in the Start menu, not an install.
-ICON_REL="usr/share/icons/hicolor/128x128/apps/factorai.png"
+ICON_REL="usr/share/icons/hicolor/128x128/apps/locus.png"
 ( cd "$TMP" && "$APP" --appimage-extract "$ICON_REL" >/dev/null 2>&1 ) \
-	&& cp "$TMP/squashfs-root/$ICON_REL" "$ICON_DIR/factorai.png" \
+	&& cp "$TMP/squashfs-root/$ICON_REL" "$ICON_DIR/locus.png" \
 	|| say "note: could not read the app icon out of the bundle; using a default"
 
 # ── The Start-menu entry ─────────────────────────────────────────────────────
@@ -212,18 +212,18 @@ say "Writing the Start-menu entry"
 
 DESKTOP_BODY="[Desktop Entry]
 Type=Application
-Name=factorai
+Name=locus
 Comment=Agentic Development Environment (ADE) for the AI era
 Exec=$LAUNCHER %U
-Icon=factorai
+Icon=locus
 Terminal=false
 Categories=Development;IDE;
-StartupWMClass=factorai"
+StartupWMClass=locus"
 
 # Written to the home copy first regardless: it costs nothing, it is where a
 # real Linux desktop session inside this distribution would look, and it gives
 # the system copy below something to be a copy *of*.
-printf '%s\n' "$DESKTOP_BODY" > "$DESKTOP_DIR/factorai.desktop"
+printf '%s\n' "$DESKTOP_BODY" > "$DESKTOP_DIR/locus.desktop"
 update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 
 # The system copy is the one WSLg reads, and it needs root. **A failure here is
@@ -234,21 +234,21 @@ SYS_APPS=/usr/local/share/applications
 SYS_ICONS=/usr/local/share/icons/hicolor/128x128/apps
 START_MENU=yes
 if ! sudo -n true 2>/dev/null; then
-	printf 'Adding factorai to the Start menu needs your password (sudo).\n'
+	printf 'Adding locus to the Start menu needs your password (sudo).\n'
 fi
 if sudo mkdir -p "$SYS_APPS" "$SYS_ICONS" 2>/dev/null \
-	&& printf '%s\n' "$DESKTOP_BODY" | sudo tee "$SYS_APPS/factorai.desktop" >/dev/null; then
-	sudo chmod 0644 "$SYS_APPS/factorai.desktop"
-	if [ -f "$ICON_DIR/factorai.png" ]; then
-		sudo cp "$ICON_DIR/factorai.png" "$SYS_ICONS/factorai.png" || true
-		sudo chmod 0644 "$SYS_ICONS/factorai.png" 2>/dev/null || true
+	&& printf '%s\n' "$DESKTOP_BODY" | sudo tee "$SYS_APPS/locus.desktop" >/dev/null; then
+	sudo chmod 0644 "$SYS_APPS/locus.desktop"
+	if [ -f "$ICON_DIR/locus.png" ]; then
+		sudo cp "$ICON_DIR/locus.png" "$SYS_ICONS/locus.png" || true
+		sudo chmod 0644 "$SYS_ICONS/locus.png" 2>/dev/null || true
 	fi
 	sudo update-desktop-database "$SYS_APPS" >/dev/null 2>&1 || true
 else
 	START_MENU=no
 fi
 
-say "factorai $VERSION is installed."
+say "locus $VERSION is installed."
 if [ "$START_MENU" = yes ]; then
 	cat <<'DONE'
 
@@ -263,9 +263,9 @@ else
   It is NOT in your Start menu: that needs a file under /usr/local, and the
   step that writes it did not get root. Add it later with:
 
-    sudo cp ~/.local/share/applications/factorai.desktop $SYS_APPS/
+    sudo cp ~/.local/share/applications/locus.desktop $SYS_APPS/
 
-  Until then, start factorai from PowerShell with:
+  Until then, start locus from PowerShell with:
 
     wsl -- $LAUNCHER
 

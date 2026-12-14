@@ -194,7 +194,7 @@ impl NotifySink for EventNotify {
 					.flatten()
 			})
 			// The app's product name, which `TauriSink` read from its package info.
-			.unwrap_or_else(|| "qursor-ide".to_string());
+			.unwrap_or_else(|| "Locus".to_string());
 		let body = alert_body(status, ctx.and_then(|c| c.topic.as_deref()));
 		self.events.emit(CoreEvent::Attention(AttentionNotice {
 			session_id: ctx.and_then(|c| c.session_id.clone()),

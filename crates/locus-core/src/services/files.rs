@@ -589,7 +589,7 @@ pub fn contents_from_bytes(path: &str, bytes: &[u8], true_size: u64, cap: usize)
 
 /// Write `contents` to `path`, atomically (F26).
 ///
-/// The first thing factorai writes that a human typed, and the boundary it sits
+/// The first thing locus writes that a human typed, and the boundary it sits
 /// on is ADR-0039: a project's own files, never an agent's store. Only the
 /// renderer calls it, only from a Save the human pressed, and it is deliberately
 /// not one of the tools the MCP server offers an agent (ADR-0029).

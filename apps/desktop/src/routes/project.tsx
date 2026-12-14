@@ -210,7 +210,7 @@ function ProjectView() {
 					{/* The Windows drive, seen from inside WSL (ADR-0044). Not
 					    dismissible: the condition is still true tomorrow, and the
 					    symptom it explains — a session list that stops updating — is
-					    one a reader would otherwise file as a bug in factorai.
+					    one a reader would otherwise file as a bug in locus.
 					    The project page rather than a dialog, because this is a fact
 					    about the folder and this is where the folder is described. */}
 					{project?.windowsFilesystem && (

@@ -7,7 +7,7 @@
  * Every other check passed: the formatter formats it, `tsc` parses it, 605 unit tests
  * and 273 smoke tests ran against it. Git classified the file as binary (a NUL
  * in the first 8000 bytes is git's whole test), so `git diff` showed
- * `Bin 10692 -> 19617 bytes` instead of a diff — and factorai's own viewer,
+ * `Bin 10692 -> 19617 bytes` instead of a diff — and locus's own viewer,
  * which asks the same question of the same bytes, drew the binary card for one
  * of its own source files. A human spotted the `bin` badge in the Changes list.
  * Nothing else would have.
@@ -165,7 +165,7 @@ for (const f of findings) {
 }
 console.error(
 	'A file carrying one of these is binary to git, to `git diff`, to code review\n' +
-		"and to factorai's own viewer, whatever its extension says.\n\n" +
+		"and to locus's own viewer, whatever its extension says.\n\n" +
 		'Write the escape (`\\u0000`, `\\t`) rather than the byte. If the file really\n' +
 		'is binary, add its extension to BINARY_EXTENSIONS in this script.',
 );

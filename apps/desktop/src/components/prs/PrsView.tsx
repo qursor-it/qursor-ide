@@ -118,9 +118,9 @@ export function PrsGate({ status, root }: { status: GhStatus; root: string }) {
 		return (
 			<Shell testId="pr-gate-not-installed">
 				<p className="font-medium text-foreground text-sm">Install GitHub CLI</p>
-				<p>Qursor IDE reads pull requests through the GitHub CLI (gh).</p>
+				<p>Locus reads pull requests through the GitHub CLI (gh).</p>
 				{command ? <CommandLine command={command} /> : <p>See cli.github.com for your system.</p>}
-				<p>Then restart Qursor IDE.</p>
+				<p>Then restart Locus.</p>
 			</Shell>
 		);
 	}

@@ -1,7 +1,8 @@
 {
 	"$schema": "https://schema.tauri.app/config/2",
-	"identifier": "it.qursor.ide",
-	"productName": "qursor-ide",
+	"identifier": "it.qursor.locus",
+	"productName": "Locus",
+	"mainBinaryName": "locus",
 	"version": "0.58.0",
 	"build": {
 		"beforeDevCommand": "pnpm core:build && pnpm vite:dev",
@@ -13,7 +14,7 @@
 		"withGlobalTauri": false,
 		"windows": [
 			{
-				"title": "Qursor IDE",
+				"title": "Locus",
 				"width": 1400,
 				"height": 900,
 				"minWidth": 1100,
@@ -27,9 +28,9 @@
 	"bundle": {
 		"active": true,
 		"publisher": "Qursor",
-		"shortDescription": "Qursor IDE",
+		"shortDescription": "Locus",
 		"copyright": "© 2026 Titouan BENOIT and contributors, © 2026 Qursor",
-		"longDescription": "Qursor IDE is a local agentic development environment. Supervise AI coding sessions, review their changes, and keep your work on your own machine.",
+		"longDescription": "Locus is a local agentic development environment. Supervise AI coding sessions, review their changes, and keep your work on your own machine.",
 		"targets": [
 			"app",
 			"dmg",

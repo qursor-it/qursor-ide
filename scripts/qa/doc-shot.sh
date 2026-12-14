@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Capture the factorai window as a documentation image: 1440x900, client area
+# Capture the locus window as a documentation image: 1440x900, client area
 # only, no window frame and no drop shadow.
 #
 # Usage:  scripts/qa/doc-shot.sh OUT.png

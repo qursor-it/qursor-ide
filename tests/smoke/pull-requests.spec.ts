@@ -88,7 +88,7 @@ test.describe('pull requests tab', () => {
 
 		const gate = page.getByTestId('pr-gate-not-installed');
 		await expect(gate).toContainText('Install GitHub CLI');
-		await expect(gate).toContainText('Then restart Qursor IDE');
+		await expect(gate).toContainText('Then restart Locus');
 		// The command is the platform's, and Chromium reports whichever host runs
 		// the suite, so only its shape is asserted (Linux prints none).
 		const command = gate.getByTestId('pr-command');

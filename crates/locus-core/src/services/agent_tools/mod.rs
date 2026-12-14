@@ -1,4 +1,4 @@
-//! factorai's own MCP server — the half of our tool surface the **model** can
+//! locus's own MCP server — the half of our tool surface the **model** can
 //! call (F22 slice 3, ADR-0029).
 //!
 //! Its sibling [`super::ide`] is the IDE bridge, whose tools the `claude` CLI

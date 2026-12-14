@@ -28,22 +28,22 @@ pub const SESSIONS_SUBDIR: &str = "sessions";
 /// Codex's own auto-title for a thread is found.
 pub const INDEX_FILE: &str = "session_index.jsonl";
 
-/// The title items factorai asks the Codex TUI to render, in order. The title
+/// The title items locus asks the Codex TUI to render, in order. The title
 /// is how both the status dot (`run-state`) and the id adoption (`thread-id`,
 /// ADR-0062) read the session, which is why the user's own
-/// `tui.terminal_title` is not honoured for a session factorai runs.
+/// `tui.terminal_title` is not honoured for a session locus runs.
 ///
-/// Every `-c` value factorai passes uses TOML literal strings (`'…'`), never
+/// Every `-c` value locus passes uses TOML literal strings (`'…'`), never
 /// `"…"`: on Windows a `codex.cmd` shim is launched through Windows
 /// PowerShell, whose native-argument passing drops embedded double quotes, and
 /// `[run-state,thread-id]` is then a string Codex refuses ("expected a sequence").
 pub const TITLE_ITEMS: &str = "tui.terminal_title=['run-state','thread-id']";
 
-/// The environment variable the bearer token for factorai's tool server
+/// The environment variable the bearer token for locus's tool server
 /// travels in: Codex reads it by name from `mcp_servers.<name>.bearer_token_env_var`.
 pub const TOOLS_TOKEN_ENV: &str = "LOCUS_MCP_TOKEN";
 
-/// factorai's tool server, as a Codex spawn registers it (ADR-0029, F30 §
+/// locus's tool server, as a Codex spawn registers it (ADR-0029, F30 §
 /// "Spawn"): a streamable-HTTP server named after us, with the token read from
 /// the environment rather than written into argv.
 pub struct ToolsRegistration {
@@ -54,14 +54,14 @@ pub struct ToolsRegistration {
 ///
 /// - `resume` is the adopted id of a session Codex already knows; `None`
 ///   starts a new thread (Codex mints the id — there is no flag to pass one).
-/// - `tools` registers factorai's MCP server by `-c` override, so nothing is
+/// - `tools` registers locus's MCP server by `-c` override, so nothing is
 ///   written into `CODEX_HOME` (ADR-0004, ADR-0039) and the user's own servers
 ///   in `config.toml` survive — `-c` merges.
 /// - `prompt` is a routine's first message, one positional argument, exactly
 ///   as for Claude (F22): empty is not an argument.
 ///
 /// No `--cd`: the PTY's cwd is the folder. No policy flags: Codex's own
-/// `config.toml` owns sandbox and approvals, and factorai is not where a
+/// `config.toml` owns sandbox and approvals, and locus is not where a
 /// sandbox gets loosened.
 pub fn argv(
 	resume: Option<&str>,

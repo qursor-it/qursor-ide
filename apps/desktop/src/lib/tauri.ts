@@ -647,7 +647,7 @@ export const cmd = {
 	/** After `coreSuspendAll`, when the update does not install: the app takes a
 	 *  core again, with the suspended sessions in it, and a restart can retry. */
 	coreResumeAfterFailedUpdate: () => invoke<void>('core_resume_after_failed_update'),
-	/** One sentence if the other Qursor IDE's core is running (the dev build
+	/** One sentence if the other Locus's core is running (the dev build
 	 *  beside the installed one, issue #11), `null` otherwise. Answered once per
 	 *  app run, so a reloaded renderer is not told again. */
 	siblingCoreNotice: () => invoke<string | null>('sibling_core_notice'),

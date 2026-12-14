@@ -102,7 +102,7 @@ test.describe('update badge', () => {
 		// Spawn leaves the session `working`: its turn is what the update interrupts.
 		await expect(
 			page.getByText(
-				'Qursor IDE 0.2.0 is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop. 1 session is working and will be interrupted.',
+				'Locus 0.2.0 is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop. 1 session is working and will be interrupted.',
 			),
 		).toBeVisible();
 		// Nothing happened yet.
@@ -139,7 +139,7 @@ test.describe('update badge', () => {
 		// Nothing is working, so nothing is said to be interrupted.
 		await expect(
 			page.getByText(
-				'Qursor IDE 0.2.0 is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.',
+				'Locus 0.2.0 is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.',
 				{ exact: true },
 			),
 		).toBeVisible();

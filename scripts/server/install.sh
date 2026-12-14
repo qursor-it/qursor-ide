@@ -150,7 +150,7 @@ if [ -n "$VERSION" ]; then
 	command -v curl >/dev/null 2>&1 || fail "curl is needed to download locus-core"
 	dl=$(mktemp -d)
 	trap 'rm -rf "$dl"' EXIT
-	url="https://github.com/qursor-it/qursor-ide/releases/download/v$VERSION"
+	url="https://github.com/qursor-it/locus/releases/download/v$VERSION"
 	curl -fsSL --proto '=https' "$url/SHA256SUMS" -o "$dl/SHA256SUMS" &&
 		curl -fsSL --proto '=https' "$url/locus-core-$target" -o "$dl/locus-core" ||
 		fail "could not download locus-core $VERSION from $url"

@@ -47,7 +47,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 		this.setState({ componentStack: info.componentStack ?? null });
 		// DevTools is the other place a developer looks, and React's own logging
 		// of uncaught errors is not something to rely on.
-		console.error('[factorai] uncaught render error', error, info.componentStack);
+		console.error('[locus] uncaught render error', error, info.componentStack);
 	}
 
 	render(): ReactNode {
@@ -86,7 +86,7 @@ function CrashScreen({ error, componentStack }: CrashScreenProps) {
 				<div className="flex flex-col gap-1">
 					<h1 className="font-semibold text-foreground text-lg">Something crashed</h1>
 					<p className="text-muted-foreground text-sm">
-						Qursor IDE hit an error it could not render through. Your sessions are still running.
+						Locus hit an error it could not render through. Your sessions are still running.
 					</p>
 				</div>
 

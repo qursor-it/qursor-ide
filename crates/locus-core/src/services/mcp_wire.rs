@@ -1,4 +1,4 @@
-//! JSON-RPC 2.0 and the sliver of MCP that both of factorai's servers speak.
+//! JSON-RPC 2.0 and the sliver of MCP that both of locus's servers speak.
 //!
 //! There are two, and they exist for different reasons (ADR-0029):
 //!

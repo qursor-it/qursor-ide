@@ -494,7 +494,7 @@ mod tests {
 		let dir = tempfile::tempdir().unwrap();
 		let repo = Repository::init(dir.path()).unwrap();
 		let mut cfg = repo.config().unwrap();
-		cfg.set_str("user.name", "factorai tests").unwrap();
+		cfg.set_str("user.name", "locus tests").unwrap();
 		cfg.set_str("user.email", "tests@example.invalid").unwrap();
 		cfg.set_bool("commit.gpgsign", false).unwrap();
 		repo.set_head("refs/heads/main").unwrap();
@@ -508,7 +508,7 @@ mod tests {
 		index.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None).unwrap();
 		index.write().unwrap();
 		let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
-		let sig = Signature::now("factorai tests", "tests@example.invalid").unwrap();
+		let sig = Signature::now("locus tests", "tests@example.invalid").unwrap();
 		let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
 		let parents: Vec<&git2::Commit<'_>> = parent.iter().collect();
 		repo.commit(Some("HEAD"), &sig, &sig, message, &tree, &parents).unwrap();

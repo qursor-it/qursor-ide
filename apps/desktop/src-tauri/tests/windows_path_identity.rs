@@ -31,7 +31,7 @@ fn write_rollout(home: &Path, id: &str, cwd: &str, minute: u8) {
 fn codex_case_and_separator_variants_index_to_one_windows_project() {
 	let tmp = TempDir::new().unwrap();
 	let db = Db::open(&tmp.path().join("data")).unwrap();
-	let project_dir = tmp.path().join("work").join("FactorAI Path Identity");
+	let project_dir = tmp.path().join("work").join("Locus Path Identity");
 	std::fs::create_dir_all(&project_dir).unwrap();
 	let project = add_project_in(&db, project_dir.to_str().unwrap()).unwrap();
 	let recorded_cwd = project.real_path.clone();

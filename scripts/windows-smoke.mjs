@@ -1,12 +1,12 @@
 // Smoke the real native Windows WebView2 bridge and PowerShell ConPTY path.
 // See ADR-0074 and docs/windows-native-validation.md for the isolated launch.
-// The FactorAI-namespaced smoke identifier is an internal safety boundary; ADR-0075 keeps it stable.
+// The Locus-namespaced smoke identifier is an internal safety boundary; ADR-0156 names it.
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
 const port = 9230;
-const expectedIdentifier = 'it.qursor.ide-windows-smoke';
+const expectedIdentifier = 'it.qursor.locus-windows-smoke';
 // The core refuses any other version (crates/locus-core/src/protocol/mod.rs).
 const PROTOCOL_VERSION = 2;
 const powershellMarkerPattern = /LOCUS_WINDOWS_SMOKE:(Desktop|Core):[A-Z]:\\/i;
@@ -244,7 +244,7 @@ async function run() {
 	}
 	identityVerified = true;
 
-	fixturePath = await mkdtemp(join(tmpdir(), 'factorai Windows \u00e8 smoke-'));
+	fixturePath = await mkdtemp(join(tmpdir(), 'locus Windows \u00e8 smoke-'));
 	const filePath = join(fixturePath, 'smoke \u00e8 file.txt');
 	await writeFile(filePath, 'native Windows smoke, before\n', 'utf8');
 	const project = await invoke('add_project', { path: fixturePath });

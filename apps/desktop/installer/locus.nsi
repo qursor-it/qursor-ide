@@ -1,6 +1,6 @@
-; factorai's Windows installer (ADR-0044).
+; Locus's Windows installer (ADR-0044).
 ;
-; This does NOT install a Windows application. factorai on Windows is the Linux
+; This does NOT install a Windows application. Locus on Windows is the Linux
 ; build running inside a WSL 2 distribution under WSLg, so what this `.exe` does
 ; is check the machine, name the distribution it is about to use, and hand
 ; `setup-in-distro.sh` to it. Roughly a megabyte, run once: the app updates
@@ -19,7 +19,7 @@
 ;   APPIMAGE_URL  where the matching x86_64 AppImage lives
 
 !ifndef VERSION
-  !error "VERSION must be defined: makensis -DVERSION=0.1.0 -DAPPIMAGE_URL=... factorai.nsi"
+  !error "VERSION must be defined: makensis -DVERSION=0.1.0 -DAPPIMAGE_URL=... locus.nsi"
 !endif
 !ifndef APPIMAGE_URL
   !error "APPIMAGE_URL must be defined"
@@ -32,22 +32,22 @@
 !include "TextFunc.nsh"
 !include "x64.nsh"
 
-Name "factorai ${VERSION}"
-OutFile "factorai-setup-${VERSION}.exe"
+Name "Locus ${VERSION}"
+OutFile "locus-setup-${VERSION}.exe"
 Unicode true
 ; Per-user. Nothing here writes outside the user's profile or their own WSL
 ; distribution, so asking for elevation would be asking for a privilege we have
 ; no use for.
 RequestExecutionLevel user
-InstallDir "$LOCALAPPDATA\factorai"
+InstallDir "$LOCALAPPDATA\Locus-WSL"
 ShowInstDetails show
 ShowUnInstDetails show
 
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey "ProductName" "factorai"
-VIAddVersionKey "FileDescription" "factorai installer (WSL 2)"
+VIAddVersionKey "ProductName" "Locus"
+VIAddVersionKey "FileDescription" "Locus installer (WSL 2)"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "factorai contributors"
+VIAddVersionKey "LegalCopyright" "Locus contributors"
 
 Var Distro
 Var DistroFlag
@@ -69,7 +69,7 @@ Function .onInit
   ; Windows 10 21H2 — build 19044 — and Windows 11 is 22000 and up, so one build
   ; comparison covers both without asking which Windows this is.
   ${IfNot} ${AtLeastBuild} 19044
-    MessageBox MB_ICONSTOP "factorai needs Windows 10 version 21H2 (build 19044) \
+    MessageBox MB_ICONSTOP "Locus needs Windows 10 version 21H2 (build 19044) \
       or newer — that is where WSLg starts.$\r$\n$\r$\nUpdate Windows, then run \
       this installer again."
     Abort
@@ -143,7 +143,7 @@ Function .onInit
   ${EnableX64FSRedirection}
 FunctionEnd
 
-Section "factorai" SecMain
+Section "Locus" SecMain
   SetOutPath "$INSTDIR"
   File "setup-in-distro.sh"
 
@@ -183,13 +183,13 @@ Section "factorai" SecMain
   ; reads as something that should not be trusted. HKCU rather than HKLM, to
   ; match the per-user install.
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\factorai"
+  !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Locus-WSL"
   ; Plain, because `$Distro` may be the placeholder rather than a name — see
   ; `.onInit`. Which distribution it went into is the details pane's job, not
   ; Add/Remove Programs'.
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "factorai (WSL 2)"
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "Locus (WSL 2)"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "factorai contributors"
+  WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "Locus contributors"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   ; **The flag, not the name.** Empty when the install went to the default
@@ -202,16 +202,16 @@ Section "factorai" SecMain
 SectionEnd
 
 ; ── Uninstall ────────────────────────────────────────────────────────────────
-; Removes what we placed. The optional second step removes factorai's own
+; Removes what we placed. The optional second step removes Locus's own
 ; database and settings — and nothing here offers to remove `~/.claude`, which
 ; holds Claude's transcripts and the user's login. We only ever read those
 ; (ADR-0004); deleting them is not ours to offer.
 Function un.onInit
-  ReadRegStr $UnDistro HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\factorai" "DistroFlag"
+  ReadRegStr $UnDistro HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Locus-WSL" "DistroFlag"
   StrCpy $WipeData "no"
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
-    "Also delete factorai's database and settings?$\r$\n$\r$\n\
-     ~/.local/share/dev.factorai/ inside the WSL distribution$\r$\n$\r$\n\
+    "Also delete Locus's database and settings?$\r$\n$\r$\n\
+     ~/.local/share/it.qursor.locus/ inside the WSL distribution$\r$\n$\r$\n\
      Your Claude transcripts and login (~/.claude) are never touched, and \
      neither are your project folders." IDNO keep
   StrCpy $WipeData "yes"
@@ -223,13 +223,13 @@ Section "Uninstall"
   ; `$UnDistro` is the whole `-d "name"` flag, or empty for the default
   ; distribution — so there is one command here rather than a branch, and no
   ; place for `wsl -d ""` to be built out of a missing value.
-  nsExec::ExecToLog 'wsl.exe $UnDistro -- bash -lc "rm -f ~/.local/bin/factorai.AppImage ~/.local/share/applications/factorai.desktop ~/.local/share/icons/hicolor/128x128/apps/factorai.png"'
+  nsExec::ExecToLog 'wsl.exe $UnDistro -- bash -lc "rm -f ~/.local/bin/locus.AppImage ~/.local/share/applications/locus.desktop ~/.local/share/icons/hicolor/128x128/apps/locus.png"'
   ${If} $WipeData == "yes"
-    nsExec::ExecToLog 'wsl.exe $UnDistro -- bash -lc "rm -rf ~/.local/share/dev.factorai"'
+    nsExec::ExecToLog 'wsl.exe $UnDistro -- bash -lc "rm -rf ~/.local/share/it.qursor.locus"'
   ${EndIf}
   ${EnableX64FSRedirection}
   Delete "$INSTDIR\setup-in-distro.sh"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\factorai"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Locus-WSL"
 SectionEnd

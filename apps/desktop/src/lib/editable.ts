@@ -50,7 +50,7 @@ export function readOnlyReason(file: FileContents, path: string): string | null 
  *
  * `unstaged` (index ↔ worktree) and `head` (HEAD ↔ worktree) both put the
  * working tree on the right. `staged` puts the index there, and a commit range
- * puts a blob at each end; a git object is not a file, and factorai has no
+ * puts a blob at each end; a git object is not a file, and locus has no
  * command that writes one.
  */
 export function diffEditsWorktree(mode: DiffMode): boolean {

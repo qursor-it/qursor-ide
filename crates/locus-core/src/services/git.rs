@@ -1485,7 +1485,7 @@ mod tests {
 		index.add_all(["*"].iter(), IndexAddOption::DEFAULT, None).unwrap();
 		index.write().unwrap();
 		let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
-		let sig = Signature::now("factorai tests", "tests@example.invalid").unwrap();
+		let sig = Signature::now("locus tests", "tests@example.invalid").unwrap();
 		let parents = repo
 			.head()
 			.ok()
@@ -2261,7 +2261,7 @@ mod tests {
 	fn an_annotated_tag_peels_through_its_tag_object_to_the_commit() {
 		let (dir, repo) = repo_with_commit();
 		let tip = repo.head().unwrap().peel_to_commit().unwrap();
-		let sig = Signature::now("factorai tests", "tests@example.invalid").unwrap();
+		let sig = Signature::now("locus tests", "tests@example.invalid").unwrap();
 		repo.tag("v1.0.0", tip.as_object(), &sig, "release", false).unwrap();
 
 		let g = graph(&root(&dir), 0, 10).unwrap();
@@ -2378,7 +2378,7 @@ mod tests {
 
 		// A merge commit with main first and side second.
 		let tree = repo.find_tree(repo.index().unwrap().write_tree().unwrap()).unwrap();
-		let sig = Signature::now("factorai tests", "tests@example.invalid").unwrap();
+		let sig = Signature::now("locus tests", "tests@example.invalid").unwrap();
 		let main_commit = repo.find_commit(main).unwrap();
 		let side_commit = repo.find_commit(side).unwrap();
 		std::fs::write(dir.path().join("from-side.txt"), "s\n").unwrap();

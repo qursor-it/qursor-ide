@@ -26,7 +26,7 @@ export interface ShellPaneTab {
 	cwd: string;
 	/** `null` while a spawn is in flight, and again once the process is gone. */
 	terminalId: TerminalId | null;
-	/** The process is gone and factorai is the one that killed it — the app
+	/** The process is gone and locus is the one that killed it — the app
 	 *  quitting, in practice. The pane stays and respawns with its chip.
 	 *
 	 *  A shell that ended *itself* never reaches this state: its pane is

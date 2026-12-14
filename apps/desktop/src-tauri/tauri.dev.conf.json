@@ -1,4 +1,4 @@
 {
 	"$schema": "https://schema.tauri.app/config/2",
-	"identifier": "it.qursor.ide-dev"
+	"identifier": "it.qursor.locus-dev"
 }

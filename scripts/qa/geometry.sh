@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Print the factorai content window geometry as `WIDTH HEIGHT X Y`
+# Print the locus content window geometry as `WIDTH HEIGHT X Y`
 # (space-separated). Lets a caller translate "click 30% down" into pixel
 # coords without hardcoding screen size.
 #

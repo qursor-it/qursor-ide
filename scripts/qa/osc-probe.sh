@@ -70,7 +70,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 	exit 1
 fi
 
-WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/factorai-osc-probe.XXXXXX")
+WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/locus-osc-probe.XXXXXX")
 trap 'rm -rf "$WORKDIR"' EXIT
 
 echo "[qa] binary:  $BINARY" >&2
@@ -92,7 +92,7 @@ workdir = os.environ["PROBE_CWD"]
 seconds = float(os.environ["PROBE_SECONDS"])
 prompt = os.environ.get("PROBE_PROMPT", "")
 
-# Strip this machine's agent environment, then set the terminal identity factorai
+# Strip this machine's agent environment, then set the terminal identity locus
 # itself pins in `TerminalManager` (TERM=xterm-256color). Fidelity matters: the
 # CLI branches on terminal identity for other sequences, so a probe that lies
 # about it is measuring a different terminal than the app is.

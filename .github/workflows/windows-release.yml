@@ -53,7 +53,7 @@ jobs:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
           tagName: ${{ github.ref_name }}
-          releaseName: 'Qursor IDE ${{ github.ref_name }}'
+          releaseName: 'Locus ${{ github.ref_name }}'
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true

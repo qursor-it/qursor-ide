@@ -1,4 +1,4 @@
-//! Qursor's local parent/child hand-offs (F50).
+//! Locus's local parent/child hand-offs (F50).
 //!
 //! **Delegates are disposable** (ADR-0125). A delegation is listed while it is
 //! pending, starting or running. Once it finishes it leaves the list, and its

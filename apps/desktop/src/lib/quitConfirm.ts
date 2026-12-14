@@ -45,7 +45,7 @@ export function needsQuitConfirm({ live }: LiveCounts): boolean {
  * everything else stops, and a working session loses the turn it is on.
  */
 export function restartSentence(version: string, working: number): string {
-	const ready = `Qursor IDE ${version} is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.`;
+	const ready = `Locus ${version} is ready. Claude sessions pause and resume when you return to their tab; shells and other agents stop.`;
 	if (working === 0) return ready;
 	const sessions = working === 1 ? '1 session is' : `${working} sessions are`;
 	return `${ready} ${sessions} working and will be interrupted.`;

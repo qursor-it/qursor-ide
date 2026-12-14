@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Tear down the factorai dev process and any orphan claude PTYs it spawned.
+# Tear down the locus dev process and any orphan claude PTYs it spawned.
 #
 # Usage:  scripts/qa/kill.sh
 #
 # - Reads /tmp/locus-qa.pid (written by launch.sh) and kills that pid
-#   and all descendants (pnpm → turbo → tauri → cargo run → factorai +
+#   and all descendants (pnpm → turbo → tauri → cargo run → locus +
 #   any claude PTYs the TerminalManager spawned).
 # - Sweeps stale debug binaries from cargo test crashes.
 #
@@ -13,13 +13,13 @@
 # a self-suicide. We descend the process tree from the recorded
 # launcher pid and kill children explicitly.
 #
-# Nor do we kill by process name alone. A *release* factorai is normally
+# Nor do we kill by process name alone. A *release* locus is normally
 # open on the same desktop — it is the app the user works in, and the
 # `claude --resume` PTYs under it are live agent sessions, quite possibly
 # the one running this script. It shares our process name and its children
 # share their argv, so every sweep below is qualified by ownership: a
-# factorai only counts if its executable lives in this repo's target/, and
-# a claude only counts if such a factorai is its ancestor.
+# locus only counts if its executable lives in this repo's target/, and
+# a claude only counts if such a locus is its ancestor.
 
 set -uo pipefail
 
@@ -83,9 +83,9 @@ if [[ -f $PID_FILE ]]; then
 	rm -f "$PID_FILE"
 fi
 
-# The dev factorai processes, and only those. `pgrep -x` matches the
+# The dev locus processes, and only those. `pgrep -x` matches the
 # program name (max 15 chars), avoiding the self-match risk of `pgrep -f`
-# — but the name is `factorai` for the release build too, so each hit is
+# — but the name is `locus` for the release build too, so each hit is
 # then checked against its executable path. A debug build always runs out
 # of this repo's target/ dir; an installed one never does.
 #
@@ -93,7 +93,7 @@ fi
 # executable path on macOS, which covers the other supported platform.
 dev_locus_pids() {
 	local p exe
-	for p in $(pgrep -x factorai 2>/dev/null); do
+	for p in $(pgrep -x locus 2>/dev/null); do
 		[[ $p == "$SELF" ]] && continue
 		exe=$(readlink -f "/proc/$p/exe" 2>/dev/null || true)
 		[[ -z $exe ]] && exe=$(ps -p "$p" -o comm= 2>/dev/null || true)
@@ -103,22 +103,22 @@ dev_locus_pids() {
 	done
 }
 
-# Belt-and-braces, for a stale pid file: whatever dev factorai is still
+# Belt-and-braces, for a stale pid file: whatever dev locus is still
 # standing, taken down with its subtree. That subtree is where its
 # `claude --resume` PTYs are, so they go with it — and a claude owned by
-# the release app, having no dev factorai for an ancestor, is never
-# reached. A fully orphaned dev PTY (its factorai already gone, so the
+# the release app, having no dev locus for an ancestor, is never
+# reached. A fully orphaned dev PTY (its locus already gone, so the
 # ownership trail with it) is left alive on purpose: there is no way left
 # to tell it apart from the user's own session, and killing that is the
 # far worse error.
 for p in $(dev_locus_pids); do
-	echo "[qa] killing stray dev factorai pid=$p" >&2
+	echo "[qa] killing stray dev locus pid=$p" >&2
 	kill_tree "$p"
 done
 
 remaining=$(dev_locus_pids | wc -l)
 if (( remaining > 0 )); then
-	echo "[qa] WARNING: $remaining factorai process(es) still alive" >&2
+	echo "[qa] WARNING: $remaining locus process(es) still alive" >&2
 	exit 1
 fi
 echo "[qa] clean" >&2

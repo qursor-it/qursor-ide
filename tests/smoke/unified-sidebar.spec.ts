@@ -24,7 +24,7 @@ test.describe('unified sidebar', () => {
 		expect(sidebar.y).toBeLessThan(palette.y);
 		expect(palette.x).toBeGreaterThan(sidebar.x + sidebar.width);
 		expect(chip.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width);
-		await expect(page.getByTestId('sidebar').getByText('Qursor')).toBeVisible();
+		await expect(page.getByTestId('sidebar').getByText('Locus')).toBeVisible();
 	});
 
 	test('@smoke a shell survives a mode round trip', async ({ page }) => {
