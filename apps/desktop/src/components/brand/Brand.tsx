@@ -1,9 +1,10 @@
 import { cn } from '@locus/ui';
 
 /**
- * The Locus mark: a Q whose tail is an arrow cursor, in the brand's
- * blue-to-violet gradient. Served from `public/locus-mark.svg` (copied from the
- * company website), so it is full-colour only — it does not take `currentColor`.
+ * The Locus mark, the drop (specs/09-branding.md B1, ADR-0159): a blob in the
+ * brand's blue-to-violet gradient with a white dot. Served from
+ * `public/locus-mark.svg`, a copy of the master, so it is full-colour only — it
+ * does not take `currentColor`.
  *
  * Decorative by default: the wordmark beside it already says "Locus".
  */

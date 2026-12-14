@@ -143,8 +143,8 @@ Binding, and recorded in `specs/09-branding.md`:
 
 - **The mark and the accent.** The product brand is Locus (ADR-0156) and
   the app's single accent is Locus Blue (ADR-0090): blue means *your move*.
-  The amber mark, `assets/brand/locus-icon.svg`, is the earlier master, kept
-  until the new logo lands (`specs/09-branding.md`).
+  The mark is the drop, `assets/brand/locus-icon.svg` (ADR-0159,
+  `specs/09-branding.md`).
 - **Light by default, and two type sizes.** Light (Paper) is the default theme
   since ADR-0096, with dark and `system` as the other choices. Type has exactly two steps — `text-sm` for anything you read to
   navigate, `text-xs` for metadata, status and section headers — and there is
