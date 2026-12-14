@@ -239,7 +239,7 @@ export interface PooledTerm {
 	 *  `undefined is not an object (evaluating 'this._renderer.value.dimensions')`
 	 *  from xterm's own viewport. Checked after every await in `attachStream`. */
 	disposed: boolean;
-	/** This terminal's byte stream from qursor-core, once `attachStream` has
+	/** This terminal's byte stream from locus-core, once `attachStream` has
 	 *  attached it. Keystrokes and resizes go out on its slot. */
 	stream?: { readonly slot: number; detach(): void };
 	/** Which PTY this terminal's keystrokes and resizes go to, read at call time
@@ -886,7 +886,7 @@ function attachPty(
 
 /**
  * Wire a pooled terminal to a PTY: spawn it, then attach its byte stream from
- * qursor-core and announce `terminal:exit`.
+ * locus-core and announce `terminal:exit`.
  *
  * Shared by the agent above and the footer shell (F23), which differ only in
  * which command mints the id — everything after that is one byte stream and one

@@ -3099,8 +3099,8 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "futures-util",
+ "locus-core",
  "locus-wire",
- "qursor-core",
  "serde_json",
  "tempfile",
  "thiserror 1.0.69",
@@ -3112,6 +3112,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "locus-core"
+version = "0.58.0"
+dependencies = [
+ "aes-gcm",
+ "anyhow",
+ "argon2",
+ "base64 0.22.1",
+ "chrono",
+ "croner",
+ "dashmap",
+ "dirs 5.0.1",
+ "dunce",
+ "futures-util",
+ "getrandom 0.4.2",
+ "git2",
+ "keyring",
+ "libc",
+ "locus-core",
+ "locus-wire",
+ "parking_lot",
+ "png 0.18.1",
+ "portable-pty",
+ "rusqlite",
+ "russh",
+ "russh-sftp",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 1.0.69",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "tracing-subscriber",
+ "tray-icon",
+ "tungstenite",
+ "ureq",
+ "url",
+ "uuid",
+ "vt100",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
 name = "locus-mobile"
 version = "0.1.0"
 dependencies = [
@@ -3120,8 +3165,8 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.2",
  "locus-client",
+ "locus-core",
  "p256",
- "qursor-core",
  "serde",
  "serde_json",
  "tauri",
@@ -3225,6 +3270,7 @@ dependencies = [
  "keyring",
  "rusqlite",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "windows-sys 0.61.2",
 ]
@@ -4409,51 +4455,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "qursor-core"
-version = "0.58.0"
-dependencies = [
- "aes-gcm",
- "anyhow",
- "argon2",
- "base64 0.22.1",
- "chrono",
- "croner",
- "dashmap",
- "dirs 5.0.1",
- "dunce",
- "futures-util",
- "getrandom 0.4.2",
- "git2",
- "keyring",
- "libc",
- "locus-wire",
- "parking_lot",
- "png 0.18.1",
- "portable-pty",
- "qursor-core",
- "rusqlite",
- "russh",
- "russh-sftp",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "thiserror 1.0.69",
- "tokio",
- "tokio-tungstenite",
- "tracing",
- "tracing-subscriber",
- "tray-icon",
- "tungstenite",
- "ureq",
- "url",
- "uuid",
- "vt100",
- "windows-sys 0.61.2",
- "zeroize",
-]
-
-[[package]]
 name = "qursor-ide"
 version = "0.58.0"
 dependencies = [
@@ -4466,10 +4467,10 @@ dependencies = [
  "futures-util",
  "git2",
  "libc",
+ "locus-core",
  "notify",
  "notify-debouncer-mini",
  "parking_lot",
- "qursor-core",
  "regex",
  "rusqlite",
  "serde",

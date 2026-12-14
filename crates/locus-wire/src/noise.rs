@@ -16,7 +16,7 @@ pub const MAX_PLAINTEXT: usize = MAX_MESSAGE - 16;
 
 /// Binds the handshake to this protocol and this host.
 pub fn prologue(host_id: &str) -> Vec<u8> {
-	let mut p = b"qursor-locus/1\0".to_vec();
+	let mut p = b"locus/2\0".to_vec();
 	p.extend_from_slice(host_id.as_bytes());
 	p
 }

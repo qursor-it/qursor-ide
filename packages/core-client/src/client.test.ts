@@ -65,7 +65,7 @@ const SERVER_INFO: ServerMsg = {
 	type: 'server_info',
 	hostId: 'host-1',
 	version: '0.0.0',
-	protocolVersion: 1,
+	protocolVersion: 2,
 	features: [],
 };
 
@@ -135,7 +135,7 @@ describe('core client', () => {
 			type: 'hello',
 			secret: 's3cret',
 			clientType: 'renderer',
-			protocolVersion: 1,
+			protocolVersion: 2,
 		});
 		expect(ws.sent).toHaveLength(1);
 	});
@@ -749,12 +749,12 @@ describe('core client', () => {
 	it('another_protocol_version_is_an_explicit_error', async () => {
 		const client = connectCore(async () => ({ url: 'ws://x', secret: 's', hostId: 'h' }));
 		const rejected = expect(client.request('core.counts')).rejects.toMatchObject({
-			message: expect.stringContaining('protocol 2'),
+			message: expect.stringContaining('protocol 3'),
 		});
 		await flush();
 		const ws = latest();
 		ws.onopen?.();
-		ws.receive({ ...SERVER_INFO, protocolVersion: 2 });
+		ws.receive({ ...SERVER_INFO, protocolVersion: 3 });
 		await rejected;
 		expect(ws.closed).toBe(true);
 		await vi.advanceTimersByTimeAsync(10_000);
@@ -764,10 +764,10 @@ describe('core client', () => {
 		let asked = 0;
 		const client = connectCore(async () => {
 			asked += 1;
-			throw { kind: 'NotFound', message: 'no Qursor core runs on box' } satisfies AppError;
+			throw { kind: 'NotFound', message: 'no core runs on box' } satisfies AppError;
 		});
 		await expect(client.request('core.counts')).rejects.toMatchObject({ kind: 'NotFound' });
-		expect(client.status()).toMatchObject({ state: 'failed', error: 'no Qursor core runs on box' });
+		expect(client.status()).toMatchObject({ state: 'failed', error: 'no core runs on box' });
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(asked).toBe(1);
 	});

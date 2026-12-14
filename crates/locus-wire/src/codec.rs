@@ -1,5 +1,5 @@
 //! A logical message (a JSON message, or a terminal frame of
-//! `qursor-core::protocol::frame`) can be longer than one Noise message: a
+//! `locus-core::protocol::frame`) can be longer than one Noise message: a
 //! snapshot chunk is 64 KiB. It is cut into pieces, each `more u8 | bytes`,
 //! with `more = 1` on every piece but the last. The receiver joins them under a
 //! cap and refuses anything bigger. **Any error poisons the joiner**: the rest

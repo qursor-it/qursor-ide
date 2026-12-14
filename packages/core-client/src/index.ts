@@ -1,4 +1,4 @@
-// The client of a qursor-core socket, shared by the desktop renderer and the
+// The client of a locus-core socket, shared by the desktop renderer and the
 // Locus phone app (F52): JSON for control, binary frames for terminal bytes.
 export {
 	connectCore,

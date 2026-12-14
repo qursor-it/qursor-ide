@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""M1: qursor-core as a server's service, reached only through an SSH tunnel.
+"""M1: locus-core as a server's service, reached only through an SSH tunnel.
 
 Usage: m1_core_over_ssh.py <ssh-host-alias> <remote-port> [ssh-config]
 
 The core must already run on the host:
-  qursor-core --data-dir ~/.local/share/qursor --service --port <remote-port>
+  locus-core --data-dir ~/.local/share/locus --service --port <remote-port>
 The secret is read over SSH from core.json (0600) and never printed.
 Checks: hello through the tunnel, `features` says service, a shell starts,
 the client leaves, the shell keeps running, a new client attaches and sees
@@ -47,7 +47,7 @@ async def hello(url, secret, version=1):
 
 async def main():
     secret = json.loads(subprocess.check_output(
-        ["ssh", *cfg, host, "cat ~/.local/share/qursor/core/core.json"]))["secret"]
+        ["ssh", *cfg, host, "cat ~/.local/share/locus/core/core.json"]))["secret"]
     lport = free_port()
     tunnel = subprocess.Popen(["ssh", *cfg, "-N", "-o", "ExitOnForwardFailure=yes",
                                "-L", f"127.0.0.1:{lport}:127.0.0.1:{rport}", host])

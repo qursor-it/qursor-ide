@@ -27,9 +27,7 @@ test.describe('profiles', () => {
 		await modal.getByTestId('profile-name').fill('Work');
 		// The directory is suggested from the name, so nothing is typed here — and
 		// a suggestion that had to be corrected by hand would defeat the point.
-		await expect(modal.getByTestId('profile-dir')).toHaveValue(
-			'/home/mock/.factorai/profiles/work',
-		);
+		await expect(modal.getByTestId('profile-dir')).toHaveValue('/home/mock/.locus/profiles/work');
 		await modal.getByTestId('profile-create-submit').click();
 
 		const work = modal.getByTestId('profile-row-profile-2');

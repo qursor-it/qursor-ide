@@ -177,7 +177,7 @@ export async function restart(): Promise<void> {
 	if (updating) return;
 	setUpdating(true);
 	const { relaunch } = await import('@tauri-apps/plugin-process');
-	// The terminals live in qursor-core, which a relaunch would leave holding
+	// The terminals live in locus-core, which a relaunch would leave holding
 	// its data folder (and its binary, for an installer): stop it first. The
 	// Claude sessions are suspended on the way, and the new version resumes
 	// each when its tab is back in front.
@@ -224,8 +224,8 @@ async function updateStopped(e: unknown, found: string | null): Promise<void> {
 	try {
 		await cmd.coreResumeAfterFailedUpdate();
 	} catch (resumeError) {
-		console.error('taking qursor-core back failed', resumeError);
-		toast.error('Could not restart qursor-core', {
+		console.error('taking locus-core back failed', resumeError);
+		toast.error('Could not restart locus-core', {
 			description: formatError(resumeError),
 			closeButton: true,
 			duration: 10_000,

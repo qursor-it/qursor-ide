@@ -140,8 +140,8 @@ impl Env {
 		conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;").unwrap();
 		// The app's own schema: every migration file in order. The ledger rows are
 		// written by the core's Rust, so they are added here the same way.
-		let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-			.join("../../crates/qursor-core/src/db/migrations");
+		let dir =
+			Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/locus-core/src/db/migrations");
 		let mut files: Vec<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
 		files.sort();
 		for f in files {
@@ -511,4 +511,37 @@ fn dry_run_leaves_a_wal_mode_empty_target_untouched() {
 	assert_eq!(run(&env.cfg(true), &Keys::default(), &Alive::none()).unwrap(), Outcome::Migrated);
 	assert_eq!(fs::read_dir(env.dst()).unwrap().count(), before);
 	assert_eq!(Env::snapshot(&env.dst()), bytes);
+}
+
+#[test]
+fn intelligence_evidence_ids_are_recomputed_with_their_references() {
+	let env = Env::new();
+	let writer = env.seed();
+	writer
+		.execute_batch(&format!(
+			"{} INSERT INTO improvement_evidence(id, project_id, session_id, source_agent, signal_type, locator_json, fingerprint, observed_at)
+			   VALUES ('old-id', 'p1', 's1', 'claude', 'tool_failure', '{{}}', 'fp', 0);
+			 INSERT INTO intelligence_runs(id, project_id, state, started_at) VALUES ('r1', 'p1', 'completed', 0);
+			 INSERT INTO improvement_candidates(id, project_id, dedupe_key, problem_kind, action_kind, title, problem, recommendation, rationale, created_at, updated_at)
+			   VALUES ('c1', 'p1', 'k', 'workflow_hint', 'manual_followup', 't', 'p', 'r', 'r', 0, 0);
+			 INSERT INTO intelligence_run_evidence VALUES ('r1', 'old-id');
+			 INSERT INTO improvement_candidate_evidence VALUES ('c1', 'old-id');",
+			project("p1"),
+		))
+		.unwrap();
+
+	assert_eq!(env.run(&Keys::with_old(b"k")).unwrap(), Outcome::Migrated);
+
+	// The same literal evidence.rs pins for evidence_id("p1", "s1", "fp").
+	let pinned = "e86c09da-a062-5f15-9bce-4970115bcebb";
+	let db = env.dst().join("locus.db");
+	let conn = Connection::open(&db).unwrap();
+	for sql in [
+		"SELECT id FROM improvement_evidence",
+		"SELECT evidence_id FROM intelligence_run_evidence",
+		"SELECT evidence_id FROM improvement_candidate_evidence",
+	] {
+		assert_eq!(conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap(), pinned, "{sql}");
+	}
+	assert_eq!(count(&db, "SELECT COUNT(*) FROM pragma_foreign_key_check"), 0);
 }

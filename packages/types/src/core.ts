@@ -1,5 +1,5 @@
-// The wire protocol of qursor-core, mirrored by hand from
-// `qursor_core::protocol` (docs/superpowers/specs/2026-11-26-local-core-design.md §3).
+// The wire protocol of locus-core, mirrored by hand from
+// `locus_core::protocol` (docs/superpowers/specs/2026-11-26-local-core-design.md §3).
 
 import type {
 	AgentRunEvent,

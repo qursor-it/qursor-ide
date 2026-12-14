@@ -34,7 +34,7 @@ use tempfile::TempDir;
 /// hit. Two rows, so the carry-over is asserted rather than assumed.
 fn seed_at_0017(data_dir: &Path) {
 	std::fs::create_dir_all(data_dir).unwrap();
-	let conn = Connection::open(data_dir.join("factorai.db")).unwrap();
+	let conn = Connection::open(data_dir.join("locus.db")).unwrap();
 	conn.execute_batch(
 		r#"
 		CREATE TABLE _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);

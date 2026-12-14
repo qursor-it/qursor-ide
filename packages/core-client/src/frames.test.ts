@@ -34,7 +34,7 @@ describe('frames', () => {
 		expect(decodeFrame(buf).payload.buffer).toBe(buf);
 	});
 
-	// Same vector as `shared_vector` in crates/qursor-core/src/protocol/frame.rs.
+	// Same vector as `shared_vector` in crates/locus-core/src/protocol/frame.rs.
 	it('shared_vector', () => {
 		const { op, slot, payload } = decodeFrame(bufferOf(new Uint8Array([1, 2, 1, 104, 105])));
 		expect([op, slot, new TextDecoder().decode(payload)]).toEqual([Op.Output, 513, 'hi']);

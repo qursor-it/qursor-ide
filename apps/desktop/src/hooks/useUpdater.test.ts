@@ -29,7 +29,7 @@ vi.mock('@lib/tauri', () => ({
 		coreSuspendAll: () => {
 			h.calls.push('coreSuspendAll');
 			return h.suspendFails
-				? Promise.reject(new Error('qursor-core did not answer'))
+				? Promise.reject(new Error('locus-core did not answer'))
 				: Promise.resolve({ suspended: 1, notSuspended: h.notSuspended });
 		},
 		coreResumeAfterFailedUpdate: () => {
@@ -136,7 +136,7 @@ describe('updater', () => {
 		const { check, restart, isUpdating } = await updater();
 		await check();
 		await restart();
-		expect(h.toasts).toEqual(['Could not install 9.9.9', 'Could not restart qursor-core']);
+		expect(h.toasts).toEqual(['Could not install 9.9.9', 'Could not restart locus-core']);
 		expect(isUpdating()).toBe(false);
 	});
 
@@ -151,7 +151,7 @@ describe('updater', () => {
 		expect(h.calls).toEqual(['download', 'coreSuspendAll']);
 		expect(store.getState().state).toEqual({
 			phase: 'error',
-			message: 'qursor-core did not answer',
+			message: 'locus-core did not answer',
 		});
 		// No relaunch is coming: a suspended tab in front may resume again.
 		expect(isUpdating()).toBe(false);

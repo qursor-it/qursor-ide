@@ -382,7 +382,7 @@ impl AnalysisProvider for ClaudeCliProvider {
 		// A fresh, empty directory: the CLI starts with nothing around it, and
 		// the project it is asked about is not one of the things it can see.
 		let workdir =
-			tempfile::Builder::new().prefix("factorai-intelligence-").tempdir().map_err(|e| {
+			tempfile::Builder::new().prefix("locus-intelligence-").tempdir().map_err(|e| {
 				ProviderError::Failed(format!("could not create a work directory: {e}"))
 			})?;
 		let config_dir =

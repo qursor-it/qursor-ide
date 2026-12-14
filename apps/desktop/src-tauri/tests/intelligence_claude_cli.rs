@@ -220,7 +220,7 @@ fn the_payload_goes_in_on_stdin_with_every_isolation_flag_in_a_fresh_empty_direc
 	let cwd = fake.read("cwd.txt");
 	let cwd = cwd.trim();
 	assert_ne!(Path::new(cwd), project.path().canonicalize().unwrap());
-	assert!(cwd.contains("factorai-intelligence-"), "{cwd}");
+	assert!(cwd.contains("locus-intelligence-"), "{cwd}");
 	assert_eq!(fake.read("cwd_entries.txt").trim(), "0", "the working directory must start empty");
 	assert!(!Path::new(cwd).exists(), "the work directory is removed when the call ends");
 

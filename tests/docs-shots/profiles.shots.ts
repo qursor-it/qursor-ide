@@ -40,8 +40,8 @@ function fixture() {
 		...w,
 		profiles: [
 			profile('profile-default', 'claude', 'Default', '/home/ada/.claude', true, true),
-			profile('profile-work', 'claude', 'Work', '/home/ada/.factorai/profiles/work'),
-			profile('profile-client', 'claude', 'Client', '/home/ada/.factorai/profiles/client'),
+			profile('profile-work', 'claude', 'Work', '/home/ada/.locus/profiles/work'),
+			profile('profile-client', 'claude', 'Client', '/home/ada/.locus/profiles/client'),
 			profile('profile-codex', 'codex', 'Default', '/home/ada/.codex', true),
 		],
 		projects: w.projects.map(onWork),

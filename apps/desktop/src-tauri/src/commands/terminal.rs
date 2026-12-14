@@ -3,7 +3,7 @@ use tauri::{AppHandle, Manager};
 use crate::error::AppResult;
 use crate::state::AppState;
 
-// Every terminal command is a qursor-core method now; the renderer calls the
+// Every terminal command is a locus-core method now; the renderer calls the
 // core directly (docs/superpowers/specs/2026-11-26-local-core-design.md §3).
 
 /// The basename of the shell `shell.spawn` runs — `zsh`, `bash`, `fish` — so a

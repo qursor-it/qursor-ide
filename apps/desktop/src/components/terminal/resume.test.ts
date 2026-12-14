@@ -294,7 +294,7 @@ describe('resumeSuspended (issue #10)', () => {
 	it('a_resume_the_core_refuses_for_an_update_writes_nothing', async () => {
 		vi.mocked(cmd.terminalSpawn).mockRejectedValue({
 			kind: 'Conflict',
-			message: 'qursor-core is stopping for an update',
+			message: 'locus-core is stopping for an update',
 		});
 		updating.on = true;
 		const { old } = suspendedScreen('s4u');

@@ -45,7 +45,7 @@ function coreLabel({ state, url }: CoreStatus): string {
  * Everything on screen comes from the bundle: `build-info.json` for the release
  * facts (ADR-0049), the brand component for the mark, and `updaterStore` for the
  * one row that is a control. The Core row is the one live fact: whether the
- * socket to qursor-core is up, which is loopback, not the network. Nothing here
+ * socket to locus-core is up, which is loopback, not the network. Nothing here
  * talks to the network, and a machine with no network shows the same pane as one
  * with.
  */
@@ -177,7 +177,7 @@ export function AboutSection() {
 					label="Core"
 					description={
 						core.state === 'connected'
-							? 'qursor-core, the process that runs terminals and agents.'
+							? 'locus-core, the process that runs terminals and agents.'
 							: core.error
 					}
 				>

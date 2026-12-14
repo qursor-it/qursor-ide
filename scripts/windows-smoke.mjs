@@ -7,6 +7,8 @@ import { basename, join } from 'node:path';
 
 const port = 9230;
 const expectedIdentifier = 'it.qursor.ide-windows-smoke';
+// The core refuses any other version (crates/locus-core/src/protocol/mod.rs).
+const PROTOCOL_VERSION = 2;
 const powershellMarkerPattern = /LOCUS_WINDOWS_SMOKE:(Desktop|Core):[A-Z]:\\/i;
 const pending = new Map();
 const cleanupWarnings = [];
@@ -119,7 +121,7 @@ async function invoke(command, args = {}, timeoutMs = 30000) {
 
 const pause = (ms) => new Promise((resolvePause) => setTimeout(resolvePause, ms));
 
-/** A client of qursor-core, which owns every terminal: the app hands out its
+/** A client of locus-core, which owns every terminal: the app hands out its
  *  endpoint, and the wire is JSON for control and binary frames
  *  `opcode | slot (u16 BE) | bytes` for terminal bytes
  *  (docs/superpowers/specs/2026-11-26-local-core-design.md §3). */
@@ -140,7 +142,7 @@ async function openCore({ url, secret }) {
 				secret,
 				clientId: `windows-smoke-${process.pid}`,
 				clientType: 'cli',
-				protocolVersion: 1,
+				protocolVersion: PROTOCOL_VERSION,
 				appVersion: 'windows-smoke',
 				capabilities: [],
 			}),
@@ -155,8 +157,8 @@ async function openCore({ url, secret }) {
 		}
 		const msg = JSON.parse(event.data);
 		if (msg.type === 'server_info') {
-			if (msg.protocolVersion === 1) ready.resolve();
-			else ready.reject(new Error(`qursor-core speaks protocol ${msg.protocolVersion}`));
+			if (msg.protocolVersion === PROTOCOL_VERSION) ready.resolve();
+			else ready.reject(new Error(`locus-core speaks protocol ${msg.protocolVersion}`));
 		} else if (msg.type === 'response' || msg.type === 'rpc_error') {
 			const call = calls.get(msg.requestId);
 			calls.delete(msg.requestId);
@@ -165,8 +167,8 @@ async function openCore({ url, secret }) {
 		}
 	});
 	ws.addEventListener('close', () => {
-		ready.reject(new Error('qursor-core closed the connection'));
-		for (const call of calls.values()) call.reject(new Error('qursor-core closed the connection'));
+		ready.reject(new Error('locus-core closed the connection'));
+		for (const call of calls.values()) call.reject(new Error('locus-core closed the connection'));
 		calls.clear();
 	});
 	await handshake;

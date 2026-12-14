@@ -1,19 +1,19 @@
 #!/bin/sh
-# Install qursor-core as a service on a Linux server, with herdr-core running
+# Install locus-core as a service on a Linux server, with herdr-core running
 # its terminals (ADR-0131; docs/research/remote-runtime/12-deployment-strategy.md).
 #
 #   install.sh --version <X.Y.Z> [--port 47200]   download from the GitHub release
-#   install.sh --core <path to qursor-core> --sha256 <hex> [--port 47200]
+#   install.sh --core <path to locus-core> --sha256 <hex> [--port 47200]
 #   install.sh --status
 #   install.sh --rollback
 #
 # Runs as the user who will own the sessions, never as root. Everything lives
 # under that user's home:
-#   ~/.local/lib/qursor/core/<sha12>/qursor-core   one folder per version
-#   ~/.local/lib/qursor/core/current, previous     symlinks (rollback = swap)
-#   ~/.local/lib/qursor/herdr/<version>/           pinned herdr-core + licence
-#   ~/.local/share/qursor/                         data (database, vault, core.json)
-#   ~/.config/systemd/user/qursor-core.service     the unit
+#   ~/.local/lib/locus/core/<sha12>/locus-core   one folder per version
+#   ~/.local/lib/locus/core/current, previous     symlinks (rollback = swap)
+#   ~/.local/lib/locus/herdr/<version>/           pinned herdr-core + licence
+#   ~/.local/share/locus/                         data (database, vault, core.json)
+#   ~/.config/systemd/user/locus-core.service     the unit
 # The core listens on 127.0.0.1 only; reach it through SSH (`host.connect`).
 # Nothing here enables linger or touches system files: it says what to run.
 # --version checks the binary against the release's SHA256SUMS: that catches a
@@ -24,10 +24,10 @@ HERDR_VERSION=0.1.23
 HERDR_SHA_X86_64=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
 HERDR_SHA_AARCH64=7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d
 
-LIB="$HOME/.local/lib/qursor"
-DATA="$HOME/.local/share/qursor"
+LIB="$HOME/.local/lib/locus"
+DATA="$HOME/.local/share/locus"
 UNIT_DIR="$HOME/.config/systemd/user"
-UNIT="$UNIT_DIR/qursor-core.service"
+UNIT="$UNIT_DIR/locus-core.service"
 
 fail() { echo "install.sh: $*" >&2; exit 1; }
 sha256() { sha256sum "$1" | cut -d' ' -f1; }
@@ -51,7 +51,7 @@ status() {
 		echo "record:   none (the core is not running)"
 	fi
 	if has_systemd; then
-		systemctl --user --no-pager status qursor-core.service || true
+		systemctl --user --no-pager status locus-core.service || true
 		echo "linger:   $(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || echo unknown)"
 	fi
 }
@@ -59,8 +59,8 @@ status() {
 restart() {
 	if has_systemd; then
 		systemctl --user daemon-reload
-		systemctl --user enable qursor-core.service >/dev/null
-		systemctl --user restart qursor-core.service
+		systemctl --user enable locus-core.service >/dev/null
+		systemctl --user restart locus-core.service
 	else
 		echo "no systemd user instance: start it yourself with"
 		echo "  $(exec_line)"
@@ -68,7 +68,7 @@ restart() {
 }
 
 exec_line() {
-	echo "$LIB/core/current/qursor-core --data-dir $DATA --service --port $PORT --herdr $LIB/herdr/$HERDR_VERSION/herdr-core"
+	echo "$LIB/core/current/locus-core --data-dir $DATA --service --port $PORT --herdr $LIB/herdr/$HERDR_VERSION/herdr-core"
 }
 
 install_herdr() {
@@ -108,7 +108,7 @@ write_unit() {
 	mkdir -p "$UNIT_DIR"
 	cat >"$UNIT" <<EOF
 [Unit]
-Description=Qursor core (sessions, policies and tools; terminals in herdr-core)
+Description=Locus core (sessions, policies and tools; terminals in herdr-core)
 
 [Service]
 ExecStart=$(exec_line)
@@ -146,27 +146,27 @@ while [ $# -gt 0 ]; do
 	esac
 done
 if [ -n "$VERSION" ]; then
-	[ -n "$target" ] || fail "no qursor-core build for $(uname -m)"
-	command -v curl >/dev/null 2>&1 || fail "curl is needed to download qursor-core"
+	[ -n "$target" ] || fail "no locus-core build for $(uname -m)"
+	command -v curl >/dev/null 2>&1 || fail "curl is needed to download locus-core"
 	dl=$(mktemp -d)
 	trap 'rm -rf "$dl"' EXIT
 	url="https://github.com/qursor-it/qursor-ide/releases/download/v$VERSION"
 	curl -fsSL --proto '=https' "$url/SHA256SUMS" -o "$dl/SHA256SUMS" &&
-		curl -fsSL --proto '=https' "$url/qursor-core-$target" -o "$dl/qursor-core" ||
-		fail "could not download qursor-core $VERSION from $url"
-	CORE="$dl/qursor-core"
-	[ -n "$WANT" ] || WANT=$(awk -v n="qursor-core-$target" '$2==n{print $1}' "$dl/SHA256SUMS")
-	[ -n "$WANT" ] || fail "no qursor-core-$target in the release's SHA256SUMS"
+		curl -fsSL --proto '=https' "$url/locus-core-$target" -o "$dl/locus-core" ||
+		fail "could not download locus-core $VERSION from $url"
+	CORE="$dl/locus-core"
+	[ -n "$WANT" ] || WANT=$(awk -v n="locus-core-$target" '$2==n{print $1}' "$dl/SHA256SUMS")
+	[ -n "$WANT" ] || fail "no locus-core-$target in the release's SHA256SUMS"
 fi
-[ -n "$CORE" ] && [ -f "$CORE" ] || fail "--version <X.Y.Z>, or --core <path to the qursor-core binary> is required"
+[ -n "$CORE" ] && [ -f "$CORE" ] || fail "--version <X.Y.Z>, or --core <path to the locus-core binary> is required"
 [ -n "$WANT" ] || fail "--sha256 <the binary's SHA-256> is required"
-[ "$(sha256 "$CORE")" = "$WANT" ] || fail "qursor-core checksum mismatch: not installed"
+[ "$(sha256 "$CORE")" = "$WANT" ] || fail "locus-core checksum mismatch: not installed"
 
 install_herdr
 ver=$(echo "$WANT" | cut -c1-12)
 mkdir -p "$LIB/core/$ver"
-cp "$CORE" "$LIB/core/$ver/qursor-core"
-chmod 755 "$LIB/core/$ver/qursor-core"
+cp "$CORE" "$LIB/core/$ver/locus-core"
+chmod 755 "$LIB/core/$ver/locus-core"
 cur=$(readlink "$LIB/core/current" 2>/dev/null || true)
 if [ -n "$cur" ] && [ "$cur" != "$LIB/core/$ver" ]; then
 	ln -sfn "$cur" "$LIB/core/previous"
@@ -175,7 +175,7 @@ ln -sfn "$LIB/core/$ver" "$LIB/core/current"
 mkdir -p "$DATA"
 write_unit
 restart
-echo "installed qursor-core $ver with herdr-core $HERDR_VERSION on 127.0.0.1:$PORT"
+echo "installed locus-core $ver with herdr-core $HERDR_VERSION on 127.0.0.1:$PORT"
 if has_systemd && [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" != yes ]; then
 	echo "sessions stop at your last logout until an administrator runs:"
 	echo "  sudo loginctl enable-linger $(id -un)"

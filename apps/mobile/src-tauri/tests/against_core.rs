@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
+use locus_core::server::{self, Config, Server, Service};
 use locus_mobile_lib::phone::Phone;
-use qursor_core::server::{self, Config, Server, Service};
 use serde_json::{json, Value};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -35,7 +35,7 @@ async fn next_json(ws: &mut Ws) -> Value {
 impl Desk {
 	async fn start() -> Desk {
 		let dir = tempfile::TempDir::new().unwrap();
-		qursor_core::db::Db::open(dir.path()).unwrap();
+		locus_core::db::Db::open(dir.path()).unwrap();
 		let config = Config {
 			data_dir: dir.path().to_path_buf(),
 			grace: Duration::from_secs(600),
@@ -48,7 +48,7 @@ impl Desk {
 		let req = format!("ws://127.0.0.1:{}/", server.port).into_client_request().unwrap();
 		let mut ws = tokio_tungstenite::client_async(req, stream).await.unwrap().0;
 		let hello = json!({"type":"hello","secret":server.secret,"clientId":"t","clientType":"app",
-			"protocolVersion":1,"appVersion":"test","capabilities":[]});
+			"protocolVersion":2,"appVersion":"test","capabilities":[]});
 		ws.send(Message::Text(hello.to_string().into())).await.unwrap();
 		next_json(&mut ws).await;
 		Desk { _server: server, _dir: dir, ws, next_id: 1 }

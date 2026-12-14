@@ -1,4 +1,4 @@
-# A `v*` tag push builds qursor-core for Linux servers, statically against musl,
+# A `v*` tag push builds locus-core for Linux servers, statically against musl,
 # and adds the binaries with a SHA256SUMS file to the release the Windows
 # workflow creates (ADR-0135). scripts/server/install.sh --version downloads them.
 name: Linux core release
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: qursor-core (${{ matrix.arch }})
+    name: locus-core (${{ matrix.arch }})
     strategy:
       matrix:
         include:
@@ -36,16 +36,16 @@ jobs:
         with:
           key: linux-musl-${{ matrix.arch }}
       - name: Build
-        run: cargo build --release --locked -p qursor-core --bin qursor-core --target "$TRIPLE"
+        run: cargo build --release --locked -p locus-core --bin locus-core --target "$TRIPLE"
       - name: Check the binary is static
         run: |
-          bin="target/$TRIPLE/release/qursor-core"
+          bin="target/$TRIPLE/release/locus-core"
           file "$bin" | tee /dev/stderr | grep -q 'static'
-          cp "$bin" "qursor-core-linux-${{ matrix.arch }}"
+          cp "$bin" "locus-core-linux-${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: qursor-core-linux-${{ matrix.arch }}
-          path: qursor-core-linux-${{ matrix.arch }}
+          name: locus-core-linux-${{ matrix.arch }}
+          path: locus-core-linux-${{ matrix.arch }}
           if-no-files-found: error
 
   publish:
@@ -60,9 +60,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: qursor-core-linux-*
+          pattern: locus-core-linux-*
           merge-multiple: true
-      - run: sha256sum qursor-core-linux-* > SHA256SUMS && cat SHA256SUMS
+      - run: sha256sum locus-core-linux-* > SHA256SUMS && cat SHA256SUMS
       # tauri-action creates the release; creating it here as well would race it
       # (ADR-0014). Wait for it instead. No release means the Windows job failed.
       - name: Wait for the release
@@ -73,4 +73,4 @@ jobs:
           done
           echo "::error::no release $GITHUB_REF_NAME after 60 minutes"
           exit 1
-      - run: gh release upload "$GITHUB_REF_NAME" qursor-core-linux-* SHA256SUMS --clobber -R "$GITHUB_REPOSITORY"
+      - run: gh release upload "$GITHUB_REF_NAME" locus-core-linux-* SHA256SUMS --clobber -R "$GITHUB_REPOSITORY"

@@ -1,4 +1,4 @@
-//! The app's side of qursor-core (docs/superpowers/specs/2026-11-26-local-core-design.md §1-§3):
+//! The app's side of locus-core (docs/superpowers/specs/2026-11-26-local-core-design.md §1-§3):
 //! where the renderer finds it, and what the app shows for it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +19,7 @@ pub async fn core_endpoint(state: State<'_, AppState>) -> AppResult<CoreEndpoint
 
 /// Suspend every Claude session and stop the core with every other terminal
 /// before the updater relaunches the app (F14): `relaunch()` fires no
-/// `CloseRequested`, and an installer must not meet a running `qursor-core`.
+/// `CloseRequested`, and an installer must not meet a running `locus-core`.
 /// The new version resumes each session when its tab is back in front. The
 /// renderer has asked the quit guard's question already (`RestartConfirm`).
 #[tauri::command]

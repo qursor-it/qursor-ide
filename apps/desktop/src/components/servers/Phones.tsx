@@ -100,7 +100,7 @@ function PairBody({ server, onClose }: { server: Server; onClose: () => void }) 
 			) : !status.data.available ? (
 				<p className="text-sm text-muted-foreground">
 					This server's core does not serve phones. It has to run as a service (
-					<code>qursor-core --service</code>).
+					<code>locus-core --service</code>).
 				</p>
 			) : !status.data.listening ? (
 				<ListenerForm hostId={server.id} status={status.data} />

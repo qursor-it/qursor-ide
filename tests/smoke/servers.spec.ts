@@ -575,7 +575,7 @@ test.describe('servers', () => {
 		await expect.poll(async () => (await saves()).length).toBe(2);
 		expect((await saves())[1].input).toMatchObject({ id: 's2', folderId: null });
 	});
-	// F51: a server whose tabs run on its own qursor-core.
+	// F51: a server whose tabs run on its own locus-core.
 	const hostBook: ServerBook = {
 		folders: book.folders,
 		servers: [server({ coreHost: true }), book.servers[1]],
@@ -678,14 +678,14 @@ test.describe('servers', () => {
 		await installMockBridge(page, {
 			serverBook: hostBook,
 			coreHosts: {
-				s1: { state: 'failed', kind: 'NotFound', error: 'no Qursor core runs on web01' },
+				s1: { state: 'failed', kind: 'NotFound', error: 'no core runs on web01' },
 			},
 		});
 		await page.goto('/');
 		await page.getByTestId('mode-servers').click();
 		await page.getByTestId('server-row-web01').dblclick();
 		const card = page.getByTestId('server-mode');
-		await expect(card.getByText('no Qursor core runs on web01')).toBeVisible();
+		await expect(card.getByText('no core runs on web01')).toBeVisible();
 		await expect(card.getByText('scripts/server/install.sh')).toBeVisible();
 		await expect(page.getByTestId('server-reconnect')).toBeVisible();
 		await card.getByRole('button', { name: 'New SSH tab' }).click();

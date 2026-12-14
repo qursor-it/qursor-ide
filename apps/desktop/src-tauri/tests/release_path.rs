@@ -3,18 +3,18 @@
 //! builds use `panic = "abort"`, so a panic here is the app crashing; the
 //! poller's `guarded` would only log it, so these call the step directly.
 //!
-//! Needs the real binary, like `core_link.rs`: `cargo build -p qursor-core`.
+//! Needs the real binary, like `core_link.rs`: `cargo build -p locus-core`.
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use locus_core::services::ide::lockfile::pid_is_alive;
+use locus_core::test_support::runtime;
 use locus_lib::core_link::CoreCell;
 use locus_lib::services::usage::poller::go_step;
 use locus_lib::services::usage::store::UsageStore;
 use locus_lib::{close_requested, refresh_counts_at_close, QuitDecision};
-use qursor_core::services::ide::lockfile::pid_is_alive;
-use qursor_core::test_support::runtime;
 use serde_json::json;
 
 mod common;
@@ -22,7 +22,7 @@ use common::core_binary;
 
 /// A cell with its core linked, started on the test runtime.
 fn linked_cell(root: &Path) -> Arc<CoreCell> {
-	qursor_core::db::Db::open(root).unwrap();
+	locus_core::db::Db::open(root).unwrap();
 	let cell = Arc::new(CoreCell::new(root.to_path_buf(), "test".into(), core_binary(), None));
 	runtime().block_on(cell.link()).expect("the core starts");
 	cell
@@ -75,13 +75,13 @@ fn a_close_stops_the_core_on_a_plain_thread() {
 			json!({"clientKey":"shell:t","projectId":"p1","cwd":tmp.path(),"cols":80,"rows":24}),
 		))
 		.unwrap();
-	let db = qursor_core::db::Db::open(tmp.path()).unwrap();
+	let db = locus_core::db::Db::open(tmp.path()).unwrap();
 	let closing = cell.clone();
 	on_plain_thread(move || assert_eq!(close_requested(&closing, &db), QuitDecision::Stop));
 	assert!(link.is_closed(), "the core was still linked after the close");
 	let deadline = Instant::now() + Duration::from_secs(5);
 	while pid_is_alive(link.pid()) {
-		assert!(Instant::now() < deadline, "qursor-core outlived the close");
+		assert!(Instant::now() < deadline, "locus-core outlived the close");
 		std::thread::sleep(Duration::from_millis(50));
 	}
 }
@@ -91,7 +91,7 @@ fn a_close_stops_the_core_on_a_plain_thread() {
 #[test]
 fn no_timer_is_built_outside_block_on() {
 	let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-	let mut dirs = vec![manifest.join("src"), manifest.join("../../../crates/qursor-core/src")];
+	let mut dirs = vec![manifest.join("src"), manifest.join("../../../crates/locus-core/src")];
 	let mut found = Vec::new();
 	while let Some(dir) = dirs.pop() {
 		for entry in std::fs::read_dir(&dir).unwrap() {

@@ -16,7 +16,7 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-qursor-core = { path = "../../../crates/qursor-core" }
+locus-core = { path = "../../../crates/locus-core" }
 tauri = { version = "2", features = ["devtools"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
@@ -67,7 +67,7 @@ zeroize = "1"
 # no PNG codec in release builds.
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 fontdue = "0.9"
-# The app's own connection to qursor-core (docs/superpowers/specs/
+# The app's own connection to locus-core (docs/superpowers/specs/
 # 2026-11-26-local-core-design.md §1): the same client the core's tests use,
 # already in the tree through the core.
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
@@ -92,7 +92,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 tauri = { version = "2", features = ["tray-icon"] }
 
 [dev-dependencies]
-qursor-core = { path = "../../../crates/qursor-core", features = ["test-support"] }
+locus-core = { path = "../../../crates/locus-core", features = ["test-support"] }
 # Only the tests write preview PNGs.
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
 regex = "1.13.1"

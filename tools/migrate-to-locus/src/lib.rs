@@ -294,6 +294,7 @@ fn report_plan(
 		"would rewrite server-agent project paths under {}",
 		servers_dir(&p.src_data).display()
 	));
+	log.line("would recompute the Intelligence evidence ids the app minted");
 	if p.src_web.is_dir() {
 		log.line(format!("would copy {} except its caches", p.src_web.display()));
 	} else {
@@ -350,6 +351,8 @@ fn migrate(
 	let new_dir = servers_dir(&p.dst_data);
 	let rewritten = rewrite_paths(&stage_db, &old_dir, &new_dir)?;
 	log.line(format!("rewrote {rewritten} server-agent project paths"));
+	let ids = rewrite_evidence_ids(&stage_db)?;
+	log.line(format!("recomputed {ids} Intelligence evidence ids"));
 
 	let web = p.stage_local.join("EBWebView");
 	if p.src_web.is_dir() {
@@ -532,6 +535,84 @@ fn rewrite_paths(db: &Path, old_dir: &Path, new_dir: &Path) -> Result<usize> {
 		}
 	}
 	Ok(total)
+}
+
+/// The app's `evidence_id` with the Locus domain: a v5-shaped uuid over
+/// sha256 of `locus-evidence-v1|project|session|fingerprint`.
+fn evidence_id(project: &str, session: &str, fingerprint: &str) -> String {
+	use sha2::{Digest, Sha256};
+	let digest =
+		Sha256::digest(format!("locus-evidence-v1|{project}|{session}|{fingerprint}").as_bytes());
+	let mut b = [0u8; 16];
+	b.copy_from_slice(&digest[..16]);
+	b[6] = (b[6] & 0x0f) | 0x50;
+	b[8] = (b[8] & 0x3f) | 0x80;
+	let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+	format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
+}
+
+/// Evidence ids are derived from the project, session and fingerprint, under a
+/// domain string that changed; left as they are, a new run would find the same
+/// observation under a new id and hit the UNIQUE(project, session, fingerprint)
+/// constraint. Foreign keys are switched off here, so the parent and
+/// both child tables are rewritten in one transaction and then checked.
+fn rewrite_evidence_ids(db: &Path) -> Result<usize> {
+	let mut conn = Connection::open(db)?;
+	if table_count(&conn, "improvement_evidence")?.is_none() {
+		return Ok(0);
+	}
+	// The bundled SQLite enforces foreign keys by default; ids change in three tables.
+	conn.pragma_update(None, "foreign_keys", "OFF")?;
+	let rows: Vec<(String, String, String, String)> = {
+		let mut stmt = conn
+			.prepare("SELECT id, project_id, session_id, fingerprint FROM improvement_evidence")?;
+		let rows = stmt
+			.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+			.collect::<rusqlite::Result<_>>()?;
+		rows
+	};
+	let children: Vec<&str> = ["intelligence_run_evidence", "improvement_candidate_evidence"]
+		.into_iter()
+		.filter(|t| matches!(table_count(&conn, t), Ok(Some(_))))
+		.collect();
+	let tx = conn.transaction()?;
+	tx.execute("CREATE TEMP TABLE evidence_ids (old TEXT PRIMARY KEY, new TEXT NOT NULL)", [])?;
+	let mut n = 0;
+	for (old, project, session, fingerprint) in &rows {
+		let new = evidence_id(project, session, fingerprint);
+		if *old != new {
+			tx.execute("INSERT INTO evidence_ids VALUES (?1, ?2)", [old, &new])?;
+			n += 1;
+		}
+	}
+	tx.execute(
+		"UPDATE improvement_evidence SET id = (SELECT new FROM evidence_ids WHERE old = id) \
+		 WHERE id IN (SELECT old FROM evidence_ids)",
+		[],
+	)?;
+	for table in &children {
+		tx.execute(
+			&format!(
+				"UPDATE \"{table}\" SET evidence_id = (SELECT new FROM evidence_ids WHERE old = evidence_id) \
+				 WHERE evidence_id IN (SELECT old FROM evidence_ids)"
+			),
+			[],
+		)?;
+	}
+	tx.execute("DROP TABLE evidence_ids", [])?;
+	tx.commit()?;
+	// Only the tables this rewrite touched: an orphan elsewhere is the user's, not ours.
+	for table in &children {
+		let broken: i64 = conn.query_row(
+			&format!("SELECT COUNT(*) FROM pragma_foreign_key_check('{table}')"),
+			[],
+			|r| r.get(0),
+		)?;
+		if broken != 0 {
+			bail!("the evidence id rewrite left {broken} broken foreign keys in {table}");
+		}
+	}
+	Ok(n)
 }
 
 fn rel_key(rel: &Path) -> String {

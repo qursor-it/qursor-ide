@@ -92,7 +92,7 @@ fn run_claude(dir: &TempDir, config: String, prompt: &str) -> String {
 		.arg("--mcp-config")
 		.arg(config)
 		.arg("--allowedTools")
-		.arg("mcp__factorai__createRoutine,mcp__factorai__listRoutines")
+		.arg("mcp__locus__createRoutine,mcp__locus__listRoutines")
 		.arg("-p")
 		.arg(prompt)
 		.current_dir(dir.path())
@@ -119,7 +119,7 @@ fn a_real_claude_can_schedule_a_routine() {
 		.arg("--mcp-config")
 		.arg(server.mcp_config_arg())
 		.arg("--allowedTools")
-		.arg("mcp__factorai__createRoutine,mcp__factorai__listRoutines")
+		.arg("mcp__locus__createRoutine,mcp__locus__listRoutines")
 		.arg("-p")
 		.arg(
 			"Schedule a routine in this project called \"Conformance check\" that runs \
@@ -168,7 +168,7 @@ fn the_word_factorai_is_not_needed_to_find_the_tool() {
 	// `schedule` skill — cloud agents, advertised with the same words the user
 	// used — interviewed the human for a turn, and died on an HTTP 403 because
 	// the vault was a private repository the cloud could not read. It only
-	// reached `mcp__factorai__createRoutine` after the human typed "on factorai".
+	// reached `mcp__locus__createRoutine` after the human typed "on factorai".
 	//
 	// Nothing had told that session it was running inside factorai. Two things
 	// fix it and both are asserted by unit tests: `anthropic/alwaysLoad` keeps

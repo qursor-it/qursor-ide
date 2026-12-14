@@ -42,7 +42,7 @@ fn main() {
 	tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
 		.expect("tauri-build failed");
 	let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
-	let path = out.join("factorai.manifest");
+	let path = out.join("locus.manifest");
 	std::fs::write(&path, MANIFEST).expect("write the app manifest");
 	println!("cargo:rerun-if-changed=build.rs");
 	// `rustc-link-arg` also reaches the cdylib; a manifest in a DLL is inert, so harmless.

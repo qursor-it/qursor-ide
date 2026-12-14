@@ -20,7 +20,7 @@ use tempfile::TempDir;
 /// applied so `Db::open` runs only 0004.
 fn seed_old_database(data_dir: &Path) {
 	std::fs::create_dir_all(data_dir).unwrap();
-	let conn = Connection::open(data_dir.join("factorai.db")).unwrap();
+	let conn = Connection::open(data_dir.join("locus.db")).unwrap();
 	conn.execute_batch(
 		r#"
 		CREATE TABLE _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);

@@ -8,6 +8,6 @@ pub mod poller;
 pub mod prices;
 pub mod session_cost;
 
-pub use qursor_core::services::usage::{
+pub use locus_core::services::usage::{
 	child_guard, mcp, now_ms, statusline, store, Thresholds, STALE_MS,
 };

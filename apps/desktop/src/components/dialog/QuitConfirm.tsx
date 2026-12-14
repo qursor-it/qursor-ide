@@ -21,7 +21,7 @@ import { cmd, events } from '@lib/tauri';
 /**
  * Listens for `app:quit-requested` (fired from Rust when the user tries to
  * close the window **with an agent session live** and no choice remembered, or
- * with qursor-core not answering: `stale`). Where Rust says the core can outlive
+ * with locus-core not answering: `stale`). Where Rust says the core can outlive
  * the app (`keepSupported`: Windows, and a core out of the app's job, issue #17)
  * the sessions can be left running in it; elsewhere quitting stops them
  * (ADR-0005, ADR-0020).

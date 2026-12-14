@@ -13,6 +13,8 @@ anyhow = "1"
 # Same version and features as the core, which already builds it.
 rusqlite = { version = "0.31", features = ["bundled"] }
 serde_json = "1"
+# The evidence id formula, the same hash the app uses.
+sha2 = "0.10"
 # The vault key in the OS keychain, the way the core reads and writes it.
 keyring = "4"
 

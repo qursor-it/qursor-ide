@@ -107,7 +107,7 @@
 		// OpenCode's session plugins: embedded by `include_str!` in
 		// `agents/opencode.rs` and written out for OpenCode to load. No JS
 		// imports them. Under `src-tauri` they sat outside every knip project;
-		// the move to `crates/qursor-core` put them in the root one.
-		"crates/qursor-core/src/agents/opencode-session*.mjs"
+		// the move to `crates/locus-core` put them in the root one.
+		"crates/locus-core/src/agents/opencode-session*.mjs"
 	]
 }

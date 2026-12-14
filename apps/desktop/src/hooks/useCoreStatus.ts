@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { type CoreStatus, coreClient, peekCoreClient } from '@lib/core/client';
 
 /**
- * Whether the renderer is connected to qursor-core (specs/05-features.md F29).
+ * Whether the renderer is connected to locus-core (specs/05-features.md F29).
  *
  * The client hands back the same object until something changes, which is what
  * `useSyncExternalStore` needs from a snapshot.
