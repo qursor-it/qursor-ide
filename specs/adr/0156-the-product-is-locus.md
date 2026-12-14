@@ -39,8 +39,8 @@ keeps the earlier names around for compatibility.
    updated. Removing it needs that folder plus the lines elsewhere tagged
    `migrate-to-locus:`: its workspace entry, the release step that builds it,
    one import in the renderer's entry point, one include in the NSIS hooks,
-   and the gate step that runs its name check. The earlier installers' own cleanups
-   in the NSIS hooks are removed: an install older than the previous
+   and the gate step that runs its name check. The earlier installers' own
+   cleanups in the NSIS hooks are removed: an install older than the previous
    identifier change is not migrated.
 4. **Migration runs once, from the installer.** Only the released Windows
    install is migrated; development, QA, macOS and Linux data start empty
