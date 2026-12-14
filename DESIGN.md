@@ -1000,6 +1000,25 @@ product is built on blue meaning exactly that.
   that wants attention gets blue, and a session that wanted you *unseen* gets
   red (ADR-0081). One that wants more is asking for this rule to be superseded.
 
+### Motion
+
+Motion is earned, one thing at a time, and the human can turn it off
+(ADR-0160).
+
+- **Settings → Appearance → Animations** (System, On, Off) decides all of it.
+  The choice lands as `data-motion` on the document element; reduced, one rule
+  ends every animation and transition at once, and `motion-safe` /
+  `motion-reduce` read the same attribute rather than the OS directly. A new
+  animation needs no guard of its own.
+- **Spinners keep turning** when motion is reduced: they are the only sign that
+  work is under way.
+- **The mark moves in two places**: a loop in About, one cycle in the
+  first-run hero, then the still frame (`specs/09-branding.md` B6). SMIL does not
+  read CSS, so a reduced mark is drawn without its `<animate>` children, and a
+  loop pauses while the window is hidden or unfocused.
+- The other moving things keep their own rules: the session dot's pulse
+  (§ Status Dot) and the First-Run Halo above.
+
 ### Graph Rail (signature)
 
 A 6px-pitch lane rail beside the commit list, drawn in the eight categorical

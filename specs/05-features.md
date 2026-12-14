@@ -2392,6 +2392,15 @@ without a reload; a choice holds against the OS. Like every row it applies on
 Save. `prefsStore`, because only the renderer reads it; see
 [`04-frontend.md`](./04-frontend.md) § Theming for how it is applied.
 
+Below Theme: **Animations**, a `Select` of System, On and Off, `system` by
+default ([ADR-0160](adr/0160-the-mark-moves-in-two-places-and-motion-is-a-setting.md)).
+System follows the OS's reduced-motion preference and switches with it. Off
+ends every animation and transition at once (menus open without their fade,
+the halo and the session dot hold still, the mark in About and the first-run
+hero stays on its still frame); spinners keep turning. It applies on Save,
+lives in `prefsStore` and reaches the page as `data-motion` on the document
+element (`lib/motion.ts`).
+
 **Terminal.** Added 2026-10-15 by ADR-0082, directly after Appearance: four
 `Select`s over the terminal's look, all in `prefsStore` because only the
 renderer reads them — **Font** (`terminalFont`, a preset id: JetBrains Mono

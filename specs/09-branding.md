@@ -100,6 +100,9 @@ the earlier mark, pending regeneration.
   widens it: on those surfaces the mark may also carry a *material* at rest.
   A site's navbar and favicon stay flat.
 - **Do not recolour the mark** outside the palette above.
+- **The mark moves in two places only** (ADR-0160): it loops in About and plays
+  one cycle in the first-run hero. It is still everywhere else, and still in
+  those two when the Animations setting reduces motion.
 
 ---
 

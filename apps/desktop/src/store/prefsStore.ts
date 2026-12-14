@@ -1,4 +1,5 @@
 import type { KeymapOverrides } from '@lib/keymap';
+import type { MotionPref } from '@lib/motion';
 import type { TerminalCursor, TerminalFontId } from '@lib/monoFont';
 import type { ThemePref } from '@lib/theme';
 import { create } from 'zustand';
@@ -80,6 +81,9 @@ interface PrefsState {
 	 *  one rather than a lesser copy of it. `lib/theme.ts` resolves and applies
 	 *  it. */
 	theme: ThemePref;
+	/** Whether the app animates: `system` follows the OS's reduced-motion setting
+	 *  (ADR-0160). `lib/motion.ts` resolves and applies it. */
+	motion: MotionPref;
 	/** The keyboard bindings the user has changed, and **only** those (F28).
 	 *
 	 *  The whole table is not stored: what is saved is the difference from the
@@ -144,6 +148,8 @@ const DEFAULT_PREFS: Prefs = {
 	// Light by default since ADR-0096: the redesign's Paper theme is the face of
 	// the app; `system` stays one click away in Settings.
 	theme: 'light',
+	// Follows the OS; a missing key in an older store reads as this too.
+	motion: 'system',
 	// Nothing overridden: the shipped map is `SHORTCUT_SPECS`, and an empty
 	// object here is what makes "reset all" a deletion rather than a copy of a
 	// table that would go stale.
@@ -200,6 +206,7 @@ export const usePrefsStore = create<PrefsState>()(
 				restoreTabs: s.restoreTabs,
 				clock24: s.clock24,
 				theme: s.theme,
+				motion: s.motion,
 				keymapOverrides: s.keymapOverrides,
 				prReviewInstructions: s.prReviewInstructions,
 				terminalFont: s.terminalFont,
@@ -224,6 +231,7 @@ export function currentPrefs(): Prefs {
 		restoreTabs: s.restoreTabs,
 		clock24: s.clock24,
 		theme: s.theme,
+		motion: s.motion,
 		keymapOverrides: s.keymapOverrides,
 		prReviewInstructions: s.prReviewInstructions,
 		terminalFont: s.terminalFont,

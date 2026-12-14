@@ -31,6 +31,33 @@
 	}
 }
 
+/* ── Motion setting (ADR-0160) ────────────────────────────────────────────── */
+/* `lib/motion.ts` writes `data-motion="full|reduced"` on <html>: the Animations
+   preference resolved against the OS's reduced-motion setting. Tailwind's own
+   `motion-safe:` / `motion-reduce:` are redefined to read it, so every existing
+   class obeys the setting rather than only the OS. */
+@custom-variant motion-reduce (&:where([data-motion="reduced"], [data-motion="reduced"] *));
+@custom-variant motion-safe (&:where([data-motion="full"], [data-motion="full"] *));
+
+/* Near-zero rather than `none`, so Radix still gets its `animationend`. */
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after {
+	animation-duration: 0.01ms !important;
+	animation-delay: 0s !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 0.01ms !important;
+	transition-delay: 0s !important;
+	scroll-behavior: auto !important;
+}
+
+/* A spinner is the only progress signal there is, so it keeps turning. The extra
+   class beats the rule above, and any `[animation-duration:600ms]` utility. */
+[data-motion="reduced"] .animate-spin {
+	animation-duration: 1s !important;
+	animation-iteration-count: infinite !important;
+}
+
 /* ── Scrollbars ───────────────────────────────────────────────────────────── */
 /* Tailwind ships no scrollbar utilities, so `scrollbar-none` was silently
    doing nothing. Defined here as a real one.
