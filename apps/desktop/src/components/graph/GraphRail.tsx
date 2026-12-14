@@ -1,4 +1,4 @@
-import type { GitGraphEdge } from '@factorai/types';
+import type { GitGraphEdge } from '@locus/types';
 import {
 	AVATAR_MIN_PITCH,
 	AVATAR_RADIUS,

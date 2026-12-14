@@ -106,7 +106,7 @@ test.describe('review mode', () => {
 		await page.getByTestId('review-send').click();
 		await expect(page).toHaveURL(new RegExp(`sessions/${SESSION}$`));
 		const written = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'terminal_write')
 				.map((c) => (c.args as { data: string }).data)
 				.join(''),
@@ -129,7 +129,7 @@ test.describe('review mode', () => {
 		await note.fill('rename this');
 		await page.getByTestId('review-send').click();
 		const written = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'terminal_write')
 				.map((c) => (c.args as { data: string }).data)
 				.join(''),

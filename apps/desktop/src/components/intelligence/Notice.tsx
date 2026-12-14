@@ -1,4 +1,4 @@
-import { Button } from '@factorai/ui';
+import { Button } from '@locus/ui';
 import { useSettingsModal } from '@hooks/useSettingsModal';
 import type { ErrorNext, ErrorNotice } from '@lib/intelligenceView';
 import { Info, TriangleAlert } from 'lucide-react';

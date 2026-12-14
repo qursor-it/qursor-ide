@@ -1,6 +1,6 @@
 import '@xyflow/react/dist/style.css';
 import './canvas.css';
-import { Button, IconButton } from '@factorai/ui';
+import { Button, IconButton } from '@locus/ui';
 import {
 	Background,
 	BackgroundVariant,

@@ -16,7 +16,7 @@ import {
 	pdfZoomPercent,
 	stepPdfZoom,
 } from '@components/viewer/pdfZoom';
-import { Button, IconButton, Input } from '@factorai/ui';
+import { Button, IconButton, Input } from '@locus/ui';
 import { formatBytes } from '@lib/format';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';

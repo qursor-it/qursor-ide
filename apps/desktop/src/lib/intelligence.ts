@@ -1,4 +1,4 @@
-import type { AppError, IntelligenceErrorCode } from '@factorai/types';
+import type { AppError, IntelligenceErrorCode } from '@locus/types';
 
 /**
  * Project Intelligence's switch (F33, ADR-0084) as a row in the `settings` table

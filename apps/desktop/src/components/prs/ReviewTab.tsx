@@ -1,4 +1,4 @@
-import type { GhStatus, PrDetail, ReviewEvent } from '@factorai/types';
+import type { GhStatus, PrDetail, ReviewEvent } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -10,7 +10,7 @@ import {
 	IconButton,
 	Textarea,
 	toast,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useState } from 'react';

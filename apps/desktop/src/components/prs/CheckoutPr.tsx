@@ -1,4 +1,4 @@
-import type { PrDetail } from '@factorai/types';
+import type { PrDetail } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -7,7 +7,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { AlertTriangle, FolderGit2 } from 'lucide-react';
 import { useState } from 'react';
 import { usePrCheckout } from '@hooks/usePrCheckout';

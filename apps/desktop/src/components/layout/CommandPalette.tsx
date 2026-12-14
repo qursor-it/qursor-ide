@@ -1,6 +1,6 @@
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { StatusDot } from '@components/layout/StatusDot';
-import { Dialog, DialogContent, DialogDescription, DialogTitle, Input } from '@factorai/ui';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, Input } from '@locus/ui';
 import { useActiveProject } from '@hooks/useActiveProject';
 import { useOpenSession } from '@hooks/useOpenSession';
 import { useSessionTitles } from '@hooks/useSessionTitles';

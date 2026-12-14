@@ -1,4 +1,4 @@
-import { Button } from '@factorai/ui';
+import { Button } from '@locus/ui';
 import { useOpenSession } from '@hooks/useOpenSession';
 import { queryKeys } from '@lib/queryKeys';
 import { sessionDuring } from '@lib/sessionDuring';

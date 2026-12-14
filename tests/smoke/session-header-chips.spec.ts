@@ -84,7 +84,7 @@ test.describe('changes chip refresh', () => {
 		await installMockBridge(page, fx);
 		const statusCalls = () =>
 			page.evaluate(
-				() => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'git_status').length,
+				() => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'git_status').length,
 			);
 
 		await page.goto(`/#/projects/${FOO_ID}/sessions/session-uuid-001`);

@@ -1,6 +1,6 @@
 import { HandoffOriginStrip } from '@components/session/HandoffOriginStrip';
-import type { SessionSummary, TerminalId } from '@factorai/types';
-import { Button, IconButton } from '@factorai/ui';
+import type { SessionSummary, TerminalId } from '@locus/types';
+import { Button, IconButton } from '@locus/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createRoute, useNavigate } from '@tanstack/react-router';
 import {

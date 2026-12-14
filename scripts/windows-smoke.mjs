@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 
 const port = 9230;
 const expectedIdentifier = 'it.qursor.ide-windows-smoke';
-const powershellMarkerPattern = /FACTORAI_WINDOWS_SMOKE:(Desktop|Core):[A-Z]:\\/i;
+const powershellMarkerPattern = /LOCUS_WINDOWS_SMOKE:(Desktop|Core):[A-Z]:\\/i;
 const pending = new Map();
 const cleanupWarnings = [];
 const report = {
@@ -277,7 +277,7 @@ async function run() {
 	});
 	core.write(
 		shell.slot,
-		"Write-Output ('FACTORAI_WINDOWS_SMOKE:' + $PSVersionTable.PSEdition + ':' + (Get-Location).Path)\r",
+		"Write-Output ('LOCUS_WINDOWS_SMOKE:' + $PSVersionTable.PSEdition + ':' + (Get-Location).Path)\r",
 	);
 	const deadline = Date.now() + 30000;
 	while (!powershellMarkerPattern.test(output)) {

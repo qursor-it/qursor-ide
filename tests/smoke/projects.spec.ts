@@ -18,7 +18,7 @@ test.describe('projects sidebar', () => {
 	// ambiguous. The absent-in-a-release-bundle half is enforced by the
 	// bundler, not by a test.
 	//
-	// This asserts the **default**. `VITE_FACTORAI_SCREENSHOT=1` hides the badge
+	// This asserts the **default**. `VITE_LOCUS_SCREENSHOT=1` hides the badge
 	// for documentation images, which are taken from a dev build and should not
 	// show a marker no released build has — see `DevBadge.tsx` and
 	// `scripts/qa/doc-shot.sh`. The suite never sets that variable, so a failure
@@ -97,7 +97,7 @@ test.describe('projects sidebar', () => {
 
 		// The PTY was actually killed, with the id the spawn handed back — not
 		// just navigated away from.
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		const spawned = calls.find((c) => c.name === 'terminal_spawn');
 		const killed = calls.find((c) => c.name === 'terminal_kill');
 		expect(spawned).toBeDefined();
@@ -120,7 +120,7 @@ test.describe('projects sidebar', () => {
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 
 		const spawns = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'terminal_spawn'),
+			(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'terminal_spawn'),
 		);
 		expect(spawns).toHaveLength(1);
 		const opts = spawns[0]?.args?.opts as { cwd?: string } | undefined;
@@ -136,7 +136,7 @@ test.describe('projects sidebar', () => {
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 
 		const spawn = await page.evaluate(
-			() => window.__FACTORAI_TEST_CALLS__?.find((c) => c.name === 'terminal_spawn')?.args,
+			() => window.__LOCUS_TEST_CALLS__?.find((c) => c.name === 'terminal_spawn')?.args,
 		);
 		const opts = spawn?.opts as { cols: number; rows: number } | undefined;
 

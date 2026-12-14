@@ -1,12 +1,5 @@
 import type { DiffMode } from '@hooks/useFileViewer';
-import type {
-	AppError,
-	CheckState,
-	GhStatus,
-	PrDetail,
-	PrReview,
-	PrSummary,
-} from '@factorai/types';
+import type { AppError, CheckState, GhStatus, PrDetail, PrReview, PrSummary } from '@locus/types';
 
 /**
  * Presentation helpers for the PRs tab (specs/05-features.md F31). Pure, and in

@@ -1,4 +1,4 @@
-import type { AgentId } from '@factorai/types';
+import type { AgentId } from '@locus/types';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -48,7 +48,7 @@ export const useCanvasStore = create<CanvasState>()(
 			setAgent: (agent) => set({ agent }),
 		}),
 		{
-			name: 'factorai.canvas',
+			name: 'locus.canvas',
 			version: 1,
 			storage: createJSONStorage(() => localStorage),
 			// The open canvas always has a tab, even one restored from before tabs existed.

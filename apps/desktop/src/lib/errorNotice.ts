@@ -8,14 +8,14 @@
  * terminal in it.
  *
  * **This is a stopgap and should be deleted.** Roadmap item 7 (#17) brings a real
- * toast primitive to `@factorai/ui` and an `AppError` routing story; when it
+ * toast primitive to `@locus/ui` and an `AppError` routing story; when it
  * lands, a *mounted* app should surface these through it and this file goes
  * away. It exists because the alternative today is `console.error` alone, and a
  * release build where unhandled rejections are invisible is how the Monaco
  * cancellation bug survived three releases.
  */
 
-const HOST_ID = 'factorai-error-notice';
+const HOST_ID = 'locus-error-notice';
 
 /**
  * Message text → its card, so repeats become a count instead of a stack.

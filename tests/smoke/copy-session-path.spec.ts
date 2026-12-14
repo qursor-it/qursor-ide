@@ -34,7 +34,7 @@ test.describe('copy session transcript path', () => {
 		const clipboard = await page.evaluate(() => navigator.clipboard.readText());
 		expect(clipboard).toBe(`/mock/.claude/projects/-home-alice-code-foo/${SESSION_ID}.jsonl`);
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(
 			calls.some((c) => c.name === 'session_transcript_path' && c.args?.sessionId === SESSION_ID),
 		).toBe(true);

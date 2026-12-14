@@ -1,4 +1,4 @@
-import type { ProviderUsage } from '@factorai/types';
+import type { ProviderUsage } from '@locus/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({

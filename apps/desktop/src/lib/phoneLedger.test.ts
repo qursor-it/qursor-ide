@@ -1,4 +1,4 @@
-import type { PhoneDevice } from '@factorai/types';
+import type { PhoneDevice } from '@locus/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	forgetHost,
@@ -67,9 +67,9 @@ describe('phone ledger', () => {
 	});
 
 	it('reads damaged storage as empty', () => {
-		data.set('qursor.phoneLedger', '{not json');
+		data.set('locus.phoneLedger', '{not json');
 		expect(isKnown('h', phone('p1', 'x'))).toBe(false);
-		data.set('qursor.phoneLedger', JSON.stringify({ v: 2, hosts: { h: { entries: 'no' } } }));
+		data.set('locus.phoneLedger', JSON.stringify({ v: 2, hosts: { h: { entries: 'no' } } }));
 		expect(isKnown('h', phone('p1', 'x'))).toBe(false);
 	});
 });

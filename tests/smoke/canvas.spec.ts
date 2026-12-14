@@ -52,15 +52,15 @@ function fixtureWithCanvas(doc: object) {
 	return fx;
 }
 const disk = (page: Page) =>
-	page.evaluate((p) => window.__FACTORAI_TEST__?.files?.[p]?.contents ?? null, PATH);
+	page.evaluate((p) => window.__LOCUS_TEST__?.files?.[p]?.contents ?? null, PATH);
 /** Play the agent: change the file under the board, then let the watch fire. */
 const agentWrites = (page: Page, doc: object | null, emit = true) =>
 	page.evaluate(
 		([p, text, fire]) => {
-			const files = window.__FACTORAI_TEST__?.files ?? {};
+			const files = window.__LOCUS_TEST__?.files ?? {};
 			if (text === null) delete files[p];
 			else files[p] = { path: p, contents: text, isBinary: false } as never;
-			if (fire) window.__FACTORAI_EMIT__?.('canvas:changed', { path: p });
+			if (fire) window.__LOCUS_EMIT__?.('canvas:changed', { path: p });
 		},
 		[PATH, doc === null ? null : JSON.stringify(doc, null, 2), emit] as const,
 	);
@@ -87,7 +87,7 @@ test.describe('canvas mode', () => {
 		await expect(page.getByTestId('canvas-board')).toBeVisible();
 
 		const saved = await page.evaluate(() =>
-			Object.entries(window.__FACTORAI_TEST__?.files ?? {}).find(([p]) => p.endsWith('.canvas')),
+			Object.entries(window.__LOCUS_TEST__?.files ?? {}).find(([p]) => p.endsWith('.canvas')),
 		);
 		expect(saved?.[0]).toBe('/home/alice/code/foo/canvas/brainstorm-mvp.canvas');
 		expect(saved?.[1].contents).toContain('"title": "Brainstorm MVP"');
@@ -125,7 +125,7 @@ test.describe('canvas mode', () => {
 		await page.getByLabel('Canvas title').fill('Plan');
 		await page.getByRole('button', { name: 'Create' }).click();
 		await expect(page.getByTestId('canvas-row')).toHaveText('Plan');
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.find((c) => c.name === 'create_canvas')?.args).toMatchObject({
 			projectId: ALPHA_ID,
 			title: 'Plan',
@@ -265,7 +265,7 @@ test.describe('canvas mode', () => {
 		await md.getByRole('link', { name: 'docs' }).click();
 		await expect(page.getByTestId('canvas-board')).toBeVisible();
 		const opened = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'openExternally'),
+			(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'openExternally'),
 		);
 		expect(opened.at(-1)?.args).toMatchObject({ path: 'https://example.com' });
 	});
@@ -396,7 +396,7 @@ test.describe('canvas mode', () => {
 		// A freshly spawned session is working until it says otherwise.
 		await expect(page.getByTestId('canvas-agent-working')).toContainText('Claude is working');
 		await page.evaluate(() =>
-			window.__FACTORAI_EMIT__?.('terminal:status', {
+			window.__LOCUS_EMIT__?.('terminal:status', {
 				id: 'mock-terminal-id',
 				status: 'waiting_input',
 				lastActivity: Date.now(),
@@ -406,7 +406,7 @@ test.describe('canvas mode', () => {
 		await expect
 			.poll(() =>
 				page.evaluate(() =>
-					(window.__FACTORAI_TEST_CALLS__ ?? [])
+					(window.__LOCUS_TEST_CALLS__ ?? [])
 						.filter((c) => c.name === 'terminal_write')
 						.map((c) => (c.args as { data: string }).data)
 						.join(''),
@@ -416,7 +416,7 @@ test.describe('canvas mode', () => {
 		// The first message of a new session carries the canvas tool rules.
 		expect(
 			await page.evaluate(() =>
-				(window.__FACTORAI_TEST_CALLS__ ?? [])
+				(window.__LOCUS_TEST_CALLS__ ?? [])
 					.filter((c) => c.name === 'terminal_write')
 					.map((c) => (c.args as { data: string }).data)
 					.join(''),
@@ -424,7 +424,7 @@ test.describe('canvas mode', () => {
 		).toContain('canvasPatch');
 		expect(
 			await page.evaluate(
-				(k) => window.__FACTORAI_TEST__?.canvasSessions?.[k],
+				(k) => window.__LOCUS_TEST__?.canvasSessions?.[k],
 				`${FOO_ID}|canvas/idea.canvas`,
 			),
 		).toBe('canvas-session-1');
@@ -448,7 +448,7 @@ test.describe('canvas mode', () => {
 		await page.getByTestId('canvas-composer').fill('ideas?');
 		await page.keyboard.press('Enter');
 		await expect(page.getByTestId('canvas-agent-connected')).toBeVisible();
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.find((c) => c.name === 'start_session')?.args).toMatchObject({ agent: 'codex' });
 		expect(calls.find((c) => c.name === 'terminal_spawn')?.args).toMatchObject({
 			opts: { agent: 'codex' },
@@ -466,7 +466,7 @@ test.describe('canvas mode', () => {
 		await expect(page.getByTestId('canvas-agent-connected')).toBeVisible();
 		expect(
 			await page.evaluate(
-				(k) => window.__FACTORAI_TEST__?.canvasSessions?.[k],
+				(k) => window.__LOCUS_TEST__?.canvasSessions?.[k],
 				`${FOO_ID}|canvas/idea.canvas`,
 			),
 		).toBe('session-uuid-001');
@@ -474,7 +474,7 @@ test.describe('canvas mode', () => {
 		await expect
 			.poll(() =>
 				page.evaluate(() =>
-					(window.__FACTORAI_TEST_CALLS__ ?? [])
+					(window.__LOCUS_TEST_CALLS__ ?? [])
 						.filter((c) => c.name === 'terminal_write')
 						.map((c) => (c.args as { data: string }).data)
 						.join(''),
@@ -498,7 +498,7 @@ test.describe('canvas mode', () => {
 		await page.getByTestId('canvas-row').click();
 		const written = () =>
 			page.evaluate(() =>
-				(window.__FACTORAI_TEST_CALLS__ ?? [])
+				(window.__LOCUS_TEST_CALLS__ ?? [])
 					.filter((c) => c.name === 'terminal_write')
 					.map((c) => (c.args as { data: string }).data)
 					.join(''),

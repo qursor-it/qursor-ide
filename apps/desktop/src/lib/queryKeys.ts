@@ -1,4 +1,4 @@
-import type { SettingKey, AgentId } from '@factorai/types';
+import type { SettingKey, AgentId } from '@locus/types';
 
 export const queryKeys = {
 	projects: () => ['projects'] as const,

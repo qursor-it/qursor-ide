@@ -1,4 +1,4 @@
-import type { PhoneBindCandidate, PhoneScope } from '@factorai/types';
+import type { PhoneBindCandidate, PhoneScope } from '@locus/types';
 
 /** The presets of F52's pairing dialog, as the core names them (ADR-0139 §2). */
 export const FULL_CONTROL: PhoneScope[] = ['read', 'answer', 'input', 'lifecycle', 'device-self'];

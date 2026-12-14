@@ -1,4 +1,4 @@
-import type { GitWorktree, SessionSummary } from '@factorai/types';
+import type { GitWorktree, SessionSummary } from '@locus/types';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useMemo } from 'react';

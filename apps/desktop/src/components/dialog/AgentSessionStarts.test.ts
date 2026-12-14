@@ -1,4 +1,4 @@
-import type { AgentSessionStartEvent } from '@factorai/types';
+import type { AgentSessionStartEvent } from '@locus/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -7,8 +7,8 @@ const h = vi.hoisted(() => ({
 	errors: [] as string[],
 }));
 
-vi.mock('@factorai/ui', async (original) => ({
-	...(await original<typeof import('@factorai/ui')>()),
+vi.mock('@locus/ui', async (original) => ({
+	...(await original<typeof import('@locus/ui')>()),
 	toast: (text: string) => void h.toasts.push(text),
 }));
 vi.mock('@lib/errorNotice', () => ({

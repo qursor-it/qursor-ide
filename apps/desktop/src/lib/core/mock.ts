@@ -1,4 +1,4 @@
-import type { CoreEvent, Spawned, TerminalDataEvent } from '@factorai/types';
+import type { CoreEvent, Spawned, TerminalDataEvent } from '@locus/types';
 import { base64ToBytes } from '@lib/base64';
 import { mockInvoke, mockListen } from '@lib/tauri';
 import type { CoreClient, CoreStatus } from './client';
@@ -6,7 +6,7 @@ import type { CoreClient, CoreStatus } from './client';
 // The core under the browser-only bridge: every method becomes the Tauri
 // command it replaced, so fixtures and the calls smoke tests assert on
 // (`terminal_write`, `terminal_spawn`, …) keep their names and arguments, and
-// `__FACTORAI_EMIT__('terminal:data', { id, bytesB64 })` still reaches xterm.
+// `__LOCUS_EMIT__('terminal:data', { id, bytesB64 })` still reaches xterm.
 
 /** Methods whose params are the command's arguments unchanged. */
 const COMMANDS: Record<string, string> = {
@@ -77,7 +77,7 @@ const EVENTS: Record<CoreEvent['event'], string> = {
 };
 
 export function mockCore(hostId = 'local'): CoreClient {
-	const host = hostId === 'local' ? undefined : window.__FACTORAI_TEST__?.coreHosts?.[hostId];
+	const host = hostId === 'local' ? undefined : window.__LOCUS_TEST__?.coreHosts?.[hostId];
 	/** A host's calls carry its id, so a spec can tell them from the local core's. */
 	const tag = (args?: Record<string, unknown>) => (hostId === 'local' ? args : { ...args, hostId });
 	const slots = new Map<string, number>();

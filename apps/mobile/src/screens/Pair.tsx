@@ -1,5 +1,5 @@
-import { formatError } from '@factorai/core-client';
-import { Button, Input, Label } from '@factorai/ui';
+import { formatError } from '@locus/core-client';
+import { Button, Input, Label } from '@locus/ui';
 import { useEffect, useRef, useState } from 'react';
 import { bridge, type PairedHost } from '../lib/bridge';
 import { Page } from './Page';

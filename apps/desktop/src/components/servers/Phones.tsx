@@ -5,7 +5,7 @@ import type {
 	PhonePairRequest,
 	PhoneStatus,
 	Server,
-} from '@factorai/types';
+} from '@locus/types';
 import {
 	Button,
 	Checkbox,
@@ -23,7 +23,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 	toast,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { coreClient } from '@lib/core/client';
 import { formatError } from '@lib/errors';
 import {

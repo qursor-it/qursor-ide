@@ -1,4 +1,4 @@
-import { Button, IconButton } from '@factorai/ui';
+import { Button, IconButton } from '@locus/ui';
 import { useReactFlow, useViewport } from '@xyflow/react';
 import { Group, MoveUpRight, Shrink, Sparkles } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';

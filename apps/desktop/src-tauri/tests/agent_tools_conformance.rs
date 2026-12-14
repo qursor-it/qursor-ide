@@ -24,11 +24,11 @@
 use std::process::Command;
 use std::sync::Arc;
 
-use factorai_lib::db::Db;
-use factorai_lib::error::AppError;
-use factorai_lib::models::RoutineInput;
-use factorai_lib::services::agent_tools::{AgentTools, AgentToolsServer, Canvases, Routines};
-use factorai_lib::services::routines::{self, RoutinePatch};
+use locus_lib::db::Db;
+use locus_lib::error::AppError;
+use locus_lib::models::RoutineInput;
+use locus_lib::services::agent_tools::{AgentTools, AgentToolsServer, Canvases, Routines};
+use locus_lib::services::routines::{self, RoutinePatch};
 use tempfile::TempDir;
 
 const PROJECT: &str = "p-conformance";

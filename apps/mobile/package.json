@@ -1,5 +1,5 @@
 {
-	"name": "@factorai/mobile",
+	"name": "@locus/mobile",
 	"private": true,
 	"version": "0.1.0",
 	"type": "module",
@@ -13,9 +13,9 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@factorai/core-client": "workspace:*",
-		"@factorai/types": "workspace:*",
-		"@factorai/ui": "workspace:*",
+		"@locus/core-client": "workspace:*",
+		"@locus/types": "workspace:*",
+		"@locus/ui": "workspace:*",
 		"@tauri-apps/api": "2.11.0",
 		"@tauri-apps/plugin-barcode-scanner": "2.4.6",
 		"@tauri-apps/plugin-deep-link": "2.4.10",

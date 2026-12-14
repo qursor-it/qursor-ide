@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use factorai_lib::db::Db;
+use locus_lib::db::Db;
 use rusqlite::{params, Connection};
 use tempfile::TempDir;
 
@@ -95,7 +95,7 @@ fn every_resolved_project_survives_the_migration() {
 	// `list_projects` is flat and alphabetical since ADR-0025 — the sidebar's order
 	// moved to `sidebar_rows`, so there is nothing here for a caller to sort by
 	// except the name. The order the *user* sees is asserted below.
-	let projects = db.with(factorai_lib::commands::projects::list_projects_in).expect("list");
+	let projects = db.with(locus_lib::commands::projects::list_projects_in).expect("list");
 	let names: Vec<&str> = projects.iter().map(|p| p.display_name.as_str()).collect();
 	assert_eq!(names, vec!["bar", "foo"], "both resolved projects are in the workspace");
 
@@ -125,14 +125,12 @@ fn the_sidebar_order_survives_both_migrations() {
 
 	let db = Db::open(&data_dir).expect("migrate");
 
-	let rows = db.with(factorai_lib::commands::sidebar::list_sidebar_in).expect("list sidebar");
+	let rows = db.with(locus_lib::commands::sidebar::list_sidebar_in).expect("list sidebar");
 	let labels: Vec<String> = rows
 		.iter()
 		.map(|row| match row {
-			factorai_lib::models::SidebarRow::Project { project, .. } => {
-				project.display_name.clone()
-			}
-			factorai_lib::models::SidebarRow::Group { name, .. } => name.clone(),
+			locus_lib::models::SidebarRow::Project { project, .. } => project.display_name.clone(),
+			locus_lib::models::SidebarRow::Group { name, .. } => name.clone(),
 		})
 		.collect();
 	assert_eq!(labels, vec!["foo", "bar"], "a pin was a decision and both migrations honour it");
@@ -222,7 +220,7 @@ fn the_search_index_is_preserved_without_reparsing() {
 	// must come across — the transcripts are on disk, but re-parsing every one
 	// of them on first launch of the new build is a cost nobody agreed to.
 	let hits = db
-		.with(|conn| factorai_lib::services::search::search(conn, "pelicans", None, 10))
+		.with(|conn| locus_lib::services::search::search(conn, "pelicans", None, 10))
 		.expect("search");
 	assert_eq!(hits.len(), 1);
 	assert_eq!(hits[0].session_id, "s3");

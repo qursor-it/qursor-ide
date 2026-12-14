@@ -1,4 +1,4 @@
-import type { GitAgentTask } from '@factorai/types';
+import type { GitAgentTask } from '@locus/types';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
 import { isLooseRepo, useGitModeStore } from '@store/gitModeStore';

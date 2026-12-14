@@ -1,4 +1,4 @@
-import type { DelegationList, SessionSummary } from '@factorai/types';
+import type { DelegationList, SessionSummary } from '@locus/types';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
 import { useQueries } from '@tanstack/react-query';

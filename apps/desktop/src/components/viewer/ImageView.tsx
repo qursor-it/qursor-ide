@@ -1,5 +1,5 @@
 import { BinaryCard, Centered, errorText } from '@components/viewer/chrome';
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { formatBytes } from '@lib/format';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd, copyImageElement } from '@lib/tauri';

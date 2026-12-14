@@ -252,7 +252,7 @@ type PersistedPanelState = Pick<
 	| 'viewerHeight'
 >;
 
-/** `factorai.panel` as v2 wrote it. Only the v2→v3 migration below sees this
+/** `locus.panel` as v2 wrote it. Only the v2→v3 migration below sees this
  *  shape, and it exists so the field it drops can be named rather than cast. */
 type PanelStateV2 = PersistedPanelState & { diffInline?: boolean };
 
@@ -334,7 +334,7 @@ export const usePanelStore = create<PanelState>()(
 			selectRange: (paths) => set({ selectedPaths: new Set(paths) }),
 		}),
 		{
-			name: 'factorai.panel',
+			name: 'locus.panel',
 			// Deferred rather than written on every `set` (PERF-12) — see
 			// `lib/persistStorage`.
 			storage: deferredLocalStorage(),

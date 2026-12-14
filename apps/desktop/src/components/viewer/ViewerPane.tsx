@@ -1,4 +1,4 @@
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { Maximize2 } from 'lucide-react';
 import { type KeyboardEvent, Suspense, useEffect, useRef } from 'react';
 import { FileTabs } from '@components/viewer/FileTabs';

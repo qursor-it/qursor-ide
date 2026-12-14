@@ -1,5 +1,5 @@
 //! The types Project Intelligence (F33, ADR-0084) sends across the Tauri
-//! boundary. Mirrors `@factorai/types` under the same names.
+//! boundary. Mirrors `@locus/types` under the same names.
 //!
 //! **Field names are camelCase, enum values are snake_case.** The values are the
 //! ones the analysis contract (`specs/05-features.md` § F33) and the SQLite

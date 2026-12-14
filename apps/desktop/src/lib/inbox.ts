@@ -1,4 +1,4 @@
-import type { TerminalStatus } from '@factorai/types';
+import type { TerminalStatus } from '@locus/types';
 
 interface InboxEntry {
 	sessionId: string;

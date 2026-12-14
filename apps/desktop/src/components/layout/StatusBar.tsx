@@ -1,5 +1,5 @@
-import type { UsageWindow } from '@factorai/types';
-import { Popover, PopoverContent, PopoverTrigger } from '@factorai/ui';
+import type { UsageWindow } from '@locus/types';
+import { Popover, PopoverContent, PopoverTrigger } from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';

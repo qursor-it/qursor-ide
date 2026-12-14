@@ -3,7 +3,7 @@
 #
 # Usage:  scripts/qa/kill.sh
 #
-# - Reads /tmp/factorai-qa.pid (written by launch.sh) and kills that pid
+# - Reads /tmp/locus-qa.pid (written by launch.sh) and kills that pid
 #   and all descendants (pnpm → turbo → tauri → cargo run → factorai +
 #   any claude PTYs the TerminalManager spawned).
 # - Sweeps stale debug binaries from cargo test crashes.
@@ -23,7 +23,7 @@
 
 set -uo pipefail
 
-PID_FILE=/tmp/factorai-qa.pid
+PID_FILE=/tmp/locus-qa.pid
 SELF=$$
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 
@@ -91,7 +91,7 @@ fi
 #
 # /proc/PID/exe is the authority on Linux; `ps -o comm=` prints the full
 # executable path on macOS, which covers the other supported platform.
-dev_factorai_pids() {
+dev_locus_pids() {
 	local p exe
 	for p in $(pgrep -x factorai 2>/dev/null); do
 		[[ $p == "$SELF" ]] && continue
@@ -111,12 +111,12 @@ dev_factorai_pids() {
 # ownership trail with it) is left alive on purpose: there is no way left
 # to tell it apart from the user's own session, and killing that is the
 # far worse error.
-for p in $(dev_factorai_pids); do
+for p in $(dev_locus_pids); do
 	echo "[qa] killing stray dev factorai pid=$p" >&2
 	kill_tree "$p"
 done
 
-remaining=$(dev_factorai_pids | wc -l)
+remaining=$(dev_locus_pids | wc -l)
 if (( remaining > 0 )); then
 	echo "[qa] WARNING: $remaining factorai process(es) still alive" >&2
 	exit 1

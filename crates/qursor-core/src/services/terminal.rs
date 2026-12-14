@@ -5426,14 +5426,14 @@ mod tests {
 				Some(vec![
 					"/bin/sh".into(),
 					"-c".into(),
-					"printf '\\033]0;\\342\\234\\263 ~/dev/factorai\\007'; sleep 30".into(),
+					"printf '\\033]0;\\342\\234\\263 ~/dev/locus\\007'; sleep 30".into(),
 				]),
 			)
 			.unwrap();
 
 		// Poll, for the reason `a_title_written_by_a_real_child_moves_the_status`
 		// polls: the read is fast, the scheduler is not.
-		let marker = b"~/dev/factorai";
+		let marker = b"~/dev/locus";
 		let deadline = std::time::Instant::now() + Duration::from_secs(5);
 		let arrived = loop {
 			if seen.lock().unwrap().windows(marker.len()).any(|w| w == marker) {

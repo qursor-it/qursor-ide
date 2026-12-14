@@ -114,7 +114,7 @@ test.describe('hand-ordered projects', () => {
 		// optimistic write that never reached the backend would snap back. Waiting
 		// past one full poll and re-asserting is what proves `reorder_projects` was
 		// called and the mock's fixture actually changed.
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'reorder_sidebar')).toBe(true);
 		await page.waitForTimeout(2_500);
 		await expect(names.first()).toContainText('alpha');
@@ -178,7 +178,7 @@ test.describe('hand-ordered projects', () => {
 		await expect(page.getByRole('menuitem', { name: 'Move up' })).toHaveCount(0);
 		await expect(page.getByRole('menuitem', { name: 'Move down' })).toHaveCount(0);
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'reorder_sidebar')).toBe(false);
 	});
 
@@ -259,7 +259,7 @@ test.describe('project groups', () => {
 		await expect(page.getByTestId(`group-children-${PERSO_GROUP_ID}`)).toContainText('zulu');
 		await expect(topLevel(page)).toHaveCount(2);
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'reorder_sidebar')).toBe(true);
 		// And it survives the poll, which is what says the write actually landed.
 		await page.waitForTimeout(2_500);
@@ -433,7 +433,7 @@ test.describe('creating, renaming and removing a group', () => {
 		await page.getByRole('button', { name: 'Cancel' }).click();
 
 		await expect(page.getByTestId(`group-${PRO_GROUP_ID}`)).toBeVisible();
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'remove_group')).toBe(false);
 	});
 });
@@ -581,7 +581,7 @@ test.describe('hold a project over another to group them', () => {
 		// Reordered, not grouped.
 		await expect(topLevel(page).nth(0)).toContainText('alpha');
 		await expect(topLevel(page)).toHaveCount(2);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'create_group')).toBe(false);
 	});
 
@@ -651,7 +651,7 @@ test.describe('hold a project over another to group them', () => {
 
 		// Filed into Pro rather than grouped with alpha.
 		await expect(page.getByTestId(`group-children-${PRO_GROUP_ID}`)).toContainText('zulu');
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'create_group')).toBe(false);
 	});
 
@@ -670,7 +670,7 @@ test.describe('hold a project over another to group them', () => {
 		await expect(page.getByTestId('new-group-hint')).toHaveCount(0);
 		await page.mouse.up();
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'create_group')).toBe(false);
 	});
 });
@@ -884,7 +884,7 @@ test.describe('what the drag looks like while it happens', () => {
 		await expect(page.getByTestId('dwell-ring')).toHaveCount(0);
 		await page.mouse.up();
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'create_group')).toBe(false);
 	});
 

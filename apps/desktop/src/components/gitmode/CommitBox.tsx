@@ -1,4 +1,4 @@
-import { Button, Checkbox, Input, Textarea } from '@factorai/ui';
+import { Button, Checkbox, Input, Textarea } from '@locus/ui';
 import { useState } from 'react';
 import { useGitOp } from './useGitOp';
 import { useQuickAgent } from './useQuickAgent';

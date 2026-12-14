@@ -1,4 +1,4 @@
-import type { Profile } from '@factorai/types';
+import type { Profile } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import {
 	DEFAULT_TASKBAR_WIDGET,

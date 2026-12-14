@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FileContents } from '@factorai/types';
+import type { FileContents } from '@locus/types';
 import {
 	diffEditsWorktree,
 	diffReadOnlyReason,

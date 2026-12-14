@@ -18,8 +18,8 @@ function mockCalls(page: import('@playwright/test').Page): Promise<string[]> {
 	return page.evaluate(
 		() =>
 			(
-				window as unknown as { __FACTORAI_TEST_CALLS__?: { name: string }[] }
-			).__FACTORAI_TEST_CALLS__?.map((c) => c.name) ?? [],
+				window as unknown as { __LOCUS_TEST_CALLS__?: { name: string }[] }
+			).__LOCUS_TEST_CALLS__?.map((c) => c.name) ?? [],
 	);
 }
 
@@ -135,9 +135,9 @@ test.describe('worktrees', () => {
 		await page.evaluate(() => {
 			(
 				window as unknown as {
-					__FACTORAI_EMIT__?: (name: string, payload: unknown) => void;
+					__LOCUS_EMIT__?: (name: string, payload: unknown) => void;
 				}
-			).__FACTORAI_EMIT__?.('session:worktree', {
+			).__LOCUS_EMIT__?.('session:worktree', {
 				sessionId: 'session-uuid-002',
 				path: '/home/alice/code/worktrees/feature-x',
 				branch: 'feature-x',

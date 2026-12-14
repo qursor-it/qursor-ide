@@ -30,7 +30,7 @@ test.describe('taskbar widget settings', () => {
 		await page.getByTestId('settings-save').click();
 		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		const sets = calls.filter((c) => c.name === 'set_setting').map((c) => c.args);
 		expect(sets).toContainEqual({ key: 'usageWarnPercent', value: '50' });
 		expect(sets).toContainEqual({ key: 'usageCriticalPercent', value: '80' });
@@ -94,7 +94,7 @@ test.describe('taskbar widget settings', () => {
 		await page.getByTestId('settings-save').click();
 		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		const saved = calls.find((c) => c.name === 'set_taskbar_widget_config');
 		const config = (saved?.args as { config: { agents: { agent: string }[] } }).config;
 		expect(config).toMatchObject({ gap: 8, width: 244 });
@@ -107,7 +107,7 @@ test.describe('taskbar widget settings', () => {
 		await expect(page.getByTestId('status-bar')).toBeVisible();
 		await expect(page.getByTestId('usage-popover')).toHaveCount(0);
 
-		await page.evaluate(() => window.__FACTORAI_EMIT__?.('usage:open-details', null));
+		await page.evaluate(() => window.__LOCUS_EMIT__?.('usage:open-details', null));
 		await expect(page.getByTestId('usage-popover')).toBeVisible();
 	});
 });

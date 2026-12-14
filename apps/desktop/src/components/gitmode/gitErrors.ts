@@ -1,4 +1,4 @@
-import type { GitOp, GitOpResult } from '@factorai/types';
+import type { GitOp, GitOpResult } from '@locus/types';
 
 export type GitErrorAction =
 	| { kind: 'retry' }

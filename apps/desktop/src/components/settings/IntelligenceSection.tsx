@@ -1,5 +1,5 @@
-import type { IntelligenceProviderInfo } from '@factorai/types';
-import { SettingRow, Switch } from '@factorai/ui';
+import type { IntelligenceProviderInfo } from '@locus/types';
+import { SettingRow, Switch } from '@locus/ui';
 import { useIntelligenceStatus } from '@hooks/useIntelligenceStatus';
 import { formatError } from '@lib/errors';
 import { intelligenceEnabledSetting } from '@lib/intelligence';

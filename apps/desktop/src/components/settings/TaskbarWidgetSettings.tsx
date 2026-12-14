@@ -1,4 +1,4 @@
-import type { TaskbarWidgetConfig } from '@factorai/types';
+import type { TaskbarWidgetConfig } from '@locus/types';
 import {
 	Button,
 	IconButton,
@@ -10,7 +10,7 @@ import {
 	SelectValue,
 	SettingRow,
 	Switch,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { agentName } from '@lib/agents';

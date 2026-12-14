@@ -25,9 +25,9 @@ use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
-use factorai_lib::services::ide::lockfile;
-use factorai_lib::services::ide::scope::resolve_within;
-use factorai_lib::services::ide::server::IdeServer;
+use locus_lib::services::ide::lockfile;
+use locus_lib::services::ide::scope::resolve_within;
+use locus_lib::services::ide::server::IdeServer;
 use tempfile::TempDir;
 
 /// A bridge over a throwaway `~/.claude` and a throwaway project, plus the

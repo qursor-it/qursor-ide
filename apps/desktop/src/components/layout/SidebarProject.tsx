@@ -12,7 +12,7 @@ import { useSortable } from '@dnd-kit/sortable';
 // shadows the global one at module scope, and a file that ever calls
 // `CSS.escape` gets a runtime error instead of a transform.
 import { CSS as DndCss } from '@dnd-kit/utilities';
-import type { AgentId, Project, SessionSummary, TerminalStatus } from '@factorai/types';
+import type { AgentId, Project, SessionSummary, TerminalStatus } from '@locus/types';
 import {
 	Button,
 	ContextMenu,
@@ -30,7 +30,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	IconButton,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useContinueSession } from '@hooks/useContinueSession';
 import { useDeleteSession } from '@hooks/useDeleteSession';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';

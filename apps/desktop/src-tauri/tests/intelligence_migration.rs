@@ -10,8 +10,8 @@
 
 use std::path::Path;
 
-use factorai_lib::commands::projects::add_project_in;
-use factorai_lib::db::Db;
+use locus_lib::commands::projects::add_project_in;
+use locus_lib::db::Db;
 use rusqlite::{params, Connection};
 use tempfile::TempDir;
 
@@ -271,8 +271,8 @@ fn the_timeline_is_ordered_by_id_whatever_the_clock_says() {
 
 #[test]
 fn the_setting_is_off_until_it_is_written_as_on() {
-	use factorai_lib::models::SettingKey;
-	use factorai_lib::services::settings;
+	use locus_lib::models::SettingKey;
+	use locus_lib::services::settings;
 	let tmp = TempDir::new().unwrap();
 	let db = Db::open(&tmp.path().join("data")).unwrap();
 	db.with(|conn| {

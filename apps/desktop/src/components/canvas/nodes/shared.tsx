@@ -1,4 +1,4 @@
-import { Textarea, cn } from '@factorai/ui';
+import { Textarea, cn } from '@locus/ui';
 import { openExternally } from '@lib/tauri';
 import { Handle, NodeResizer, Position } from '@xyflow/react';
 import Markdown, { type Components } from 'react-markdown';

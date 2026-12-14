@@ -1,4 +1,4 @@
-import type { AgentId } from '@factorai/types';
+import type { AgentId } from '@locus/types';
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -8,7 +8,7 @@ import {
 	DropdownMenuTrigger,
 	IconButton,
 	toast,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Server as ServerIcon } from 'lucide-react';
 import { formatError } from '@lib/errors';

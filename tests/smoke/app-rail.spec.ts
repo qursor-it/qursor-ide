@@ -44,7 +44,7 @@ test.describe('app rail', () => {
 		await expect(page.getByTestId('mode-sessions-count')).toHaveCount(0);
 
 		await page.evaluate(() =>
-			window.__FACTORAI_EMIT__?.('terminal:status', {
+			window.__LOCUS_EMIT__?.('terminal:status', {
 				id: 'mock-terminal-id',
 				status: 'waiting_input',
 				lastActivity: Date.now(),

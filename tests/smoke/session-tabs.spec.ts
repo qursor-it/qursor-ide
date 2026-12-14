@@ -102,12 +102,12 @@ test.describe('session tabs', () => {
 
 		// Nothing happens until you say so — closing a tab kills a Claude session.
 		await expect(page.getByText('Close this session?')).toBeVisible();
-		let calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		let calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(false);
 
 		await page.getByRole('button', { name: /Close & kill session/ }).click();
 
-		calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(true);
 		// Tab gone, and you land back on the project rather than a dead pane.
 		await expect(page.getByTestId('session-tabs')).toHaveCount(0);
@@ -125,7 +125,7 @@ test.describe('session tabs', () => {
 
 		await expect(page.getByText('Close this session?')).toHaveCount(0);
 		await expect(page.getByTestId('session-tabs').getByRole('tab')).toHaveCount(1);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(false);
 	});
 
@@ -140,7 +140,7 @@ test.describe('session tabs', () => {
 		// The shortcut reaches the same guard as the × — closing kills a live
 		// Claude session, and a stray middle-click must not be able to do that.
 		await expect(page.getByText('Close this session?')).toBeVisible();
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(false);
 
 		await page.getByRole('button', { name: /Close & kill session/ }).click();
@@ -427,7 +427,7 @@ test.describe('restored tabs', () => {
 	async function seedTabs(page: Page, tabs: Array<{ sessionId: string; projectId: string }>) {
 		await page.addInitScript((t) => {
 			window.localStorage.setItem(
-				'factorai.terminals',
+				'locus.terminals',
 				JSON.stringify({ state: { tabs: t }, version: 1 }),
 			);
 		}, tabs);

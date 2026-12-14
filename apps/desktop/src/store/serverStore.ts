@@ -1,4 +1,4 @@
-import type { AgentId, ConfirmEvent, LinkMode } from '@factorai/types';
+import type { AgentId, ConfirmEvent, LinkMode } from '@locus/types';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -100,7 +100,7 @@ interface ServerState {
  * an SSH session is the human's act, not the app's on launch (F45). A renderer
  * reload still re-adopts the live PTYs.
  */
-const LAUNCHED = 'qursor.servers.launched';
+const LAUNCHED = 'locus.servers.launched';
 /** Why a tab restored after a restart is not connected. */
 const RESTORED = 'Not connected since Qursor was restarted.';
 
@@ -188,7 +188,7 @@ export const useServerStore = create<ServerState>()(
 			setPendingHostKey: (pendingHostKey) => set({ pendingHostKey }),
 		}),
 		{
-			name: 'qursor.servers',
+			name: 'locus.servers',
 			storage: createJSONStorage(() => localStorage),
 			partialize: (s) => ({
 				tabs: s.tabs.map((t) => ({ ...t, terminalId: null, dead: false, error: null })),

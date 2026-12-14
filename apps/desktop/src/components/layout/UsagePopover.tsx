@@ -4,7 +4,7 @@ import type {
 	SessionUsage,
 	UsageThresholds,
 	UsageWindow,
-} from '@factorai/types';
+} from '@locus/types';
 import { agentName } from '@lib/agents';
 import { formatRelative, formatReset } from '@lib/format';
 import {

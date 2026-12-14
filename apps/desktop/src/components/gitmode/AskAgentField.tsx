@@ -1,4 +1,4 @@
-import { Input } from '@factorai/ui';
+import { Input } from '@locus/ui';
 import { useState } from 'react';
 import { useQuickAgent } from './useQuickAgent';
 

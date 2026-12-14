@@ -1,4 +1,4 @@
-import type { Project, SidebarRow } from '@factorai/types';
+import type { Project, SidebarRow } from '@locus/types';
 import {
 	applyDrop,
 	dropTarget,

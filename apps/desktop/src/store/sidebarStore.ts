@@ -131,7 +131,7 @@ export const useSidebarStore = create<SidebarState>()(
 			collapseAll: () => set({ expanded: [] }),
 		}),
 		{
-			name: 'factorai.sidebar',
+			name: 'locus.sidebar',
 			// Deferred rather than written on every `set` (PERF-12) — see
 			// `lib/persistStorage`.
 			storage: deferredLocalStorage(),

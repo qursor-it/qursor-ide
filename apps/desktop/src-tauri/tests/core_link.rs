@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use factorai_lib::core_link::{CoreCell, CoreLink};
 use futures_util::{SinkExt, StreamExt};
+use locus_lib::core_link::{CoreCell, CoreLink};
 use qursor_core::protocol::frame::{self, Op};
 use qursor_core::server::record::{self, Record};
 use qursor_core::services::ide::lockfile::pid_is_alive;

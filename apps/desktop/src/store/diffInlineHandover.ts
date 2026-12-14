@@ -1,10 +1,10 @@
 /**
  * The one preference that changes stores when F11 lands: `diffInline`, out of
- * `factorai.panel` and into `factorai.prefs` (ADR-0013).
+ * `locus.panel` and into `locus.prefs` (ADR-0013).
  *
  * **Why this is its own module rather than four lines in `prefsStore`.** Both
  * stores are `zustand/persist` on localStorage and both hydrate at import time,
- * so which of them touches `factorai.panel` first is decided by module import
+ * so which of them touches `locus.panel` first is decided by module import
  * order — and `panelStore`'s v3 migration rewrites that key without
  * `diffInline` in it. A snapshot taken lazily inside `prefsStore` would
  * therefore read the value *or* read nothing depending on which file Vite
@@ -16,13 +16,13 @@
  * resetting a choice somebody made is not a small thing.
  */
 
-const PANEL_KEY = 'factorai.panel';
+const PANEL_KEY = 'locus.panel';
 
 let snapshot: boolean | undefined;
 let taken = false;
 
 /**
- * `diffInline` as `factorai.panel` held it, or `undefined` when it was never
+ * `diffInline` as `locus.panel` held it, or `undefined` when it was never
  * persisted there — a fresh install, or one whose panel state predates the
  * key. Memoised on first call, which is the point: later callers get what was
  * on disk before anything in this session wrote to it.

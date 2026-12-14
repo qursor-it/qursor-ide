@@ -1,4 +1,4 @@
-import type { AppError } from '@factorai/types';
+import type { AppError } from '@locus/types';
 import { useEffect, useRef } from 'react';
 import {
 	attachStream,

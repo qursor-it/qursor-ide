@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('react', () => ({ useEffect: () => {} }));
-vi.mock('@factorai/ui', () => ({
+vi.mock('@locus/ui', () => ({
 	toast: { error: (title: string) => void h.toasts.push(title) },
 }));
 vi.mock('@lib/platform', () => ({ isWindows: () => h.windows }));

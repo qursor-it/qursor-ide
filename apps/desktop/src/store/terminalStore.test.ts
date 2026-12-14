@@ -1,4 +1,4 @@
-import type { TerminalStatusDto } from '@factorai/types';
+import type { TerminalStatusDto } from '@locus/types';
 import { useTerminalStore } from '@store/terminalStore';
 import { beforeEach, describe, expect, it } from 'vitest';
 

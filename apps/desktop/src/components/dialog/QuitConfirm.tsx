@@ -1,4 +1,4 @@
-import { Button, Checkbox, toast } from '@factorai/ui';
+import { Button, Checkbox, toast } from '@locus/ui';
 import {
 	Dialog,
 	DialogContent,
@@ -6,7 +6,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatError } from '@lib/errors';

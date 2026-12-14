@@ -11,7 +11,7 @@
  * POSIX separators throughout, like `lib/paths.ts`: macOS and Linux only.
  */
 
-import type { PathKind } from '@factorai/types';
+import type { PathKind } from '@locus/types';
 import { cmd } from '@lib/tauri';
 
 /** Characters a path can be made of. Deliberately excludes `:` — a colon is

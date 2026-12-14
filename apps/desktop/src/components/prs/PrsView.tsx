@@ -1,5 +1,5 @@
-import type { GhStatus } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { GhStatus } from '@locus/types';
+import { Button } from '@locus/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Copy } from 'lucide-react';
 import { useState, type ReactNode } from 'react';

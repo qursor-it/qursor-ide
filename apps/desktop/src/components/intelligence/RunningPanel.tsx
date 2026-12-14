@@ -1,5 +1,5 @@
-import type { IntelligenceProgressEvent } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { IntelligenceProgressEvent } from '@locus/types';
+import { Button } from '@locus/ui';
 import { phaseLabel, progressFraction } from '@lib/intelligenceView';
 import { cmd } from '@lib/tauri';
 import { useMutation } from '@tanstack/react-query';

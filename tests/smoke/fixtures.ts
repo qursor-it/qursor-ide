@@ -4,7 +4,7 @@
  *
  * Installed via `page.addInitScript` so the global lands on `window` before
  * any module runs. The renderer's `lib/tauri.ts`
- * mockInvoke() reads from `window.__FACTORAI_TEST__`.
+ * mockInvoke() reads from `window.__LOCUS_TEST__`.
  */
 
 import type {
@@ -61,7 +61,7 @@ import type {
 	ServerBook,
 	RemoteListing,
 	Tunnel,
-} from '@factorai/types';
+} from '@locus/types';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
@@ -128,9 +128,9 @@ export interface TestFixture {
 	/** A host's phones (F52): what `phone.status`, `phone.devices` and
 	 *  `phone.audit` answer. `phone.allow` answers `devices[0]`. */
 	phones?: {
-		status?: import('@factorai/types').PhoneStatus;
-		devices?: import('@factorai/types').PhoneDevice[];
-		audit?: import('@factorai/types').PhoneAuditRow[];
+		status?: import('@locus/types').PhoneStatus;
+		devices?: import('@locus/types').PhoneDevice[];
+		audit?: import('@locus/types').PhoneAuditRow[];
 	};
 	/** The address book `list_servers` answers with (F45). */
 	serverBook?: ServerBook;
@@ -148,10 +148,10 @@ export interface TestFixture {
 	 *  to talk about the id. */
 	newSessionId?: string;
 	/** What `session.handoff` answers (F53); absent, one built from its args. */
-	handoff?: Omit<import('@factorai/types').HandoffResult, 'resumed' | 'delivered'> &
-		Partial<import('@factorai/types').HandoffResult>;
+	handoff?: Omit<import('@locus/types').HandoffResult, 'resumed' | 'delivered'> &
+		Partial<import('@locus/types').HandoffResult>;
 	/** What `session.handoffOrigin` answers, by session id (F53). */
-	handoffOrigins?: Record<string, import('@factorai/types').HandoffOrigin>;
+	handoffOrigins?: Record<string, import('@locus/types').HandoffOrigin>;
 	/** Make `session.handoff` reject with this `AppError` (F53). */
 	handoffFails?: { kind: string; message: string };
 	searchHits?: SearchHit[];
@@ -252,7 +252,7 @@ export interface TestFixture {
 	sessionUsage?: Record<string, SessionUsage>;
 	/** What the Project Intelligence commands answer once
 	 *  `settings.projectIntelligence` is `on` (F33). Absent means empty. A spec
-	 *  changes it in the page (`window.__FACTORAI_TEST__.intelligence`) to move
+	 *  changes it in the page (`window.__LOCUS_TEST__.intelligence`) to move
 	 *  a run from running to finished. */
 	intelligence?: IntelligenceFixture;
 }
@@ -273,30 +273,30 @@ export interface IntelligenceFixture {
 
 declare global {
 	interface Window {
-		__FACTORAI_TEST__?: TestFixture;
+		__LOCUS_TEST__?: TestFixture;
 		/** Fire a Rust→JS event at the renderer (see `mockListen` in lib/tauri.ts).
 		 *  Present once a fixture is installed and something has subscribed. */
-		__FACTORAI_EMIT__?: (event: string, payload: unknown) => void;
+		__LOCUS_EMIT__?: (event: string, payload: unknown) => void;
 		/** Mocked command calls in order — see `mockInvoke` in lib/tauri.ts. Lets
 		 *  a test assert on the arguments the renderer sent. */
-		__FACTORAI_TEST_CALLS__?: Array<{ name: string; args?: Record<string, unknown> }>;
+		__LOCUS_TEST_CALLS__?: Array<{ name: string; args?: Record<string, unknown> }>;
 	}
 }
 
 /**
- * Install `window.__FACTORAI_TEST__` before the renderer boots. Call
+ * Install `window.__LOCUS_TEST__` before the renderer boots. Call
  * before `page.goto(...)`.
  */
 export async function installMockBridge(page: Page, fixture: TestFixture): Promise<void> {
 	watchForRendererTrouble(page);
 	await serveMediaFixtures(page);
 	await page.addInitScript((fx) => {
-		(window as unknown as { __FACTORAI_TEST__: typeof fx }).__FACTORAI_TEST__ = fx;
+		(window as unknown as { __LOCUS_TEST__: typeof fx }).__LOCUS_TEST__ = fx;
 		// The file panel starts closed and on Files, as specs written
 		// before the Review tab expect (ADR-0094).
-		if (!window.localStorage.getItem('factorai.panel')) {
+		if (!window.localStorage.getItem('locus.panel')) {
 			window.localStorage.setItem(
-				'factorai.panel',
+				'locus.panel',
 				JSON.stringify({ state: { open: false, tab: 'files' }, version: 3 }),
 			);
 		}
@@ -436,7 +436,7 @@ export const ALPHA_ID = 'p0000003-0000-4000-8000-000000000003';
 /** One routine in `FOO`, with the fields a spec cares about overridable (F22).
  *
  *  A factory rather than a literal in the spec, so the spec needs no direct
- *  dependency on `@factorai/types` — the root workspace does not carry one, and
+ *  dependency on `@locus/types` — the root workspace does not carry one, and
  *  every other fixture reaches the shared types through this file. */
 export function routineFixture(over: Partial<Routine> = {}): Routine {
 	return {

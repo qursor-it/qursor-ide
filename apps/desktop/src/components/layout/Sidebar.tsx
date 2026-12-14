@@ -21,7 +21,7 @@ import {
 } from '@dnd-kit/core';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { SortableContext } from '@dnd-kit/sortable';
-import type { SidebarRow } from '@factorai/types';
+import type { SidebarRow } from '@locus/types';
 
 import {
 	Button,
@@ -41,7 +41,7 @@ import {
 	DropdownMenuTrigger,
 	IconButton,
 	InlineEdit,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useActiveProject } from '@hooks/useActiveProject';
 import { useAddProject } from '@hooks/useAddProject';
 import { useDragDwell } from '@hooks/useDragDwell';

@@ -5,7 +5,7 @@ import { iconKeyFor } from '@lib/fileIcon';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd, openExternally } from '@lib/tauri';
 import { REREAD_ON_OPEN } from '@lib/viewerQuery';
-import type { FileContents, ImageContents } from '@factorai/types';
+import type { FileContents, ImageContents } from '@locus/types';
 import { usePrefsStore } from '@store/prefsStore';
 import { useQuery } from '@tanstack/react-query';
 import { ImageOff } from 'lucide-react';

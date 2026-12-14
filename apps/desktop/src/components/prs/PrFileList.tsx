@@ -1,5 +1,5 @@
-import type { GhStatus, PrDetail } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { GhStatus, PrDetail } from '@locus/types';
+import { Button } from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
 import { FileChangeRow } from '@components/files/FileChangeRow';

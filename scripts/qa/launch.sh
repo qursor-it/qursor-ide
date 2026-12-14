@@ -2,7 +2,7 @@
 # Launch factorai in dev mode, wait for the window to appear, print the PID.
 #
 # Usage:  scripts/qa/launch.sh [logfile]
-# Default logfile: /tmp/factorai-qa.log
+# Default logfile: /tmp/locus-qa.log
 #
 # The script returns once the window manager reports a "factorai DEV"
 # window (so callers can immediately focus/screenshot/kill). A debug build
@@ -15,8 +15,8 @@
 
 set -euo pipefail
 
-LOG=${1:-/tmp/factorai-qa.log}
-PID_FILE=/tmp/factorai-qa.pid
+LOG=${1:-/tmp/locus-qa.log}
+PID_FILE=/tmp/locus-qa.pid
 LAUNCH_TIMEOUT_S=${LAUNCH_TIMEOUT_S:-90}
 
 # Activate mise if it's installed but not yet on PATH (GUI launches don't

@@ -1,5 +1,5 @@
-import type { TerminalStatus } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { TerminalStatus } from '@locus/types';
+import { Button } from '@locus/ui';
 import { pressKey, readSessionTail } from '@components/terminal/Terminal';
 import { type PermissionPrompt, parsePermissionPrompt } from '@lib/permissionPrompt';
 import { MessageCircleQuestion } from 'lucide-react';

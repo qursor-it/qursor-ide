@@ -11,7 +11,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useState } from 'react';
 
 interface NewCanvasDialogProps {

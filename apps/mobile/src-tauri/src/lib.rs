@@ -1,5 +1,5 @@
 //! Locus (F52): the screens are the WebView's; Rust keeps the hosts and keys
-//! (`phone`, the Keystore's in `keystore`) and carries each session, so the WebView's `@factorai/core-client`
+//! (`phone`, the Keystore's in `keystore`) and carries each session, so the WebView's `@locus/core-client`
 //! sees one socket per host.
 
 pub mod keystore;

@@ -1,4 +1,4 @@
-import type { TerminalStatus } from '@factorai/types';
+import type { TerminalStatus } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -7,7 +7,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { AlertTriangle } from 'lucide-react';
 
 /** Which gesture asked to close. They are two rows in the settings page, so

@@ -33,7 +33,7 @@ import { CHIP_SHAPE } from '@lib/gitGraph';
  * two are also distinguishable from the window switcher, where the header
  * isn't visible.
  *
- * **`VITE_FACTORAI_SCREENSHOT=1` hides it**, and that is the only thing the flag
+ * **`VITE_LOCUS_SCREENSHOT=1` hides it**, and that is the only thing the flag
  * does. Documentation images are taken from a dev build against real projects —
  * a release build has no `~/.claude` history worth photographing beyond the
  * author's own — so the badge would appear in every README shot while being
@@ -47,7 +47,7 @@ import { CHIP_SHAPE } from '@lib/gitGraph';
  */
 export function DevBadge() {
 	if (!import.meta.env.DEV) return null;
-	if (import.meta.env.VITE_FACTORAI_SCREENSHOT) return null;
+	if (import.meta.env.VITE_LOCUS_SCREENSHOT) return null;
 
 	return (
 		<span

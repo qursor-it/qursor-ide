@@ -68,7 +68,7 @@ const VERIFY_TIMER: usize = 3;
 const VERIFY_MS: u32 = 2_000;
 /// Set (to anything) to skip embedding and go straight to the tray icon: the
 /// way to see the fallback on a machine where embedding works.
-const FORCE_TRAY_ENV: &str = "FACTORAI_TASKBAR_WIDGET_FORCE_TRAY";
+const FORCE_TRAY_ENV: &str = "LOCUS_TASKBAR_WIDGET_FORCE_TRAY";
 
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
@@ -954,15 +954,13 @@ mod tests {
 		}
 	}
 
-	/// Puts a real widget in the real taskbar. `FACTORAI_WIDGET_HOLD_SECS` keeps
+	/// Puts a real widget in the real taskbar. `LOCUS_WIDGET_HOLD_SECS` keeps
 	/// it there longer (default 5) for a screenshot.
 	#[test]
 	#[ignore = "embeds a window in this machine's taskbar"]
 	fn embeds_into_taskbar() {
-		let hold = std::env::var("FACTORAI_WIDGET_HOLD_SECS")
-			.ok()
-			.and_then(|s| s.parse().ok())
-			.unwrap_or(5);
+		let hold =
+			std::env::var("LOCUS_WIDGET_HOLD_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(5);
 		let initial = vec![usage("claude", 62.0, 31.0), usage("codex", 78.0, 93.0)];
 		let (tx, shared) =
 			spawn(Host::default(), initial.clone(), Look::default()).expect("widget thread");
@@ -984,7 +982,7 @@ mod tests {
 		}
 		assert_eq!(parent, taskbar);
 		std::thread::sleep(Duration::from_secs(hold.min(3)));
-		if let Some(path) = std::env::var_os("FACTORAI_WIDGET_DUMP") {
+		if let Some(path) = std::env::var_os("LOCUS_WIDGET_DUMP") {
 			dump_surface(shared.surface(), &initial, &path);
 		}
 		std::thread::sleep(Duration::from_secs(hold.saturating_sub(3)));

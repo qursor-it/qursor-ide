@@ -1,4 +1,4 @@
-import type { GitWorktree } from '@factorai/types';
+import type { GitWorktree } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import { branchSubtitle, stateChip } from '@components/session/CheckoutMenu';
 

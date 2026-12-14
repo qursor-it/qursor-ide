@@ -1,5 +1,5 @@
-import type { FileContents } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { FileContents } from '@locus/types';
+import { Button } from '@locus/ui';
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Columns2, Rows2 } from 'lucide-react';
 import { type MutableRefObject, useEffect, useRef } from 'react';

@@ -2,7 +2,7 @@
  * The app theme: which palette is on screen, and who repaints when it moves
  * (specs/04-frontend.md § Theming, roadmap item 32 (#28)).
  *
- * **The CSS already knows both themes.** `@factorai/ui`'s stylesheet holds the
+ * **The CSS already knows both themes.** `@locus/ui`'s stylesheet holds the
  * dark palette on `:root` and the light one on `[data-theme="light"]`, so for
  * everything Tailwind draws, theming is one attribute on `<html>`. This module
  * writes that attribute.

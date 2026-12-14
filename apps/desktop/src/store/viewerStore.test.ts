@@ -89,7 +89,7 @@ describe('nextActivePath', () => {
 
 describe('viewerHandoff', () => {
 	const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
-	const factorai = { projectId: 'p1', root: '/dev/factorai' };
+	const locusRoot = { projectId: 'p1', root: '/dev/locus' };
 	const panora = { projectId: 'p2', root: '/dev/panora' };
 	const handoff = (args: Parameters<typeof viewerHandoff>[0]) => viewerHandoff(args);
 
@@ -97,7 +97,7 @@ describe('viewerHandoff', () => {
 		expect(
 			handoff({
 				previous: panora,
-				next: factorai,
+				next: locusRoot,
 				showing: '/dev/panora/apps/backoffice-api/src/health.module.ts',
 				last: undefined,
 				within,
@@ -109,12 +109,12 @@ describe('viewerHandoff', () => {
 		expect(
 			handoff({
 				previous: panora,
-				next: factorai,
+				next: locusRoot,
 				showing: '/dev/panora/a.ts',
-				last: '/dev/factorai/b.ts',
+				last: '/dev/locus/b.ts',
 				within,
 			}),
-		).toEqual({ kind: 'restore', path: '/dev/factorai/b.ts' });
+		).toEqual({ kind: 'restore', path: '/dev/locus/b.ts' });
 	});
 
 	it('keeps a deep link into the checkout the project just resolved to', () => {
@@ -122,9 +122,9 @@ describe('viewerHandoff', () => {
 		// root, and the file is in the tree that arrived.
 		expect(
 			handoff({
-				previous: { projectId: 'p1', root: '/dev/factorai' },
-				next: { projectId: 'p1', root: '/dev/factorai-wt' },
-				showing: '/dev/factorai-wt/a.ts',
+				previous: { projectId: 'p1', root: '/dev/locus' },
+				next: { projectId: 'p1', root: '/dev/locus-wt' },
+				showing: '/dev/locus-wt/a.ts',
 				last: undefined,
 				within,
 			}),
@@ -134,9 +134,9 @@ describe('viewerHandoff', () => {
 	it('keeps a file from the main checkout when only the checkout changed', () => {
 		expect(
 			handoff({
-				previous: { projectId: 'p1', root: '/dev/factorai' },
-				next: { projectId: 'p1', root: '/dev/factorai-wt' },
-				showing: '/dev/factorai/a.ts',
+				previous: { projectId: 'p1', root: '/dev/locus' },
+				next: { projectId: 'p1', root: '/dev/locus-wt' },
+				showing: '/dev/locus/a.ts',
 				last: undefined,
 				within,
 			}),
@@ -147,9 +147,9 @@ describe('viewerHandoff', () => {
 		expect(
 			handoff({
 				previous: null,
-				next: factorai,
-				showing: '/dev/factorai/a.ts',
-				last: '/dev/factorai/b.ts',
+				next: locusRoot,
+				showing: '/dev/locus/a.ts',
+				last: '/dev/locus/b.ts',
 				within,
 			}),
 		).toEqual({ kind: 'keep' });
@@ -159,22 +159,22 @@ describe('viewerHandoff', () => {
 		expect(
 			handoff({
 				previous: null,
-				next: factorai,
+				next: locusRoot,
 				showing: null,
-				last: '/dev/factorai/b.ts',
+				last: '/dev/locus/b.ts',
 				within,
 			}),
-		).toEqual({ kind: 'restore', path: '/dev/factorai/b.ts' });
+		).toEqual({ kind: 'restore', path: '/dev/locus/b.ts' });
 	});
 
 	it('does not reopen the file a close just cleared', () => {
 		// Same subject, nothing showing: the effect re-ran because `?file=` moved.
 		expect(
 			handoff({
-				previous: factorai,
-				next: factorai,
+				previous: locusRoot,
+				next: locusRoot,
 				showing: null,
-				last: '/dev/factorai/b.ts',
+				last: '/dev/locus/b.ts',
 				within,
 			}),
 		).toEqual({ kind: 'keep' });
@@ -182,15 +182,15 @@ describe('viewerHandoff', () => {
 
 	it('closes nothing when the project switched with an empty viewer', () => {
 		expect(
-			handoff({ previous: panora, next: factorai, showing: null, last: undefined, within }),
+			handoff({ previous: panora, next: locusRoot, showing: null, last: undefined, within }),
 		).toEqual({ kind: 'keep' });
 	});
 });
 
 describe('viewerFocusVerdict', () => {
 	const base = {
-		request: '/dev/factorai/Cargo.toml',
-		showing: '/dev/factorai/Cargo.toml',
+		request: '/dev/locus/Cargo.toml',
+		showing: '/dev/locus/Cargo.toml',
 		expanded: false,
 		focusInside: false,
 	};
@@ -203,7 +203,7 @@ describe('viewerFocusVerdict', () => {
 		// The open navigates and asks in the same call, so one render sees the
 		// request with the previous file — or with none at all, which is the
 		// first open of a run: it is what mounts the pane.
-		expect(viewerFocusVerdict({ ...base, showing: '/dev/factorai/knip.jsonc' })).toBe('wait');
+		expect(viewerFocusVerdict({ ...base, showing: '/dev/locus/knip.jsonc' })).toBe('wait');
 		expect(viewerFocusVerdict({ ...base, showing: null })).toBe('wait');
 	});
 

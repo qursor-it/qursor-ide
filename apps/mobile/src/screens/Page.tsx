@@ -1,4 +1,4 @@
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 

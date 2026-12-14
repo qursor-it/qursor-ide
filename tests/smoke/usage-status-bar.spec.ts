@@ -130,7 +130,7 @@ test.describe('usage status bar', () => {
 	test('@smoke usage status bar is absent when turned off', async ({ page }) => {
 		await page.addInitScript(() => {
 			window.localStorage.setItem(
-				'factorai.prefs',
+				'locus.prefs',
 				JSON.stringify({ state: { showStatusBar: false }, version: 1 }),
 			);
 		});

@@ -1,4 +1,4 @@
-import type { GitGraph, GitGraphCommit, GitRef } from '@factorai/types';
+import type { GitGraph, GitGraphCommit, GitRef } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import {
 	AVATAR_RADIUS,

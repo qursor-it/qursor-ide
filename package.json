@@ -1,13 +1,13 @@
 {
-	"name": "factorai",
+	"name": "locus",
 	"private": true,
 	"description": "Agentic Development Environment (ADE) for the AI era",
 	"license": "MIT",
 	"scripts": {
 		"dev": "turbo dev",
-		"dev:windows": "pnpm --filter @factorai/desktop dev:windows",
+		"dev:windows": "pnpm --filter @locus/desktop dev:windows",
 		"build": "turbo build",
-		"build:windows": "pnpm --filter @factorai/desktop build:windows",
+		"build:windows": "pnpm --filter @locus/desktop build:windows",
 		"windows:check": "node scripts/windows-native.mjs check",
 		"windows:smoke": "node scripts/windows-smoke.mjs",
 		"lint": "turbo lint",

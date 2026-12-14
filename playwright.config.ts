@@ -85,7 +85,7 @@ export default defineConfig({
 	],
 	webServer: [
 		{
-			command: `pnpm --filter @factorai/desktop vite:dev --port ${PORT} --strictPort`,
+			command: `pnpm --filter @locus/desktop vite:dev --port ${PORT} --strictPort`,
 			url: BASE_URL,
 			reuseExistingServer: !process.env.CI,
 			timeout: 60_000,
@@ -93,7 +93,7 @@ export default defineConfig({
 			stderr: 'pipe',
 		},
 		{
-			command: `pnpm --filter @factorai/mobile vite:dev --port ${MOBILE_PORT}`,
+			command: `pnpm --filter @locus/mobile vite:dev --port ${MOBILE_PORT}`,
 			url: MOBILE_URL,
 			reuseExistingServer: !process.env.CI,
 			timeout: 60_000,

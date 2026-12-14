@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 /// Tagged error type that crosses the Tauri boundary as a discriminated union.
-/// TS-side shape lives in `@factorai/types` as `AppError`.
+/// TS-side shape lives in `@locus/types` as `AppError`.
 #[derive(Debug, thiserror::Error, Serialize)]
 #[serde(tag = "kind", content = "message")]
 pub enum AppError {

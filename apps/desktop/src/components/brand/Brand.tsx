@@ -1,4 +1,4 @@
-import { cn } from '@factorai/ui';
+import { cn } from '@locus/ui';
 
 /**
  * The Qursor mark: a Q whose tail is an arrow cursor, in the brand's

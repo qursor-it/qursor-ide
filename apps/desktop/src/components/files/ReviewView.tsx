@@ -1,6 +1,6 @@
 import { ChangeRow } from '@components/files/ChangesView';
 import { PlanList, StatusPill } from '@components/session/HeaderChips';
-import { Button } from '@factorai/ui';
+import { Button } from '@locus/ui';
 import { useActiveProject } from '@hooks/useActiveProject';
 import { useGitStatus } from '@hooks/useGitStatus';
 import { queryKeys } from '@lib/queryKeys';

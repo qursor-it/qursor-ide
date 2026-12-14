@@ -14,7 +14,7 @@
 # exactly that and then crops what it measures rather than what it asked for.
 #
 # The DEV badge is a separate problem this script does not solve: launch with
-# `VITE_FACTORAI_SCREENSHOT=1` and it is not rendered. See `DevBadge.tsx`.
+# `VITE_LOCUS_SCREENSHOT=1` and it is not rendered. See `DevBadge.tsx`.
 
 set -euo pipefail
 

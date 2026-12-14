@@ -1,4 +1,4 @@
-import type { GitGraph, GitGraphCommit, GitRef, GitRefKind } from '@factorai/types';
+import type { GitGraph, GitGraphCommit, GitRef, GitRefKind } from '@locus/types';
 
 /**
  * The rail's geometry and the row's ref-chip folding (specs/05-features.md F18).

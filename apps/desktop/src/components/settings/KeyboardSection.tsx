@@ -1,4 +1,4 @@
-import { Button, IconButton, SettingRow } from '@factorai/ui';
+import { Button, IconButton, SettingRow } from '@locus/ui';
 import { formatForDisplay, useHotkeyRecorder } from '@tanstack/react-hotkeys';
 import { RotateCcw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';

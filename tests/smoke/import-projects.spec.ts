@@ -59,7 +59,7 @@ test.describe('import from Claude Code', () => {
 		// The two chosen paths, and nothing else — in particular not the row that
 		// was already in the workspace and rendered checked.
 		const added = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'add_project')
 				.map((c) => c.args?.path),
 		);
@@ -78,7 +78,7 @@ test.describe('import from Claude Code', () => {
 		await page.getByTestId('import-confirm').click();
 
 		const added = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'add_project')
 				.map((c) => c.args?.path),
 		);
@@ -100,7 +100,7 @@ test.describe('import from Claude Code', () => {
 		await page.getByRole('button', { name: 'Cancel' }).click();
 
 		await expect(page.getByTestId('import-projects')).toHaveCount(0);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'add_project')).toBe(false);
 		await expect(page.locator('aside').getByText('pelican')).toHaveCount(0);
 	});
@@ -143,7 +143,7 @@ test.describe('import from Claude Code', () => {
 		await expect(dialog.getByText('/home/alice/code/osprey')).toBeVisible();
 		await expect(dialog.getByText('/home/alice/code/pelican')).toHaveCount(0);
 		const asked = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'list_import_candidates')
 				.map((c) => c.args?.agent),
 		);

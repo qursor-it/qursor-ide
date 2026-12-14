@@ -319,7 +319,7 @@ export const useViewerStore = create<ViewerState>()(
 			},
 		}),
 		{
-			name: 'factorai.viewer',
+			name: 'locus.viewer',
 			// Deferred rather than written on every `set` (PERF-12) — see
 			// `lib/persistStorage`.
 			storage: deferredLocalStorage(),

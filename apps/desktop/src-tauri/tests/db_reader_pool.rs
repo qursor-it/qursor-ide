@@ -14,7 +14,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use factorai_lib::db::Db;
+use locus_lib::db::Db;
 use tempfile::TempDir;
 
 const HOLD: Duration = Duration::from_millis(500);

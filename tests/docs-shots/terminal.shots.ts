@@ -82,7 +82,7 @@ async function print(page: Page, id: string, lines: string[]): Promise<void> {
 			const bytes = new TextEncoder().encode(text);
 			let bin = '';
 			for (const b of bytes) bin += String.fromCharCode(b);
-			window.__FACTORAI_EMIT__?.('terminal:data', { id: pty, bytesB64: btoa(bin) });
+			window.__LOCUS_EMIT__?.('terminal:data', { id: pty, bytesB64: btoa(bin) });
 		},
 		[id, lines.join('\r\n')] as const,
 	);

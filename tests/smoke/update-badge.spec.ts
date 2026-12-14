@@ -82,7 +82,7 @@ test.describe('update badge', () => {
 
 		// No live PTY, so no dialog — straight to relaunch.
 		await expect(page.getByText('Restart to update?')).toHaveCount(0);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(true);
 	});
 
@@ -106,11 +106,11 @@ test.describe('update badge', () => {
 			),
 		).toBeVisible();
 		// Nothing happened yet.
-		let calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		let calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(false);
 
 		await page.getByRole('button', { name: 'Update now' }).click();
-		calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(true);
 	});
 
@@ -125,7 +125,7 @@ test.describe('update badge', () => {
 
 		// Spawn leaves a session `working`; this is Claude handing the turn back.
 		await page.evaluate(() => {
-			window.__FACTORAI_EMIT__?.('terminal:status', {
+			window.__LOCUS_EMIT__?.('terminal:status', {
 				id: 'mock-terminal-id',
 				status: 'waiting_input',
 				lastActivity: Date.now(),
@@ -143,7 +143,7 @@ test.describe('update badge', () => {
 				{ exact: true },
 			),
 		).toBeVisible();
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(false);
 	});
 
@@ -211,7 +211,7 @@ test.describe('update badge', () => {
 		await page.getByRole('button', { name: /later/i }).click();
 
 		await expect(page.getByText('Restart to update?')).toHaveCount(0);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'relaunch')).toBe(false);
 		// The badge is still there — the update is staged, just not applied.
 		await expect(page.getByTestId('update-badge')).toBeVisible();

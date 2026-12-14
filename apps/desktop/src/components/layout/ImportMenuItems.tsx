@@ -1,4 +1,4 @@
-import { DropdownMenuItem } from '@factorai/ui';
+import { DropdownMenuItem } from '@locus/ui';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';
 import { AGENTS } from '@lib/agents';
 import { AgentMark } from './AgentMark';

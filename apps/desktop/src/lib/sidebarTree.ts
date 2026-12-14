@@ -1,4 +1,4 @@
-import type { Project, SidebarChild, SidebarOrder, SidebarRow } from '@factorai/types';
+import type { Project, SidebarChild, SidebarOrder, SidebarRow } from '@locus/types';
 import type { ProjectSort } from '@store/sidebarStore';
 
 /**

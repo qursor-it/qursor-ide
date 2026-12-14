@@ -1,5 +1,5 @@
-import type { TerminalStatusDto } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { TerminalStatusDto } from '@locus/types';
+import { Button } from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createRoute } from '@tanstack/react-router';
 import { FolderOpen, ServerOff } from 'lucide-react';

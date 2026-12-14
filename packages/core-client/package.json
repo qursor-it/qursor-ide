@@ -1,5 +1,5 @@
 {
-	"name": "@factorai/core-client",
+	"name": "@locus/core-client",
 	"private": true,
 	"version": "0.1.0",
 	"type": "module",
@@ -15,7 +15,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@factorai/types": "workspace:*"
+		"@locus/types": "workspace:*"
 	},
 	"devDependencies": {
 		"typescript": "6.0.2",

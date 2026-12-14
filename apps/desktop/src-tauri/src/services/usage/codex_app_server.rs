@@ -199,17 +199,17 @@ mod tests {
 	}
 
 	/// A fake `codex` that starts a long-lived grandchild, records its pid in
-	/// `$FACTORAI_TEST_PIDFILE`, and never answers.
+	/// `$LOCUS_TEST_PIDFILE`, and never answers.
 	fn run_silent_fake(timeout: Duration) -> (anyhow::Result<UsageReading>, Duration, u32) {
 		let dir = tempfile::tempdir().unwrap();
 		let pidfile = dir.path().join("pid");
-		std::env::set_var("FACTORAI_TEST_PIDFILE", &pidfile);
+		std::env::set_var("LOCUS_TEST_PIDFILE", &pidfile);
 		#[cfg(windows)]
 		let bin = {
 			let bin = dir.path().join("codex.cmd");
 			std::fs::write(
 				&bin,
-				"@echo off\r\npowershell -NoProfile -Command \"$p = Start-Process ping -ArgumentList '-n','120','127.0.0.1' -PassThru -WindowStyle Hidden; Set-Content -Path $env:FACTORAI_TEST_PIDFILE -Value $p.Id; Start-Sleep 120\"\r\n",
+				"@echo off\r\npowershell -NoProfile -Command \"$p = Start-Process ping -ArgumentList '-n','120','127.0.0.1' -PassThru -WindowStyle Hidden; Set-Content -Path $env:LOCUS_TEST_PIDFILE -Value $p.Id; Start-Sleep 120\"\r\n",
 			)
 			.unwrap();
 			bin
@@ -220,7 +220,7 @@ mod tests {
 			let bin = dir.path().join("codex");
 			std::fs::write(
 				&bin,
-				"#!/bin/sh\nsleep 120 &\necho $! > \"$FACTORAI_TEST_PIDFILE\"\nwait\n",
+				"#!/bin/sh\nsleep 120 &\necho $! > \"$LOCUS_TEST_PIDFILE\"\nwait\n",
 			)
 			.unwrap();
 			std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();

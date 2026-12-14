@@ -1,13 +1,13 @@
-import type { CoreEndpoint } from '@factorai/types';
-import { connectCore, type CoreClient } from '@factorai/core-client';
+import type { CoreEndpoint } from '@locus/types';
+import { connectCore, type CoreClient } from '@locus/core-client';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from '@lib/tauri';
 import { mockCore } from './mock';
 import { watchPhones } from './phoneWatch';
 
-// The socket client itself is `@factorai/core-client`, shared with the Locus
+// The socket client itself is `@locus/core-client`, shared with the Locus
 // phone app (F52); this file keeps one per host.
-export type { CoreClient, CoreStatus, Payload } from '@factorai/core-client';
+export type { CoreClient, CoreStatus, Payload } from '@locus/core-client';
 
 const clients = new Map<string, CoreClient>();
 

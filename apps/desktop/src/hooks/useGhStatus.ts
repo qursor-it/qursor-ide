@@ -1,4 +1,4 @@
-import type { GhStatus } from '@factorai/types';
+import type { GhStatus } from '@locus/types';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { isUnauthenticated } from '@lib/pullRequests';

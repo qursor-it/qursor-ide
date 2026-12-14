@@ -1,4 +1,4 @@
-import type { Server, Tunnel } from '@factorai/types';
+import type { Server, Tunnel } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -17,7 +17,7 @@ import {
 	Label,
 	Switch,
 	toast,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { formatError } from '@lib/errors';

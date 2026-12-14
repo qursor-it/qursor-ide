@@ -1,4 +1,4 @@
-import type { GitOpResult } from '@factorai/types';
+import type { GitOpResult } from '@locus/types';
 import { cmd } from '@lib/tauri';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runGitOp, useGitUi } from './useGitOp';

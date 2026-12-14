@@ -6,7 +6,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { formatBytes } from '@lib/format';
 import { openExternally } from '@lib/tauri';
 import { FileWarning, Save } from 'lucide-react';

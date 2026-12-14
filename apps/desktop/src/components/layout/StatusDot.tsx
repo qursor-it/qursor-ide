@@ -1,5 +1,5 @@
-import type { TerminalStatus } from '@factorai/types';
-import { cn } from '@factorai/ui';
+import type { TerminalStatus } from '@locus/types';
+import { cn } from '@locus/ui';
 
 /** A tab's mark: the PTY's status, or `suspended` — no PTY, the core put the
  *  session to sleep (issue #10) — or `resuming`, on its way back from that. */

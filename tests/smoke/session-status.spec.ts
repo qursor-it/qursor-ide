@@ -7,7 +7,7 @@
  * from spawn to exit, so a listener that dropped the event on the floor looked
  * identical to a working one.
  *
- * `terminal:status` is injected through `window.__FACTORAI_EMIT__`, the same
+ * `terminal:status` is injected through `window.__LOCUS_EMIT__`, the same
  * hook `pending-session.spec.ts` uses for `sessions:changed`.
  */
 import { expect, test } from '@playwright/test';
@@ -30,7 +30,7 @@ async function emitStatus(
 ) {
 	await page.evaluate(
 		({ id, status }) => {
-			window.__FACTORAI_EMIT__?.('terminal:status', {
+			window.__LOCUS_EMIT__?.('terminal:status', {
 				id,
 				status,
 				lastActivity: Date.now(),
@@ -119,7 +119,7 @@ async function emitWindow(
 	page: import('@playwright/test').Page,
 	event: 'tauri://blur' | 'tauri://focus',
 ) {
-	await page.evaluate((event) => window.__FACTORAI_EMIT__?.(event, null), event);
+	await page.evaluate((event) => window.__LOCUS_EMIT__?.(event, null), event);
 }
 
 test('@smoke a session that wants you while the window is away turns red until seen', async ({

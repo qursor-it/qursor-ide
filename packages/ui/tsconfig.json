@@ -16,7 +16,7 @@
 		"declaration": true,
 		"paths": {
 			"@/*": ["./src/*"],
-			"@factorai/ui/lib/utils": ["./src/lib/utils.ts"]
+			"@locus/ui/lib/utils": ["./src/lib/utils.ts"]
 		}
 	},
 	"include": ["src"]

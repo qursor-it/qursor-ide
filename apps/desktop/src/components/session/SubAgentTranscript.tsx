@@ -1,5 +1,5 @@
-import type { ContentBlock, SessionMessage, SessionPage } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import type { ContentBlock, SessionMessage, SessionPage } from '@locus/types';
+import { Button } from '@locus/ui';
 import { cmd } from '@lib/tauri';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronUp } from 'lucide-react';

@@ -1,4 +1,4 @@
-import type { ConfirmEvent } from '@factorai/types';
+import type { ConfirmEvent } from '@locus/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
 
 // The effect runs once, immediately: enough without a DOM.
 vi.mock('react', () => ({ useEffect: (fn: () => unknown) => void fn() }));
-vi.mock('@factorai/ui', () => ({ toast: () => void h.toasts++ }));
+vi.mock('@locus/ui', () => ({ toast: () => void h.toasts++ }));
 vi.mock('@lib/tauri', () => ({
 	events: {
 		onAgentTerminalRun: () => Promise.resolve(() => {}),

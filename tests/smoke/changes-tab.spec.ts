@@ -67,7 +67,7 @@ test.describe('changes tab', () => {
 		await expect(page.getByTestId('file-viewer')).toBeVisible();
 		await expect(page.getByTestId('diff-view-editor')).toBeVisible();
 
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		const revs = calls.filter((c) => c.name === 'git_blob').map((c) => c.args?.rev);
 		expect(revs).toContain('head');
 		expect(revs).toContain('index');
@@ -196,7 +196,7 @@ test.describe('changes tab', () => {
 	/** What `write_file` was asked to write, in order. */
 	function writeCalls(page: import('@playwright/test').Page) {
 		return page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'write_file')
 				.map((c) => ({ path: String(c.args?.path), contents: String(c.args?.contents) })),
 		);

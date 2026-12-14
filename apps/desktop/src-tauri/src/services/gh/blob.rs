@@ -238,7 +238,7 @@ mod tests {
 	}
 
 	fn repo() -> GhRepo {
-		crate::services::gh::repo::parse_remote_url("origin", "https://github.com/Nightbr/factorai")
+		crate::services::gh::repo::parse_remote_url("origin", "https://github.com/example/locus")
 			.unwrap()
 	}
 
@@ -254,7 +254,7 @@ mod tests {
 				"github.com",
 				"-H",
 				"Accept: application/vnd.github.raw+json",
-				&format!("repos/Nightbr/factorai/contents/apps/my%20app/x.ts?ref={sha}"),
+				&format!("repos/example/locus/contents/apps/my%20app/x.ts?ref={sha}"),
 			]
 		);
 	}

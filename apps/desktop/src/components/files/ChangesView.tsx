@@ -1,4 +1,4 @@
-import type { GitChange, GitGroup } from '@factorai/types';
+import type { GitChange, GitGroup } from '@locus/types';
 import { FileChangeRow } from '@components/files/FileChangeRow';
 import { PanelEmpty as Empty } from '@components/layout/PanelEmpty';
 import { useFileViewer } from '@hooks/useFileViewer';

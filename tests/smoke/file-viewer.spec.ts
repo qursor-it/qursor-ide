@@ -42,7 +42,7 @@ async function expandViewer(page: Page) {
  */
 function readCalls(page: Page) {
 	return page.evaluate(() =>
-		(window.__FACTORAI_TEST_CALLS__ ?? [])
+		(window.__LOCUS_TEST_CALLS__ ?? [])
 			.filter((c) => c.name === 'read_file')
 			.map((c) => ({ path: String(c.args?.path), maxBytes: String(c.args?.maxBytes) })),
 	);
@@ -52,7 +52,7 @@ function readCalls(page: Page) {
  *  whole lifetime as the renderer drove it. */
 function watchCalls(page: Page) {
 	return page.evaluate(() =>
-		(window.__FACTORAI_TEST_CALLS__ ?? [])
+		(window.__LOCUS_TEST_CALLS__ ?? [])
 			.filter((c) => c.name === 'watch_file' || c.name === 'unwatch_file')
 			.map((c) => ({ name: c.name, path: String(c.args?.path) })),
 	);
@@ -100,7 +100,7 @@ test.describe('file viewer', () => {
 		// What a desktop then does with it belongs to `services::reveal`, and
 		// there is no file manager behind a browser tab to assert against.
 		const asked = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'reveal_in_file_manager')
 				.map((c) => String(c.args?.path)),
 		);
@@ -280,7 +280,7 @@ test.describe('file viewer', () => {
 
 		// read_file is never called for an image — it would read the bytes only
 		// to report isBinary and discard them.
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'read_image')).toBe(true);
 		expect(
 			calls.some((c) => c.name === 'read_file' && String(c.args?.path).endsWith('logo.png')),
@@ -484,8 +484,7 @@ test.describe('file viewer', () => {
 		await page.keyboard.type('project');
 		await expect(viewer.getByTestId('preview-find-count')).toHaveText('1 of 1');
 
-		const painted = () =>
-			page.evaluate(() => CSS.highlights.get('factorai-find-current')?.size ?? 0);
+		const painted = () => page.evaluate(() => CSS.highlights.get('locus-find-current')?.size ?? 0);
 		expect(await painted()).toBe(1);
 
 		// Appends, so the query becomes one nothing matches.
@@ -525,7 +524,7 @@ test.describe('file viewer', () => {
 		// new bytes into the *cache entry* as well — the test would then pass
 		// against a viewer that never re-read anything.
 		await page.evaluate((path) => {
-			const files = window.__FACTORAI_TEST__?.files;
+			const files = window.__LOCUS_TEST__?.files;
 			const file = files?.[path];
 			if (files && file) files[path] = { ...file, contents: '# rewritten\n\nby the agent.\n' };
 		}, `${ROOT}/README.md`);
@@ -556,10 +555,10 @@ test.describe('file viewer', () => {
 		// The agent edits the file the reader is looking at, and Rust's watch on
 		// it fires. Nothing is closed and nothing is clicked.
 		await page.evaluate((path) => {
-			const files = window.__FACTORAI_TEST__?.files;
+			const files = window.__LOCUS_TEST__?.files;
 			const file = files?.[path];
 			if (files && file) files[path] = { ...file, contents: '# live\n\nedited while open.\n' };
-			window.__FACTORAI_EMIT__?.('file:changed', { path });
+			window.__LOCUS_EMIT__?.('file:changed', { path });
 		}, `${ROOT}/README.md`);
 
 		await expect(md.getByRole('heading', { name: 'live' })).toBeVisible();
@@ -578,10 +577,10 @@ test.describe('file viewer', () => {
 		await expect(editor.locator('.view-lines')).toContainText('name = "foo"');
 
 		await page.evaluate((path) => {
-			const files = window.__FACTORAI_TEST__?.files;
+			const files = window.__LOCUS_TEST__?.files;
 			const file = files?.[path];
 			if (files && file) files[path] = { ...file, contents: '[package]\nname = "rewritten"\n' };
-			window.__FACTORAI_EMIT__?.('file:changed', { path });
+			window.__LOCUS_EMIT__?.('file:changed', { path });
 		}, `${ROOT}/Cargo.toml`);
 
 		await expect(editor.locator('.view-lines')).toContainText('name = "rewritten"');
@@ -602,11 +601,11 @@ test.describe('file viewer', () => {
 		// A stale notification — the watch fired for a file the reader has since
 		// moved off. It invalidates that path's cache entry, not this one's.
 		await page.evaluate((root) => {
-			const files = window.__FACTORAI_TEST__?.files;
+			const files = window.__LOCUS_TEST__?.files;
 			const open = `${root}/README.md`;
 			const file = files?.[open];
 			if (files && file) files[open] = { ...file, contents: '# should not appear\n' };
-			window.__FACTORAI_EMIT__?.('file:changed', { path: `${root}/docs/guide.md` });
+			window.__LOCUS_EMIT__?.('file:changed', { path: `${root}/docs/guide.md` });
 		}, ROOT);
 
 		await expect(md.getByRole('heading', { name: 'foo' })).toBeVisible();
@@ -1028,7 +1027,7 @@ test.describe('file viewer', () => {
 
 		await button.click();
 		const calls = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'ide_mention')
 				.map((c) => c.args?.mentions),
 		);
@@ -1130,7 +1129,7 @@ test.describe('file viewer', () => {
 	/** What `write_file` was asked to write, in order. */
 	function writeCalls(page: Page) {
 		return page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'write_file')
 				.map((c) => ({ path: String(c.args?.path), contents: String(c.args?.contents) })),
 		);
@@ -1187,10 +1186,10 @@ test.describe('file viewer', () => {
 
 		// Something else writes the file, and the reader takes their version.
 		await page.evaluate((path) => {
-			const files = window.__FACTORAI_TEST__?.files;
+			const files = window.__LOCUS_TEST__?.files;
 			const file = files?.[path];
 			if (files && file) files[path] = { ...file, contents: 'theirs\n' };
-			window.__FACTORAI_EMIT__?.('file:changed', { path });
+			window.__LOCUS_EMIT__?.('file:changed', { path });
 		}, `${ROOT}/Cargo.toml`);
 		await viewer.getByTestId('viewer-conflict-reload').click();
 		await expect(viewer.getByTestId('viewer-save')).toBeDisabled();
@@ -1219,10 +1218,10 @@ test.describe('file viewer', () => {
 		// The agent writes it, and Rust's watch fires. With a clean buffer this
 		// re-reads silently (the test above); with a dirty one it must not.
 		await page.evaluate((path) => {
-			const files = window.__FACTORAI_TEST__?.files;
+			const files = window.__LOCUS_TEST__?.files;
 			const file = files?.[path];
 			if (files && file) files[path] = { ...file, contents: 'theirs\n' };
-			window.__FACTORAI_EMIT__?.('file:changed', { path });
+			window.__LOCUS_EMIT__?.('file:changed', { path });
 		}, `${ROOT}/Cargo.toml`);
 
 		await expect(viewer.getByTestId('viewer-conflict')).toBeVisible();
@@ -1251,10 +1250,10 @@ test.describe('file viewer', () => {
 
 		await typeInEditor(page, 'mine-and-unsaved');
 		await page.evaluate((path) => {
-			const files = window.__FACTORAI_TEST__?.files;
+			const files = window.__LOCUS_TEST__?.files;
 			const file = files?.[path];
 			if (files && file) files[path] = { ...file, contents: 'theirs\n' };
-			window.__FACTORAI_EMIT__?.('file:changed', { path });
+			window.__LOCUS_EMIT__?.('file:changed', { path });
 		}, `${ROOT}/Cargo.toml`);
 
 		const viewer = page.getByTestId('file-viewer');
@@ -1560,7 +1559,7 @@ test.describe('file viewer', () => {
 		const resizes = () =>
 			page.evaluate(
 				() =>
-					(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'terminal_resize').length,
+					(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'terminal_resize').length,
 			);
 		const handle = page.getByRole('separator', { name: 'Resize file viewer' });
 		const box = await handle.boundingBox();
@@ -1597,7 +1596,7 @@ test.describe('SOPS (F27)', () => {
 	 *  editing block's, which is scoped to that describe. */
 	async function writes(page: Page) {
 		return page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'write_file'),
+			(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'write_file'),
 		);
 	}
 
@@ -1705,7 +1704,7 @@ test.describe('SOPS (F27)', () => {
 		// Written through `sops_encrypt`, never through `write_file`: the one
 		// command that would have put the plaintext on disk was not called.
 		const calls = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? [])
+			(window.__LOCUS_TEST_CALLS__ ?? [])
 				.filter((c) => c.name === 'sops_encrypt' || c.name === 'write_file')
 				.map((c) => c.name),
 		);

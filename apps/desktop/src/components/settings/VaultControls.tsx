@@ -12,7 +12,7 @@ import {
 	DropdownMenuTrigger,
 	IconButton,
 	Input,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, LockOpen, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';

@@ -1,4 +1,4 @@
-import type { GoQuotaStatus } from '@factorai/types';
+import type { GoQuotaStatus } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -9,7 +9,7 @@ import {
 	DialogTitle,
 	Input,
 	SettingRow,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { formatError } from '@lib/errors';

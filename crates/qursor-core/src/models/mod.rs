@@ -2,7 +2,7 @@ pub mod intelligence;
 
 use serde::{Deserialize, Serialize};
 
-/// A folder in the workspace. Mirrors `@factorai/types` `Project`.
+/// A folder in the workspace. Mirrors `@locus/types` `Project`.
 ///
 /// `real_path` is not optional: a project *is* a folder, so it always has one.
 /// That was not true of the old model, where a project was a directory in
@@ -45,7 +45,7 @@ pub struct Project {
 	pub profile_name: Option<String>,
 }
 
-/// One row of the sidebar's tree (F1, ADR-0025). Mirrors `@factorai/types`
+/// One row of the sidebar's tree (F1, ADR-0025). Mirrors `@locus/types`
 /// `SidebarRow`.
 ///
 /// **The order is the array's order**, and a group's contents are the array
@@ -60,7 +60,7 @@ pub struct Project {
 ///
 /// **`rename_all_fields` is not optional, and its absence is invisible.** On an
 /// enum, `rename_all` renames the *variants* — it does nothing to the fields
-/// inside them, so this type shipped emitting `row_id` while `@factorai/types`
+/// inside them, so this type shipped emitting `row_id` while `@locus/types`
 /// declared `rowId`. Nothing caught it: `tsc` cannot see across the boundary, and
 /// the smoke tests fabricate camelCase in `mockInvoke` rather than going through
 /// serde. What it cost was every write command silently addressing `undefined` —
@@ -201,7 +201,7 @@ pub struct SessionSummary {
 	pub pinned: bool,
 }
 
-/// One full-text search result. Mirrors `@factorai/types` `SearchHit`.
+/// One full-text search result. Mirrors `@locus/types` `SearchHit`.
 /// Identifies a *session* (no per-event position — the FTS index stores none).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -304,7 +304,7 @@ pub struct SessionsChanged {
 	pub session_ids: Vec<String>,
 }
 
-/// One entry in a project directory listing. Mirrors `@factorai/types`
+/// One entry in a project directory listing. Mirrors `@locus/types`
 /// `DirEntry`. See specs/05-features.md F12.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -354,7 +354,7 @@ pub enum PathKind {
 	Missing,
 }
 
-/// A file's contents for the viewer. Mirrors `@factorai/types` `FileContents`.
+/// A file's contents for the viewer. Mirrors `@locus/types` `FileContents`.
 /// See specs/05-features.md F7.
 ///
 /// No `mime` field: the viewer resolves a language from the extension using
@@ -398,7 +398,7 @@ pub struct FileContents {
 /// because unlike `claude` there is a floor below which the subcommands we call
 /// do not exist.
 ///
-/// Mirrors `@factorai/types` `SopsStatus`.
+/// Mirrors `@locus/types` `SopsStatus`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SopsStatus {
@@ -870,7 +870,7 @@ pub struct GitCommitDetail {
 }
 
 /// One Claude identity, isolated by config directory (F25, [ADR-0036]).
-/// Mirrors `@factorai/types` `Profile`.
+/// Mirrors `@locus/types` `Profile`.
 ///
 /// A profile is a directory plus a name. It holds no credential — the directory
 /// does, and the CLI put it there when the user logged in.
@@ -1016,7 +1016,7 @@ impl SettingKey {
 	}
 }
 
-/// A project's scheduled prompt (F22, [ADR-0026]). Mirrors `@factorai/types`
+/// A project's scheduled prompt (F22, [ADR-0026]). Mirrors `@locus/types`
 /// `Routine`.
 ///
 /// `next_run_at` is **derived**, not stored: it is what `cron` projects from
@@ -1085,7 +1085,7 @@ pub struct RoutineInput {
 ///
 /// One value for the whole ladder, so the panel renders exactly one empty state
 /// and names the fix, instead of failing at the first request. Mirrors
-/// `@factorai/types` `GhState`.
+/// `@locus/types` `GhState`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GhState {
@@ -1451,7 +1451,7 @@ pub struct PrCheckoutPlan {
 	pub head_oid: String,
 }
 
-/// One rate-limit window. Mirrors `@factorai/types` `UsageWindow`.
+/// One rate-limit window. Mirrors `@locus/types` `UsageWindow`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageWindow {
@@ -1460,7 +1460,7 @@ pub struct UsageWindow {
 	pub resets_at: Option<i64>,
 }
 
-/// A per-model limit. Mirrors `@factorai/types` `ModelLimit`.
+/// A per-model limit. Mirrors `@locus/types` `ModelLimit`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelLimit {
@@ -1468,7 +1468,7 @@ pub struct ModelLimit {
 	pub window: UsageWindow,
 }
 
-/// Where a usage reading came from. Mirrors `@factorai/types` `UsageSource`.
+/// Where a usage reading came from. Mirrors `@locus/types` `UsageSource`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UsageSource {
@@ -1479,7 +1479,7 @@ pub enum UsageSource {
 	OpenCodeGo,
 }
 
-/// The latest known limits for one profile. Mirrors `@factorai/types`
+/// The latest known limits for one profile. Mirrors `@locus/types`
 /// `ProviderUsage`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1507,7 +1507,7 @@ pub struct UsageReading {
 }
 
 /// Tokens and estimated list-price cost of one session. Mirrors
-/// One entry of the agent's plan (F40). `@factorai/types` `PlanItem`.
+/// One entry of the agent's plan (F40). `@locus/types` `PlanItem`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanItem {
@@ -1516,7 +1516,7 @@ pub struct PlanItem {
 	pub status: String,
 }
 
-/// `@factorai/types` `SessionUsage`.
+/// `@locus/types` `SessionUsage`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionUsage {

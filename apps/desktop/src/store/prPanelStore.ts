@@ -1,4 +1,4 @@
-import type { PrStateFilter } from '@factorai/types';
+import type { PrStateFilter } from '@locus/types';
 import { create } from 'zustand';
 
 /** What the PRs tab opens on: the pull requests that still need somebody

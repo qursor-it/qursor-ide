@@ -12,24 +12,24 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use factorai_lib::commands::projects::add_project_in;
-use factorai_lib::db::Db;
-use factorai_lib::models::SessionsChanged;
-use factorai_lib::services::indexer::Indexer;
+use locus_lib::commands::projects::add_project_in;
+use locus_lib::db::Db;
+use locus_lib::models::SessionsChanged;
+use locus_lib::services::indexer::Indexer;
 use rusqlite::params;
 use tempfile::TempDir;
 
 const SID: &str = "11111111-2222-3333-4444-555555555555";
 
 fn store_dir(claude_dir: &Path, cwd: &Path) -> PathBuf {
-	let encoded = factorai_lib::agents::claude::encode_path(cwd);
+	let encoded = locus_lib::agents::claude::encode_path(cwd);
 	let dir = claude_dir.join("projects").join(encoded);
 	std::fs::create_dir_all(&dir).expect("mkdir store");
 	dir
 }
 
 fn make_indexer(db: Db, claude_dir: PathBuf) -> Indexer {
-	factorai_lib::services::profiles::ensure_default(&db, &claude_dir).expect("default profile");
+	locus_lib::services::profiles::ensure_default(&db, &claude_dir).expect("default profile");
 	let changes: Arc<Mutex<Vec<SessionsChanged>>> = Arc::new(Mutex::new(Vec::new()));
 	Indexer::with_callbacks(
 		db,

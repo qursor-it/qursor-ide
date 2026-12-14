@@ -11,12 +11,12 @@
 //! is run by hand (`cargo test --test gh_integration -- --ignored --nocapture`).
 //! Every call in it is a read.
 
-use factorai_lib::error::AppError;
-use factorai_lib::models::{
+use locus_lib::error::AppError;
+use locus_lib::models::{
 	CommentableLines, DiffSide, DraftComment, GhRepo, GhState, GhStatus, PrComment, PrState,
 	PrStateFilter, ReviewEvent, ReviewSubmission,
 };
-use factorai_lib::services::gh;
+use locus_lib::services::gh;
 
 #[test]
 fn the_new_error_kinds_cross_as_a_tagged_union() {
@@ -140,7 +140,7 @@ fn a_comment_crosses_as_camel_case() {
 async fn live_read_of_a_public_pull_request() {
 	let dir = tempfile::tempdir().unwrap();
 	let repo = git2::Repository::init(dir.path()).unwrap();
-	repo.remote("origin", "https://github.com/Nightbr/factorai.git").unwrap();
+	repo.remote("origin", "https://github.com/example/locus.git").unwrap();
 	// A second remote that must be ignored.
 	repo.remote("upstream", "https://github.com/qursor-it/qursor-ide.git").unwrap();
 	let project = dir.path().to_string_lossy().into_owned();
@@ -148,7 +148,7 @@ async fn live_read_of_a_public_pull_request() {
 	let status = gh::status(&project, true).await;
 	println!("status: {status:#?}");
 	assert_eq!(status.state, GhState::Ready, "{status:?}");
-	assert_eq!(status.repo.as_ref().unwrap().slug, "github.com/Nightbr/factorai");
+	assert_eq!(status.repo.as_ref().unwrap().slug, "github.com/example/locus");
 
 	let list = gh::pr_list(&project, PrStateFilter::All).await.unwrap();
 	println!("list: {} rows, first #{} {:?}", list.len(), list[0].number, list[0].title);

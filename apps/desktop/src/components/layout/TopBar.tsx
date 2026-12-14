@@ -3,7 +3,7 @@ import { CanvasTabs } from '@components/layout/CanvasTabs';
 import { GitTabs } from '@components/layout/GitTabs';
 import { SessionTabs } from '@components/layout/SessionTabs';
 import { SidebarCollapseButton } from '@components/layout/ModeSidebar';
-import { Button, IconButton } from '@factorai/ui';
+import { Button, IconButton } from '@locus/ui';
 import { useChordLabel, useChordTitle } from '@hooks/useShortcuts';
 import { usePaletteStore } from '@store/paletteStore';
 import { useGitModeStore } from '@store/gitModeStore';

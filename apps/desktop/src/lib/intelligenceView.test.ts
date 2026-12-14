@@ -3,7 +3,7 @@ import type {
 	ImprovementEvent,
 	IntelligenceErrorCode,
 	IntelligenceRunErrorCode,
-} from '@factorai/types';
+} from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import {
 	ACTION_ORDER,

@@ -1,4 +1,4 @@
-import { IconButton, Input } from '@factorai/ui';
+import { IconButton, Input } from '@locus/ui';
 import { CaseSensitive, ChevronDown, ChevronUp, Regex, WholeWord, X } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -26,8 +26,8 @@ import {
 
 /** The two highlight registrations. Named rather than inline so the cleanup
  *  below and the CSS in `styles/globals.css` cannot drift apart. */
-const HL_ALL = 'factorai-find';
-const HL_CURRENT = 'factorai-find-current';
+const HL_ALL = 'locus-find';
+const HL_CURRENT = 'locus-find-current';
 
 /**
  * Every text node under `root`, with the offset each one starts at in the

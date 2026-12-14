@@ -1,4 +1,4 @@
-import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@factorai/ui';
+import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@locus/ui';
 import { usePrefsStore } from '@store/prefsStore';
 
 /**

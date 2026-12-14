@@ -1,11 +1,4 @@
-import {
-	Button,
-	Dialog,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from '@factorai/ui';
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@locus/ui';
 import { useStartGitAgentSession } from '@hooks/useStartGitAgentSession';
 import { cmd } from '@lib/tauri';
 import { useQueryClient } from '@tanstack/react-query';

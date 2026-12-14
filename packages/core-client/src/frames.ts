@@ -1,4 +1,4 @@
-import type { Op as OpCode } from '@factorai/types';
+import type { Op as OpCode } from '@locus/types';
 
 // Binary frames: `opcode u8 | slot u16 BE | payload`
 // (docs/superpowers/specs/2026-11-26-local-core-design.md §3). Mirrors

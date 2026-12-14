@@ -7,7 +7,7 @@ import type {
 	ServerFileProblem,
 	ServerInput,
 	SidebarRow,
-} from '@factorai/types';
+} from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -26,7 +26,7 @@ import {
 	DropdownMenuTrigger,
 	IconButton,
 	Input,
-} from '@factorai/ui';
+} from '@locus/ui';
 import {
 	DndContext,
 	type DragEndEvent,

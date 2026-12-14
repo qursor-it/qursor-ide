@@ -1,6 +1,6 @@
-import { formatError } from '@factorai/core-client';
-import type { PhoneDevice } from '@factorai/types';
-import { Button } from '@factorai/ui';
+import { formatError } from '@locus/core-client';
+import type { PhoneDevice } from '@locus/types';
+import { Button } from '@locus/ui';
 import { useEffect, useState } from 'react';
 import { bridge, type PairedHost } from '../lib/bridge';
 import { Page } from './Page';

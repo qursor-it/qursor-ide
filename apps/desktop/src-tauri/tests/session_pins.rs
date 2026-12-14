@@ -10,11 +10,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use factorai_lib::commands::projects::add_project_in;
-use factorai_lib::commands::sessions::list_sessions_in;
-use factorai_lib::db::Db;
-use factorai_lib::services::indexer::Indexer;
-use factorai_lib::services::sessions::set_pinned;
+use locus_lib::commands::projects::add_project_in;
+use locus_lib::commands::sessions::list_sessions_in;
+use locus_lib::db::Db;
+use locus_lib::services::indexer::Indexer;
+use locus_lib::services::sessions::set_pinned;
 use rusqlite::params;
 use tempfile::TempDir;
 
@@ -32,14 +32,14 @@ fn open_db(tmp: &Path) -> Db {
 /// a test's store has to be *the default profile's* store. `ensure_default`
 /// seeds exactly one row for it, which is what boot does.
 fn make_indexer(db: Db, claude_dir: PathBuf) -> Indexer {
-	factorai_lib::services::profiles::ensure_default(&db, &claude_dir).expect("seed profile");
+	locus_lib::services::profiles::ensure_default(&db, &claude_dir).expect("seed profile");
 	Indexer::with_callbacks(db, Arc::new(|_| {}), Arc::new(|_| {}))
 }
 
 /// One transcript under `~/.claude/projects/<encoded>/`, timestamped so the
 /// tests can order sessions by recency without sleeping.
 fn write_session(claude_dir: &Path, cwd: &Path, session_id: &str, stamp: &str) {
-	let encoded = factorai_lib::agents::claude::encode_path(cwd);
+	let encoded = locus_lib::agents::claude::encode_path(cwd);
 	let dir = claude_dir.join("projects").join(&encoded);
 	std::fs::create_dir_all(&dir).expect("mkdir project");
 	let cwd = json_path(cwd);
@@ -54,7 +54,7 @@ fn write_session(claude_dir: &Path, cwd: &Path, session_id: &str, stamp: &str) {
 
 /// A sub-agent transcript, which lives nested under the session that spawned it.
 fn write_subagent(claude_dir: &Path, cwd: &Path, parent: &str, agent_id: &str, stamp: &str) {
-	let encoded = factorai_lib::agents::claude::encode_path(cwd);
+	let encoded = locus_lib::agents::claude::encode_path(cwd);
 	let dir = claude_dir.join("projects").join(&encoded).join(parent).join("subagents");
 	std::fs::create_dir_all(&dir).expect("mkdir subagents");
 	let cwd = json_path(cwd);

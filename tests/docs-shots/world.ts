@@ -1,4 +1,4 @@
-import type { Project, SessionSummary, SidebarRow } from '@factorai/types';
+import type { Project, SessionSummary, SidebarRow } from '@locus/types';
 import type { TestFixture } from '../smoke/fixtures';
 
 /**

@@ -57,7 +57,7 @@ test.describe('shell footer', () => {
 		// running, and nothing was killed on the way.
 		await expect(page.getByTestId('shell-pane')).toHaveCount(0);
 		await expect(chip).toHaveCount(1);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'terminal_kill')).toBe(false);
 		expect(calls.some((c) => c.name === 'shell_kill_for_project')).toBe(false);
 	});
@@ -91,7 +91,7 @@ test.describe('shell footer', () => {
 		await hosts.nth(1).getByRole('button', { name: 'Close this shell' }).click();
 		await expect(hosts).toHaveCount(1);
 		await expect(chip).toHaveText('zsh');
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.filter((c) => c.name === 'terminal_kill')).toHaveLength(1);
 	});
 
@@ -165,7 +165,7 @@ test.describe('the footer belongs to the project', () => {
 		await expect(page).toHaveURL(new RegExp(`#/projects/${FOO_ID}$`));
 
 		await expect(page.getByTestId('shell-footer').getByRole('tab')).toHaveCount(1);
-		const calls = await page.evaluate(() => window.__FACTORAI_TEST_CALLS__ ?? []);
+		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		expect(calls.some((c) => c.name === 'shell_kill_for_project')).toBe(false);
 	});
 

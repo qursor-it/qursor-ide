@@ -1,5 +1,5 @@
-import type { GitGraphCommit, GitRefKind, RemoteHost } from '@factorai/types';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@factorai/ui';
+import type { GitGraphCommit, GitRefKind, RemoteHost } from '@locus/types';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@locus/ui';
 import { memo } from 'react';
 import type { RefChip } from '@lib/gitGraph';
 import {

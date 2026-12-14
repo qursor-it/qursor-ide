@@ -34,7 +34,7 @@ type TokenReader = (name: string) => string;
 
 /**
  * The token values each theme ships with, used when a token cannot be read —
- * before the stylesheet has loaded, or in a test. Mirrors `@factorai/ui`'s
+ * before the stylesheet has loaded, or in a test. Mirrors `@locus/ui`'s
  * `globals.css`; a mismatch only matters for the frame before CSS arrives.
  */
 const FALLBACK: Record<Theme, Record<string, string>> = {

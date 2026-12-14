@@ -1,4 +1,4 @@
-import type { AgentId, ImportCandidate } from '@factorai/types';
+import type { AgentId, ImportCandidate } from '@locus/types';
 import {
 	Button,
 	Checkbox,
@@ -10,7 +10,7 @@ import {
 	DialogTitle,
 	Input,
 	Label,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { AgentMark } from '@components/layout/AgentMark';
 import { agentName } from '@lib/agents';
 import { formatError } from '@lib/errors';

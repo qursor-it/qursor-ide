@@ -22,7 +22,7 @@ use std::sync::Mutex;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
-use factorai_lib::services::{agent_cli, sops};
+use locus_lib::services::{agent_cli, sops};
 
 /// A throwaway age identity, generated for this file and used nowhere else.
 ///

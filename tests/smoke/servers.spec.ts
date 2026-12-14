@@ -96,7 +96,7 @@ test.describe('servers', () => {
 		await dialog.getByTestId('trust-host-key').click();
 		await expect(dialog).toHaveCount(0);
 		const calls = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'server_open_shell'),
+			(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'server_open_shell'),
 		);
 		expect(calls.map((c) => (c.args as { acceptFingerprint?: string }).acceptFingerprint)).toEqual([
 			undefined,
@@ -116,7 +116,7 @@ test.describe('servers', () => {
 		await d.getByTestId('server-save').click();
 		await expect(d).toHaveCount(0);
 		const saved = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).find((c) => c.name === 'save_server'),
+			(window.__LOCUS_TEST_CALLS__ ?? []).find((c) => c.name === 'save_server'),
 		);
 		const input = (saved?.args as { input: Record<string, unknown> }).input;
 		expect(input).toMatchObject({ name: 'staging', host: 'staging.example.com', username: 'ops' });
@@ -142,10 +142,7 @@ test.describe('servers', () => {
 		await expect(page.getByTestId('agent-pane')).toBeVisible();
 		await expect(page.getByTestId('tab-agent')).toHaveCount(1);
 		const calls = async (name: string) =>
-			page.evaluate(
-				(n) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n),
-				name,
-			);
+			page.evaluate((n) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === n), name);
 		await expect.poll(async () => (await calls('agent_link_terminal')).length).toBe(1);
 		const [link] = await calls('agent_link_terminal');
 		expect(link.args).toMatchObject({ mode: 'shared' });
@@ -175,10 +172,7 @@ test.describe('servers', () => {
 		await page.getByRole('link', { name: /Refactor the auth middleware/ }).click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		const calls = async (name: string) =>
-			page.evaluate(
-				(n) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n),
-				name,
-			);
+			page.evaluate((n) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === n), name);
 
 		// From the SSH tab: borrowed, so no second view of the session's PTY.
 		await page.getByTestId('mode-servers').click();
@@ -225,12 +219,12 @@ test.describe('servers', () => {
 		await page.getByTestId('agent-claude-shared').click();
 		const linkCall = async () =>
 			page.evaluate(() =>
-				(window.__FACTORAI_TEST_CALLS__ ?? []).find((c) => c.name === 'agent_link_terminal'),
+				(window.__LOCUS_TEST_CALLS__ ?? []).find((c) => c.name === 'agent_link_terminal'),
 			);
 		await expect.poll(async () => !!(await linkCall())).toBe(true);
 		const terminalId = ((await linkCall())?.args as { terminalId: string }).terminalId;
 		await page.evaluate((tid) => {
-			window.__FACTORAI_EMIT__?.('agent-terminal:confirm', {
+			window.__LOCUS_EMIT__?.('agent-terminal:confirm', {
 				id: 'c1',
 				serverId: 's2',
 				serverName: 'db01',
@@ -249,7 +243,7 @@ test.describe('servers', () => {
 		await banner.getByTestId('confirm-run').click();
 		await expect(banner).toHaveCount(0);
 		const answer = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).find((c) => c.name === 'agent_terminal_answer'),
+			(window.__LOCUS_TEST_CALLS__ ?? []).find((c) => c.name === 'agent_terminal_answer'),
 		);
 		expect(answer?.args).toMatchObject({ id: 'c1', run: true });
 	});
@@ -279,10 +273,7 @@ test.describe('servers', () => {
 
 		await panel.getByTestId('sftp-app.conf').dblclick();
 		const calls = async (name: string) =>
-			page.evaluate(
-				(n) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n),
-				name,
-			);
+			page.evaluate((n) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === n), name);
 		await expect.poll(async () => (await calls('sftp_download')).length).toBe(1);
 		expect((await calls('sftp_download'))[0].args).toMatchObject({
 			remote: '/var/www/app.conf',
@@ -323,10 +314,7 @@ test.describe('servers', () => {
 		await expect(page.getByTestId('tunnel-row')).toContainText('localhost:5433 → localhost:5432');
 		await page.getByRole('switch', { name: /localhost:5433/ }).click();
 		const calls = async (name: string) =>
-			page.evaluate(
-				(n) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n),
-				name,
-			);
+			page.evaluate((n) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === n), name);
 		await expect.poll(async () => (await calls('tunnel_start')).length).toBe(1);
 		expect((await calls('tunnel_start'))[0].args).toMatchObject({ id: 't1' });
 
@@ -362,7 +350,7 @@ test.describe('servers', () => {
 		await tabs.nth(0).getByRole('button', { name: 'Close web01' }).click();
 		await expect(tabs).toHaveCount(0);
 		const ends = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'server_end_tab'),
+			(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'server_end_tab'),
 		);
 		expect(ends).toHaveLength(1);
 		expect(ends[0].args).toMatchObject({ serverId: 's1' });
@@ -382,7 +370,7 @@ test.describe('servers', () => {
 			...over,
 		});
 	const calls = (page: import('@playwright/test').Page, name: string) =>
-		page.evaluate((n) => (window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === n), name);
+		page.evaluate((n) => (window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === n), name);
 
 	test('@smoke project servers appear under their project', async ({ page }) => {
 		await installMockBridge(page, {
@@ -528,7 +516,7 @@ test.describe('servers', () => {
 		await page.addInitScript(() => {
 			const tab = { key: 'ssh:t1', serverId: 's1', terminalId: null, dead: false, agent: null };
 			localStorage.setItem(
-				'qursor.servers',
+				'locus.servers',
 				JSON.stringify({ state: { tabs: [tab], active: 'ssh:t1', collapsed: [] }, version: 0 }),
 			);
 		});
@@ -539,8 +527,7 @@ test.describe('servers', () => {
 		const opens = () =>
 			page.evaluate(
 				() =>
-					(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) => c.name === 'server_open_shell')
-						.length,
+					(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'server_open_shell').length,
 			);
 		expect(await opens()).toBe(0);
 
@@ -561,7 +548,7 @@ test.describe('servers', () => {
 		await page.getByTestId('mode-servers').click();
 		const saves = () =>
 			page.evaluate(() =>
-				(window.__FACTORAI_TEST_CALLS__ ?? [])
+				(window.__LOCUS_TEST_CALLS__ ?? [])
 					.filter((c) => c.name === 'save_server')
 					.map((c) => c.args as { input: Record<string, unknown> }),
 			);
@@ -652,7 +639,7 @@ test.describe('servers', () => {
 		await page.addInitScript(() => {
 			const tab = { key: 'ssh:old', serverId: 's1', terminalId: null, dead: false, via: 'core' };
 			localStorage.setItem(
-				'qursor.servers',
+				'locus.servers',
 				JSON.stringify({ state: { tabs: [tab], active: 'ssh:old', collapsed: [] }, version: 0 }),
 			);
 		});
@@ -675,7 +662,7 @@ test.describe('servers', () => {
 		await expect(page.getByTestId('server-tab')).toHaveCount(0);
 		const pending = () =>
 			page.evaluate(
-				() => JSON.parse(localStorage.getItem('qursor.servers') ?? '{}').state?.pendingKills,
+				() => JSON.parse(localStorage.getItem('locus.servers') ?? '{}').state?.pendingKills,
 			);
 		await expect.poll(pending).toEqual([{ serverId: 's1', key: 'ssh:old' }]);
 		expect(await calls(page, 'terminal_kill')).toHaveLength(0);
@@ -860,7 +847,7 @@ test.describe('servers', () => {
 				},
 			};
 			localStorage.setItem(
-				'qursor.servers',
+				'locus.servers',
 				JSON.stringify({ state: { tabs: [tab], active: 'ssh:agent', collapsed: [] }, version: 0 }),
 			);
 		});
@@ -928,7 +915,7 @@ test.describe('servers', () => {
 		await page.getByRole('button', { name: 'Toggle file tree' }).click();
 		await expect(page.getByText('Not available on a remote host.')).toBeVisible();
 		const local = await page.evaluate(() =>
-			(window.__FACTORAI_TEST_CALLS__ ?? []).filter((c) =>
+			(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) =>
 				(JSON.stringify(c.args) ?? '').includes('hp1'),
 			),
 		);
@@ -990,7 +977,7 @@ test.describe('servers', () => {
 		await expect(d.getByTestId('phone-qr').locator('svg')).toBeVisible();
 
 		await page.evaluate(() =>
-			window.__FACTORAI_EMIT__?.('phone:pair-request', {
+			window.__LOCUS_EMIT__?.('phone:pair-request', {
 				offerId: 'mock-offer',
 				deviceName: 'Pixel 8',
 				fingerprint: 'SHA256:phonekey',
@@ -1037,7 +1024,7 @@ test.describe('servers', () => {
 		expect(offer.args).toMatchObject({ scopes: ['read', 'answer', 'device-self'] });
 		await expect(d.getByTestId('phone-qr')).toBeVisible();
 		await page.evaluate(() =>
-			window.__FACTORAI_EMIT__?.('phone:pair-request', {
+			window.__LOCUS_EMIT__?.('phone:pair-request', {
 				offerId: 'mock-offer',
 				deviceName: 'Pixel 8',
 				fingerprint: 'SHA256:phonekey',
@@ -1049,7 +1036,7 @@ test.describe('servers', () => {
 		const paired = (id: string, name: string, fingerprint: string) =>
 			page.evaluate(
 				([i, n, f]) =>
-					window.__FACTORAI_EMIT__?.('phone:paired', {
+					window.__LOCUS_EMIT__?.('phone:paired', {
 						device: { id: i, name: n, fingerprint: f },
 						allowedBy: 'renderer',
 						at: 0,
@@ -1116,7 +1103,7 @@ test.describe('servers', () => {
 		await expect(d.getByTestId('phone-device-phone-1')).not.toContainText(
 			'Paired without this desktop',
 		);
-		const ledger = await page.evaluate(() => localStorage.getItem('qursor.phoneLedger'));
+		const ledger = await page.evaluate(() => localStorage.getItem('locus.phoneLedger'));
 		expect(JSON.parse(ledger ?? '{}')).toMatchObject({
 			v: 2,
 			hosts: {
@@ -1132,7 +1119,7 @@ test.describe('servers', () => {
 	}) => {
 		await page.addInitScript(() =>
 			localStorage.setItem(
-				'qursor.phoneLedger',
+				'locus.phoneLedger',
 				JSON.stringify({
 					v: 2,
 					hosts: {

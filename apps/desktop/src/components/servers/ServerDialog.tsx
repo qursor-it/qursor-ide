@@ -7,7 +7,7 @@ import type {
 	ServerFolder,
 	ServerInput,
 	SshConfigHost,
-} from '@factorai/types';
+} from '@locus/types';
 import {
 	Button,
 	Checkbox,
@@ -25,7 +25,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 	Textarea,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { formatError } from '@lib/errors';

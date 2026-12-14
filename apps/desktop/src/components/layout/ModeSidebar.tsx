@@ -9,7 +9,7 @@ import { VaultControls } from '@components/settings/VaultControls';
 import { Sidebar } from '@components/layout/Sidebar';
 import { UpdateBadge } from '@components/layout/UpdateBadge';
 import { ZoomControls } from '@components/layout/ZoomControls';
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { useGitModeStore } from '@store/gitModeStore';
 import { useIndexerStore } from '@store/indexerStore';
 import { clampSidebarWidth, useSidebarStore } from '@store/sidebarStore';

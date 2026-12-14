@@ -1,6 +1,6 @@
 import { BinaryCard, Centered, errorText } from '@components/viewer/chrome';
-import type { MediaProbe } from '@factorai/types';
-import { Button, IconButton } from '@factorai/ui';
+import type { MediaProbe } from '@locus/types';
+import { Button, IconButton } from '@locus/ui';
 import { formatBytes } from '@lib/format';
 import { mediaStackIsMissing } from '@lib/mediaSupport';
 import { queryKeys } from '@lib/queryKeys';

@@ -3,10 +3,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use factorai_lib::agents::CODEX;
-use factorai_lib::commands::projects::{add_project_in, import_candidates, list_projects_in};
-use factorai_lib::db::Db;
-use factorai_lib::services::indexer::Indexer;
+use locus_lib::agents::CODEX;
+use locus_lib::commands::projects::{add_project_in, import_candidates, list_projects_in};
+use locus_lib::db::Db;
+use locus_lib::services::indexer::Indexer;
 use rusqlite::params;
 use tempfile::TempDir;
 
@@ -40,7 +40,7 @@ fn codex_case_and_separator_variants_index_to_one_windows_project() {
 
 	let codex_home = tmp.path().join("codex-home");
 	std::fs::create_dir_all(&codex_home).unwrap();
-	factorai_lib::services::profiles::ensure_default_for(&db, CODEX, &codex_home).unwrap();
+	locus_lib::services::profiles::ensure_default_for(&db, CODEX, &codex_home).unwrap();
 	write_rollout(&codex_home, "11111111-1111-4111-8111-111111111111", &recorded_cwd, 0);
 	write_rollout(&codex_home, "22222222-2222-4222-8222-222222222222", &alternate_cwd, 1);
 

@@ -6,7 +6,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from '@factorai/ui';
+} from '@locus/ui';
 import { AlertTriangle } from 'lucide-react';
 import { useState } from 'react';
 import { restart } from '@hooks/useUpdater';

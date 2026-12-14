@@ -1,4 +1,4 @@
-import { toast } from '@factorai/ui';
+import { toast } from '@locus/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { createRootRoute, Outlet, useParams, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';

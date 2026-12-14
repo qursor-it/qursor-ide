@@ -1,5 +1,5 @@
-import type { AgentId } from '@factorai/types';
-import { cn } from '@factorai/ui';
+import type { AgentId } from '@locus/types';
+import { cn } from '@locus/ui';
 import type { SVGProps } from 'react';
 import IconClaude from '~icons/simple-icons/claude';
 import IconOpenAI from '~icons/simple-icons/openai';

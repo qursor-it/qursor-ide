@@ -79,7 +79,7 @@ test('worktrees: the header menu listing the checkouts', async ({ page }) => {
 	await expect(page.locator('.xterm').first()).toBeVisible();
 	// No blinking block in an empty terminal under the menu.
 	await page.evaluate(() =>
-		window.__FACTORAI_EMIT__?.('terminal:data', {
+		window.__LOCUS_EMIT__?.('terminal:data', {
 			id: 'docs-worktrees-agent',
 			bytesB64: btoa('\x1b[?25l'),
 		}),

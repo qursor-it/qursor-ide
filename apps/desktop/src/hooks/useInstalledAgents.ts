@@ -1,4 +1,4 @@
-import type { AgentId } from '@factorai/types';
+import type { AgentId } from '@locus/types';
 import { useQueries } from '@tanstack/react-query';
 import { AGENTS } from '@lib/agents';
 import { queryKeys } from '@lib/queryKeys';

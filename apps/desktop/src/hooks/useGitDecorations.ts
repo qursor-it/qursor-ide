@@ -1,4 +1,4 @@
-import type { GitChange, GitChangeKind } from '@factorai/types';
+import type { GitChange, GitChangeKind } from '@locus/types';
 import { useMemo, useRef } from 'react';
 import { useGitStatus } from '@hooks/useGitStatus';
 

@@ -1,12 +1,12 @@
-import { formatError, isAppError } from '@factorai/core-client';
+import { formatError, isAppError } from '@locus/core-client';
 import type {
 	ConfirmEvent,
 	Delegation,
 	DelegationList,
 	Project,
 	TerminalStatusDto,
-} from '@factorai/types';
-import { Button, IconButton } from '@factorai/ui';
+} from '@locus/types';
+import { Button, IconButton } from '@locus/ui';
 import { Smartphone } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { Go } from '../App';

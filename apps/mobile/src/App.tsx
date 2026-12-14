@@ -1,4 +1,4 @@
-import type { TerminalStatusDto } from '@factorai/types';
+import type { TerminalStatusDto } from '@locus/types';
 import { useEffect, useRef, useState } from 'react';
 import { bridge, type PairedHost } from './lib/bridge';
 import { Device } from './screens/Device';

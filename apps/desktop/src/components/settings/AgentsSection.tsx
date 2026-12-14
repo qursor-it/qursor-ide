@@ -1,5 +1,5 @@
-import type { AgentId, ClaudeCliStatus } from '@factorai/types';
-import { Input, SettingRow } from '@factorai/ui';
+import type { AgentId, ClaudeCliStatus } from '@locus/types';
+import { Input, SettingRow } from '@locus/ui';
 import { useQueries } from '@tanstack/react-query';
 import { Check, ChevronRight, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';

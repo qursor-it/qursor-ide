@@ -8,11 +8,11 @@ NODE_ENV = "development"
 
 [tasks.dev]
 description = "Start desktop app in development mode"
-run = "turbo dev --filter=@factorai/desktop"
+run = "turbo dev --filter=@locus/desktop"
 
 [tasks.docs]
 description = "Start the site (hero + guide) on http://localhost:3210/factorai/"
-run = "pnpm --filter @factorai/docs start"
+run = "pnpm --filter @locus/docs start"
 
 [tasks.build]
 description = "Build all packages and apps"

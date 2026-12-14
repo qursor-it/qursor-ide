@@ -118,8 +118,8 @@ export { monaco };
  *  / `--foreground`, so the editor doesn't sit in the modal as a
  *  differently-coloured slab. Monaco wants hex, not oklch. */
 const MONACO_THEMES: Record<Theme, string> = {
-	dark: 'factorai-dark',
-	light: 'factorai-light',
+	dark: 'locus-dark',
+	light: 'locus-light',
 };
 
 /** The Monaco theme for the app theme on screen — what an editor is created

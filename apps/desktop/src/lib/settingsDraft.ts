@@ -1,6 +1,6 @@
 import { type ShortcutAction, SHORTCUT_SPECS, mergeKeymap } from '@lib/keymap';
 import type { Prefs } from '@store/prefsStore';
-import type { QuitSessions, TaskbarWidgetConfig, UpdateChannel } from '@factorai/types';
+import type { QuitSessions, TaskbarWidgetConfig, UpdateChannel } from '@locus/types';
 import { sameWidget, thresholdSetting } from '@lib/taskbarWidget';
 
 /**

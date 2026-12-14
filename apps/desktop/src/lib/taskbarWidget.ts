@@ -1,4 +1,4 @@
-import type { AgentId, Profile, TaskbarWidgetConfig } from '@factorai/types';
+import type { AgentId, Profile, TaskbarWidgetConfig } from '@locus/types';
 import { DEFAULT_THRESHOLDS } from '@lib/usage';
 
 /**

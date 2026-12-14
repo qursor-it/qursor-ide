@@ -49,7 +49,7 @@ export const useZoomStore = create<ZoomState>()(
 			setZoom: (zoom) => set({ zoom: clampZoom(zoom) }),
 		}),
 		{
-			name: 'factorai.zoom',
+			name: 'locus.zoom',
 			version: 1,
 			// Deferred rather than written on every `set` (PERF-12) — see
 			// `lib/persistStorage`. Zoom is stepped rather than dragged, so this one

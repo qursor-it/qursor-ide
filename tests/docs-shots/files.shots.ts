@@ -242,7 +242,7 @@ async function agentScreen(page: Page): Promise<void> {
 			const bytes = new TextEncoder().encode(t);
 			let bin = '';
 			for (const b of bytes) bin += String.fromCharCode(b);
-			window.__FACTORAI_EMIT__?.('terminal:data', { id, bytesB64: btoa(bin) });
+			window.__LOCUS_EMIT__?.('terminal:data', { id, bytesB64: btoa(bin) });
 		},
 		[PTY, text] as const,
 	);

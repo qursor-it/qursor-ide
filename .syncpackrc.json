@@ -3,7 +3,7 @@
 	"versionGroups": [
 		{
 			"label": "Use workspace protocol",
-			"dependencies": ["@factorai/**"],
+			"dependencies": ["@locus/**"],
 			"dependencyTypes": ["dev", "prod"],
 			"pinVersion": "workspace:*"
 		}

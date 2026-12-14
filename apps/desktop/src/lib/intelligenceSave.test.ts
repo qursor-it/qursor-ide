@@ -1,4 +1,4 @@
-import type { FileContents, ImprovementCandidate, PreparedChange } from '@factorai/types';
+import type { FileContents, ImprovementCandidate, PreparedChange } from '@locus/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emitFileSaved, onFileSaved } from './fileSaved';
 import {
@@ -19,7 +19,7 @@ function installFixture(fixture: object): {
 } {
 	const calls: Array<{ name: string; args?: Record<string, unknown> }> = [];
 	Object.defineProperty(globalThis, 'window', {
-		value: { __FACTORAI_TEST__: fixture, __FACTORAI_TEST_CALLS__: calls },
+		value: { __LOCUS_TEST__: fixture, __LOCUS_TEST_CALLS__: calls },
 		configurable: true,
 		writable: true,
 	});

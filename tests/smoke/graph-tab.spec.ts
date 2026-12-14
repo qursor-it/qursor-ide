@@ -97,7 +97,7 @@ test.describe('graph tab', () => {
 		await expect
 			.poll(() =>
 				page.evaluate(() =>
-					(window.__FACTORAI_TEST_CALLS__ ?? [])
+					(window.__LOCUS_TEST_CALLS__ ?? [])
 						.filter((c) => c.name === 'git_op')
 						.map((c) => (c.args as { op: { kind: string } }).op.kind),
 				),

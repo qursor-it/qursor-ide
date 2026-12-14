@@ -34,7 +34,7 @@
     "__typename": "CheckRun",
     "completedAt": "2026-10-12T12:10:52Z",
     "conclusion": "SUCCESS",
-    "detailsUrl": "https://github.com/Nightbr/factorai/actions/runs/38247254701/job/114804149906",
+    "detailsUrl": "https://github.com/example/locus/actions/runs/38247254701/job/114804149906",
     "name": "JS — format, lint, types, unit tests",
     "startedAt": "2026-10-12T12:09:30Z",
     "status": "COMPLETED",
@@ -44,7 +44,7 @@
     "__typename": "CheckRun",
     "completedAt": "2026-10-12T12:11:24Z",
     "conclusion": "SUCCESS",
-    "detailsUrl": "https://github.com/Nightbr/factorai/actions/runs/38247254701/job/114804150134",
+    "detailsUrl": "https://github.com/example/locus/actions/runs/38247254701/job/114804150134",
     "name": "Rust — format, clippy, cargo test",
     "startedAt": "2026-10-12T12:09:30Z",
     "status": "COMPLETED",
@@ -53,7 +53,7 @@
   ],
   "title": "feat: Shift+Enter adds a line break in the terminal instead of sending the prompt",
   "updatedAt": "2026-10-12T12:24:45Z",
-  "url": "https://github.com/Nightbr/factorai/pull/67"
+  "url": "https://github.com/example/locus/pull/67"
  },
  {
   "additions": 50,
@@ -85,7 +85,7 @@
     "__typename": "CheckRun",
     "completedAt": "2026-10-08T17:35:58Z",
     "conclusion": "SUCCESS",
-    "detailsUrl": "https://github.com/Nightbr/factorai/actions/runs/37817610407/job/113450138418",
+    "detailsUrl": "https://github.com/example/locus/actions/runs/37817610407/job/113450138418",
     "name": "JS — format, lint, types, unit tests",
     "startedAt": "2026-10-08T17:34:27Z",
     "status": "COMPLETED",
@@ -95,7 +95,7 @@
     "__typename": "CheckRun",
     "completedAt": "2026-10-08T17:36:04Z",
     "conclusion": "SUCCESS",
-    "detailsUrl": "https://github.com/Nightbr/factorai/actions/runs/37817610407/job/113450138860",
+    "detailsUrl": "https://github.com/example/locus/actions/runs/37817610407/job/113450138860",
     "name": "Rust — format, clippy, cargo test",
     "startedAt": "2026-10-08T17:34:27Z",
     "status": "COMPLETED",
@@ -104,7 +104,7 @@
   ],
   "title": "fix: the Linux AppImage renders on Mesa 25+, with @tauri-apps/cli 2.12.1 no longer bundling libwayland-client",
   "updatedAt": "2026-10-10T10:44:41Z",
-  "url": "https://github.com/Nightbr/factorai/pull/66"
+  "url": "https://github.com/example/locus/pull/66"
  },
  {
   "additions": 287,
@@ -136,7 +136,7 @@
     "__typename": "CheckRun",
     "completedAt": "2026-10-08T16:21:15Z",
     "conclusion": "SUCCESS",
-    "detailsUrl": "https://github.com/Nightbr/factorai/actions/runs/37807912659/job/113416939685",
+    "detailsUrl": "https://github.com/example/locus/actions/runs/37807912659/job/113416939685",
     "name": "JS — format, lint, types, unit tests",
     "startedAt": "2026-10-08T16:19:48Z",
     "status": "COMPLETED",
@@ -146,7 +146,7 @@
     "__typename": "CheckRun",
     "completedAt": "2026-10-08T16:21:48Z",
     "conclusion": "SUCCESS",
-    "detailsUrl": "https://github.com/Nightbr/factorai/actions/runs/37807912659/job/113416939801",
+    "detailsUrl": "https://github.com/example/locus/actions/runs/37807912659/job/113416939801",
     "name": "Rust — format, clippy, cargo test",
     "startedAt": "2026-10-08T16:19:48Z",
     "status": "COMPLETED",
@@ -155,6 +155,6 @@
   ],
   "title": "fix: project tiles never collide within a workspace, on a 30-swatch white-ink palette",
   "updatedAt": "2026-10-08T16:22:08Z",
-  "url": "https://github.com/Nightbr/factorai/pull/64"
+  "url": "https://github.com/example/locus/pull/64"
  }
 ]

@@ -19,9 +19,9 @@ hero and the guide show one invented world rather than two.
 
     scripts/qa/fixture-workspace.py build     # repos, history, transcripts
     eval "$(scripts/qa/fixture-workspace.py env)"
-    VITE_FACTORAI_SCREENSHOT=1 scripts/qa/launch.sh    # boot once: migrates
+    VITE_LOCUS_SCREENSHOT=1 scripts/qa/launch.sh    # boot once: migrates
     scripts/qa/fixture-workspace.py seed      # workspace rows, groups, routine
-    VITE_FACTORAI_SCREENSHOT=1 scripts/qa/launch.sh    # and now it has a world
+    VITE_LOCUS_SCREENSHOT=1 scripts/qa/launch.sh    # and now it has a world
 
 `build` is idempotent — it refuses a root that already holds repositories
 unless `--force`, which deletes it first. `seed` needs the database to exist,

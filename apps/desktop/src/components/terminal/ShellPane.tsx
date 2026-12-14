@@ -1,4 +1,4 @@
-import { IconButton } from '@factorai/ui';
+import { IconButton } from '@locus/ui';
 import { X } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { PanelResizer } from '@components/layout/PanelResizer';
