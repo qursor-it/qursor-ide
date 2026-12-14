@@ -204,6 +204,42 @@ test.describe('continue a session with another agent', () => {
 		await expect(page).not.toHaveURL(new RegExp(`/sessions/${EARLIER_ID}`));
 	});
 
+	test('@smoke a waiting hand-off to an earlier session still running replaces its old terminal', async ({
+		page,
+	}) => {
+		await installMockBridge(page, {
+			...withEarlier(fixture(), { resumed: true, delivered: false }),
+			liveTerminals: [
+				working(),
+				{ ...working(), id: 'live-2', sessionId: EARLIER_ID, agent: 'codex' as const },
+			],
+		});
+		await queueCodex(page);
+		await setStatus(page, 'waiting_input');
+
+		// The old PTY never reports its exit within the grace, so the start goes
+		// ahead without it (ADR-0153): the pooled terminal must not still own the
+		// session, or nothing spawns.
+		await expect
+			.poll(async () => (await calls(page, 'terminal_spawn')).length, { timeout: 10_000 })
+			.toBe(1);
+		const opts = (await calls(page, 'terminal_spawn'))[0]?.args?.opts as object;
+		expect(opts).toMatchObject({ sessionId: EARLIER_ID, initialPrompt: PROMPT });
+
+		// Its exit lands after the new start: it must not tear the new one down.
+		await page.evaluate(() =>
+			window.__FACTORAI_EMIT__?.('terminal:exit', {
+				id: 'live-2',
+				code: null,
+				killed: true,
+				suspended: true,
+			}),
+		);
+		await page.waitForTimeout(300);
+		expect(await calls(page, 'terminal_spawn')).toHaveLength(1);
+		await expect(page).not.toHaveURL(new RegExp(`/sessions/${EARLIER_ID}`));
+	});
+
 	test('@smoke a waiting hand-off from a worktree pins the checkout and spawns in it', async ({
 		page,
 	}) => {
@@ -247,6 +283,32 @@ test.describe('continue a session with another agent', () => {
 		// The kill ends the turn while the row is still there.
 		await setStatus(page, 'stopped');
 		await expect(sourceLink(page)).toHaveCount(0);
+		expect(await calls(page, 'session_handoff')).toHaveLength(0);
+	});
+
+	test('@smoke a delegate retired while a hand-off waits drops the wish', async ({ page }) => {
+		await installMockBridge(page, { ...fixture(), liveTerminals: [working()] });
+		await queueCodex(page);
+
+		const delegations = (retired: { sessionId: string; parentSessionId: string }[]) =>
+			page.evaluate(
+				({ retired, projectId }) => {
+					const fx = window.__FACTORAI_TEST__;
+					if (fx) fx.delegations = { active: [], retired };
+					window.__FACTORAI_EMIT__?.('delegations:changed', { projectId });
+				},
+				{ retired, projectId: FOO_ID },
+			);
+		// Retired: its row leaves the list, and only the store still knows the wish.
+		await delegations([{ sessionId: SESSION_ID, parentSessionId: 'parent-x' }]);
+		await expect(sourceLink(page)).toHaveCount(0);
+		// The row comes back; a wish that survived would fire on the turn's end.
+		await delegations([]);
+		await expect(sourceLink(page)).toBeVisible();
+		await expect(page.getByRole('img', { name: '→ Codex after this turn' })).toHaveCount(0);
+
+		await setStatus(page, 'waiting_input');
+		await page.waitForTimeout(300);
 		expect(await calls(page, 'session_handoff')).toHaveLength(0);
 	});
 
