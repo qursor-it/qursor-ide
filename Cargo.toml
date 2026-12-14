@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/desktop/src-tauri", "apps/mobile/src-tauri", "crates/qursor-core", "crates/locus-wire", "crates/locus-client"]
+members = ["apps/desktop/src-tauri", "apps/mobile/src-tauri", "crates/qursor-core", "crates/locus-wire", "crates/locus-client", "tools/migrate-to-locus"] # migrate-to-locus: delete with the folder (ADR-0156 §3)
 resolver = "2"
 
 # One version for both crates: `services::mcp_wire` reports the core's

@@ -1,0 +1,370 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use anyhow::{anyhow, Result};
+use migrate_to_locus::{run, Config, KeyStore, OsKeychain, Outcome, Processes};
+use rusqlite::Connection;
+use tempfile::TempDir;
+
+const FROM: &str = "it.qursor.ide";
+const TO: &str = "it.qursor.locus";
+
+#[derive(Default)]
+struct Keys {
+	map: Mutex<HashMap<String, Vec<u8>>>,
+	fail_set: bool,
+	/// Reads of the new entry come back changed, as a keychain that lost the write would.
+	corrupt_readback: bool,
+}
+
+impl Keys {
+	fn with_old(key: &[u8]) -> Keys {
+		let k = Keys::default();
+		k.map.lock().unwrap().insert(FROM.into(), key.to_vec());
+		k
+	}
+	fn has(&self, service: &str) -> bool {
+		self.map.lock().unwrap().contains_key(service)
+	}
+}
+
+impl KeyStore for Keys {
+	fn get(&self, service: &str) -> Result<Option<Vec<u8>>> {
+		let v = self.map.lock().unwrap().get(service).cloned();
+		Ok(match v {
+			Some(mut v) if self.corrupt_readback && service == TO => {
+				v.push(0);
+				Some(v)
+			}
+			v => v,
+		})
+	}
+	fn set(&self, service: &str, key: &[u8]) -> Result<()> {
+		if self.fail_set {
+			return Err(anyhow!("injected"));
+		}
+		self.map.lock().unwrap().insert(service.into(), key.to_vec());
+		Ok(())
+	}
+	fn delete(&self, service: &str) -> Result<()> {
+		self.map.lock().unwrap().remove(service);
+		Ok(())
+	}
+}
+
+struct Alive(Vec<String>);
+impl Processes for Alive {
+	fn running(&self) -> Result<Vec<String>> {
+		Ok(self.0.clone())
+	}
+}
+
+struct Env {
+	_dir: TempDir,
+	appdata: PathBuf,
+	local: PathBuf,
+}
+
+impl Env {
+	fn new() -> Env {
+		let dir = tempfile::tempdir().unwrap();
+		let appdata = dir.path().join("Roaming");
+		let local = dir.path().join("Local");
+		fs::create_dir_all(&appdata).unwrap();
+		fs::create_dir_all(&local).unwrap();
+		Env { _dir: dir, appdata, local }
+	}
+	fn src(&self) -> PathBuf {
+		self.appdata.join(FROM)
+	}
+	fn dst(&self) -> PathBuf {
+		self.appdata.join(TO)
+	}
+	fn cfg(&self, dry_run: bool) -> Config {
+		Config {
+			appdata: self.appdata.clone(),
+			localappdata: self.local.clone(),
+			from_id: FROM.into(),
+			to_id: TO.into(),
+			install_dir: None,
+			dry_run,
+			wait: Duration::ZERO,
+			log: self.local.join(TO).join("migrate-to-locus.log"),
+		}
+	}
+	fn run(&self, keys: &Keys) -> Result<Outcome> {
+		run(&self.cfg(false), keys, &Alive(vec![]))
+	}
+	/// A source folder: a database, a vault file, the core's runtime files and a
+	/// WebView2 profile with one cache and one login.
+	fn seed(&self) -> Connection {
+		let data = self.src();
+		fs::create_dir_all(data.join("core")).unwrap();
+		fs::create_dir_all(data.join("servers").join("srv1")).unwrap();
+		fs::write(data.join("vault.json"), "vault").unwrap();
+		fs::write(data.join("core/core.json"), "secret").unwrap();
+		fs::write(data.join("core/core.lock"), "lock").unwrap();
+		fs::write(data.join("core/core.log"), "log").unwrap();
+		let web = self.local.join(FROM).join("EBWebView");
+		for (dir, file) in [
+			("Default/Cache", "c"),
+			("Default/Code Cache", "c"),
+			("Default/GPUCache", "c"),
+			("GrShaderCache", "c"),
+			("ShaderCache", "c"),
+			("Crashpad", "c"),
+			("Default/Local Storage", "login"),
+		] {
+			fs::create_dir_all(web.join(dir)).unwrap();
+			fs::write(web.join(dir).join(file), file).unwrap();
+		}
+		let conn = Connection::open(data.join("factorai.db")).unwrap();
+		conn.execute_batch(
+			"PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+			 CREATE TABLE _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+			 INSERT INTO _meta VALUES ('migration:0001_init', '1');
+			 CREATE TABLE projects (id INTEGER PRIMARY KEY, real_path TEXT NOT NULL UNIQUE);
+			 CREATE TABLE sessions (id INTEGER PRIMARY KEY, cwd TEXT, last_cwd TEXT);
+			 CREATE TABLE messages (id INTEGER PRIMARY KEY, body TEXT);",
+		)
+		.unwrap();
+		conn
+	}
+	/// Every file under `dir` with its bytes, for before/after comparison.
+	fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+		fn walk(dir: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
+			for e in fs::read_dir(dir).unwrap() {
+				let p = e.unwrap().path();
+				if p.is_dir() {
+					walk(&p, out);
+				} else {
+					out.push((p.clone(), fs::read(&p).unwrap()));
+				}
+			}
+		}
+		let mut out = Vec::new();
+		walk(dir, &mut out);
+		out.sort();
+		out
+	}
+	fn leftovers(&self) -> Vec<String> {
+		[&self.appdata, &self.local]
+			.iter()
+			.flat_map(|d| fs::read_dir(d).unwrap())
+			.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+			.filter(|n| n.contains(".migrating") || n.contains(".bak-"))
+			.collect()
+	}
+}
+
+fn count(db: &Path, sql: &str) -> i64 {
+	Connection::open(db).unwrap().query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn migrates_everything_including_rows_only_in_the_wal() {
+	let env = Env::new();
+	let writer = env.seed(); // stays open: its rows live only in factorai.db-wal
+	let servers = env.src().join("servers").join("srv1");
+	let user_path = r"C:\work\it.qursor.ide\servers\mine";
+	writer
+		.execute_batch(&format!(
+			"INSERT INTO projects(real_path) VALUES ('{}'), ('{}'), ('{}');
+			 INSERT INTO sessions(cwd, last_cwd) VALUES ('{}', '{}');
+			 INSERT INTO messages(body) VALUES ('hello it.qursor.ide');",
+			servers.display(),
+			user_path,
+			env.src().join("servers").display(),
+			servers.display(),
+			user_path,
+		))
+		.unwrap();
+	assert!(env.src().join("factorai.db-wal").metadata().unwrap().len() > 0);
+	let keys = Keys::with_old(b"vault-key");
+
+	assert_eq!(env.run(&keys).unwrap(), Outcome::Migrated);
+
+	let db = env.dst().join("locus.db");
+	assert_eq!(count(&db, "SELECT COUNT(*) FROM projects"), 3);
+	assert_eq!(count(&db, "SELECT COUNT(*) FROM messages WHERE body = 'hello it.qursor.ide'"), 1);
+	let new_servers = env.dst().join("servers");
+	let conn = Connection::open(&db).unwrap();
+	let paths: Vec<String> = conn
+		.prepare("SELECT real_path FROM projects ORDER BY id")
+		.unwrap()
+		.query_map([], |r| r.get(0))
+		.unwrap()
+		.map(|r| r.unwrap())
+		.collect();
+	assert_eq!(paths[0], new_servers.join("srv1").to_string_lossy());
+	assert_eq!(paths[1], user_path);
+	assert_eq!(paths[2], new_servers.to_string_lossy());
+	let (cwd, last): (String, String) = conn
+		.query_row("SELECT cwd, last_cwd FROM sessions", [], |r| Ok((r.get(0)?, r.get(1)?)))
+		.unwrap();
+	assert_eq!(cwd, new_servers.join("srv1").to_string_lossy());
+	assert_eq!(last, user_path);
+
+	assert!(!env.dst().join("factorai.db").exists());
+	assert!(!env.dst().join("core/core.json").exists());
+	assert!(!env.dst().join("core/core.lock").exists());
+	assert_eq!(fs::read_to_string(env.dst().join("vault.json")).unwrap(), "vault");
+	assert!(env.dst().join("core/core.log").exists());
+	assert!(env.dst().join("migrated-from-qursor.json").exists());
+	assert!(env.src().join("MIGRATED-TO-LOCUS.json").exists());
+	// The source database still holds the old paths: only the copy is rewritten.
+	drop(writer);
+	assert_eq!(
+		count(
+			&env.src().join("factorai.db"),
+			"SELECT COUNT(*) FROM projects WHERE real_path LIKE '%srv1'"
+		),
+		1
+	);
+
+	let web = env.local.join(TO).join("EBWebView");
+	assert!(web.join("Default/Local Storage/login").exists());
+	for cache in [
+		"Default/Cache",
+		"Default/Code Cache",
+		"Default/GPUCache",
+		"GrShaderCache",
+		"ShaderCache",
+		"Crashpad",
+	] {
+		assert!(!web.join(cache).exists(), "{cache} was copied");
+	}
+	assert_eq!(keys.get(TO).unwrap().unwrap(), b"vault-key");
+	assert!(keys.has(FROM));
+	assert!(env.leftovers().is_empty());
+	assert!(fs::read_to_string(env.local.join(TO).join("migrate-to-locus.log"))
+		.unwrap()
+		.contains("migrated"));
+
+	assert_eq!(env.run(&keys).unwrap(), Outcome::AlreadyDone);
+}
+
+#[test]
+fn nothing_to_migrate() {
+	let env = Env::new();
+	assert_eq!(env.run(&Keys::default()).unwrap(), Outcome::NothingToMigrate);
+	assert!(!env.dst().exists());
+}
+
+#[test]
+fn a_target_with_data_is_left_byte_identical() {
+	let env = Env::new();
+	drop(env.seed());
+	fs::create_dir_all(env.dst()).unwrap();
+	let target = Connection::open(env.dst().join("locus.db")).unwrap();
+	target
+		.execute_batch("CREATE TABLE projects (id INTEGER, real_path TEXT); INSERT INTO projects VALUES (1, 'x');")
+		.unwrap();
+	drop(target);
+	let before = Env::snapshot(&env.dst());
+	let keys = Keys::with_old(b"k");
+
+	assert_eq!(env.run(&keys).unwrap(), Outcome::TargetHasData);
+
+	assert_eq!(Env::snapshot(&env.dst()), before);
+	assert!(!keys.has(TO));
+	assert!(!env.src().join("MIGRATED-TO-LOCUS.json").exists());
+}
+
+#[test]
+fn an_empty_target_is_set_aside_and_restored_on_failure() {
+	let env = Env::new();
+	drop(env.seed());
+	fs::create_dir_all(env.dst()).unwrap();
+	let target = Connection::open(env.dst().join("locus.db")).unwrap();
+	target
+		.execute_batch("CREATE TABLE projects (id INTEGER); CREATE TABLE sessions (id INTEGER);")
+		.unwrap();
+	drop(target);
+	fs::write(env.dst().join("note"), "mine").unwrap();
+	let before = Env::snapshot(&env.dst());
+
+	let failing = Keys { fail_set: true, ..Keys::with_old(b"k") };
+	assert!(env.run(&failing).is_err());
+	assert_eq!(Env::snapshot(&env.dst()), before);
+	assert!(env.leftovers().is_empty());
+
+	assert_eq!(env.run(&Keys::with_old(b"k")).unwrap(), Outcome::Migrated);
+	assert!(env.dst().join("migrated-from-qursor.json").exists());
+	let aside: Vec<_> = env.leftovers();
+	assert_eq!(aside.len(), 1);
+	assert!(aside[0].starts_with("it.qursor.locus.bak-"));
+}
+
+#[test]
+fn failures_leave_nothing_behind() {
+	for keys in [
+		Keys { fail_set: true, ..Keys::with_old(b"k") },
+		Keys { corrupt_readback: true, ..Keys::with_old(b"k") },
+	] {
+		let env = Env::new();
+		drop(env.seed());
+		let before = Env::snapshot(&env.src());
+		let web_before = Env::snapshot(&env.local.join(FROM));
+
+		assert!(env.run(&keys).is_err());
+
+		assert!(!env.dst().exists());
+		assert!(!env.local.join(TO).join("EBWebView").exists());
+		assert!(env.leftovers().is_empty());
+		assert!(!keys.has(TO), "a credential was left behind");
+		assert_eq!(Env::snapshot(&env.src()), before);
+		assert_eq!(Env::snapshot(&env.local.join(FROM)), web_before);
+	}
+}
+
+#[test]
+fn an_existing_credential_is_kept_and_not_deleted_on_failure() {
+	let env = Env::new();
+	drop(env.seed());
+	let keys = Keys::with_old(b"old");
+	keys.map.lock().unwrap().insert(TO.into(), b"new".to_vec());
+	assert_eq!(env.run(&keys).unwrap(), Outcome::Migrated);
+	assert_eq!(keys.get(TO).unwrap().unwrap(), b"new");
+}
+
+#[test]
+fn the_earlier_app_still_running_is_exit_30() {
+	let env = Env::new();
+	drop(env.seed());
+	let alive = Alive(vec!["qursor-core.exe (pid 1)".into()]);
+	assert_eq!(run(&env.cfg(false), &Keys::default(), &alive).unwrap(), Outcome::StillRunning);
+	assert!(!env.dst().exists());
+	assert!(env.leftovers().is_empty());
+}
+
+#[test]
+fn dry_run_changes_nothing() {
+	let env = Env::new();
+	drop(env.seed());
+	let before = (Env::snapshot(&env.appdata), Env::snapshot(&env.local));
+	let keys = Keys::with_old(b"k");
+
+	assert_eq!(run(&env.cfg(true), &keys, &Alive(vec![])).unwrap(), Outcome::Migrated);
+
+	assert_eq!((Env::snapshot(&env.appdata), Env::snapshot(&env.local)), before);
+	assert!(!keys.has(TO));
+	assert!(!env.local.join(TO).exists());
+}
+
+/// Touches the real Credential Manager under a throwaway service name.
+#[test]
+#[ignore = "writes to the machine's keychain"]
+fn the_real_keychain_round_trips() {
+	let service = "it.qursor.locus-migrate-test";
+	let keys = OsKeychain;
+	keys.delete(service).unwrap();
+	assert_eq!(keys.get(service).unwrap(), None);
+	keys.set(service, b"secret").unwrap();
+	assert_eq!(keys.get(service).unwrap().unwrap(), b"secret");
+	keys.delete(service).unwrap();
+	assert_eq!(keys.get(service).unwrap(), None);
+}
