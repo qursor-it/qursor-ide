@@ -10,7 +10,7 @@ const PORT = process.env.PLAYWRIGHT_PORT ?? '1440';
  *
  * Its own port, so it never reuses a `pnpm dev` or `pnpm e2e` server, and
  * device scale 2 so the app's 12px type survives being displayed at half size
- * (see `apps/docs/src/components/Shot`).
+ *.
  */
 export default defineConfig({
 	testDir: './tests/docs-shots',

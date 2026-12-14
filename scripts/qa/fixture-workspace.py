@@ -14,8 +14,7 @@ two environment variables that move its whole world:
 
 Nothing here touches the real store or the real database.
 
-The names are the ones the site's own mock uses (apps/docs/src/mock), so the
-hero and the guide show one invented world rather than two.
+The README images are taken in this one invented world.
 
     scripts/qa/fixture-workspace.py build     # repos, history, transcripts
     eval "$(scripts/qa/fixture-workspace.py env)"
@@ -84,8 +83,7 @@ def encode_project_path(path: Path) -> str:
 
 # ── The invented world ──────────────────────────────────────────────────────
 #
-# Four repositories in two groups, the same names and groups the site's mock
-# draws. Each carries enough history for the Graph tab to be worth a picture,
+# Four repositories in two groups, one invented world for every picture. Each carries enough history for the Graph tab to be worth a picture,
 # and one carries a dirty working tree for Changes.
 
 BILLING_FILES = {

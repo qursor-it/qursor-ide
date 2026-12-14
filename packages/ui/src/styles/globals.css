@@ -206,7 +206,7 @@
 	--popover: oklch(29.5% 0.017 262);
 	--popover-foreground: oklch(94% 0.006 260);
 
-	/* Qursor blue #7193c8 (oklch(65.9% 0.088 259)), taken from the Qursor
+	/* Locus blue #7193c8 (oklch(65.9% 0.088 259)), taken from the company
 	   website. 6.3:1 against --background; --primary-foreground is near-black
 	   and holds the same ratio on it. The light theme needs a darker step of the
 	   same hue, since #7193c8 on white is only 3:1. */

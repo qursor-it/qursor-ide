@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WINDOWS_CONFIG = resolve(ROOT, 'apps/desktop/src-tauri/tauri.windows.conf.json');
 const FORK_FEED = 'https://github.com/qursor-it/locus/releases/latest/download/latest.json';
-const PUBKEY_PLACEHOLDER = 'REPLACE_WITH_QURSOR_UPDATER_PUBKEY';
+const PUBKEY_PLACEHOLDER = 'REPLACE_WITH_LOCUS_UPDATER_PUBKEY';
 const APP_CONFIG = resolve(ROOT, 'apps/desktop/src-tauri/tauri.conf.json');
 
 /** Validate the Windows bundle defaults from ADR-0074 and product identity from ADR-0156. */

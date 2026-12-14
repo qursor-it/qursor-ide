@@ -68,7 +68,7 @@ function shape(rows: SidebarRow[]): string[] {
 describe('viewRows', () => {
 	const tree = () => [
 		groupRow('Pro', ['pearl', 'limova']),
-		projectRow('factorai'),
+		projectRow('atlas'),
 		groupRow('Perso', []),
 		projectRow('scratch'),
 	];
@@ -84,7 +84,7 @@ describe('viewRows', () => {
 	it('dissolves the groups under name, flattening every project', () => {
 		// The projects inside Pro appear in the flat list — including when the
 		// group is collapsed, which is the stated cost of this mode (F1).
-		expect(shape(viewRows(tree(), 'name'))).toEqual(['factorai', 'limova', 'pearl', 'scratch']);
+		expect(shape(viewRows(tree(), 'name'))).toEqual(['atlas', 'limova', 'pearl', 'scratch']);
 	});
 
 	it('dissolves the groups under recent too, newest first', () => {
@@ -106,7 +106,7 @@ describe('viewRows', () => {
 
 		const idOf = (list: SidebarRow[], name: string) =>
 			list.find((r) => r.kind === 'project' && r.project.displayName === name)?.rowId;
-		expect(idOf(byName, 'factorai')).toBe(idOf(manual, 'factorai'));
+		expect(idOf(byName, 'atlas')).toBe(idOf(manual, 'atlas'));
 		// And a project that was inside a group keeps the row id it has in the tree.
 		expect(idOf(byName, 'pearl')).toBe('r-pearl');
 	});
@@ -145,12 +145,12 @@ describe('sortProjects', () => {
 });
 
 describe('visibleRowIds', () => {
-	const tree = () => [groupRow('Pro', ['pearl', 'limova']), projectRow('factorai')];
+	const tree = () => [groupRow('Pro', ['pearl', 'limova']), projectRow('atlas')];
 
 	it('hides a collapsed group’s children, which are not drop targets', () => {
 		// You cannot drop onto something you cannot see; the dwell springs the group
 		// open first (F1).
-		expect(visibleRowIds(tree(), new Set())).toEqual(['g-Pro', 'r-factorai']);
+		expect(visibleRowIds(tree(), new Set())).toEqual(['g-Pro', 'r-atlas']);
 	});
 
 	it('lists an expanded group’s children in order, after its own row', () => {
@@ -158,7 +158,7 @@ describe('visibleRowIds', () => {
 			'g-Pro',
 			'r-pearl',
 			'r-limova',
-			'r-factorai',
+			'r-atlas',
 		]);
 	});
 });

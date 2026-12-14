@@ -82,7 +82,6 @@
 		"**/build/**",
 		"**/coverage/**",
 		"**/src-tauri/target/**",
-		"**/.docusaurus/**",
 		"**/*.gen.ts"
 	]
 }
