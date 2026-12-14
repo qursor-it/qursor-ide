@@ -37,7 +37,7 @@ Later, own decision: Interrupt (Esc / Ctrl-C) behind a confirmation.
 
 A small Vite + React app (`apps/phone`), built to static files and embedded in
 `qursor-core`. Reuses `packages/types`, `lib/core/frames.ts`, the core client
-(its only Tauri call is `attention_show`), `@xterm/xterm`, `@factorai/ui`.
+(its only Tauri call is `attention_show`), `@xterm/xterm`, `@locus/ui`.
 
 The deciding reason is push. A store app needs APNs/FCM keys, so someone runs a
 push gateway (Orca's `cloud/apps/push`); Qursor runs no service. Web Push lets

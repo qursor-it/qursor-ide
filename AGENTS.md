@@ -33,7 +33,7 @@ pnpm dev                  # tauri dev — the full app
 
 Inside `apps/desktop`: `pnpm vite:dev` runs the renderer alone with a mocked
 Tauri bridge; `pnpm tauri build` produces `.app` / `.dmg` / `.AppImage`.
-The site is `mise run docs` (or `pnpm --filter @factorai/docs start`), on port
+The site is `mise run docs` (or `pnpm --filter @locus/docs start`), on port
 3210; it is deliberately not part of `pnpm dev`.
 
 ## Before you start
@@ -60,7 +60,7 @@ The site is `mise run docs` (or `pnpm --filter @factorai/docs start`), on port
   `thiserror` `AppError` at the command boundary.
 - Cross-boundary types live in `packages/types`, hand-mirrored between Rust
   (`#[serde(rename_all = "camelCase")]`) and TypeScript. No code generation.
-- Use the primitives in `@factorai/ui` (`Input`, `Button`, `Select`); icon-only
+- Use the primitives in `@locus/ui` (`Input`, `Button`, `Select`); icon-only
   controls use `IconButton`. No raw `<input>` / `<button>` / `<select>` in app
   code.
 - **No HTML5 drag-and-drop** — it cannot work in this shell. Use dnd-kit

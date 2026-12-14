@@ -10,7 +10,7 @@ mode — no Tauri). The renderer detects browser-only via `isTauri()` in
 `lib/tauri.ts` and falls back to `mockInvoke()`.
 
 Tests inject data by calling `installMockBridge(page, fixture)` before
-`page.goto(...)`. The mock layer reads `window.__FACTORAI_TEST__`. Convention:
+`page.goto(...)`. The mock layer reads `window.__LOCUS_TEST__`. Convention:
 one fixture factory per "shape" of state (`fixtureOneProjectOneSession()` etc.
 in `tests/smoke/fixtures.ts`).
 

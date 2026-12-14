@@ -51,8 +51,8 @@ and pretending they already agree would hide the decision.
 | Product name   | `factorai`                     |
 | App identifier | `it.qursor.ide` (`it.qursor.ide-dev` in a dev build — ADR-0024, ADR-0088) |
 | Window title   | `factorai` (`factorai DEV` in a debug build) |
-| pnpm scope     | `@factorai/*`                  |
-| Rust crate     | `factorai` (lib `factorai_lib`)|
+| pnpm scope     | `@locus/*`                  |
+| Rust crate     | `qursor-ide` (lib `locus_lib`)|
 
 **The version fields in the repo hold the next stable** (ADR-0064, 2026-09-23;
 until then they sat at a `0.1.0` placeholder). `apps/desktop/package.json`,

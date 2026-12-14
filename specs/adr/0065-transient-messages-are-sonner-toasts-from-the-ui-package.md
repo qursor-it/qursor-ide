@@ -1,4 +1,4 @@
-# 65. Transient messages are sonner toasts, from `@factorai/ui`
+# 65. Transient messages are sonner toasts, from `@locus/ui`
 
 Date: 2026-09-25
 
@@ -7,7 +7,7 @@ Status: Accepted. Roadmap item 7, first checkbox.
 ## Context
 
 `05-features.md` § "Error UX" has assumed a toast since the MVP spec, and
-`@factorai/ui` never had one. What stood in for it was `lib/errorNotice`, a
+`@locus/ui` never had one. What stood in for it was `lib/errorNotice`, a
 raw-DOM card that exists to report a window-level error when React may be
 broken, and which calls itself a stopgap. Everything else that failed
 transiently either wrote an inline message beside the control that caused it
@@ -29,11 +29,11 @@ Two things a toast here has to do that decided the choice:
 
 ## Decision
 
-**`Toaster` and `toast` are added to `@factorai/ui`, built on sonner**
+**`Toaster` and `toast` are added to `@locus/ui`, built on sonner**
 (`sonner@2.0.8`, no dependencies of its own). `Toaster` is sonner's, unstyled
 and given the palette's tokens through `classNames`, fixed to the dark theme
 and the bottom-right corner. `AppShell` mounts the one instance. App code
-imports both from `@factorai/ui`, never from `sonner`.
+imports both from `@locus/ui`, never from `sonner`.
 
 Sonner rather than `@radix-ui/react-toast`, although every other primitive in
 the package is Radix: Radix's toast is a component tree that needs a store of

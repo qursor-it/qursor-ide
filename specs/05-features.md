@@ -285,7 +285,7 @@ everyone's sidebar once, for no benefit, since a project has exactly one row.
 The scrolling list reserves a right-hand gutter so those hover buttons never
 sit under the scrollbar.
 
-**The row's context menu** (`ContextMenu` in `@factorai/ui`, the same primitive
+**The row's context menu** (`ContextMenu` in `@locus/ui`, the same primitive
 the file tree's menu reuses — F12) carries **Move up** / **Move down** under
 `Manual`, **Reveal in file manager**, a separator, and **Remove Project**. An
 earlier draft of this section rejected a right-click menu outright, on the
@@ -401,7 +401,7 @@ import the dialog says *Claude has no project history on this machine yet.* /
   folder, and firing a dozen scans at one SQLite connection is how the first run
   that matters feels broken.
 
-`@factorai/ui` gained a `Checkbox` for this (`@radix-ui/react-checkbox`). It is
+`@locus/ui` gained a `Checkbox` for this (`@radix-ui/react-checkbox`). It is
 paired with `Label htmlFor` rather than nested inside a `<label>`: a Radix
 checkbox renders a `<button>`, which is not a labelable element, so the wrapping
 form would associate nothing and swallow the click.
@@ -981,7 +981,7 @@ three separate faults that happened to stack in the same 30px.
 - **Colour.** The app declared no `color-scheme`, so WebKit painted every
   platform-drawn widget for a white page: scrollbars above all, but also the
   caret, `::selection` and native control internals. Now `dark` on `:root` and
-  `light` on `[data-theme="light"]` in `@factorai/ui`, which fixes the same bar
+  `light` on `[data-theme="light"]` in `@locus/ui`, which fixes the same bar
   in the sidebar, file tree, Changes list and viewer.
 - **Presence.** `xterm.css` ships `.xterm-viewport { overflow-y: scroll }`, so
   unlike every other scrolling surface in the app the bar was permanent rather
@@ -1122,7 +1122,7 @@ Two consequences worth keeping:
 - **`window.confirm` and `window.prompt` are unusable in this app**, from our
   code or anyone's. oxlint's `no-restricted-globals` denies both, so ours cannot
   come back; a dependency's cannot be stopped that way, only survived — which is
-  what F17's classification now does. Use a `Dialog` from `@factorai/ui`
+  what F17's classification now does. Use a `Dialog` from `@locus/ui`
   (`components/dialog/CloseSessionConfirm` is the pattern).
 - **Claude Code emits OSC 8**, which was an open question in roadmap item 15.
   Confirmed from the CLI binary itself (v2.1.233) rather than deduced from the
@@ -2236,7 +2236,7 @@ it. That is what makes this worth a surface rather than three one-off toggles.
 | What | Where | Why |
 | --- | --- | --- |
 | Layout state — widths, open/closed, which tab, expanded paths | `panelStore` / `sidebarStore` / `zoomStore`, localStorage | Nobody sets a panel width in a settings page; they drag it |
-| User preferences the renderer alone reads | **`prefsStore`** (`factorai.prefs`), localStorage | Synchronous, so no hydration flash |
+| User preferences the renderer alone reads | **`prefsStore`** (`locus.prefs`), localStorage | Synchronous, so no hydration flash |
 | Anything **Rust** must read | the SQLite `settings` table | Rust already has the pool, and it is ACID |
 
 See [ADR-0013](adr/0013-preferences-storage-split.md), which also records
@@ -2250,7 +2250,7 @@ width in a preferences file buys nothing and costs a migration.
 
 **One thing does move:** `diffInline`, which is a genuine preference that ended
 up in a layout store. It migrates with a **one-time read-across** — `prefsStore`
-adopts the value out of `factorai.panel` on first hydration, then `panelStore`
+adopts the value out of `locus.panel` on first hydration, then `panelStore`
 bumps to v2 and drops the key. A boolean is small, but silently resetting a choice
 someone made is not the kind of small that is fine.
 
@@ -3050,7 +3050,7 @@ per project with at least one open tab, like Chrome's tab groups.
   folds the group down to the chip and a count of its tabs (`zulu · 3`). If the
   active tab is in a folded group, that one tab stays drawn after the chip, so the
   strip never hides where you are. Which groups are folded is **persisted**
-  (`factorai.tabLayout`). Next / previous tab step through what is drawn, so a
+  (`locus.tabLayout`). Next / previous tab step through what is drawn, so a
   folded group's hidden tabs are skipped. The chip is `role="button"` with
   `aria-expanded` and `aria-label` "<name> tabs"; it sits in the `tablist` but is
   not a tab, and each group is a `role="group"` named for the project.
@@ -3182,7 +3182,7 @@ the human's behalf what `00-overview.md` § "The operating model" says the human
 decides. **The first thing that starts a process is your click.**
 
 **What is persisted, and where.** `terminalStore` gains `tabs`, an ordered
-`{ sessionId, projectId }` list, on localStorage under `factorai.terminals`.
+`{ sessionId, projectId }` list, on localStorage under `locus.terminals`.
 `bySession` — the map every other surface reads to answer "is this running" — is
 **not** persisted and does not change meaning. That split is the whole reason
 this was cheap: nine call sites read `bySession`, every one of them means
@@ -3397,7 +3397,7 @@ reported as "opening a video file is completely freezing the app"; it was a
   which is one shape for the renderer rather than two.
 
 `lib/errorNotice` is explicitly a **stopgap**, and item 7 should delete it: once
-`@factorai/ui` has a toast and `AppError` has a routing story, a mounted app
+`@locus/ui` has a toast and `AppError` has a routing story, a mounted app
 should surface these through that. It exists because the alternative today is
 `console.error` alone, and an invisible unhandled rejection is precisely how
 this survived three releases.
@@ -3971,7 +3971,7 @@ bindings register at whoever owns the focus (ADR-0046).
 - Tauri commands return tagged `AppError`. The bridge wrapper rethrows
   with the tag; UI shows a toast for transient errors and an inline
   message for view-specific failures.
-- **`Toaster` and `toast` live in `@factorai/ui`** (ADR-0065): sonner,
+- **`Toaster` and `toast` live in `@locus/ui`** (ADR-0065): sonner,
   unstyled and dressed in the palette's tokens, bottom-right, one `Toaster`
   mounted by `AppShell`. `toast.error(title, { description })` is the call,
   from a component or from plain code. Its first customer is F14's update
@@ -4004,7 +4004,7 @@ When the user closes the window:
    whose status is `working`).
 2. **`working_count() > 0`** — prevent the close and emit
    `app:quit-requested { liveCount, workingCount }`. The frontend opens a
-   `Dialog` from `@factorai/ui`:
+   `Dialog` from `@locus/ui`:
    > Quit factorai? An agent is working in 1 of 4 live sessions. Quitting
    > terminates all 4 — work in progress is lost. This cannot be undone.
    >   [Cancel]   [Quit & kill sessions]
@@ -5199,7 +5199,7 @@ The rule this feature has to satisfy: **an agent is never running invisibly.**
 The project route grows a two-tab strip, selected through a **route search
 param** (`?tab=routines`) so the context menu — and later the MCP tool — can land
 you on it. Same `TabButton` shape as the file panel's strip (Q18), or the
-`tabs.tsx` primitive in `@factorai/ui`.
+`tabs.tsx` primitive in `@locus/ui`.
 
 **`New routine` sits in the page header, where `New session` is** — one action
 in one place, switching with the tab rather than moving to the list below it
@@ -5642,7 +5642,7 @@ label.
 - **No transcript probe.** `resume_cwd` answers "where did Claude write this
   session's transcript", which is a question a shell has no id to ask.
 
-**Store.** `factorai.shells` goes to **version 3**, keyed by project id:
+**Store.** `locus.shells` goes to **version 3**, keyed by project id:
 `byProject`, `activeByProject`. The v2→v3 migration **re-keys rather than
 drops** — every chip already carried a `projectId`, so a session's chips move to
 their project with their panes, their cwds and their order intact. F24 made a
@@ -5841,7 +5841,7 @@ a shell's title never moves a status keeps that half.
 `panes`, `focus` — and a pane is `key` (`shell:<uuid>`), `cwd`, `terminalId`,
 `dead`. It carried a `sessionId` too when F24 shipped; ADR-0032 removed it.
 The xterm pool is keyed by pane keys; chip keys have their own prefix so the two
-can never be confused. `factorai.shells` went to **version 2** here, with a
+can never be confused. `locus.shells` went to **version 2** here, with a
 migration turning a v1 tab into a one-pane chip that keeps the v1 key, and to
 **version 3** with the project rescope — see F23 § "Store". Widths live in a
 non-persisted map keyed by chip.
@@ -6318,8 +6318,8 @@ back: the file reopens on the next launch, in the same tab, with your edit gone.
   `0020`), not localStorage. ADR-0013 sends renderer-only state to localStorage,
   and this bends that rule on purpose: a draft is content, not a preference, it
   is sized like a file rather than like a width, and the ~5MB origin quota is
-  shared with `factorai.panel`, `factorai.sidebar`, `factorai.zoom` and
-  `factorai.prefs`. An over-quota write throws, and losing the write silently is
+  shared with `locus.panel`, `locus.sidebar`, `locus.zoom` and
+  `locus.prefs`. An over-quota write throws, and losing the write silently is
   losing exactly the work this feature exists to keep. ADR-0040.
 - **Visible in four places**: its tab, the footer of the pane showing it, a
   dirty dot on the file's row in the tree (F12 — the row already draws a status
@@ -7640,7 +7640,7 @@ after the session tabs, and shows it as a page in the **main area**
 labelled `#N title` with a pull request glyph; clicking it returns to the page,
 the × or a middle-click closes it **without asking** (nothing is running behind it)
 and, if it is the page you are on, lands on the project. Tabs persist across
-reloads (`factorai.prTabs`, subject to the restore-tabs setting), are removed with
+reloads (`locus.prTabs`, subject to the restore-tabs setting), are removed with
 their project, and are part of next/previous tab and close-tab. The page has no back
 arrow. The header has the title, `#N`, the state (Draft for an open draft), `base ← head`,
 a chip with the fork's owner when the head is cross-repository (`deleted fork` when
@@ -7751,7 +7751,7 @@ GitHub.
   (`Esc`). Keys typed in it never reach the editor. Existing comments of this
   file (`gh_pr_comments`, not outdated, replies grouped under their root) and
   drafts (marked "Pending", removable) draw in the same zone as plain text.
-- **Drafts** live in `reviewDraftStore` (`factorai.reviewDrafts`, localStorage,
+- **Drafts** live in `reviewDraftStore` (`locus.reviewDrafts`, localStorage,
   deferred) per pull request, with the head commit they were written against. They
   survive a reload; nothing reaches GitHub until the confirmed submit.
 - **The Review tab** (`pr-review-tab`, badge = draft count) lists the drafts (click
@@ -8462,7 +8462,7 @@ taskbar — it logs one warning and becomes a **notification-area icon** with th
 most critical percentage in its band colour and
 `Claude 5h 62% · resets in 2h 14m · wk 31% · resets in 3d 4h` (a window without
 a reset drops its `· resets in …`) / `Codex 5h 18% · wk 16%` in the tooltip.
-`FACTORAI_TASKBAR_WIDGET_FORCE_TRAY=1` forces the icon.
+`LOCUS_TASKBAR_WIDGET_FORCE_TRAY=1` forces the icon.
 
 ### Settings (Settings → Usage)
 
@@ -9606,7 +9606,7 @@ input lease; End session or Kill shell with `lifecycle`, offered while the phone
 which calls `device.revokeSelf`). Android's back gesture goes back one screen. A `locus://pair` link the system opens
 (a camera app reading the code, a tapped link) opens Pair with it filled in; the
 human still taps Pair.
-It talks to the host through `@factorai/core-client` over a phone transport
+It talks to the host through `@locus/core-client` over a phone transport
 (no `hello`; `ready` ends the handshake): Rust (`crates/locus-client`) holds the
 Noise session and passes each message to the WebView with its type byte. Rust
 keeps the paired hosts in `hosts.json`; the keys are in the Android Keystore
@@ -9618,7 +9618,7 @@ gives the code up (its socket closes, so the desk's request ends). A damaged
 `hosts.json` or key file is set aside and the app opens with no host. In a browser, and only there, it runs
 on a mock bridge read from `window.__LOCUS_MOCK__`, which the `mobile`
 Playwright project sets at 412x915. The debug APK
-is `pnpm --filter @factorai/mobile tauri android build --apk --debug`; it is not
+is `pnpm --filter @locus/mobile tauri android build --apk --debug`; it is not
 part of the gate, which needs no Android SDK.
 
 **Methods (M1, host core).** Desk: `phone.status`, `phone.listen {bind, port}`,

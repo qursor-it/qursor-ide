@@ -765,7 +765,7 @@ three ways and sends renderer-only state to localStorage — which by its own ru
 is where a draft would go, since Rust never reads one. ADR-0040 makes the
 exception and states the reasoning: a draft is *content*, sized like a file
 rather than like a panel width, and the ~5MB origin quota is already shared with
-`factorai.panel`, `factorai.sidebar`, `factorai.zoom` and `factorai.prefs`. An
+`locus.panel`, `locus.sidebar`, `locus.zoom` and `locus.prefs`. An
 over-quota write throws, and the thing lost would be the unsaved work the table
 exists to keep.
 

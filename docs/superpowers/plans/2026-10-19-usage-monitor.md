@@ -137,7 +137,7 @@ Poller: run at the first tick and then when ≥ 300 s since the last app-server 
 
 **Files:**
 - Create: `apps/desktop/src-tauri/src/services/usage/statusline.rs`
-- Modify: `apps/desktop/src-tauri/src/main.rs` (dispatch before `factorai_lib::run()`), `apps/desktop/src-tauri/src/lib.rs` (pub entry + `TerminalManager` builder call), `apps/desktop/src-tauri/src/services/terminal.rs` (`argv_for` ~L1520-1570, new builder `with_usage_sink_dir`), `apps/desktop/src-tauri/src/services/usage/poller.rs`
+- Modify: `apps/desktop/src-tauri/src/main.rs` (dispatch before `locus_lib::run()`), `apps/desktop/src-tauri/src/lib.rs` (pub entry + `TerminalManager` builder call), `apps/desktop/src-tauri/src/services/terminal.rs` (`argv_for` ~L1520-1570, new builder `with_usage_sink_dir`), `apps/desktop/src-tauri/src/services/usage/poller.rs`
 
 **Interfaces:**
 - Produces: `pub const HELPER_FLAG: &str = "--usage-statusline";` and `pub fn run_helper(sink_dir: &Path, stdin: &[u8], env_config_dir: Option<&Path>) -> Vec<u8>` (returns what to print). It: parses stdin JSON; if `rate_limits` present writes `<sink_dir>/<session_id>.json` = `{"configDir": <CLAUDE_CONFIG_DIR or ~/.claude>, "observedAt": <now ms>, "rateLimits": <rate_limits>}` via temp + rename; then resolves the user's statusLine and returns its stdout (empty if none). Never panics; any error → returns the user's output or empty.

@@ -10,7 +10,7 @@ Orca's mobile app (Expo SDK 58, xterm in a WebView, MIT) and the web.
 
 | | Tauri 2 Android | Expo / React Native | Kotlin | PWA in a WebView |
 |---|---|---|---|---|
-| Reuse | `frames.ts`, most of `client.ts`, `packages/types`, `@factorai/ui`, xterm, Rust | types and pure TS | none | like Tauri, no Rust |
+| Reuse | `frames.ts`, most of `client.ts`, `packages/types`, `@locus/ui`, xterm, Rust | types and pure TS | none | like Tauri, no Rust |
 | Terminal | xterm in the WebView | xterm in a WebView (as Orca) | to be written | xterm |
 | Noise NK | `snow` in Rust, as the core | a second stack in JS | `noise-java` | TS |
 | Push, Keystore | a small Kotlin plugin | mature | native | native anyway |

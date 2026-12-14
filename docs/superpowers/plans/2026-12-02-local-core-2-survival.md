@@ -92,7 +92,7 @@ La tray vive in un thread del core con il suo message loop. Le richieste che ogg
     - `attach_with_snapshot_has_no_gap_or_duplicate_under_load`: il PTY stampa righe numerate senza sosta (`for /L` su Windows, `seq` su Unix); un secondo client si aggancia a metà; snapshot più output dal vivo, passati in un `vt100::Parser`, danno una sequenza di numeri contigua, senza ripetizioni.
 - [ ] **Step 2:** `cargo test -p qursor-core --test core_ws attach_with_snapshot` → FAIL.
 - [ ] **Step 3:** implementare.
-- [ ] **Step 4:** test verdi, più `pnpm --filter @factorai/desktop test frames`.
+- [ ] **Step 4:** test verdi, più `pnpm --filter @locus/desktop test frames`.
 - [ ] **Step 5:** commit `feat(core): attach can start with a screen snapshot`.
 
 ### Task 3: Il renderer chiede lo snapshot per un xterm nuovo
@@ -116,7 +116,7 @@ Regole:
   - `adopted_terminal_attaches_with_snapshot_and_writes_it_first`;
   - `reconnect_does_not_request_a_snapshot`.
   - Smoke: il mock risponde a `terminal.attach {snapshot:true}` con un frame 5 `"restored screen"`; una tab adottata mostra `restored screen`.
-- [ ] **Step 2:** `pnpm --filter @factorai/desktop test client` → FAIL.
+- [ ] **Step 2:** `pnpm --filter @locus/desktop test client` → FAIL.
 - [ ] **Step 3:** implementare.
 - [ ] **Step 4:** unit verdi, poi lo smoke nuovo da solo: `pnpm e2e tests/smoke/<file>`.
 - [ ] **Step 5:** commit `feat(desktop): an adopted terminal shows its screen as it was`.

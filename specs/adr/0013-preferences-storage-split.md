@@ -19,7 +19,7 @@ been read or written. `tauri-plugin-store` is a dependency in **both**
 
 Meanwhile the app grew three persisted zustand stores, all on **localStorage**,
 because that is what `zustand/middleware`'s `persist` does by default:
-`factorai.panel`, `factorai.sidebar` and `factorai.zoom`.
+`locus.panel`, `locus.sidebar` and `locus.zoom`.
 
 So by the time F11 arrived there were three candidate stores, one documented
 answer, and a working practice that matched none of it. F11 also arrived with the
@@ -34,7 +34,7 @@ and, via roadmap item 31, a second one queued behind it.
    localStorage. Widths, open/closed, which tab is showing, which directories are
    expanded.
 2. **User preferences the renderer alone reads** go in a new `prefsStore`
-   (`factorai.prefs`), also localStorage.
+   (`locus.prefs`), also localStorage.
 3. **Anything Rust must read** goes in the SQLite `settings` table, through
    `get_setting` / `set_setting`.
 

@@ -89,7 +89,7 @@ Shipped work, newest first, up to 2026-10-01.
   the pool grows is recorded in the spec and not fixed. The macOS numbers are still owed.
 
 - **A toast primitive, and update failures say so** — 2026-09-25. Roadmap 7's first
-  checkbox and ADR-0065: `Toaster` and `toast` in `@factorai/ui`, on sonner, unstyled and
+  checkbox and ADR-0065: `Toaster` and `toast` in `@locus/ui`, on sonner, unstyled and
   dressed in the palette's tokens, mounted once by `AppShell`. The updater raises one for a
   check you asked for that fails and for an update found and then not installed; a background
   lookup that fails stays quiet. Asked for the day the alpha pointer 404'd every download and
@@ -1188,7 +1188,7 @@ Shipped work, newest first, up to 2026-10-01.
   right and fixed nothing.
 
   **The migration re-keys rather than drops.** Every chip already carried its `projectId`, so a
-  session's chips move to their project with panes, cwds and order intact (`factorai.shells` v3).
+  session's chips move to their project with panes, cwds and order intact (`locus.shells` v3).
   Dropping was the earlier call and was reversed when F24 landed a day before: the group is what
   the user built. The cost is accepted — a project whose sessions each had a chip restores them all
   into one strip, dead, with the `×` right there.
@@ -1255,7 +1255,7 @@ Shipped work, newest first, up to 2026-10-01.
   shows a `×` in the pane's corner, and focus is a 1px amber line on the pane's top edge,
   `:focus-within` on the wrapper, absent when the agent has the caret.
 
-  **`factorai.shells` went to version 2** with a migration that turns a v1 shell into a one-pane
+  **`locus.shells` went to version 2** with a migration that turns a v1 shell into a one-pane
   chip keeping the v1 key — the pool was keyed by it, and the cwd is what a dead chip was
   keeping. Chip keys have their own `chip:` prefix so the pool can never be handed one.
 
@@ -1715,7 +1715,7 @@ Shipped work, newest first, up to 2026-10-01.
   unit tests, 196 Playwright tests, clippy, the lot — and in the real app **no write ever landed**.
   Two serde mistakes:
 
-  - `SidebarRow` emitted `row_id` while `@factorai/types` declared `rowId`. On an **enum**,
+  - `SidebarRow` emitted `row_id` while `@locus/types` declared `rowId`. On an **enum**,
     `rename_all` renames the *variants* and does nothing to the fields inside them; that needs
     `rename_all_fields`. The drift was **asymmetric**, which is what hid it: `SidebarChild` is a
     struct, where `rename_all` does apply, so a group's children arrived correctly while the rows
@@ -1725,7 +1725,7 @@ Shipped work, newest first, up to 2026-10-01.
     refused before the command body ran.
 
   Neither mechanism that looks like it would catch this does. `tsc` checks the renderer against
-  `@factorai/types` and `@factorai/types` against nothing. The Playwright suite goes through
+  `@locus/types` and `@locus/types` against nothing. The Playwright suite goes through
   `mockInvoke`, which **fabricates camelCase in TypeScript** and never asks serde what it would
   emit. `tests/wire_shape.rs` now pins the literal JSON, and the rule going forward is that **any
   tagged enum crossing the boundary belongs in that file** — plain structs are far less treacherous,
@@ -2213,7 +2213,7 @@ Shipped work, newest first, up to 2026-10-01.
     unknown path itself and fails with the reason. A path already known bad greys the button out.
   - **The `diffInline` handover needed its own module, and this is the interesting bug.** Both
     stores are `zustand/persist` on localStorage and both hydrate at import time, and `panelStore`'s
-    v3 migration rewrites `factorai.panel` without the key — so a snapshot taken lazily inside
+    v3 migration rewrites `locus.panel` without the key — so a snapshot taken lazily inside
     `prefsStore` would read the old value *or* read nothing depending on which file Vite loaded
     first. `store/diffInlineHandover.ts` is imported by both, which is what makes the read
     provably precede either write. Thirty lines for one boolean, because silently resetting
@@ -2452,7 +2452,7 @@ Shipped work, newest first, up to 2026-10-01.
   **Verified in the running app**, which is the only place the interesting half shows: five tabs
   persisted from a previous run came back grey with **zero** spawns in the log, the sidebar marked
   them at both levels, and the first `claude --resume` appeared only when a tab was clicked. The
-  smoke test asserts the same shape against a seeded `factorai.terminals`; the staleness filter, the
+  smoke test asserts the same shape against a seeded `locus.terminals`; the staleness filter, the
   reducers and `openSessions` are vitest.
 
 - **The update badge fits the footer, a day after the spec said it did — specs `05-features.md`
@@ -2570,7 +2570,7 @@ Shipped work, newest first, up to 2026-10-01.
   `pl-8` indicator gutter and `text-sm font-semibold` label are proportions for a 16px-body web app
   and read as a chunkier application beside this one's 26px rows: 32px rows became 28px, the gutter
   28px, and the label the same quiet uppercase `text-xs` as `PROJECTS` above it. It landed on
-  `DropdownMenu` *and* `ContextMenu` in `@factorai/ui` — the sidebar's sort menu was the one
+  `DropdownMenu` *and* `ContextMenu` in `@locus/ui` — the sidebar's sort menu was the one
   reported, and a menu that is 28px in one corner and 32px in another is worse than either. Item
   text stayed `text-sm`: 14px is the floor for anything you read to navigate, so shrinking a menu
   means its padding. Now a house rule in `AGENTS.md` § 4.
@@ -2774,7 +2774,7 @@ Shipped work, newest first, up to 2026-10-01.
   **The reason this shipped unnoticed is the mock bridge**: `mockListen` registered nothing and
   returned an unlisten stub, so no smoke test could reach event-driven behaviour, and M1's "events
   wired" deliverable passed with one end of the wire missing. It now keeps its handlers and publishes
-  `window.__FACTORAI_EMIT__` when a fixture is installed; `tests/smoke/pending-session.spec.ts`
+  `window.__LOCUS_EMIT__` when a fixture is installed; `tests/smoke/pending-session.spec.ts`
   mutates the fixture and fires the event, which is the shape of "the watcher caught up" and fails on
   both counts without the hook.
 
@@ -3581,7 +3581,7 @@ Shipped work, newest first, up to 2026-10-01.
   `listen()` is registered on the **webview** — so `app:quit-requested` never arrived. Rule that
   came out of it: always emit Rust→JS via the **`AppHandle`**. (`terminal:data` worked all along
   precisely because it already did.) (2) Tailwind v4's auto source detection roots at
-  `apps/desktop`, so utility classes used *only* inside `@factorai/ui` primitives were never
+  `apps/desktop`, so utility classes used *only* inside `@locus/ui` primitives were never
   generated and the confirm Dialog rendered as an invisible, uncentred overlay. Fixed with
   `@source "../**/*.{ts,tsx}"` in the UI package's `globals.css`.
 
@@ -3602,7 +3602,7 @@ Shipped work, newest first, up to 2026-10-01.
 
 - **QA tooling: `scripts/qa/` + Playwright smoke lane** — 2026-05-28. `launch.sh` /
   `screenshot.sh` / `kill.sh` (plus click / key / type / geometry helpers and a
-  `FACTORAI_DEVTOOLS=1` opt-in) give an agent a boot-time verification loop: does the app start,
+  `LOCUS_DEVTOOLS=1` opt-in) give an agent a boot-time verification loop: does the app start,
   does the first paint render, do projects appear, did the indexer finish. Alongside it,
   `tests/smoke/` runs Playwright against `pnpm vite:dev` with the renderer in browser-only mode —
   `isTauri()` falls back to `mockInvoke()`, and fixtures are injected via `installMockBridge()`

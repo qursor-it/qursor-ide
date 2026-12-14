@@ -28,9 +28,9 @@ factorai/
 ├── crates/
 │   └── qursor-core/             # headless core: terminals, SSH, vault (ADR-0127)
 ├── packages/
-│   ├── types/                   # @factorai/types — shared TS types
+│   ├── types/                   # @locus/types — shared TS types
 │   │   └── src/index.ts
-│   └── ui/                      # @factorai/ui — shadcn primitives
+│   └── ui/                      # @locus/ui — shadcn primitives
 │       ├── src/components/ui/
 │       ├── src/lib/utils.ts     # cn() helper
 │       └── src/styles/globals.css
@@ -79,7 +79,7 @@ same tooling versions.
 | Server state        | `@tanstack/react-query`                                              |
 | Client state        | `zustand`                                                            |
 | Styling             | `tailwindcss@4` + `@tailwindcss/vite`                                |
-| UI primitives       | `@factorai/ui` (Radix-based shadcn components)                       |
+| UI primitives       | `@locus/ui` (Radix-based shadcn components)                       |
 | Icons               | `lucide-react`                                                       |
 | Drag and drop       | `@dnd-kit/{core,sortable,modifiers,utilities}` — pointer-based, and it has to be (ADR-0016) |
 | Terminal            | `@xterm/xterm` + `@xterm/addon-fit`, `addon-search`, `addon-web-links`, `addon-webgl`, `addon-unicode-graphemes` |
@@ -118,7 +118,7 @@ A thin `apps/desktop/src/lib/tauri.ts` re-exports typed wrappers around
 
 | Command            | Effect                                                          |
 | ------------------ | --------------------------------------------------------------- |
-| `pnpm dev`         | `turbo dev --filter=@factorai/desktop` → `tauri dev --config src-tauri/tauri.dev.conf.json` |
+| `pnpm dev`         | `turbo dev --filter=@locus/desktop` → `tauri dev --config src-tauri/tauri.dev.conf.json` |
 | `pnpm build`       | `turbo build` (vite build → tauri build)                        |
 | `pnpm lint`        | `turbo lint` (oxlint over all packages)                         |
 | `pnpm format`      | `turbo format`                                                  |

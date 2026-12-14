@@ -20,7 +20,7 @@ All paths below are relative to the worktree root `E:\Developing\factorai-sessio
 - No JS capability for notifications: only Rust sends.
 - A failed notification send is `warn!`-logged and ignored, never an error to the user.
 - Never `unwrap()` outside `setup()`; no `#[allow]`, `as any`, `oxlint-disable`. Clippy `-D warnings`.
-- `@factorai/ui` primitives only (`Switch`, `SettingRow` already used in `SettingsModal`).
+- `@locus/ui` primitives only (`Switch`, `SettingRow` already used in `SettingsModal`).
 - Code comments cite `specs/`, an ADR or `DESIGN.md` (use "F32" and "ADR-0081"), never AGENTS.md or `.claude/`.
 - Commits prefixed `feat:` / `test:` / `docs:` / `chore:`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Work only in the worktree `E:\Developing\factorai-session-attention` on branch `feat/session-attention`. Never touch the `develop` checkout.
@@ -706,7 +706,7 @@ git commit -m "feat: raise a desktop notification when a background session want
 - [ ] **Step 2: Failing tests** `apps/desktop/src/lib/attention.test.ts`:
 
 ```ts
-import type { TerminalStatus } from '@factorai/types';
+import type { TerminalStatus } from '@locus/types';
 import { describe, expect, it } from 'vitest';
 import { desktopNotificationsOf, desktopNotificationsSetting, wantsYou } from './attention';
 
@@ -813,12 +813,12 @@ describe('attentionStore', () => {
 });
 ```
 
-- [ ] **Step 3: Run** `pnpm --filter @factorai/desktop exec vitest run src/lib/attention.test.ts src/store/attentionStore.test.ts` (if the filter name differs, run `pnpm test -- attention` from `apps/desktop`; check `apps/desktop/package.json` `name`). Expected: FAIL, modules not found.
+- [ ] **Step 3: Run** `pnpm --filter @locus/desktop exec vitest run src/lib/attention.test.ts src/store/attentionStore.test.ts` (if the filter name differs, run `pnpm test -- attention` from `apps/desktop`; check `apps/desktop/package.json` `name`). Expected: FAIL, modules not found.
 
 - [ ] **Step 4: Implement** `apps/desktop/src/lib/attention.ts`:
 
 ```ts
-import type { TerminalStatus } from '@factorai/types';
+import type { TerminalStatus } from '@locus/types';
 
 /**
  * F32's transition table: a session wants you when it goes from `working` to
@@ -843,7 +843,7 @@ export function desktopNotificationsSetting(on: boolean): string | null {
 `apps/desktop/src/store/attentionStore.ts`:
 
 ```ts
-import type { TerminalStatus } from '@factorai/types';
+import type { TerminalStatus } from '@locus/types';
 import { wantsYou } from '@lib/attention';
 import { create } from 'zustand';
 
@@ -1047,7 +1047,7 @@ Run the test — Expected: PASS.
 
 ```ts
 async function emitWindow(page: import('@playwright/test').Page, event: 'tauri://blur' | 'tauri://focus') {
-	await page.evaluate((event) => window.__FACTORAI_EMIT__?.(event, null), event);
+	await page.evaluate((event) => window.__LOCUS_EMIT__?.(event, null), event);
 }
 
 test('@smoke a session that wants you while the window is away turns red until seen', async ({

@@ -22,7 +22,7 @@ Use the factorai-v0 stack verbatim for the rebuild:
   TanStack Query.
 - **State:** Zustand for client state; React Query for command caches.
 - **Styling:** Tailwind v4 (CSS-only, no postcss config) + shadcn-style
-  primitives in `@factorai/ui`.
+  primitives in `@locus/ui`.
 - **Tooling:** pnpm 10 workspaces, Turborepo 2, Biome 1.9 for lint +
   format, knip for unused-deps, syncpack for version drift.
 - **Versions pinned:** Node 24, Rust stable — pinned via `.mise.toml`.

@@ -9,7 +9,7 @@ paths:
 # Test traps
 
 - Smoke tests inject data with `installMockBridge(page, fixture)` before
-  `page.goto(...)`; the mock layer reads `window.__FACTORAI_TEST__`. One fixture
+  `page.goto(...)`; the mock layer reads `window.__LOCUS_TEST__`. One fixture
   factory per shape of state, in `tests/smoke/fixtures.ts`. Tag titles `@smoke`.
 - **Data fixtures a test reads from disk live in `tests/fixtures/`**, not beside
   the spec that happens to use them first — `tests/fixtures/media/` holds the

@@ -46,7 +46,7 @@
 
 - [ ] **Step 1: Write the failing smoke tests** in `tests/smoke/unified-sidebar.spec.ts` using `installMockBridge(page, fixtureOneProjectOneSession())`:
   - `the sidebar runs from the top and the top bar starts at its edge`: `sidebar.boundingBox().y` < `open-palette.boundingBox().y`; `open-palette.boundingBox().x` > `sidebar.x + sidebar.width`; the first `tab-group-chip` (after opening the session) has `x >= sidebar.x + sidebar.width`; `getByTestId('sidebar').getByText('Qursor')` is visible.
-  - `a shell survives a mode round trip`: open `+ Terminal` in the footer, click `mode-git`, click `mode-sessions`; `shell-pane-host` count 1 and `window.__FACTORAI_TEST_CALLS__` has exactly one `shell_spawn`.
+  - `a shell survives a mode round trip`: open `+ Terminal` in the footer, click `mode-git`, click `mode-sessions`; `shell-pane-host` count 1 and `window.__LOCUS_TEST_CALLS__` has exactly one `shell_spawn`.
   - `the sidebar search survives a mode round trip`: type `foo` in `Search projects and sessions…`, go to Git and back, the input still has value `foo`.
   - `at 1100px with a 480px sidebar the search and tabs are on screen`: viewport 1100×800, set width by dragging `Resize sidebar` to its max; `open-palette` and `tab-group-chip` bounding boxes have `x + width <= 1100`.
 - [ ] **Step 2: Run them, expect FAIL** — `npx -y pnpm@10.28.0 e2e tests/smoke/unified-sidebar.spec.ts --retries 0` (the first fails on the y/x assertions).
@@ -111,6 +111,6 @@
 - Modify: `DESIGN.md` (Layout, chrome heights, The Rail Rule: 56px rail), `specs/05-features.md` (F1 sidebar + collapse in every mode, F16 top bar rows over the work area, F35/F44/F45 sidebar bullets), `apps/desktop/src/components/layout/TopBar.tsx` doc comment.
 
 - [ ] **Step 1: Write the docs.**
-- [ ] **Step 2: Full gate** — `format:check`, `lint`, `typecheck`, `test`, `deps:check`, `deps:unused`, `--filter @factorai/desktop run vite:build`, and `pnpm e2e` (known pre-existing Windows failures: `file-links`, `terminal-copy`, `terminal-grid`, `spawn-failure`; anything else must pass).
+- [ ] **Step 2: Full gate** — `format:check`, `lint`, `typecheck`, `test`, `deps:check`, `deps:unused`, `--filter @locus/desktop run vite:build`, and `pnpm e2e` (known pre-existing Windows failures: `file-links`, `terminal-copy`, `terminal-grid`, `spawn-failure`; anything else must pass).
 - [ ] **Step 3: Real window** — `npx -y pnpm@10.28.0 dev:windows`, screenshot each mode expanded and Sessions collapsed.
 - [ ] **Step 4: Commit** — `docs: ADR-0115 and the spec for one full-height sidebar`

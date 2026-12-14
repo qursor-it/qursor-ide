@@ -159,7 +159,7 @@ pnpm dev                # run the app in development (on Windows: pnpm dev:windo
 | Platform | Build command | Output |
 |---|---|---|
 | Windows | `pnpm build:windows` | `target/release/bundle/nsis/*-setup.exe` |
-| macOS / Linux | `pnpm --filter @factorai/desktop build` | `target/release/bundle/` |
+| macOS / Linux | `pnpm --filter @locus/desktop build` | `target/release/bundle/` |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the full setup, the checks a change must
 pass and how to run the tests.
