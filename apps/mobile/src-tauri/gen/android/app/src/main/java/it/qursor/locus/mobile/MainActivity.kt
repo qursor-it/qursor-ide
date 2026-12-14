@@ -1,4 +1,4 @@
-package it.qursor.locus
+package it.qursor.locus.mobile
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
