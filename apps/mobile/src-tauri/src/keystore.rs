@@ -52,7 +52,8 @@ mod android {
 	pub fn init() -> TauriPlugin<Wry> {
 		Builder::new("keystore")
 			.setup(|app, api| {
-				let handle = api.register_android_plugin("it.qursor.locus.mobile", "KeystorePlugin")?;
+				let handle =
+					api.register_android_plugin("it.qursor.locus.mobile", "KeystorePlugin")?;
 				app.manage(Arc::new(Handle(handle)));
 				Ok(())
 			})
