@@ -64,6 +64,7 @@ import {
 } from '@lib/taskbarWidget';
 import { parseThresholds } from '@lib/usage';
 import { useUsageStore } from '@store/usageStore';
+import { MOTION_PREFS, motionPrefOf } from '@lib/motion';
 import { THEME_PREFS, themePrefOf } from '@lib/theme';
 import { currentPrefs, type Prefs, usePrefsStore } from '@store/prefsStore';
 import { useUpdater } from '@hooks/useUpdater';
@@ -574,6 +575,31 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									<SelectContent>
 										{THEME_PREFS.map(({ id, label }) => (
 											<SelectItem key={id} value={id} data-testid={`settings-theme-${id}`}>
+												{label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</SettingRow>
+							<SettingRow
+								label="Animations"
+								htmlFor="settings-motion"
+								description="System follows your OS's animation setting. Off keeps spinners turning, since they show progress."
+							>
+								<Select
+									value={motionPrefOf(draft.motion)}
+									onValueChange={(v) => set('motion', motionPrefOf(v))}
+								>
+									<SelectTrigger
+										id="settings-motion"
+										data-testid="settings-motion"
+										className="w-32"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{MOTION_PREFS.map(({ id, label }) => (
+											<SelectItem key={id} value={id} data-testid={`settings-motion-${id}`}>
 												{label}
 											</SelectItem>
 										))}

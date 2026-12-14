@@ -1026,7 +1026,7 @@ function SessionRow({
 							<Loader2
 								data-testid={`continue-session-pending-${session.id}`}
 								aria-label="Continuing…"
-								className="size-3.5 shrink-0 motion-safe:animate-spin"
+								className="size-3.5 shrink-0 animate-spin"
 							/>
 						)}
 						{mark && (

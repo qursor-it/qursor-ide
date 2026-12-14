@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migratePrefs } from './prefsStore';
+import { currentPrefs, migratePrefs } from './prefsStore';
 
 describe('migratePrefs', () => {
 	it('moves the old default system theme to light once', () => {
@@ -13,5 +13,11 @@ describe('migratePrefs', () => {
 		expect(migratePrefs({ theme: 'dark' }, 1)).toEqual({ theme: 'dark' });
 		expect(migratePrefs({ theme: 'system' }, 2)).toEqual({ theme: 'system' });
 		expect(migratePrefs(null, 1)).toBeNull();
+	});
+});
+
+describe('motion preference', () => {
+	it('follows the OS by default', () => {
+		expect(currentPrefs().motion).toBe('system');
 	});
 });

@@ -1,4 +1,4 @@
-import { BrandWordmark } from '@components/brand/Brand';
+import { BrandWordmark, LocusMark } from '@components/brand/Brand';
 import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@locus/ui';
 import { useAddProject } from '@hooks/useAddProject';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';
@@ -31,6 +31,7 @@ export function FirstRunHero() {
 		// of a pane reads low, and the optical centre sits a little above it.
 		<main className="flex h-full flex-col items-center p-8 text-center" data-testid="first-run">
 			<div aria-hidden className="flex-[2]" />
+			<LocusMark size={40} animate="once" className="mb-2" />
 			<h2>
 				<BrandWordmark className="text-xl" />
 			</h2>

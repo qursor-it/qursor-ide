@@ -5,6 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { showErrorNotice } from '@lib/errorNotice';
 import { installGlobalErrorHandlers } from '@lib/globalErrors';
+import { installMotion } from '@lib/motion';
 import { installTheme } from '@lib/theme';
 import { revealWindow } from '@lib/windowReveal';
 import { usePrefsStore } from '@store/prefsStore';
@@ -46,6 +47,13 @@ installTheme({
 	getPref: () => usePrefsStore.getState().theme,
 	subscribePref: (listener) => usePrefsStore.subscribe(listener),
 	media: window.matchMedia('(prefers-color-scheme: dark)'),
+	root: document.documentElement,
+});
+
+installMotion({
+	getPref: () => usePrefsStore.getState().motion,
+	subscribePref: (listener) => usePrefsStore.subscribe(listener),
+	media: window.matchMedia('(prefers-reduced-motion: reduce)'),
 	root: document.documentElement,
 });
 

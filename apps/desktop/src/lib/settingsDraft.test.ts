@@ -31,6 +31,7 @@ const SAVED: SettingsValues = {
 	updateChannel: 'stable',
 	clock24: true,
 	theme: 'system',
+	motion: 'system',
 	diffInline: false,
 	confirmCloseSession: true,
 	confirmCloseMiddleClick: true,
@@ -173,6 +174,7 @@ describe('dirtySections', () => {
 			else if (key === 'usageCriticalPercent') draft.usageCriticalPercent = '85';
 			else if (key === 'taskbarWidget')
 				draft.taskbarWidget = { ...SAVED.taskbarWidget, fontPx: 14 };
+			else if (key === 'motion') draft.motion = 'off';
 			else draft[key] = !SAVED[key];
 			expect(dirtySections(SAVED, draft)).toEqual([SECTION_FOR[key]]);
 		}
