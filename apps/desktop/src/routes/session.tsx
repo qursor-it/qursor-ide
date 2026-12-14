@@ -22,7 +22,6 @@ import { ChangesChip, StatusPill } from '@components/session/HeaderChips';
 import { GitOriginStrip } from '@components/session/GitOriginStrip';
 import { CanvasOriginStrip } from '@components/session/CanvasOriginStrip';
 import {
-	DelegatesStrip,
 	DelegationOriginStrip,
 	liveDelegates,
 	useDelegations,
@@ -512,7 +511,6 @@ function SessionView() {
 					)}
 				</div>
 			</header>
-			<DelegatesStrip sessionId={sessionId} projectId={projectId} />
 			{/* The project's shell footer is not here — it is in `AppShell`, so it
 			    is drawn on this route, the project page and a sub-agent transcript
 			    alike, and a pane's host survives a session switch instead of being

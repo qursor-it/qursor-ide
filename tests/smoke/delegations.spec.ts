@@ -37,9 +37,14 @@ test('@smoke a live delegate hangs under its parent and leaves when it finishes'
 	await installMockBridge(page, fixture());
 	await page.goto(`/#/projects/${ALPHA_ID}/sessions/${PARENT}`);
 
-	const strip = page.getByTestId('delegates-strip');
-	await expect(strip).toContainText('Delegated to 1 agent');
-	await expect(page.getByTestId(`delegate-${CHILD}`)).toContainText('Write the regression test');
+	const footer = page.getByTestId('footer-delegates');
+	const chip = footer.getByTestId(`footer-delegate-${CHILD}`);
+	await expect(chip).toContainText('Write the regression test');
+	await expect(chip.getByRole('img', { name: 'OpenCode' })).toBeVisible();
+	await chip.click();
+	await expect(page).toHaveURL(new RegExp(`sessions/${CHILD}$`));
+	await expect(chip).toHaveAttribute('aria-current', 'page');
+	await page.goto(`/#/projects/${ALPHA_ID}/sessions/${PARENT}`);
 
 	await page.getByRole('button', { name: 'Expand alpha' }).click();
 	const nested = page.getByTestId(`sidebar-delegate-${CHILD}`);
@@ -66,8 +71,58 @@ test('@smoke a live delegate hangs under its parent and leaves when it finishes'
 	);
 	await expect(page).toHaveURL(new RegExp(`sessions/${PARENT}$`));
 	await expect(tabs.filter({ hasText: 'Write the regression test' })).toHaveCount(0);
-	await expect(page.getByTestId('delegates-strip')).toHaveCount(0);
+	await expect(page.getByTestId('footer-delegates')).toHaveCount(0);
 	await expect(page.getByTestId(`sidebar-delegate-${CHILD}`)).toHaveCount(0);
+});
+
+const extra = (n: number, parent = PARENT, status: 'running' | 'pendingApproval' = 'running') => ({
+	id: `aaaaaaaa-0000-4000-8000-00000000e${n}00`,
+	parentSessionId: parent,
+	sessionId: `aaaaaaaa-0000-4000-8000-00000000e${n}00`,
+	projectId: ALPHA_ID,
+	agent: 'opencode' as const,
+	prompt: `Task ${n}`,
+	status,
+	createdAt: Date.now(),
+});
+
+test('@smoke a delegate awaiting approval is not a link', async ({ page }) => {
+	const fx = fixture();
+	const pending = extra(1, PARENT, 'pendingApproval');
+	fx.delegations.active = [pending];
+	await installMockBridge(page, fx);
+	await page.goto(`/#/projects/${ALPHA_ID}/sessions/${PARENT}`);
+	const chip = page.getByTestId(`footer-delegate-${pending.id}`);
+	await expect(chip).toHaveAttribute('title', /Awaiting your approval/);
+	await expect(chip).toHaveAttribute('title', /answer in the approval dialog/);
+	await expect(page.getByTestId('footer-delegates').getByRole('link')).toHaveCount(0);
+});
+
+test('@smoke the footer shows only the open parent delegates', async ({ page }) => {
+	const fx = fixture();
+	const foreign = extra(2, 'alpha-session-2');
+	fx.delegations.active = [...fx.delegations.active, foreign];
+	await installMockBridge(page, fx);
+	await page.goto(`/#/projects/${ALPHA_ID}`);
+	await expect(page.getByTestId('shell-footer')).toBeVisible();
+	await expect(page.getByTestId('footer-delegates')).toHaveCount(0);
+	await page.goto(`/#/projects/${ALPHA_ID}/sessions/${PARENT}`);
+	await expect(page.getByTestId(`footer-delegate-${CHILD}`)).toBeVisible();
+	await expect(page.getByTestId(`footer-delegate-${foreign.id}`)).toHaveCount(0);
+});
+
+test('@smoke more than three delegates fold into +N', async ({ page }) => {
+	const fx = fixture();
+	const more = [extra(3), extra(4), extra(5)];
+	fx.delegations.active = [...fx.delegations.active, ...more];
+	await installMockBridge(page, fx);
+	await page.goto(`/#/projects/${ALPHA_ID}/sessions/${PARENT}`);
+	const footer = page.getByTestId('footer-delegates');
+	await expect(footer.getByRole('link')).toHaveCount(3);
+	await footer.getByTestId('footer-delegates-more').click();
+	await expect(footer.getByTestId('footer-delegates-more')).toHaveText('+1');
+	await expect(page.getByRole('menuitem')).toHaveCount(1);
+	await expect(page.getByRole('menuitem')).toContainText('Task 5');
 });
 
 test('@smoke the approval names the session that asked', async ({ page }) => {
