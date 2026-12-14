@@ -72,8 +72,15 @@ changed except for the WAL checkpoint and the marker; it stays as a backup.
 
 After a 0 or 11, `POSTINSTALL` removes the earlier install: it runs
 `"<dir>\uninstall.exe" /S _?=<dir>` (in place, so `ExecWait` waits; silent, so
-app data is kept), then deletes `uninstall.exe`, the folder, the Start-menu
-and desktop shortcuts and `HKCU\Software\Qursor\qursor-ide`.
+app data is kept), then deletes `uninstall.exe`, the folder (only if nothing else
+is in it), the Start-menu and desktop shortcuts, and the earlier Uninstall key
+and `HKCU\Software\Qursor\qursor-ide`. It does nothing if Locus was installed
+into the earlier folder. When the install is an update (`/UPDATE`), `PREINSTALL`
+also lets the installer create the Start-menu and desktop shortcuts it would skip.
+
+`build.mjs` builds the migrator into `dist/` (not committed), where
+`installer.nsh` finds it; `scripts/build-core.mjs --bundle` runs it for a Windows
+bundle.
 
 ## Servers
 

@@ -8,15 +8,15 @@ Linux/X11 + GNOME.
 | Script | What it does | Verified |
 | --- | --- | --- |
 | `launch.sh` | `pnpm tauri dev` in background, polls `wmctrl` until the window appears, writes pid to `/tmp/locus-qa.pid` | ✓ window in ~4–10s |
-| `focus.sh` | Brings factorai to the front via `wmctrl -a` | ✓ |
+| `focus.sh` | Brings locus to the front via `wmctrl -a` | ✓ |
 | `screenshot.sh OUT.png` | Captures the active window via `gnome-screenshot` (fallback: `import`, `scrot`) | ✓ |
 | `geometry.sh` | Prints `WIDTH HEIGHT X Y` of the content window | ✓ |
 | `doc-shot.sh OUT.png` | A documentation image: 1440x900 of the client area, no frame, no shadow, no resampling. Launch with `VITE_LOCUS_SCREENSHOT=1` first so the DEV badge is absent | ✓ README until 2026-10-01 (now scripted, ADR-0071) |
 | `fixture-workspace.py build\|seed\|env` | Builds a **fabricated workspace** to photograph — four repositories with history, their Claude transcripts, and the workspace rows and groups that put them in the sidebar. Points the app at it with `CLAUDE_CONFIG_DIR` + `XDG_DATA_HOME`, so the real store and database are untouched | ✓ built and booted, 2026-09-21 |
 | `redact.py IN OUT X,Y,W,H…` | Blurs regions before an image ships; `--probe` writes a coordinate grid to read the boxes off | ✓ |
 | `drag.sh FX FY TX TY [STEPS]` | Press, step, release — a real pointer drag for the dnd-kit surfaces (session tabs, project rows). **Content-relative coordinates**, unlike `click.sh` — see below | ✓ project reorder, 2026-08-26 |
-| `kill.sh` | Descends pgrep tree from launcher pid, kills children deepest-first; sweeps stray dev factorai subtrees | ✓ exit 0, no survivors |
-| `_resolve_wid.sh` | Internal helper: picks the right factorai window from `wmctrl -lG` (skips the 10×10 phantom + outer frame) | — |
+| `kill.sh` | Descends pgrep tree from launcher pid, kills children deepest-first; sweeps stray dev locus subtrees | ✓ exit 0, no survivors |
+| `_resolve_wid.sh` | Internal helper: picks the right locus window from `wmctrl -lG` (skips the 10×10 phantom + outer frame) | — |
 | `osc-probe.sh` | Boots a real `claude` in a PTY and prints the OSC sequences it writes — the re-check for F10's status rule | ✓ both modes, macOS 2026-08-18 |
 | `f19-links.sh` | Prints one line per file-link case — run it *inside* a footer shell pane and the agent's terminal and click what it says should link (F19) | ✓ both surfaces, macOS 2026-09-16 |
 
@@ -45,7 +45,7 @@ for the agent, the pane's own for a shell — and that is where a regression wou
 land. What this catches that `pnpm e2e` cannot: `path_kinds` answered by a real
 filesystem, from output a real shell really wrote.
 
-## `osc-probe.sh` — the one script that tests Claude, not factorai
+## `osc-probe.sh` — the one script that tests Claude, not locus
 
 Everything else here drives our app. This one interrogates the **CLI**, because
 F10 reads session status out of the terminal title Claude Code writes (`✳` =
@@ -84,11 +84,11 @@ on macOS and under Wayland.
 
 ## Never the release app
 
-Every script here targets the **dev** build specifically, never "a thing called factorai". A release factorai is usually open on the same desktop — it is where the user actually works, and the `claude --resume` PTYs under it are live agent sessions, quite possibly the one driving this loop. It has the same process name and its children have the same argv, so name matching alone would put the wrong window under the cursor and the wrong process under `kill -9`.
+Every script here targets the **dev** build specifically, never "a thing called locus". A release locus is usually open on the same desktop — it is where the user actually works, and the `claude --resume` PTYs under it are live agent sessions, quite possibly the one driving this loop. It has the same process name and its children have the same argv, so name matching alone would put the wrong window under the cursor and the wrong process under `kill -9`.
 
 Two markers keep them apart, and both are set by the build itself rather than configured here:
 
-- **Window title.** A debug build titles itself `factorai DEV` in `setup()` (`src-tauri/src/lib.rs`, `#[cfg(debug_assertions)]`). `launch.sh`, `_resolve_wid.sh` and everything downstream of it match that, not a bare `factorai`. The header carries the same marker visually (`components/layout/DevBadge.tsx`) — a screenshot without the violet `DEV` pill is a screenshot of the wrong app.
+- **Window title.** A debug build titles itself `Locus DEV` in `setup()` (`src-tauri/src/lib.rs`, `#[cfg(debug_assertions)]`). `launch.sh`, `_resolve_wid.sh` and everything downstream of it match that, not a bare `locus`. The header carries the same marker visually (`components/layout/DevBadge.tsx`) — a screenshot without the violet `DEV` pill is a screenshot of the wrong app.
 - **Executable path.** A debug binary runs out of this repo's `target/`; an installed one never does. `kill.sh` resolves `/proc/PID/exe` (macOS: `ps -o comm=`) before signalling anything, and reaches `claude` PTYs only through such a parent's subtree.
 
 This is enough to verify the **boot phase** — does the app start, does the first paint look right, do the projects appear in the sidebar. Catches `WebKitGTK / WebGL / PTY-flood` regressions in the boot path.
@@ -104,7 +104,7 @@ What was actually done with plain `xdotool`, in one session: clicked the sidebar
 | Script | Status |
 | --- | --- |
 | `click.sh X Y` | ✓ reaches React — but its origin is **not** the content area, see below |
-| `key.sh KEYS` | ✓ — sends through XTest after activating the window, and asserts by **pid** that factorai actually holds focus before sending |
+| `key.sh KEYS` | ✓ — sends through XTest after activating the window, and asserts by **pid** that locus actually holds focus before sending |
 | `type.sh "text"` | ✓ same as `key.sh` |
 
 **Both of those scripts used `--window` until 2026-08-27**, which is the XSendEvent path this section says is filtered — so for months neither could put a character into the WebView, while the table above marked them ✓. Found by trying to rename a sidebar group: the inline editor kept its selected default text and never saw a keystroke. They now activate the window and send through XTest, and they refuse to send at all if the focused window belongs to another pid.
@@ -113,9 +113,9 @@ What was actually done with plain `xdotool`, in one session: clicked the sidebar
 
 **`--window` is filtered, `windowactivate` + XTest is not.** That is the whole of the rule, and it is why the two paragraphs above exist.
 
-**`click.sh`'s coordinates are frame-relative, not content-relative** (measured 2026-08-17). Its doc comment says "relative to the top-left of the factorai content area". That is wrong: `_resolve_wid.sh` reports the origin `wmctrl -lG` gives for the **decoration** window, while `xwininfo -id <wid>` reports the client area, and on X11 + Mutter here those differ by **(47, 73)**. Two consequences:
+**`click.sh`'s coordinates are frame-relative, not content-relative** (measured 2026-08-17). Its doc comment says "relative to the top-left of the locus content area". That is wrong: `_resolve_wid.sh` reports the origin `wmctrl -lG` gives for the **decoration** window, while `xwininfo -id <wid>` reports the client area, and on X11 + Mutter here those differ by **(47, 73)**. Two consequences:
 
-- everything lands 47px right and 73px below where you aimed — enough to hit the row under the one you meant, which is exactly how a click meant for `factorai` selected `zack-health-planner`;
+- everything lands 47px right and 73px below where you aimed — enough to hit the row under the one you meant, which is exactly how a click meant for `locus` selected `zack-health-planner`;
 - the **top 73 rows of the content area are unreachable**, since reaching them needs a negative argument. The session header and the panel's tab strip both live there.
 
 Until the script is fixed, click those by absolute coordinate off `xwininfo`:
