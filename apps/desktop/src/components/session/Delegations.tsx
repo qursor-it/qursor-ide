@@ -1,7 +1,13 @@
 import type { Delegation, DelegationList, TerminalStatus } from '@locus/types';
-import { Button, cn } from '@locus/ui';
-import { ChevronDown, ChevronRight, CornerDownRight } from 'lucide-react';
-import { useState } from 'react';
+import {
+	Button,
+	cn,
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from '@locus/ui';
+import { CornerDownRight } from 'lucide-react';
 import { AgentMark } from '@components/layout/AgentMark';
 import { StatusDot } from '@components/layout/StatusDot';
 import { useSessionTitles } from '@hooks/useSessionTitles';
@@ -9,7 +15,7 @@ import { agentName } from '@lib/agents';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
 import { useTerminalStore } from '@store/terminalStore';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 
 const NONE: DelegationList = { active: [], retired: [] };
@@ -58,84 +64,160 @@ function useDoing(d: Delegation): string {
 	return title && title !== d.prompt ? title : d.prompt;
 }
 
-/**
- * Under the header of a session that delegated work (F50): one row per live
- * child, saying which agent, where it is and what it is doing. A child that
- * finishes leaves the strip, and the strip goes with the last one.
- */
-export function DelegatesStrip({ sessionId, projectId }: { sessionId: string; projectId: string }) {
-	const mine = useDelegations(projectId).active.filter((d) => d.parentSessionId === sessionId);
-	const [open, setOpen] = useState(true);
-	if (mine.length === 0) return null;
-	const waiting = mine.filter((d) => d.status === 'pendingApproval').length;
-	const running = mine.length - waiting;
-	const counts = [
-		running > 0 && `${running} running`,
-		waiting > 0 && `${waiting} awaiting approval`,
-	].filter(Boolean);
+/** The delegates the footer shows for the open session: its own children, or
+ *  when it is itself a delegate, its siblings under the same parent (F50). */
+export function footerDelegates(active: Delegation[], sessionId: string | undefined): Delegation[] {
+	if (!sessionId) return [];
+	const own = active.filter((d) => d.parentSessionId === sessionId);
+	if (own.length > 0) return own;
+	const me = active.find((d) => d.sessionId === sessionId);
+	return me ? active.filter((d) => d.parentSessionId === me.parentSessionId) : [];
+}
+
+/** At most this many chips before the rest fold into `+N`. */
+const MAX_CHIPS = 3;
+
+function useFooterChip(d: Delegation) {
+	const state = useDelegationState(d);
+	const doing = useDoing(d);
+	const pending = d.status === 'pendingApproval';
+	const brief = d.prompt !== doing ? ` · Brief: ${d.prompt}` : '';
+	const approval = pending ? ' · answer in the approval dialog' : '';
+	const title = `${agentName(d.agent)} · ${state.label} · ${doing}${brief}${approval}`;
+	return { state, doing, pending, title };
+}
+
+function ChipBody({
+	d,
+	state,
+	doing,
+}: {
+	d: Delegation;
+	state: ReturnType<typeof useDelegationState>;
+	doing: string;
+}) {
 	return (
-		<section
-			data-testid="delegates-strip"
-			className="shrink-0 border-b border-border bg-card text-xs"
-		>
-			<Button
-				variant="ghost"
-				onClick={() => setOpen((v) => !v)}
-				aria-expanded={open}
-				className="flex h-8 w-full justify-start gap-2 rounded-none px-4 font-normal text-xs hover:bg-secondary/50"
-			>
-				{open ? (
-					<ChevronDown className="size-3.5 text-muted-foreground" />
-				) : (
-					<ChevronRight className="size-3.5 text-muted-foreground" />
-				)}
-				<span className="font-medium text-foreground">
-					Delegated to {mine.length} {mine.length === 1 ? 'agent' : 'agents'}
-				</span>
-				<span className="text-muted-foreground">{counts.join(' · ')}</span>
-			</Button>
-			{open && (
-				<ul className="pb-1">
-					{mine.map((d) => (
-						<DelegateRow key={d.id} d={d} projectId={projectId} />
-					))}
-				</ul>
-			)}
-		</section>
+		<>
+			<AgentMark agent={d.agent} className="size-3" />
+			<span className={cn('max-w-40 truncate', state.tone)}>{doing}</span>
+			<StatusDot status={state.dot} className="size-1.5" />
+			<span className="sr-only">{state.label}</span>
+		</>
 	);
 }
 
-function DelegateRow({ d, projectId }: { d: Delegation; projectId: string }) {
-	const navigate = useNavigate();
-	const state = useDelegationState(d);
-	const doing = useDoing(d);
+function FooterDelegateChip({
+	d,
+	projectId,
+	current,
+}: {
+	d: Delegation;
+	projectId: string;
+	current: boolean;
+}) {
+	const { state, doing, pending, title } = useFooterChip(d);
+	const cls = cn(
+		'flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 font-medium text-xs transition-colors',
+		current
+			? 'border-border bg-secondary text-foreground'
+			: 'border-border/50 text-muted-foreground',
+		!pending && 'hover:bg-secondary/50 hover:text-foreground',
+	);
+	const testId = `footer-delegate-${d.id}`;
 	return (
-		<li data-testid={`delegate-${d.id}`} className="flex h-7 items-center gap-2 px-4">
-			<AgentMark agent={d.agent} className="size-3.5 text-muted-foreground" />
-			<span className="w-20 shrink-0 truncate text-foreground">{agentName(d.agent)}</span>
-			<span className={cn('flex w-40 shrink-0 items-center gap-1.5', state.tone)}>
-				<StatusDot status={state.dot} className="size-1.5" />
-				{state.label}
-			</span>
-			<span className="min-w-0 flex-1 truncate text-muted-foreground" title={`Brief · ${d.prompt}`}>
-				{doing}
-			</span>
-			{d.status !== 'pendingApproval' && (
-				<Button
-					variant="outline"
-					size="sm"
-					className="h-6 shrink-0"
-					onClick={() =>
-						void navigate({
-							to: '/projects/$projectId/sessions/$sessionId',
-							params: { projectId, sessionId: d.sessionId },
-						})
-					}
+		<li className="flex">
+			{pending ? (
+				<span data-testid={testId} title={title} className={cls}>
+					<ChipBody d={d} state={state} doing={doing} />
+				</span>
+			) : (
+				<Link
+					to="/projects/$projectId/sessions/$sessionId"
+					params={{ projectId, sessionId: d.sessionId }}
+					title={title}
+					data-testid={testId}
+					aria-current={current ? 'page' : undefined}
+					className={cls}
 				>
-					Open
-				</Button>
+					<ChipBody d={d} state={state} doing={doing} />
+				</Link>
 			)}
 		</li>
+	);
+}
+
+function FooterDelegateItem({ d, projectId }: { d: Delegation; projectId: string }) {
+	const navigate = useNavigate();
+	const { state, doing, pending, title } = useFooterChip(d);
+	return (
+		<DropdownMenuItem
+			disabled={pending}
+			title={title}
+			data-testid={`footer-delegate-${d.id}`}
+			className="gap-1.5 text-xs"
+			onSelect={() =>
+				void navigate({
+					to: '/projects/$projectId/sessions/$sessionId',
+					params: { projectId, sessionId: d.sessionId },
+				})
+			}
+		>
+			<ChipBody d={d} state={state} doing={doing} />
+		</DropdownMenuItem>
+	);
+}
+
+/**
+ * The open session's delegates, at the right of the shell footer (F50): one
+ * chip per live child with its agent, what it is doing and a status dot. Links,
+ * not tabs. Nothing is drawn when there are none to show.
+ */
+export function FooterDelegates({ projectId }: { projectId: string }) {
+	const { sessionId } = useParams({ strict: false }) as { sessionId?: string };
+	const shown = footerDelegates(useDelegations(projectId).active, sessionId);
+	if (shown.length === 0) return null;
+	const rest = shown.slice(MAX_CHIPS);
+	return (
+		<>
+			<span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+			<div
+				role="group"
+				aria-label="Delegated sessions"
+				data-testid="footer-delegates"
+				className="flex shrink-0 items-center gap-1"
+			>
+				<ul className="flex items-center gap-1">
+					{shown.slice(0, MAX_CHIPS).map((d) => (
+						<FooterDelegateChip
+							key={d.id}
+							d={d}
+							projectId={projectId}
+							current={d.sessionId === sessionId}
+						/>
+					))}
+				</ul>
+				{rest.length > 0 && (
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								variant="quiet"
+								size="sm"
+								className="shrink-0 font-normal text-xs"
+								data-testid="footer-delegates-more"
+								aria-label={`${rest.length} more delegated sessions`}
+							>
+								+{rest.length}
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							{rest.map((d) => (
+								<FooterDelegateItem key={d.id} d={d} projectId={projectId} />
+							))}
+						</DropdownMenuContent>
+					</DropdownMenu>
+				)}
+			</div>
+		</>
 	);
 }
 

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { Columns2, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { FooterDelegates } from '@components/session/Delegations';
 import { ShellChip } from '@components/terminal/ShellChip';
 import { closeChip } from '@components/terminal/shells';
 import { formatElapsed } from '@lib/format';
@@ -55,7 +56,7 @@ function RunningSubagents() {
 			role="status"
 			aria-label="Running sub-agents"
 			data-testid="running-subagents"
-			className="ml-auto flex shrink-0 items-center gap-3 pl-2 text-muted-foreground text-xs"
+			className="flex shrink-0 items-center gap-3 pl-2 text-muted-foreground text-xs"
 		>
 			{agents.slice(0, MAX_SHOWN).map((a) => (
 				<span key={a.id} title={a.description}>
@@ -199,7 +200,10 @@ export function ShellFooter({
 					<Columns2 /> Split
 				</Button>
 			</span>
-			<RunningSubagents />
+			<div className="ml-auto flex shrink-0 items-center gap-2">
+				<FooterDelegates projectId={projectId} />
+				<RunningSubagents />
+			</div>
 		</div>
 	);
 }

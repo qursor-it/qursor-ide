@@ -883,11 +883,14 @@ future delegations automatically (F50).
 
 ### Delegates
 
-A live delegation is a 28px row: the agent's mark, its name, a status dot with
-the state in words, then the child's title or brief truncated, and an outline
-Open. Blue is reserved for "awaiting your approval" and "needs you". The rows
-sit in a collapsible strip under the parent's session header, and the sidebar
-nests the same rows under the parent at 12px behind a `↳`. The child shows a
+A live delegation is a chip at the right end of the shell footer, after
+`Split` and a `h-4` hairline: the agent's mark at 12px, the child's title or
+brief truncated at `max-w-40`, then a trailing status dot. Blue is reserved
+for "awaiting your approval" and "needs you". The tooltip carries the agent,
+the state in words and the brief. Three chips at most, the rest behind `+N`.
+On a delegate the chips are its siblings, the current one on `bg-secondary`
+(ADR-0158). The sidebar nests the same delegates under the parent at 12px
+behind a `↳`. The child shows a
 `h-9` origin strip like Git's and Canvas's. A finished delegate leaves every
 surface: nothing is kept on screen once it has reported (ADR-0125).
 
@@ -927,6 +930,8 @@ before the label, a `×` inside the chip, `invisible` until hover or
 the pointer arrives, and at two or more panes a columns glyph with the count. No
 chip elsewhere in the app closes; the affordance is the Session Tabs
 signature's, borrowed rather than invented.
+Delegate chips (F50) borrow the same metrics but are links in a labelled group
+after the footer's controls, not tabs, and never close.
 
 The label is **static — the shell's basename, `zsh` — and the chip hugs it.**
 The first version fixed the width at 120px because the label was the terminal's

@@ -5699,7 +5699,11 @@ the same way, so the guard is on the shared path rather than on this one.
   is refused by the backend anyway, and not offering the control is the honest
   version of that.
 
-**Running sub-agents.** The right end of the strip, after `Split`, shows the
+**Delegates.** On a session route, the live delegations of that session (or,
+on a delegate, of its parent) sit after `Split`, behind a hairline, as a
+labelled group of link chips that are not tabs (F50, ADR-0158).
+
+**Running sub-agents.** The right end of the strip, after the delegates, shows the
 Claude sub-agents the session in the route is running now, one item each:
 `{agentType} · {model without "claude-"} · {elapsed}` (`implementer · sonnet-5-5 ·
 1m12s`), with the description as the one-line `title`. More than two fold into a
@@ -9415,15 +9419,19 @@ ended delegation. A session can hold eight live delegations at once.
 
 **What the human sees.** The approval dialog names the session that asked,
 then the folder and the brief. While a delegation is pending, starting or
-running, the parent session shows a strip under its header with one row per
-child: the agent's mark and name, its state (awaiting your approval, starting,
-working, needs you), the child's session title or its brief until it has one,
-and Open. The sidebar nests the same rows under the parent session instead of
-listing the child beside it, and the child session shows "delegated by" with
-the brief and the way back to its parent.
+running, the shell footer of the parent session shows a chip for each child at
+its right end ([ADR-0158](adr/0158-delegates-live-in-the-shell-footer.md)): the
+agent's mark, the child's session title or its brief until it has one, and a
+status dot. The tooltip names the agent, its state (awaiting your approval,
+starting, working, needs you), what the child is doing and the brief. A chip opens the child; the chip
+of a delegation awaiting approval is not interactive. On a delegate the footer
+shows its parent's delegates, the current one marked. More than three fold
+into `+N`. The sidebar nests the same delegates under the parent session
+instead of listing the child beside it, and the child session shows "delegated
+by" with the brief and the way back to its parent.
 
 **Delegates are disposable** ([ADR-0125](adr/0125-delegates-are-disposable.md)).
-A delegation that finishes leaves the strip and the sidebar. After
+A delegation that finishes leaves the footer and the sidebar. After
 `completeDelegation` Locus stops the child's PTY. Its tab then closes and a
 view of it moves to the parent.
 
