@@ -40,7 +40,8 @@ if (!process.argv.includes('--bundle')) {
 	const out = resolve(ROOT, 'apps/desktop/src-tauri/binaries');
 	mkdirSync(out, { recursive: true });
 	copyFileSync(
-		resolve(ROOT, 'target', triple, 'release', `qursor-core${exe}`),
+		// Where cargo put it: `CARGO_TARGET_DIR` moves the whole target folder.
+		resolve(ROOT, process.env.CARGO_TARGET_DIR ?? 'target', triple, 'release', `qursor-core${exe}`),
 		resolve(out, `qursor-core-${triple}${exe}`),
 	);
 }
