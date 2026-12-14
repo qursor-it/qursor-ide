@@ -1,10 +1,10 @@
 //! The profile writes the renderer hears about: each one announces
-//! `profiles:changed` after the write in `qursor_core::services::profiles`
+//! `profiles:changed` after the write in `locus_core::services::profiles`
 //! (F25, ADR-0036).
 
 use tauri::Emitter;
 
-pub use qursor_core::services::profiles::*;
+pub use locus_core::services::profiles::*;
 
 use crate::db::Db;
 use crate::error::AppResult;

@@ -4,6 +4,6 @@
 		"beforeBuildCommand": "pnpm vite:build && pnpm core:build --bundle"
 	},
 	"bundle": {
-		"externalBin": ["binaries/qursor-core"]
+		"externalBin": ["binaries/locus-core"]
 	}
 }

@@ -1,4 +1,4 @@
-# Il cuore delle sessioni fuori dall'app (`qursor-core`) — design
+# Il cuore delle sessioni fuori dall'app (`locus-core`) — design
 
 Data: 2026-11-26. Stato: approccio scelto dal proprietario (A); design in revisione.
 Fase 1 di due: questa porta il cuore in un processo locale; la fase 2 (cloud) mette
@@ -8,7 +8,7 @@ lo stesso binario su un VPS.
 
 Oggi tutto ciò che fa girare una sessione (PTY, stato dal titolo, adozione dell'id,
 attenzione, bridge IDE, server MCP degli agenti) vive dentro il processo Tauri e
-muore con lui (ADR-0005). Lo spostiamo in un processo separato, `qursor-core`, che:
+muore con lui (ADR-0005). Lo spostiamo in un processo separato, `locus-core`, che:
 
 - **sopravvive all'app** quando il proprietario lo sceglie alla chiusura, a un crash
   dell'app e al suo aggiornamento;
@@ -31,7 +31,7 @@ dell'output non devono peggiorare rispetto a oggi, misurati (vedi "Budget").
 
 ## Obiettivi
 
-1. **Processo separato.** Un binario `qursor-core` possiede tutti i terminali:
+1. **Processo separato.** Un binario `locus-core` possiede tutti i terminali:
    `TerminalKind::Agent`, `Shell` e `Ssh` (con connessioni, tunnel e vault). L'app
    non tiene più `TerminalManager`.
 2. **Scelta alla chiusura (B).** Chiudendo l'app con sessioni vive, il dialogo chiede
@@ -86,7 +86,7 @@ dell'output non devono peggiorare rispetto a oggi, misurati (vedi "Budget").
 
 | | Approccio | Pro | Contro |
 |---|---|---|---|
-| **A (scelto)** | Binario `qursor-core` separato; il renderer si collega **direttamente** via WebSocket su 127.0.0.1 con token | Percorso dati più corto di oggi (niente base64 né IPC Tauri); stesso protocollo di telefono e VPS | Il renderer cambia di più (`Terminal.tsx`, store) |
+| **A (scelto)** | Binario `locus-core` separato; il renderer si collega **direttamente** via WebSocket su 127.0.0.1 con token | Percorso dati più corto di oggi (niente base64 né IPC Tauri); stesso protocollo di telefono e VPS | Il renderer cambia di più (`Terminal.tsx`, store) |
 | B | Core separato, l'app Tauri fa da ponte su named pipe / socket Unix | Renderer quasi invariato | Un salto in più, resta il base64, il telefono vorrà comunque un secondo protocollo |
 | C | Core + terminal worker separato (come Paseo) | I PTY sopravvivono anche al riavvio del core | Due processi e due protocolli; rimandato, si stacca da A |
 
@@ -96,7 +96,7 @@ Il proprietario ha scelto A.
 
 ### 1. Processo e ciclo di vita
 
-- **Crate.** Nuovo membro del workspace Cargo, `crates/qursor-core` (lib + bin). Ci
+- **Crate.** Nuovo membro del workspace Cargo, `crates/locus-core` (lib + bin). Ci
   si spostano `services/terminal.rs` (+ `terminal/agent_use.rs`), `child_env.rs`,
   `osc_title.rs`, `term_capture.rs`, la logica di decisione di `attention.rs`, il
   bridge IDE (`services/ide/*`) e il server MCP degli agenti
@@ -213,14 +213,14 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
 
 ### 5. Dati condivisi con l'app
 
-- Il core apre lo **stesso `factorai.db`** (WAL, sicuro tra processi) per ciò che il
+- Il core apre lo **stesso `locus.db`** (WAL, sicuro tra processi) per ciò che il
   codice spostato già scrive: adozione delle sessioni, strumenti routine e canvas
   degli agenti. `busy_timeout` impostato. **Solo l'app esegue le migrazioni**; il
   core controlla che il registro `migration:*` di `_meta` coincida con le
   migrazioni che conosce e, se no, rifiuta di partire e lo
   dice nel log (l'app ne avvia uno della sua versione, §6).
 - **Eccezione: il core come servizio di un server** (`--service`, ADR-0131). Non
-  c'è un'app che migri: il core crea e migra `factorai.db` da solo, poi fa lo
+  c'è un'app che migri: il core crea e migra `locus.db` da solo, poi fa lo
   stesso controllo del registro, quindi rifiuta ancora un DB più nuovo di lui.
   Un servizio non esce senza client né per la morte di un genitore, e ascolta su
   `127.0.0.1:<--port>` (0 = porta qualsiasi). La sospensione per finestre resta
@@ -229,19 +229,19 @@ Paseo (`docs/architecture.md` § WebSocket protocol), adattato:
   `secrets.vault`; la master password resta possibile.
 - **Backend herdr** (`--service --herdr <herdr-core>`, ADR-0131, B1). I nuovi
   terminali partono in herdr-core (`terminal.run`, poi `terminal.attach`), con le
-  label `qursor.project` e, per un agente, `qursor.session`. L'ambiente viaggia
+  label `locus.project` e, per un agente, `locus.session`. L'ambiente viaggia
   nella richiesta; le variabili tolte dal core diventano `env -u NOME`
   nell'argv (solo nomi). `core.shutdown {keepTerminals: true}` è accettato solo
   con herdr: il core lascia i terminali in vita e chiude solo le tab SSH.
 - **Riadozione.** All'avvio con herdr, il core registra di nuovo ogni terminale
-  vivo con la label `qursor.project` (tipo, agente, sessione e chiave del
-  pannello vengono dalle label `qursor.kind`, `qursor.agent`, `qursor.session`,
-  `qursor.key`). Si riattacca con 2000 righe di storia: il primo paint di herdr
+  vivo con la label `locus.project` (tipo, agente, sessione e chiave del
+  pannello vengono dalle label `locus.kind`, `locus.agent`, `locus.session`,
+  `locus.key`). Si riattacca con 2000 righe di storia: il primo paint di herdr
   ricostruisce lo schermo del core. Il server MCP di un agente riparte sulla
-  stessa porta e con lo stesso token (label `qursor.tools` = `porta:token`; il
+  stessa porta e con lo stesso token (label `locus.tools` = `porta:token`; il
   token era già nell'argv o nell'ambiente dell'agente, leggibili dallo stesso
   utente). Il bridge IDE di Claude riparte allo stesso modo (label
-  `qursor.ide` = `porta:token`): stessa porta, stesso token, e il lockfile
+  `locus.ide` = `porta:token`): stessa porta, stesso token, e il lockfile
   scritto di nuovo nella cartella di configurazione della sessione.
 - Le callback che oggi l'app passa a `TerminalManager` (in `lib.rs`: store delle
   routine, store dei canvas, percorso del progetto) diventano funzioni del core sul DB.
@@ -287,7 +287,7 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
 ### 5c. Un core su un server (ADR-0131, fase 2)
 
 - Un host remoto è un server della rubrica (§5a) su cui gira
-  `qursor-core --service`. Il core locale espone `host.connect {serverId,
+  `locus-core --service`. Il core locale espone `host.connect {serverId,
   dataDir?}`: con il login del pool (chiave dell'host verificata, segreti nel
   vault) legge `core.json` del servizio via SSH, controlla `protocolVersion`,
   apre un tunnel `127.0.0.1:<porta libera>` → `127.0.0.1:<porta del servizio>`
@@ -306,7 +306,7 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
   `project.add {path}` lo aggiunge (percorso assoluto di una cartella che
   esiste sul server, idempotente; stessa regola di `add_project` dell'app), poi
   `session.start` e `terminal.spawn` come in locale. `terminal.spawn` accetta
-  `clientKey`, salvato come label `qursor.key`: la scheda ritrova il suo agente
+  `clientKey`, salvato come label `locus.key`: la scheda ritrova il suo agente
   in `terminal.list` dopo un riavvio dell'app o del core. `project.list`
   restituisce i progetti dell'host; l'app lo chiede solo su una connessione
   che una scheda core ha già (ADR-0137).
@@ -323,7 +323,7 @@ così (**mie scelte**, coerenti con "l'umano conferma", ADR-0119):
   sole operazioni sulle sessioni esistenti: elenco, aggancio con snapshot, input,
   resize, stop. Niente avvio. La prima release non ne ha bisogno (**mia scelta**).
 - **Migrazioni del DB compatibili per una versione:** mentre un core vecchio si
-  svuota, il nuovo app migra `factorai.db`. Regola nel nuovo ADR: ogni migrazione
+  svuota, il nuovo app migra `locus.db`. Regola nel nuovo ADR: ogni migrazione
   è solo additiva (colonne/tabelle nuove con default), così un core di una versione
   prima continua a scrivere. Una migrazione distruttiva richiede che nessun core
   vecchio sia vivo (l'app lo verifica dai record). (**Mia scelta**, come lo schema

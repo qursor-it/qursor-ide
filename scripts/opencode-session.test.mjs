@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { QursorSession } from '../crates/qursor-core/src/agents/opencode-session.mjs';
-import OpenCodeV2 from '../crates/qursor-core/src/agents/opencode-session-v2.mjs';
+import { LocusSession } from '../crates/locus-core/src/agents/opencode-session.mjs';
+import OpenCodeV2 from '../crates/locus-core/src/agents/opencode-session-v2.mjs';
 
 function paths() {
 	const dir = mkdtempSync(join(tmpdir(), 'qursor-opencode-'));
@@ -13,16 +13,16 @@ function paths() {
 }
 
 function setEnv(signal, session) {
-	process.env.QURSOR_OPENCODE_SESSION_SIGNAL = signal.id;
-	process.env.QURSOR_OPENCODE_STATUS_SIGNAL = signal.status;
-	if (session) process.env.QURSOR_OPENCODE_STATUS_SESSION = session;
-	else delete process.env.QURSOR_OPENCODE_STATUS_SESSION;
+	process.env.LOCUS_OPENCODE_SESSION_SIGNAL = signal.id;
+	process.env.LOCUS_OPENCODE_STATUS_SIGNAL = signal.status;
+	if (session) process.env.LOCUS_OPENCODE_STATUS_SESSION = session;
+	else delete process.env.LOCUS_OPENCODE_STATUS_SESSION;
 }
 
 function clearEnv() {
-	delete process.env.QURSOR_OPENCODE_SESSION_SIGNAL;
-	delete process.env.QURSOR_OPENCODE_STATUS_SIGNAL;
-	delete process.env.QURSOR_OPENCODE_STATUS_SESSION;
+	delete process.env.LOCUS_OPENCODE_SESSION_SIGNAL;
+	delete process.env.LOCUS_OPENCODE_STATUS_SIGNAL;
+	delete process.env.LOCUS_OPENCODE_STATUS_SESSION;
 }
 
 function read(path) {
@@ -45,7 +45,7 @@ test('the 1.x adapter reports the first root session and its state', async () =>
 	const signal = paths();
 	setEnv(signal);
 	try {
-		const hooks = await QursorSession();
+		const hooks = await LocusSession();
 		const fire = (type, properties = {}) => hooks.event({ event: { type, properties } });
 
 		await fire('session.created', { info: { id: 'ses_child', parentID: 'ses_root' } });
@@ -70,7 +70,7 @@ test('the 1.x adapter follows a resumed session from its env id', async () => {
 	const signal = paths();
 	setEnv(signal, 'ses_resumed');
 	try {
-		const hooks = await QursorSession();
+		const hooks = await LocusSession();
 		await hooks.event({
 			event: {
 				type: 'session.status',

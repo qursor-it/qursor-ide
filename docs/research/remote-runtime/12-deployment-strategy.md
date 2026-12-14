@@ -7,13 +7,13 @@ runtime su un VPS. Niente Docker né Kubernetes obbligatori.
 
 | Elemento | Forma | Dove |
 |---|---|---|
-| `qursor-core` | Binario per `x86_64` e `aarch64`. musl statico come Herdr, pubblicato su ogni tag `v*` con `SHA256SUMS` ([ADR-0135](../../../specs/adr/0135-the-server-core-ships-as-a-static-musl-binary-on-the-release.md)) | `~/.local/share/qursor/core/bin/<versione>-<hash>/` (copia per versione, design fase 1 §1) |
-| `herdr-core` | Binario statico musl ufficiale, **versione fissata da Qursor**, SHA-256 controllato | `~/.local/share/qursor/herdr/<versione>/herdr-core` |
-| Servizio | Unità `systemd --user` `qursor-core.service`, `Restart=on-failure`, slice con limiti | `~/.config/systemd/user/` |
-| Dati | `factorai.db`, `core/`, log | `~/.local/share/qursor/` |
+| `locus-core` | Binario per `x86_64` e `aarch64`. musl statico come Herdr, pubblicato su ogni tag `v*` con `SHA256SUMS` ([ADR-0135](../../../specs/adr/0135-the-server-core-ships-as-a-static-musl-binary-on-the-release.md)) | `~/.local/share/locus/core/bin/<versione>-<hash>/` (copia per versione, design fase 1 §1) |
+| `herdr-core` | Binario statico musl ufficiale, **versione fissata da Qursor**, SHA-256 controllato | `~/.local/share/locus/herdr/<versione>/herdr-core` |
+| Servizio | Unità `systemd --user` `locus-core.service`, `Restart=on-failure`, slice con limiti | `~/.config/systemd/user/` |
+| Dati | `locus.db`, `core/`, log | `~/.local/share/locus/` |
 | Config | `core.toml` (porta, timer di sospensione, percorso Herdr) | `~/.config/qursor/` |
 
-Herdr **non** ha un'unità propria: `qursor-core` lo avvia (`herdr-core server
+Herdr **non** ha un'unità propria: `locus-core` lo avvia (`herdr-core server
 start`), e Herdr si mette da solo in unità transitorie `systemd-run --user` con
 `KillMode=process` ([02](02-herdr-analysis.md) §1). Così un logout o la fine di
 una sessione SSH non lo fermano. Serve il *linger*: `loginctl enable-linger
@@ -30,9 +30,9 @@ supportare per l'MVP.
 # sul VPS, come utente normale
 curl -fsSLO https://raw.githubusercontent.com/qursor-it/qursor-ide/v<X.Y.Z>/scripts/server/install.sh
 sh install.sh --version <X.Y.Z>   # scarica core (dal rilascio) + herdr fissato, controlla SHA-256
-qursor-core install      # unità systemd --user, linger, prima migrazione del DB
-qursor-core status       # servizio, versione, versione Herdr, sessioni vive, spazio
-qursor-core logs         # journalctl --user -u qursor-core
+locus-core install      # unità systemd --user, linger, prima migrazione del DB
+locus-core status       # servizio, versione, versione Herdr, sessioni vive, spazio
+locus-core logs         # journalctl --user -u locus-core
 
 # login degli agenti: lo fa l'utente, nel terminale, come documentato dai provider
 claude            # /login
@@ -45,7 +45,7 @@ equivalente, più tardi: `qursor connect utente@host`.
 
 ## Health check
 
-`qursor-core status` e il metodo `core.info` ([09](09-runtime-contract.md))
+`locus-core status` e il metodo `core.info` ([09](09-runtime-contract.md))
 riportano: processo vivo, DB aperto e migrato, Herdr raggiungibile
 (`server.status`), holder e terminali vivi, spazio su disco, versione delle CLI
 degli agenti trovate nel PATH.
@@ -53,7 +53,7 @@ degli agenti trovate nel PATH.
 ## Aggiornamento e rollback
 
 1. Il nuovo binario si copia accanto al vecchio (cartella per versione).
-2. `qursor-core` si riavvia con il nuovo binario. **I processi degli agenti
+2. `locus-core` si riavvia con il nuovo binario. **I processi degli agenti
    restano vivi** perché li tiene Herdr (T15: 0,42 s di interruzione, schermo
    esatto). I client si riconnettono da soli.
 3. Il DB si migra solo con migrazioni additive (#23), così il rollback al
@@ -78,9 +78,9 @@ sessioni del server.
 | | Linux x86_64 | Linux aarch64 | macOS | Windows x64 |
 |---|---|---|---|---|
 | herdr-core (release ufficiale) | Sì, statico | Sì, statico | Sì | Sì (ConPTY in DLL propria) |
-| `qursor-core` come server | Compila (dopo `d178432`); provato nello spike solo l'avvio (esce con codice 4 senza DB) | Da compilare (dipendenze pure Rust + `ring`) | Fuori MVP | Fuori MVP (lato server) |
-| `qursor-core` locale (oggi) | Mai verificato (#7, #20) | — | Mai verificato | Verificato (ADR-0130) |
-| Backend Herdr in `qursor-core` | MVP | MVP | Dopo | Da valutare |
+| `locus-core` come server | Compila (dopo `d178432`); provato nello spike solo l'avvio (esce con codice 4 senza DB) | Da compilare (dipendenze pure Rust + `ring`) | Fuori MVP | Fuori MVP (lato server) |
+| `locus-core` locale (oggi) | Mai verificato (#7, #20) | — | Mai verificato | Verificato (ADR-0130) |
+| Backend Herdr in `locus-core` | MVP | MVP | Dopo | Da valutare |
 | Client Qursor IDE verso host remoto | Sì | — | Sì | Sì (obiettivo MVP) |
 
 ## Stato (2026-12-05)
@@ -88,10 +88,10 @@ sessioni del server.
 Implementato in `scripts/server/install.sh`: herdr-core 0.1.23 fissato con
 SHA-256 per x86_64 e aarch64 (scaricato senza la query string che conta i
 download), licenza e notice installati con il binario, core in
-`~/.local/lib/qursor/core/<sha12>/` con i link `current` e `previous`, unità
+`~/.local/lib/locus/core/<sha12>/` con i link `current` e `previous`, unità
 `systemd --user` con `KillMode=process`, `--status` e `--rollback`. Lo script
 non abilita il linger (serve un amministratore): stampa il comando. Provato sul
 VPS simulato senza systemd ([15](15-poc-results.md) § M2). Il binario
-`qursor-core` per Linux è sul rilascio di ogni tag `v*` (x86_64 e aarch64, musl
+`locus-core` per Linux è sul rilascio di ogni tag `v*` (x86_64 e aarch64, musl
 statico, `SHA256SUMS`): `install.sh --version <X.Y.Z>` lo scarica e lo controlla
 (ADR-0135). `--core <percorso> --sha256 <hex>` resta per un server senza rete.

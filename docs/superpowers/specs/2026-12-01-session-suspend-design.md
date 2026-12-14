@@ -26,7 +26,7 @@ quando il focus torna su quella tab", e le sessioni che aspettano una sua rispos
 
 ### Misure che fondano il design (2026-11-30, issue #10)
 
-`qursor-core` di release, ConPTY + MCP factorai + MCP utente, Claude Code 2.1.332,
+`locus-core` di release, ConPTY + MCP factorai + MCP utente, Claude Code 2.1.332,
 Windows 11, 3 run per caso:
 
 | Caso | Primo byte | Casella di input pronta |
@@ -300,7 +300,7 @@ verso un server di registrazione locale.
 - Unitari, nel core: la regola del §3 come funzione pura su uno stato (tutti i casi
   delle 8 condizioni); la macchina degli eventi del §2 (apertura/chiusura delle
   richieste, `Stop` con e senza `background_tasks`).
-- Integrazione (`crates/qursor-core/tests`): la route `/hooks` autentica, rifiuta
+- Integrazione (`crates/locus-core/tests`): la route `/hooks` autentica, rifiuta
   token sbagliati e corpi troppo grandi, e risponde vuoto; un terminale finto che
   riceve `Stop` e resta fermo viene sospeso con motivo `suspended`, uno con una
   richiesta aperta no.

@@ -1,4 +1,4 @@
-# qursor-core, piano 3: un aggiornamento sospende le sessioni invece di ucciderle — Implementation Plan
+# locus-core, piano 3: un aggiornamento sospende le sessioni invece di ucciderle — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,7 +8,7 @@
 
 Il riavvio dell'updater chiama `core.suspendAll` al posto di `core.shutdown`. La nuova versione trova `suspended.json` all'avvio, e il renderer tratta quelle tab come oggi tratta le sospese: riprendono al focus.
 
-**Tech Stack:** Rust (qursor-core, app Tauri), React/TS.
+**Tech Stack:** Rust (locus-core, app Tauri), React/TS.
 
 **Spec:** `docs/superpowers/specs/2026-11-26-local-core-design.md` §6. Questo piano **sostituisce** la copia per versione e i due core in parallelo, che diventano un piano 3b in issue. Per le parti riusate: ADR-0128 (sospensione) e ADR-0130 (sessioni che sopravvivono all'app).
 
@@ -41,9 +41,9 @@ Il riavvio dell'updater chiama `core.suspendAll` al posto di `core.shutdown`. La
 ### Task 1: `core.suspendAll` nel core
 
 **Files:**
-- `crates/qursor-core/src/services/terminal.rs`: un nuovo metodo vicino a `suspend_idle` (~:1385), riusando il segno di sospensione e `signal()` (~:3477).
-- `crates/qursor-core/src/server/mod.rs`: la RPC, vicino a `core.shutdown` (~:922).
-- Test: `mod tests` in terminal.rs, e `crates/qursor-core/tests/core_ws.rs`.
+- `crates/locus-core/src/services/terminal.rs`: un nuovo metodo vicino a `suspend_idle` (~:1385), riusando il segno di sospensione e `signal()` (~:3477).
+- `crates/locus-core/src/server/mod.rs`: la RPC, vicino a `core.shutdown` (~:922).
+- Test: `mod tests` in terminal.rs, e `crates/locus-core/tests/core_ws.rs`.
 
 **Interfaces:**
 - Produces:

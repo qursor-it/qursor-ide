@@ -18,7 +18,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::models::{ImportCandidate, Project};
 use crate::state::AppState;
-pub use qursor_core::services::workspace::{
+pub use locus_core::services::workspace::{
 	add_project_in, checkout_owners, list_projects_in, project_path, reconcile, CheckoutOwners,
 };
 

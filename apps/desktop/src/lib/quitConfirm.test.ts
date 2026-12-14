@@ -50,13 +50,13 @@ describe('quitConfirmSentence', () => {
 describe('staleQuitSentence', () => {
 	it('names what is live, not what is working', () => {
 		expect(staleQuitSentence(3)).toBe(
-			'qursor-core is not answering — 3 sessions may still be running. Quitting terminates them — work in progress may be lost.',
+			'locus-core is not answering — 3 sessions may still be running. Quitting terminates them — work in progress may be lost.',
 		);
 	});
 
 	it('says "it" for a single session', () => {
 		expect(staleQuitSentence(1)).toBe(
-			'qursor-core is not answering — 1 session may still be running. Quitting terminates it — work in progress may be lost.',
+			'locus-core is not answering — 1 session may still be running. Quitting terminates it — work in progress may be lost.',
 		);
 	});
 });
@@ -76,9 +76,9 @@ describe('keepOrStopSentence', () => {
 		);
 	});
 
-	it('says when qursor-core is not answering', () => {
+	it('says when locus-core is not answering', () => {
 		expect(keepOrStopSentence(2, true)).toBe(
-			`qursor-core is not answering — 2 agent sessions may still be open. Leave them running in the background, or stop them all?${stopAll}`,
+			`locus-core is not answering — 2 agent sessions may still be open. Leave them running in the background, or stop them all?${stopAll}`,
 		);
 	});
 });

@@ -1,4 +1,4 @@
-# qursor-core, piano 2 di 3: le sessioni sopravvivono all'app — Implementation Plan
+# locus-core, piano 2 di 3: le sessioni sopravvivono all'app — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -11,7 +11,7 @@
 
 La tray vive in un thread del core con il suo message loop. Le richieste che oggi si perdono senza client (avvio di sessioni, conferme) restano in coda e si ripropongono al primo client.
 
-**Tech Stack:** Rust (qursor-core, tokio, `vt100` 0.18 già in uso, `tray-icon` già nel lockfile tramite Tauri), React/TS (xterm, Zustand), Vitest, Playwright.
+**Tech Stack:** Rust (locus-core, tokio, `vt100` 0.18 già in uso, `tray-icon` già nel lockfile tramite Tauri), React/TS (xterm, Zustand), Vitest, Playwright.
 
 **Spec:** `docs/superpowers/specs/2026-11-26-local-core-design.md` (§1, §2, §3 frame snapshot, §4 stato schermo, §5a vault, §5b, §7 regole 5–7) e, per la sospensione, `docs/superpowers/specs/2026-12-01-session-suspend-design.md`.
 
@@ -27,7 +27,7 @@ La tray vive in un thread del core con il suo message loop. Le richieste che ogg
 
 ## Global Constraints
 
-- Il crate `qursor-core` non dipende da `tauri`. La tray sta dietro la feature Cargo `tray`, che dipende da `tray-icon` e si abilita solo con `scripts/build-core.mjs --bundle` su Windows.
+- Il crate `locus-core` non dipende da `tauri`. La tray sta dietro la feature Cargo `tray`, che dipende da `tray-icon` e si abilita solo con `scripts/build-core.mjs --bundle` su Windows.
 - Frame binario `opcode u8 | slot u16 BE | payload`. Opcode nuovi:
   - `4 SnapshotBegin`, payload vuoto;
   - `5 SnapshotData`, payload ≤ 64 KiB;
@@ -53,8 +53,8 @@ La tray vive in un thread del core con il suo message loop. Le richieste che ogg
 ### Task 1: Uno schermo per terminale nel core
 
 **Files:**
-- Create: `crates/qursor-core/src/services/screen.rs`
-- Modify: `crates/qursor-core/src/services/terminal.rs`: `TerminalHandle` (~:701), il lettore `spawn_reader` (~:2733) e il flusher (~:2824-2931), `services/mod.rs`
+- Create: `crates/locus-core/src/services/screen.rs`
+- Modify: `crates/locus-core/src/services/terminal.rs`: `TerminalHandle` (~:701), il lettore `spawn_reader` (~:2733) e il flusher (~:2824-2931), `services/mod.rs`
 - Modify: `specs/10-performance.md` § P9 (memoria per terminale, throughput)
 
 **Interfaces:**
@@ -67,19 +67,19 @@ La tray vive in un thread del core con il suo message loop. Le richieste che ogg
   - `snapshot_reproduces_text_and_scrollback`: 12.000 righe numerate in uno schermo 24×80. Lo snapshot scritto in un nuovo `vt100::Parser` 24×80 con `SCROLLBACK` mostra le ultime 24 righe uguali e la storia che parte dalla riga 12.000-10.000-24;
   - `snapshot_restores_cursor_and_modes`: `ESC[?25l`, `ESC[?1000h`, `ESC[?2004h` e il cursore a (5,10) si ritrovano nel parser di destinazione;
   - `snapshot_of_alternate_screen_stays_on_it`.
-- [ ] **Step 2:** `cargo test -p qursor-core screen::` → FAIL.
+- [ ] **Step 2:** `cargo test -p locus-core screen::` → FAIL.
 - [ ] **Step 3:** implementare `Screen` e collegarlo al lettore e al resize.
 - [ ] **Step 4:** test verdi.
-- [ ] **Step 5: misure.** Rieseguire `crates/qursor-core/tests/pty_throughput.rs` (`--ignored --release`, mediana di 3) e scrivere in P9 il confronto con la baseline del piano 1. Il throughput non deve peggiorare più del 5%: se sì, fermarsi e riportarlo. Aggiungere un test `#[ignore] screen_memory_with_full_history` che stampa i byte di memoria per terminale con 10.000 righe a 200 colonne, e scriverli in P9. Scelta 7: oltre 32 MiB si scende a 5.000.
+- [ ] **Step 5: misure.** Rieseguire `crates/locus-core/tests/pty_throughput.rs` (`--ignored --release`, mediana di 3) e scrivere in P9 il confronto con la baseline del piano 1. Il throughput non deve peggiorare più del 5%: se sì, fermarsi e riportarlo. Aggiungere un test `#[ignore] screen_memory_with_full_history` che stampa i byte di memoria per terminale con 10.000 righe a 200 colonne, e scriverli in P9. Scelta 7: oltre 32 MiB si scende a 5.000.
 - [ ] **Step 6:** commit `feat(core): every terminal keeps its screen for a snapshot`.
 
 ### Task 2: Attach con snapshot
 
 **Files:**
-- Modify: `crates/qursor-core/src/protocol/frame.rs` (Op 4–6: `decode` li accetta, payload vuoto per 4 e 6, ≤ 64 KiB per 5)
-- Modify: `crates/qursor-core/src/server/mod.rs` (`terminal.attach` ~:428), `server/client.rs` (`attach` ~:91), il fan-out `WsSink::emit` (~:93-119)
+- Modify: `crates/locus-core/src/protocol/frame.rs` (Op 4–6: `decode` li accetta, payload vuoto per 4 e 6, ≤ 64 KiB per 5)
+- Modify: `crates/locus-core/src/server/mod.rs` (`terminal.attach` ~:428), `server/client.rs` (`attach` ~:91), il fan-out `WsSink::emit` (~:93-119)
 - Modify: `apps/desktop/src/lib/core/frames.ts` (`Op` con 4–6) e `frames.test.ts` (vettore condiviso aggiornato)
-- Test: `crates/qursor-core/tests/core_ws.rs`
+- Test: `crates/locus-core/tests/core_ws.rs`
 
 **Interfaces:**
 - Consumes: `Screen::snapshot` (Task 1).
@@ -90,7 +90,7 @@ La tray vive in un thread del core con il suo message loop. Le richieste che ogg
   - integrazione in `core_ws.rs`:
     - `attach_with_snapshot_returns_the_screen`: shell che fa echo di `hello`, secondo client con `snapshot: true` → il testo ricostruito dai frame 5 contiene `hello`;
     - `attach_with_snapshot_has_no_gap_or_duplicate_under_load`: il PTY stampa righe numerate senza sosta (`for /L` su Windows, `seq` su Unix); un secondo client si aggancia a metà; snapshot più output dal vivo, passati in un `vt100::Parser`, danno una sequenza di numeri contigua, senza ripetizioni.
-- [ ] **Step 2:** `cargo test -p qursor-core --test core_ws attach_with_snapshot` → FAIL.
+- [ ] **Step 2:** `cargo test -p locus-core --test core_ws attach_with_snapshot` → FAIL.
 - [ ] **Step 3:** implementare.
 - [ ] **Step 4:** test verdi, più `pnpm --filter @locus/desktop test frames`.
 - [ ] **Step 5:** commit `feat(core): attach can start with a screen snapshot`.
@@ -124,8 +124,8 @@ Regole:
 ### Task 4: Il core non muore con l'app (Windows)
 
 **Files:**
-- Modify: `crates/qursor-core/src/server/mod.rs`: `watch_parent` (~:177), `arm_grace` (~:285), `left` (~:275), `shutdown` (~:303), costanti (~:42-48)
-- Modify: `crates/qursor-core/src/bin/qursor-core.rs` (solo se serve per `--parent-pid`)
+- Modify: `crates/locus-core/src/server/mod.rs`: `watch_parent` (~:177), `arm_grace` (~:285), `left` (~:275), `shutdown` (~:303), costanti (~:42-48)
+- Modify: `crates/locus-core/src/bin/locus-core.rs` (solo se serve per `--parent-pid`)
 
 **Interfaces:**
 - Produces:
@@ -147,7 +147,7 @@ Regole:
     - `an_empty_core_exits_after_idle`: con `IDLE_EXIT` impostabile solo nei test via `Config`.
 - [ ] **Step 2:** FAIL.
 - [ ] **Step 3:** implementare.
-- [ ] **Step 4:** `cargo test -p qursor-core`, verde.
+- [ ] **Step 4:** `cargo test -p locus-core`, verde.
 - [ ] **Step 5:** commit `feat(core): on Windows the core outlives the app while it has sessions`.
 
 ### Task 5: Dialogo di chiusura B con "Remember my choice"
@@ -156,7 +156,7 @@ Regole:
 - Modify: `apps/desktop/src-tauri/src/lib.rs`: `quit_decision` (~:528-575), `on_window_event` (~:317-373)
 - Modify: `apps/desktop/src-tauri/src/commands/terminal.rs` (`app_quit_confirmed` ~:20) e un nuovo comando `app_quit_keep`
 - Modify: `apps/desktop/src/components/dialog/QuitConfirm.tsx`, `apps/desktop/src/lib/quitConfirm.ts`
-- Modify: `crates/qursor-core/src/models/mod.rs` (`SettingKey::QuitSessions` → `"quit.sessions"`), `packages/types/src/index.ts` (`'quitSessions'`), `apps/desktop/src/lib/settingsDraft.ts` e `components/settings/SettingsModal.tsx` (sezione `sessions`)
+- Modify: `crates/locus-core/src/models/mod.rs` (`SettingKey::QuitSessions` → `"quit.sessions"`), `packages/types/src/index.ts` (`'quitSessions'`), `apps/desktop/src/lib/settingsDraft.ts` e `components/settings/SettingsModal.tsx` (sezione `sessions`)
 - Modify: `apps/desktop/src/components/layout/RestartConfirm.tsx` (solo il testo, scelta 4)
 
 **Interfaces:**
@@ -197,8 +197,8 @@ Il riavvio dell'updater resta "Stop all" con il suo dialogo; il testo aggiunge "
 ### Task 6: La tray del core (Windows)
 
 **Files:**
-- Create: `crates/qursor-core/src/tray.rs` (`#[cfg(all(windows, feature = "tray"))]`)
-- Modify: `crates/qursor-core/Cargo.toml` (feature `tray = ["dep:tray-icon"]`, alla stessa versione del lockfile), `scripts/build-core.mjs` (`--bundle` su Windows aggiunge `--features tray`), `server/mod.rs` (mostra e nasconde la tray), un'icona da `apps/desktop/src-tauri/icons/`
+- Create: `crates/locus-core/src/tray.rs` (`#[cfg(all(windows, feature = "tray"))]`)
+- Modify: `crates/locus-core/Cargo.toml` (feature `tray = ["dep:tray-icon"]`, alla stessa versione del lockfile), `scripts/build-core.mjs` (`--bundle` su Windows aggiunge `--features tray`), `server/mod.rs` (mostra e nasconde la tray), un'icona da `apps/desktop/src-tauri/icons/`
 
 **Interfaces:**
 - Produces:
@@ -217,21 +217,21 @@ Regole:
 - [ ] **Step 2:** FAIL.
 - [ ] **Step 3:** implementare.
 - [ ] **Step 4:** verdi.
-  - `cargo build -p qursor-core --features tray` su Windows.
-  - `cargo build -p qursor-core` senza feature deve restare valido.
-  - `cargo tree -p qursor-core | grep -i tauri` deve restare vuoto.
+  - `cargo build -p locus-core --features tray` su Windows.
+  - `cargo build -p locus-core` senza feature deve restare valido.
+  - `cargo tree -p locus-core | grep -i tauri` deve restare vuoto.
 - [ ] **Step 5:** commit `feat(core): a tray icon says how many sessions are running while no app is open`.
 
 ### Task 7: Nessun client connesso: code, IDE e vault
 
 **Files:**
 - Modify:
-  - `crates/qursor-core/src/server/mod.rs`: `joined`/`left` (~:264-282) e la riproposizione al join;
+  - `crates/locus-core/src/server/mod.rs`: `joined`/`left` (~:264-282) e la riproposizione al join;
   - `services/terminal.rs`: `on_session_start` (~:967), la coda;
   - `services/agent_policy.rs`: `Confirmations`, elenco dei pending;
   - `services/agent_tools/delegations.rs`: evento al join;
   - `services/ide/protocol.rs`: `openFile` ~:306.
-- Test: unità nei moduli e `crates/qursor-core/tests/core_ws.rs`
+- Test: unità nei moduli e `crates/locus-core/tests/core_ws.rs`
 
 **Interfaces:**
 - Produces:
@@ -261,7 +261,7 @@ Regole:
 ### Task 8: Sospensione ad app chiusa
 
 **Files:**
-- Modify: `crates/qursor-core/src/server/mod.rs` (il tick ~:200-232), `services/terminal.rs` (`suspended_sessions`, salvataggio e caricamento), `bin/qursor-core.rs` (il percorso in `Config`)
+- Modify: `crates/locus-core/src/server/mod.rs` (il tick ~:200-232), `services/terminal.rs` (`suspended_sessions`, salvataggio e caricamento), `bin/locus-core.rs` (il percorso in `Config`)
 
 **Interfaces:**
 - Produces: `<data_dir>/core/suspended.json`, un array di `SuspendedSession` (camelCase). Si scrive con tempfile e persist a ogni modifica dell'insieme e si legge all'avvio del core. Un file illeggibile si rinomina in `suspended.json.bad` con un `warn!`: non è un default silenzioso, e le tab tornano come F16.

@@ -1,4 +1,4 @@
-# Fase 2: `qursor-core` su un server — handoff
+# Fase 2: `locus-core` su un server — handoff
 
 Data: 2026-12-04. Stato: appunti per il design, **nessuna decisione presa**.
 Parte da `2026-11-26-local-core-design.md` (fase 1, §7 "Regole per la fase 2") e
@@ -69,7 +69,7 @@ il repo `paseo-relay`.
 
 ## Step proposti
 
-1. **Prova rapida (spike):** il `qursor-core` di oggi su una macchina Linux e l'app
+1. **Prova rapida (spike):** il `locus-core` di oggi su una macchina Linux e l'app
    collegata via tunnel SSH, a mano. Obiettivo: l'elenco di cosa si rompe, non
    codice da tenere.
 2. **Design della fase 2** (brainstorming) con i risultati della prova e le

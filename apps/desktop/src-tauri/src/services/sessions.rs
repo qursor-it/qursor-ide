@@ -1,10 +1,10 @@
 //! Writes to a session's own rows that the commands make: pin, forget a
 //! checkout, delete. The reads and the one write the terminal manager makes are
-//! `qursor_core::services::sessions`, re-exported here.
+//! `locus_core::services::sessions`, re-exported here.
 
 use std::path::{Path, PathBuf};
 
-pub use qursor_core::services::sessions::{recorded_cwds, recorded_key, set_worktree, worktree};
+pub use locus_core::services::sessions::{recorded_cwds, recorded_key, set_worktree, worktree};
 
 use crate::agents::claude;
 use crate::db::Db;

@@ -5,8 +5,8 @@ pub mod services;
 pub mod state;
 pub mod tauri_sink;
 
-pub use qursor_core::{agents, db, error, models};
-pub(crate) use qursor_core::{claude_dir, epoch_ms};
+pub use locus_core::{agents, db, error, models};
+pub(crate) use locus_core::{claude_dir, epoch_ms};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -138,7 +138,7 @@ pub fn run() {
 				Arc::new(services::usage::store::UsageStore::load(data_dir.join("usage.json")));
 			let sink: Arc<dyn EventSink> = Arc::new(TauriSink::new(app.handle().clone()));
 
-			// Every terminal lives in qursor-core (docs/superpowers/specs/
+			// Every terminal lives in locus-core (docs/superpowers/specs/
 			// 2026-11-26-local-core-design.md §1). Found or started off the main
 			// thread: the window does not wait for it, and `core_endpoint` does.
 			// The database is migrated above, which the core needs before it starts.
@@ -516,7 +516,7 @@ pub fn refresh_counts_at_close(core: &CoreCell) -> bool {
 			false
 		}
 		Err(_) => {
-			warn!("quit guard: qursor-core did not answer in time");
+			warn!("quit guard: locus-core did not answer in time");
 			false
 		}
 	}
@@ -621,13 +621,13 @@ fn tell_focus(link: &CoreLink, focused: bool) {
 	let link = link.clone();
 	tauri::async_runtime::spawn(async move {
 		if let Err(error) = link.request("attention.focus", json!({ "focused": focused })).await {
-			warn!("could not tell qursor-core about focus: {error:#}");
+			warn!("could not tell locus-core about focus: {error:#}");
 		}
 	});
 }
 
 #[cfg(test)]
-pub(crate) use qursor_core::test_support;
+pub(crate) use locus_core::test_support;
 
 #[cfg(test)]
 mod tests {

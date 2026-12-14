@@ -15,7 +15,7 @@ export interface ServerTab {
 	error?: string | null;
 	/** The agent session this SSH session is lent to (F46), if any. */
 	agent?: TabAgent | null;
-	/** `core`: the shell runs on the server's own qursor-core (F51); absent is a
+	/** `core`: the shell runs on the server's own locus-core (F51); absent is a
 	 *  plain SSH session, which is what every tab saved before F51 is. */
 	via?: 'core';
 	/** An agent session running on the host's own core (ADR-0136). Closing the

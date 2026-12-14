@@ -22,7 +22,7 @@ pub mod usage;
 pub mod watcher;
 pub mod webview_health;
 
-pub use qursor_core::services::{
+pub use locus_core::services::{
 	agent_cli, agent_policy, agent_tools, canvas, child_env, event_sink, files, git, hash, ide,
 	jsonl, routines, servers, settings, shell_path, sops, terminal,
 };

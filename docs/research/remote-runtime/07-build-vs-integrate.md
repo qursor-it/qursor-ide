@@ -8,12 +8,12 @@ intervalli in giorni/persona (gp) di uno sviluppatore che conosce già il codice
 
 | | Strategia | Chi possiede i PTY sul server | Chi possiede sessioni, policy, deleghe, MCP |
 |---|---|---|---|
-| **A** | Runtime proprietario completo (fase 2 + approccio C, "terminal worker" nostro) | `qursor-core` + un nostro holder | `qursor-core` |
-| **B** | Herdr come execution backend | herdr-core (holder) | `qursor-core` |
-| **C** | Integrazione selettiva: portare in `qursor-core` il *design* (e se utile il codice, Apache-2.0) degli holder di Herdr | `qursor-core` + holder portato | `qursor-core` |
+| **A** | Runtime proprietario completo (fase 2 + approccio C, "terminal worker" nostro) | `locus-core` + un nostro holder | `locus-core` |
+| **B** | Herdr come execution backend | herdr-core (holder) | `locus-core` |
+| **C** | Integrazione selettiva: portare in `locus-core` il *design* (e se utile il codice, Apache-2.0) degli holder di Herdr | `locus-core` + holder portato | `locus-core` |
 | **D** | Herdr come runtime principale, Qursor come suo client | herdr-core | nessuno: da ricostruire attorno a Herdr |
 
-Cosa **non** è in discussione (vale per tutte): `qursor-core` contiene molto più
+Cosa **non** è in discussione (vale per tutte): `locus-core` contiene molto più
 dei PTY. Registro agenti, hook, server MCP per sessione, policy dei terminali
 prestati (ADR-0110), deleghe con conferma umana (ADR-0119/0125/0126), pool SSH e
 vault (ADR-0105/0106), attenzione, sospensione (ADR-0128). Herdr non ha nulla di
@@ -50,7 +50,7 @@ Motivi dei punteggi più discutibili:
 
 - **Performance B 8.** Herdr consegna l'eco in 1,1 ms p50 su SSH loopback e
   aggiunge circa 2 ms sopra un RTT di 30 ms (M02). In B l'app riceve i byte da
-  `qursor-core`, che fa da relay: un salto in più su loopback del server. Il
+  `locus-core`, che fa da relay: un salto in più su loopback del server. Il
   coalescer a 16 ms di Qursor resta una scelta nostra, non un limite di Herdr.
 - **Security B 6, D 3.** Herdr non ha autenticazione oltre i permessi del socket
   e mette `HC_TERMINAL_SOCKET` nell'ambiente di ogni terminale. Lo spike conferma
@@ -83,7 +83,7 @@ e le shell si perdono (#23). Non lo raccomandiamo per un server sempre acceso.
 
 ### Cosa B elimina o rende inutile (con riferimenti)
 
-Codice esistente (`crates/qursor-core/src/services/`), solo sui server Linux in
+Codice esistente (`crates/locus-core/src/services/`), solo sui server Linux in
 B1, ovunque se Windows passa a Herdr:
 
 - spawn PTY, thread lettore, kill dell'albero di processi in `terminal.rs`
@@ -105,7 +105,7 @@ routine, il vault, SSH.
 
 ## Perché non D
 
-D vuol dire: l'app parla direttamente con Herdr, `qursor-core` sparisce. Allora:
+D vuol dire: l'app parla direttamente con Herdr, `locus-core` sparisce. Allora:
 
 1. Policy (ADR-0110), conferma delle deleghe (ADR-0119), approvazioni,
    strumenti MCP e hook non hanno più un posto. Herdr non ha estensioni lato
@@ -113,7 +113,7 @@ D vuol dire: l'app parla direttamente con Herdr, `qursor-core` sparisce. Allora:
    un terminale crea un figlio; [02](02-herdr-analysis.md) §1).
 2. L'unico posto per questa logica diventerebbe l'app. Ma l'app è chiusa
    proprio nello scenario che vogliamo (§13 del brief, punto 8-9). Quindi la
-   logica tornerebbe in un processo sul server: cioè di nuovo `qursor-core`.
+   logica tornerebbe in un processo sul server: cioè di nuovo `locus-core`.
 
 D quindi si riduce a B con più lavoro. Le quattro verbi del prodotto
 (supervisionare, decidere, rivedere, fissare le regole; `AGENTS.md`) hanno
@@ -122,11 +122,11 @@ bisogno di un control plane che Herdr non offre.
 ## Perché B e non C
 
 Un fatto in più, misurato: il backend PTY nativo su Linux non è pronto. Nove
-test di `qursor-core` su 708 falliscono su Linux, tra cui la perdita
+test di `locus-core` su 708 falliscono su Linux, tra cui la perdita
 dell'output di un processo breve (#25, [15](15-poc-results.md)). Con A o C va
 prima corretto e reso robusto; con B, sul server, quel path non si usa.
 
-C porta il design degli holder dentro `qursor-core`. È la strada giusta se Herdr
+C porta il design degli holder dentro `locus-core`. È la strada giusta se Herdr
 sparisce o cambia licenza. Ma oggi costa 2-5 gp in più per l'MVP e molto di più
 in manutenzione: Herdr ha già speso il lavoro sui casi difficili (adozione dopo
 crash, drain per versione, `sweep.rs` con token ereditati, snapshot esatti vs
@@ -142,6 +142,6 @@ B→C: 15-25 gp, gli stessi di C oggi.
 | Upstream con un solo maintainer, 0.x | [02](02-herdr-analysis.md) §7 | Versione fissata e distribuita con Qursor; test di conformità (lo spike portato in un test d'integrazione Rust); uscita B→C pronta |
 | API cambia | "cresce soltanto", generation 1 | Leggere `hello.generation` e `methods`; rifiutare con un messaggio chiaro; usare solo 10 metodi |
 | Agenti controllano il runtime via `HC_TERMINAL_SOCKET` | Verificato: la variabile resta anche con `env` vuoto | Stesso limite di oggi (`core.json` leggibile). Documentato in [11](11-security-model.md). Dopo l'MVP: sandbox per agente che nasconde `/run/user/<uid>/herdr-core` (bubblewrap) |
-| Doppia verità sullo stato dei terminali | qursor-core e Herdr | Herdr è la fonte per processi e schermo; `qursor-core` tiene solo la mappa sessione→indirizzo nelle *labels* di Herdr ([08](08-target-architecture.md)) |
+| Doppia verità sullo stato dei terminali | locus-core e Herdr | Herdr è la fonte per processi e schermo; `locus-core` tiene solo la mappa sessione→indirizzo nelle *labels* di Herdr ([08](08-target-architecture.md)) |
 | Porte e token MCP/hook "cotti" nel comando dell'agente | [01](01-current-architecture.md) §7 | Porte e token stabili, salvati nel DB, riusati dal core riavviato |
 | Telemetria | herdr-core: nessuna (grep); herdr-app: sì | Usiamo solo herdr-core |

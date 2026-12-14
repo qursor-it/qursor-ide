@@ -117,7 +117,7 @@ pub fn read(
 	let version = env!("CARGO_PKG_VERSION");
 	let messages = [
 		json!({"jsonrpc":"2.0","id":INIT_ID,"method":"initialize",
-			"params":{"clientInfo":{"name":"factorai","version":version}}}),
+			"params":{"clientInfo":{"name":"locus","version":version}}}),
 		json!({"jsonrpc":"2.0","method":"initialized"}),
 		json!({"jsonrpc":"2.0","id":READ_ID,"method":"account/rateLimits/read","params":{}}),
 	];

@@ -650,7 +650,7 @@ impl Widget {
 	}
 }
 
-const CLASS: *const u16 = w!("FactoraiTaskbarWidget");
+const CLASS: *const u16 = w!("LocusTaskbarWidget");
 
 /// The taskbar's client area, where the widget may sit: `right` is where the
 /// notification area starts (the taskbar's own right edge without one).

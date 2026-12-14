@@ -549,7 +549,7 @@ pub async fn delete_session(
 	})
 	.await;
 	let is_live =
-		asked.map_err(|_| AppError::Process("qursor-core did not answer within 3 s".into()))??;
+		asked.map_err(|_| AppError::Process("locus-core did not answer within 3 s".into()))??;
 	// Off the main thread (PERF-07): moving a transcript to the OS trash is a
 	// filesystem operation on a directory we do not own the speed of.
 	let project_id = {

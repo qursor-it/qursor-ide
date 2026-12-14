@@ -15,7 +15,7 @@ use crate::services::webview_health::Health;
 pub struct AppState {
 	pub db: Db,
 	pub indexer: Arc<Indexer>,
-	/// The link to qursor-core, which owns every terminal
+	/// The link to locus-core, which owns every terminal
 	/// (docs/superpowers/specs/2026-11-26-local-core-design.md §1).
 	pub core: Arc<CoreCell>,
 	/// Whether the window is in front, kept by `WindowEvent::Focused`. Read by

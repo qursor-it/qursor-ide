@@ -34,7 +34,7 @@ export function pdfjsAssets(): Plugin {
 	const require = createRequire(import.meta.url);
 
 	return {
-		name: 'factorai:pdfjs-assets',
+		name: 'locus:pdfjs-assets',
 		// Both `vite dev` and `vite build` run this, which is the point.
 		async buildStart() {
 			const pkg = require.resolve('pdfjs-dist/package.json');

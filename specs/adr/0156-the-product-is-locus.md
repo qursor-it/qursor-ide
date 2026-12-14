@@ -61,10 +61,13 @@ keeps the earlier names around for compatibility.
    that install's own uninstaller run in place and silently, which keeps its
    data, and then removes its shortcuts and registry keys.
 5. **User content is not rewritten.** Paths, titles and conversation text in
-   the database stay as they are, whatever words they contain. The one
+   the database stay as they are, whatever words they contain. One
    exception is a path the app itself generated: the folder of a server
    agent's project inside the earlier data folder is rewritten to the new one.
    Agent sessions started there before the migration cannot be resumed.
+   The other is the ids of Intelligence evidence, which the app derives from a hash
+   whose domain carries the product's name: the migrator recomputes them, and
+   the rows that refer to them, in the copy.
 6. **Renderer state.** The renderer's persisted stores are renamed to
    `locus.*` keys by a shim imported first by the entry point, copying a key
    only when the new one is absent.

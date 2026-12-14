@@ -24,8 +24,8 @@ use tauri::{AppHandle, Manager, Runtime};
 /// Menu item ids, matched in [`on_menu_event`]. Both close the window rather
 /// than exiting: the exit belongs to `CloseRequested`, which is the only place
 /// that knows whether Claude is working.
-pub const QUIT: &str = "factorai:quit";
-pub const CLOSE_WINDOW: &str = "factorai:close-window";
+pub const QUIT: &str = "locus:quit";
+pub const CLOSE_WINDOW: &str = "locus:close-window";
 
 /// Build the menu. Called from the builder, once, before the window exists.
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {

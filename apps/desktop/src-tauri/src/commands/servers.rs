@@ -1,6 +1,6 @@
 //! The Server mode's command surface (F45): what reads or writes the address
 //! book without a login. Listing, saving and deleting servers, the vault,
-//! shells, SFTP and tunnels need the SSH pool or the vault, which qursor-core
+//! shells, SFTP and tunnels need the SSH pool or the vault, which locus-core
 //! owns (docs/superpowers/specs/2026-11-26-local-core-design.md §5a); the
 //! renderer calls those on the core.
 

@@ -13,7 +13,7 @@ shipping anything that depends on them.
 
 Scenario assumed throughout: one person, on a Linux VPS they control, runs the **official,
 unmodified** agent CLIs (Claude Code, Codex CLI, Gemini CLI, OpenCode, maybe Grok Build) in PTYs
-owned by `qursor-core`, signed in with **their own** accounts, kept alive while the desktop app is
+owned by `locus-core`, signed in with **their own** accounts, kept alive while the desktop app is
 closed, sometimes started by a schedule with nobody watching.
 
 ---

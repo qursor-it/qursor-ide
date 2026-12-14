@@ -210,8 +210,10 @@ function reconnectServerTab(tab: ServerTab) {
 
 /** What to do about a core that cannot be reached, after its own words. */
 function coreHint(error: string | undefined): string {
-	return error?.includes('no Qursor core runs')
-		? ' Install it with scripts/server/install.sh, or open an SSH tab.'
+	return error?.includes('no core runs')
+		? ' Install it with scripts/server/install.sh, or open an SSH tab.' +
+				// migrate-to-locus: an earlier core keeps its data elsewhere (ADR-0156 §8).
+				' If it ran a core from before Locus, run tools/migrate-to-locus/server.sh there first.'
 		: '';
 }
 

@@ -472,7 +472,7 @@ export interface QuitRequestedEvent {
 	workingCount: number;
 	/** Live agent sessions — what "Leave them running" keeps. At least 1. */
 	agentCount: number;
-	/** The counts are the last ones heard: qursor-core did not answer in time,
+	/** The counts are the last ones heard: locus-core did not answer in time,
 	 *  so `workingCount` may be 0 or out of date. The dialog says so and does
 	 *  not claim how many are working. */
 	stale: boolean;
@@ -1135,7 +1135,7 @@ export type AppError =
 	/** What was asked about changed since it was last read: a file on disk
 	 *  (nothing was written), a delegation already decided. */
 	| { kind: 'Conflict'; message: string }
-	/** The renderer's connection to qursor-core dropped before the answer: the
+	/** The renderer's connection to locus-core dropped before the answer: the
 	 *  same request may succeed on the next one. Never sent by Rust; a refusal
 	 *  that no retry would change stays `Process`. */
 	| { kind: 'Disconnected'; message: string };
@@ -2134,7 +2134,7 @@ export interface Server {
 	keyPath: string | null;
 	/** Tabs live in tmux sessions on the server, when it has tmux (F49). */
 	persistent: boolean;
-	/** Tabs run on the server's own qursor-core, through `host.connect` (F51). */
+	/** Tabs run on the server's own locus-core, through `host.connect` (F51). */
 	coreHost: boolean;
 	hasPassword: boolean;
 	hasPrivateKey: boolean;

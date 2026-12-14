@@ -26,7 +26,7 @@ no bearer token may exist to steal, and no terminal API is exposed publicly
    name and key fingerprint and the human allows it.
 4. **Each connection is signed** by the device key over the Noise handshake hash.
    The host stores only public keys.
-5. **No relay in v1.** A later relay is a splicer the human runs (`qursor-core
+5. **No relay in v1.** A later relay is a splicer the human runs (`locus-core
    relay`), which stores no credentials and sees no content.
 
 ## Consequences

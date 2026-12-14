@@ -70,7 +70,7 @@ Classificazione: **gap** = nessuno lo fa bene in open source self-hosted;
 
 Le tre direzioni difendibili, in ordine:
 
-1. **Un file di policy per progetto o server, applicato da `qursor-core`, più
+1. **Un file di policy per progetto o server, applicato da `locus-core`, più
    un log di audit in append**, valido per Claude, Codex e OpenCode. Si traduce
    nelle impostazioni di permesso di ogni CLI e si applica a livello di processo
    per ciò che la CLI non blocca da sola.
@@ -79,7 +79,7 @@ Le tre direzioni difendibili, in ordine:
 3. **Scheduling consapevole della quota**, solo con CLI ufficiali interattive e
    dopo una verifica dei termini.
 
-Tutte e tre stanno nel **control plane** (`qursor-core`), non nel runtime di
+Tutte e tre stanno nel **control plane** (`locus-core`), non nel runtime di
 esecuzione. Questo è il motivo strategico per riusare Herdr: il tempo che non si
 spende su PTY, holder e snapshot si spende qui.
 

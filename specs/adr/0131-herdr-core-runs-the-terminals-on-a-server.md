@@ -6,7 +6,7 @@ review). Evidence: `docs/research/remote-runtime/` (analysis 01-05, choice in
 
 ## Context
 
-Phase 2 puts `qursor-core` on a Linux server so agents outlive the desktop app
+Phase 2 puts `locus-core` on a Linux server so agents outlive the desktop app
 (handoff `docs/superpowers/specs/2026-12-04-cloud-core-handoff.md`). ADR-0127
 deferred "approach C": a terminal worker that keeps PTYs alive when the core
 restarts. On a server that is always on, every core update would otherwise stop
@@ -31,10 +31,10 @@ reattach. Echo added about 2 ms above the network round trip.
 
 ## Decision
 
-1. On a server, `qursor-core` stays the control plane (sessions, hooks, MCP
+1. On a server, `locus-core` stays the control plane (sessions, hooks, MCP
    tools, policies, delegations, approvals, routines, the database, the app
    protocol) and herdr-core owns processes, PTYs and screens.
-2. The app talks only to `qursor-core`, locally and remotely, with the existing
+2. The app talks only to `locus-core`, locally and remotely, with the existing
    v1 protocol. It never talks to herdr-core.
 3. The seam is the one `TerminalManager` already has: a herdr-backed
    implementation of `portable-pty`'s `MasterPty`, `Child` and `ChildKiller`.
@@ -43,10 +43,10 @@ reattach. Echo added about 2 ms above the network round trip.
 4. Qursor pins one herdr-core release, checks its SHA-256, ships its licence and
    notices, and uses about ten methods. A Rust integration test (the spike's
    checks) guards the pin.
-5. `qursor-core` finds its terminals again after a restart through herdr labels
-   (`qursor.session`, `qursor.terminal`); herdr is the source of truth for
+5. `locus-core` finds its terminals again after a restart through herdr labels
+   (`locus.session`, `qursor.terminal`); herdr is the source of truth for
    process state.
-6. The first transport to a server is an SSH tunnel to `qursor-core` on
+6. The first transport to a server is an SSH tunnel to `locus-core` on
    loopback. Nothing is exposed publicly.
 
 ## Consequences
@@ -54,7 +54,7 @@ reattach. Echo added about 2 ms above the network round trip.
 - Approach C, the Linux part of #16, #12 and #21 are not built in Qursor; #23
   shrinks to protocol and database compatibility.
 - A new external dependency with one main maintainer and six weeks of public
-  history. The exit is to port the holder design into `qursor-core`
+  history. The exit is to port the holder design into `locus-core`
   (Apache-2.0 allows it), estimated at 15-25 person-days.
 - herdr puts its control socket in every terminal's environment
   (`HC_TERMINAL_SOCKET`; it cannot be removed with `env`). Agents run as the same
@@ -62,5 +62,5 @@ reattach. Echo added about 2 ms above the network round trip.
   but it is easier to cross by mistake. Single-user servers accept it; a shared
   or company deployment first needs a per-agent sandbox.
 - Two terminal backends exist while Windows stays native.
-- After a reboot programs are gone in any design; `qursor-core` offers the
+- After a reboot programs are gone in any design; `locus-core` offers the
   provider's own resume (`claude --resume`) and never reruns a command by itself.

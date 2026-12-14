@@ -134,12 +134,12 @@ async function listen<T>(name: string, handler: (payload: T) => void): Promise<U
 	return mockListen<T>(name, handler);
 }
 
-/** A call into qursor-core, which owns every terminal (design §3). */
+/** A call into locus-core, which owns every terminal (design §3). */
 function core<T>(method: string, params?: unknown): Promise<T> {
 	return coreClient().request<T>(method, params);
 }
 
-/** A qursor-core event, under the `listen` signature the callers already use. */
+/** A locus-core event, under the `listen` signature the callers already use. */
 async function onCore<E extends CoreEvent['event']>(
 	event: E,
 	cb: (payload: Payload<E>) => void,
@@ -638,9 +638,9 @@ export const cmd = {
 	 *  chip (F23 as amended by F24). One value per app, asked once at boot. */
 	shellName: () => invoke<string>('shell_name'),
 	appQuitConfirmed: () => invoke<void>('app_quit_confirmed'),
-	/** Quit and leave qursor-core running with its sessions (Windows). */
+	/** Quit and leave locus-core running with its sessions (Windows). */
 	appQuitKeep: () => invoke<void>('app_quit_keep'),
-	/** Suspend every Claude session, then stop qursor-core with the rest, for
+	/** Suspend every Claude session, then stop locus-core with the rest, for
 	 *  the updater's relaunch, which no quit guard sees. Ask `RestartConfirm`'s
 	 *  question first. Resolves once the sessions are saved for the next launch. */
 	coreSuspendAll: () => invoke<{ suspended: number; notSuspended: number }>('core_suspend_all'),
@@ -2378,7 +2378,7 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 				.toLowerCase()
 				.replace(/[^a-z0-9]+/g, '-')
 				.replace(/^-|-$/g, '');
-			return `/home/mock/.factorai/profiles/${slug}` as unknown as T;
+			return `/home/mock/.locus/profiles/${slug}` as unknown as T;
 		}
 		case 'list_routines': {
 			const projectId = String(args?.projectId ?? '');

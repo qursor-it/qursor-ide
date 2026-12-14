@@ -176,7 +176,7 @@ as a follow-up for power users with many parallel agents.
 
 ## Q10 — Process orphans on quit → **always kill, confirm dialog**
 
-**Narrowed by ADR-0127:** `qursor-core` owns the PTYs and does the killing.
+**Narrowed by ADR-0127:** `locus-core` owns the PTYs and does the killing.
 **Superseded by ADR-0130** on Windows: sessions can outlive the app; the rule
 below holds for "Stop all", updates, and macOS and Linux.
 

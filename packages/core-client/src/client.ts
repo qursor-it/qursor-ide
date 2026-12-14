@@ -2,7 +2,7 @@ import type { AppError, ClientMsg, CoreEndpoint, CoreEvent, ServerMsg } from '@l
 import { formatError, isAppError } from './errors';
 import { decodeFrame, encodeFrame, encodeResize, Op } from './frames';
 
-// The renderer's side of qursor-core's socket
+// The renderer's side of locus-core's socket
 // (docs/superpowers/specs/2026-11-26-local-core-design.md §3-§4): JSON for
 // control, binary frames for terminal bytes in both directions.
 
@@ -86,7 +86,7 @@ function webSocket(endpoint: CoreEndpoint, on: SocketEvents): CoreSocket {
 	};
 }
 
-const PROTOCOL_VERSION = 1;
+const PROTOCOL_VERSION = 2;
 const PING_MS = 10_000;
 /** Two ping windows with nothing arriving (§3). */
 const SILENCE_MS = 2 * PING_MS;
@@ -247,7 +247,7 @@ export function connectCore(
 		takeEarly(largest);
 		unwanted.add(largest);
 		console.warn(
-			`qursor-core: slot ${largest} had more output ahead of its attach than can be held; it is dropped`,
+			`locus-core: slot ${largest} had more output ahead of its attach than can be held; it is dropped`,
 		);
 	};
 
@@ -435,7 +435,7 @@ export function connectCore(
 	const stop = (error: AppError) => {
 		failed = error;
 		setStatus('failed', { error: error.message });
-		console.error(`qursor-core: ${error.message}`);
+		console.error(`locus-core: ${error.message}`);
 		ready.reject(error);
 	};
 

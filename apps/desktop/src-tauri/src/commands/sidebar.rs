@@ -24,7 +24,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::models::SidebarRow;
 use crate::state::AppState;
-pub use qursor_core::services::workspace::{ensure_project_row, list_sidebar_in};
+pub use locus_core::services::workspace::{ensure_project_row, list_sidebar_in};
 
 /// The name a group gets before the user types one. The renderer opens the
 /// inline editor with this selected, so it is a starting point rather than a

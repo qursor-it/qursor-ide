@@ -34,7 +34,9 @@ lines elsewhere that use it are tagged `migrate-to-locus:`.
 Only the released Windows install is migrated. For a development or QA data
 folder, run the migrator by hand with `--from-id it.qursor.ide-dev --to-id
 it.qursor.locus-dev` (or `-windows-smoke`). Close that build first: only the
-released install's processes are looked for.
+released install's processes are looked for. The vault key is found under the core's fixed keychain
+service, `it.qursor.ide`, whatever the data folder: a development vault opens
+after its key was copied by the released install's migration.
 
 The installer runs `migrate-to-locus.exe` from its `PREINSTALL` hook, before
 any Locus file is written. It:
@@ -50,6 +52,8 @@ any Locus file is written. It:
    `core/core.lock`; the WebView2 profile without its caches.
 5. Rewrites, in the copy only, the project paths the app generated for server
    agents (`…\it.qursor.ide\servers\<id>` becomes `…\it.qursor.locus\servers\<id>`).
+   Also recomputes, in the copy, the Intelligence evidence ids the app minted
+   (their hash domain changed), with the rows that refer to them.
 6. Copies the vault key to the new keychain target, and reads it back.
 7. Renames the staging folders into place and writes a marker on both sides.
 
@@ -77,6 +81,17 @@ and desktop shortcuts and `HKCU\Software\Qursor\qursor-ide`.
 labelled `qursor.*` are running, stops `qursor-core.service`, copies
 `~/.local/share/qursor` to `~/.local/share/locus` (renaming the database),
 installs `locus-core` and disables the earlier unit.
+
+A persistent SSH tab (F49) reattaches to a tmux session named after it.
+Locus names them `locus-*`, so a tab opens a fresh session after the update,
+and the earlier `qursor-*` sessions keep running on that server until closed:
+`tmux ls`, then `tmux attach -t <name>` to finish what was there, or
+`tmux kill-session -t <name>`.
+
+## Left behind
+
+- `~/.claude/ide/*.lock` files an earlier core wrote (`ideName: "factorai"`)
+  are no longer swept by Locus; they are harmless and can be deleted.
 
 ## History
 

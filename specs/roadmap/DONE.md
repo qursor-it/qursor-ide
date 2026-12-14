@@ -146,7 +146,7 @@ Shipped work, newest first, up to 2026-10-01.
   Codex session in the app reported no factorai tools; the trace said otherwise. Codex's MCP
   client connected, initialised and listed the four tools against the app's live server (replayed
   with the session's own token), and an isolated Codex turn asked to *use the factorai MCP server
-  to list the routines* called `mcp__factorai__listRoutines` and returned them. Codex keeps MCP
+  to list the routines* called `mcp__locus__listRoutines` and returned them. Codex keeps MCP
   tools behind its own tool search, so a vague question gets a vague no; the guide says to name
   the server. Search hits now carry the session's agent and draw its mark
   (`SearchHit.agent`, joined through the profile). The `codex debug`-less way to read Codex's
@@ -164,7 +164,7 @@ Shipped work, newest first, up to 2026-10-01.
   indexer's own events, drops the two injected user turns (`# AGENTS.md instructions`,
   `<environment_context>`), and takes Codex's auto-title from `session_index.jsonl` as the `ai`
   kind; `sessions.transcript_path` (migration 0022) is where delete finds the file. Tools ride in
-  as `-c mcp_servers.factorai.url` with the bearer token in `FACTORAI_MCP_TOKEN`.
+  as `-c mcp_servers.locus.url` with the bearer token in `LOCUS_MCP_TOKEN`.
 
   **Found on the way.** A nested `db.with` inside another `with` waits on the writer forever —
   an integration test hung for ten minutes before that was read off the code. The sanitised
@@ -1519,7 +1519,7 @@ Shipped work, newest first, up to 2026-10-01.
   them**; none of them was ever model-facing, and `ideName: "factorai"` in our lockfile names a row
   in the `/ide` picker rather than the server. So the tools moved to factorai's own MCP server —
   plain name, plain HTTP, handed to each session through `--mcp-config` at spawn — and reach the
-  agent as `mcp__factorai__*`. [ADR-0029](../adr/0029-model-facing-tools-need-a-server-that-is-not-the-ide.md).
+  agent as `mcp__locus__*`. [ADR-0029](../adr/0029-model-facing-tools-need-a-server-that-is-not-the-ide.md).
 
   **Found by the model, not by us: the tools were invisible.** With the transport
   fixed, a session asked to "create a routine that checks for the day's reminders" went to Claude
@@ -1664,7 +1664,7 @@ Shipped work, newest first, up to 2026-10-01.
   `~/.local/share/dev.factorai-dev/` — database and WebKit `localStorage` both.
 
   **What it fixes is not a folder collision, it is a migration.** Both builds opened one
-  `factorai.db`, and 0011 dropped `projects.pinned` from it while the installed release still ran
+  `locus.db`, and 0011 dropped `projects.pinned` from it while the installed release still ran
   the `PROJECT_SELECT` that names that column: `list_projects` returned `db: no such column:
   p.pinned` and the sidebar sat on `Loading…` — with no bad code in the release and nothing
   recoverable short of rebuilding it. Migrations are forward-only, so every future one had the same

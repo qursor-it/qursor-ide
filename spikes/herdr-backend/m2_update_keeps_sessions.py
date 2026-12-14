@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M2: updating qursor-core on a server keeps a running session (MVP test 8).
+"""M2: updating locus-core on a server keeps a running session (MVP test 8).
 
 Usage: m2_update_keeps_sessions.py <ssh-host-alias> <remote-port> <new-core-binary> [ssh-config]
 
@@ -17,9 +17,9 @@ sys.argv, extra = sys.argv[:3] + sys.argv[4:], sys.argv[3]
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from m1_core_over_ssh import cfg, free_port, frame, hello, host, rpc, rport, INP, OUT, SNAP_DATA  # noqa: E402
 
-START = ("export XDG_RUNTIME_DIR=/run/user/$(id -u); nohup ~/.local/lib/qursor/core/current/qursor-core "
-         "--data-dir ~/.local/share/qursor --service --port {p} "
-         "--herdr ~/.local/lib/qursor/herdr/0.1.23/herdr-core >/dev/null 2>&1 </dev/null & sleep 2")
+START = ("export XDG_RUNTIME_DIR=/run/user/$(id -u); nohup ~/.local/lib/locus/core/current/locus-core "
+         "--data-dir ~/.local/share/locus --service --port {p} "
+         "--herdr ~/.local/lib/locus/herdr/0.1.23/herdr-core >/dev/null 2>&1 </dev/null & sleep 2")
 
 
 def ssh(cmd, stdin=None):
@@ -43,7 +43,7 @@ async def main():
     url = f"ws://127.0.0.1:{lport}/"
     try:
         time.sleep(1)
-        secret = json.loads(ssh("cat ~/.local/share/qursor/core/core.json"))["secret"]
+        secret = json.loads(ssh("cat ~/.local/share/locus/core/core.json"))["secret"]
         ws = await session(url, secret)
         r = await rpc(ws, 1, "shell.spawn", {"clientKey": "shell:m2", "projectId": "m2",
                                              "cwd": "/tmp", "cols": 100, "rows": 30})
@@ -52,18 +52,18 @@ async def main():
         await asyncio.sleep(2)
         await rpc(ws, 2, "core.shutdown", {"keepTerminals": True})
         await ws.close()
-        before = ssh("readlink ~/.local/lib/qursor/core/current").strip()
+        before = ssh("readlink ~/.local/lib/locus/core/current").strip()
 
         # The update: a new binary through the installer, then the new core.
         new = open(extra, "rb").read()
         sha = subprocess.run(["sha256sum", extra], capture_output=True, check=True).stdout.split()[0].decode()
-        ssh("cat > ~/inst/qursor-core.new", stdin=new)
+        ssh("cat > ~/inst/locus-core.new", stdin=new)
         t0 = time.perf_counter()
-        ssh(f"sh ~/inst/install.sh --core ~/inst/qursor-core.new --sha256 {sha} --port {rport} >/dev/null")
+        ssh(f"sh ~/inst/install.sh --core ~/inst/locus-core.new --sha256 {sha} --port {rport} >/dev/null")
         ssh(START.format(p=rport))
-        after = ssh("readlink ~/.local/lib/qursor/core/current").strip()
+        after = ssh("readlink ~/.local/lib/locus/core/current").strip()
         results["version_changed"] = before != after
-        secret = json.loads(ssh("cat ~/.local/share/qursor/core/core.json"))["secret"]
+        secret = json.loads(ssh("cat ~/.local/share/locus/core/core.json"))["secret"]
         ws = await session(url, secret)
         results["update_to_reconnect_s"] = round(time.perf_counter() - t0, 2)
         listed = await rpc(ws, 3, "terminal.list", {})
@@ -88,7 +88,7 @@ async def main():
 
         ssh("pkill -u $(id -u) -f '[q]ursor-core --data-dir'; sleep 1")
         out = ssh("sh ~/inst/install.sh --rollback").decode()
-        results["rollback_restores_previous"] = ssh("readlink ~/.local/lib/qursor/core/current").strip() == before
+        results["rollback_restores_previous"] = ssh("readlink ~/.local/lib/locus/core/current").strip() == before
         ssh(START.format(p=rport))
     finally:
         tunnel.terminate()

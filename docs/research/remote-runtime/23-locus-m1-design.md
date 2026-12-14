@@ -34,14 +34,14 @@ claim-once tickets.
 
 - Listener path `/locus/1`, binary messages only, any `Origin` refused, closed
   until the desk opens it; served only with `--service`.
-- `Noise_NK_25519_ChaChaPoly_SHA256`, prologue `"qursor-locus/1\0" + hostId`.
+- `Noise_NK_25519_ChaChaPoly_SHA256`, prologue `"locus/2\0" + hostId`.
 - A logical message is JSON (first byte 0) or a terminal frame (opcodes 1-6, as
   the desktop protocol). It is cut into Noise messages, each `more u8 | bytes`,
   joined under a cap. (The design proposed a JSON-fragment opcode; one generic
   split is less code.)
 - First message: `{type:"auth", deviceId, sig}` or `{type:"redeem", ticket,
   deviceName, connKey, useKey, sigConn, sigUse}`. ECDSA P-256 over
-  `"qursor-locus-proof/1\0" + purpose + "\0" + handshakeHash`, purposes `auth`,
+  `"locus-proof/2\0" + purpose + "\0" + handshakeHash`, purposes `auth`,
   `redeem`, `register-use`.
 - Close codes: 4001 bad proof, 4002 timeout (10 s), 4003 unknown, revoked or
   expired, 4004 offer invalid or used, 4005 denied at the desk, 4029 throttled.
@@ -83,6 +83,6 @@ lease exists (M4); resize dropped. Desk: `phone.status`, `phone.listen`,
    not know the server's colour.
 4. Audit: one `input` row per terminal per connection; retention later.
 5. The local desktop core is not a phone target in M1.
-6. `qursor-core phone revoke` (revoke over SSH) is a later slice of M1.
+6. `locus-core phone revoke` (revoke over SSH) is a later slice of M1.
 7. Builds for musl, Windows and Android are checked when the core first uses
    the crate (slice 3).

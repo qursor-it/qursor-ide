@@ -31,7 +31,7 @@ use serde_json::Value;
 use super::{dedupe, redact, sha256_hex};
 use crate::models::intelligence::{EvidenceLocator, SignalType};
 use crate::services::jsonl::flatten_message_text;
-use qursor_core::services::transcript_text::{
+use locus_core::services::transcript_text::{
 	codex_command, codex_result, command_from_value, human_text,
 };
 
@@ -77,9 +77,8 @@ pub struct RawSignal {
 /// the fingerprint, so extracting the same event twice names it the same way.
 /// A v5-shaped uuid, minted here and never by the model.
 pub fn evidence_id(project_id: &str, session_id: &str, fingerprint: &str) -> String {
-	let digest = sha256_hex(
-		format!("factorai-evidence-v1|{project_id}|{session_id}|{fingerprint}").as_bytes(),
-	);
+	let digest =
+		sha256_hex(format!("locus-evidence-v1|{project_id}|{session_id}|{fingerprint}").as_bytes());
 	let mut bytes = [0u8; 16];
 	for (i, byte) in bytes.iter_mut().enumerate() {
 		*byte = u8::from_str_radix(&digest[i * 2..i * 2 + 2], 16).unwrap_or(0);
@@ -1076,6 +1075,8 @@ mod tests {
 		assert_ne!(a, evidence_id("p1", "s1", "fp2"));
 		let parsed = uuid::Uuid::parse_str(&a).unwrap();
 		assert_eq!(parsed.get_version_num(), 5);
+		// Pinned: tools/migrate-to-locus recomputes stored ids with this formula.
+		assert_eq!(a, "e86c09da-a062-5f15-9bce-4970115bcebb");
 	}
 
 	#[test]

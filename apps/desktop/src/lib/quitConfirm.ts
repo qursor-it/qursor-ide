@@ -57,12 +57,12 @@ export function restartSentence(version: string, working: number): string {
 type QuitAct = 'Quitting';
 
 /**
- * The sentence when qursor-core did not answer: what is working is unknown, so
+ * The sentence when locus-core did not answer: what is working is unknown, so
  * only what is live — and so what dies — is said.
  */
 export function staleQuitSentence(live: number): string {
 	const sessions = live === 1 ? '1 session' : `${live} sessions`;
-	return `qursor-core is not answering — ${sessions} may still be running. Quitting terminates ${live === 1 ? 'it' : 'them'} — work in progress may be lost.`;
+	return `locus-core is not answering — ${sessions} may still be running. Quitting terminates ${live === 1 ? 'it' : 'them'} — work in progress may be lost.`;
 }
 
 /**
@@ -90,13 +90,13 @@ export function quitConfirmSentence({ live, working }: LiveCounts, act: QuitAct)
  * The quit dialog on Windows, where the core can outlive the app: how many agent
  * sessions are open, and the two ways out. Shells and SSH tabs are not counted,
  * but they follow the choice: left running or stopped with the agents. `stale`:
- * qursor-core did not answer, so the count is the last one heard.
+ * locus-core did not answer, so the count is the last one heard.
  */
 export function keepOrStopSentence(agents: number, stale: boolean): string {
 	const one = agents === 1;
 	const sessions = one ? '1 agent session' : `${agents} agent sessions`;
 	const open = stale
-		? `qursor-core is not answering — ${sessions} may still be open.`
+		? `locus-core is not answering — ${sessions} may still be open.`
 		: `${sessions} ${one ? 'is' : 'are'} still open.`;
 	const ask = one
 		? 'Leave it running in the background, or stop it?'

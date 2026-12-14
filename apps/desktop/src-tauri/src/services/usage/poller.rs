@@ -94,10 +94,10 @@ pub fn go_step(store: &UsageStore, core: &crate::core_link::CoreCell) {
 	match reply {
 		Ok(Ok(value)) => match serde_json::from_value::<GoReport>(value) {
 			Ok(report) => store.put_go(report.usage),
-			Err(error) => tracing::warn!(%error, "qursor-core's Go report did not parse"),
+			Err(error) => tracing::warn!(%error, "locus-core's Go report did not parse"),
 		},
-		Ok(Err(error)) => tracing::warn!("could not read the Go usage from qursor-core: {error:#}"),
-		Err(_) => tracing::warn!("qursor-core did not report the Go usage within 15 s"),
+		Ok(Err(error)) => tracing::warn!("could not read the Go usage from locus-core: {error:#}"),
+		Err(_) => tracing::warn!("locus-core did not report the Go usage within 15 s"),
 	}
 }
 

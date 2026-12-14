@@ -6,10 +6,10 @@ brief, `research/remote-runtime-evaluation`, non era ammesso dall'ambiente).
 
 ## Raccomandazione
 
-**Tenere `qursor-core` come control plane e usare herdr-core come piano di
+**Tenere `locus-core` come control plane e usare herdr-core come piano di
 esecuzione sui server Linux (strategia B, ADR-0131 proposto).**
 
-- `qursor-core` **non** è in gran parte un duplicato di Herdr. Duplica lo strato
+- `locus-core` **non** è in gran parte un duplicato di Herdr. Duplica lo strato
   terminale (spawn, lettura, kill, schermo: circa 2-4k righe delle 42,5k) e
   avrebbe duplicato ancora di più con il lavoro pianificato (terminal worker,
   #12, #16, #21, #23: stimato 4-7k righe). Il resto (hook, MCP, policy, deleghe
@@ -17,12 +17,12 @@ esecuzione sui server Linux (strategia B, ADR-0131 proposto).**
   ha e non vuole averlo.
 - Usare Herdr **direttamente** dall'app (strategia D) toglierebbe a Qursor
   l'unico posto dove applicare policy e approvazioni, proprio quando l'app è
-  chiusa. D ricostruirebbe `qursor-core` sotto un altro nome.
-- L'app continua a parlare **solo** con `qursor-core`, con il protocollo v1 già
+  chiusa. D ricostruirebbe `locus-core` sotto un altro nome.
+- L'app continua a parlare **solo** con `locus-core`, con il protocollo v1 già
   esistente, attraverso un **tunnel SSH**. Nessun nuovo protocollo, nessuna
   "Runtime Interface" pubblica: il punto di inserimento è il trait PTY che il
   core usa già.
-- Prima mossa, indipendente dalla scelta: rendere `qursor-core` capace di vivere
+- Prima mossa, indipendente dalla scelta: rendere `locus-core` capace di vivere
   da solo su Linux (fase P0). Oggi non partiva nemmeno: non compilava su Linux
   (corretto in `d178432`), senza l'app esce con codice 4, e 9 test su 708
   falliscono su Linux (#25).
@@ -54,7 +54,7 @@ Decidono l'evidenza sperimentale e il codice da mantenere: B è l'unica provata
   T3 Code, Orca, Paseo), ognuno con commit SHA ([01](01-current-architecture.md)-[05](05-paseo-analysis.md)).
 - Termini dei provider, login headless e licenze ([11a](11a-providers-and-licenses.md)).
 - Spike riproducibile in `spikes/herdr-backend/` ([14](14-poc-plan.md), [15](15-poc-results.md)).
-- Correzione di build: `qursor-core` compila su Linux (`d178432`).
+- Correzione di build: `locus-core` compila su Linux (`d178432`).
 - ADR proposto: `specs/adr/0131-herdr-core-runs-the-terminals-on-a-server.md`.
 
 **Non fatto:** nessuna migrazione del runtime; nessuna dipendenza aggiunta al

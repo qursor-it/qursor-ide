@@ -64,7 +64,7 @@ async function ensureShell(
 }
 
 /**
- * A core tab's shell on the server's own qursor-core (F51): the one already
+ * A core tab's shell on the server's own locus-core (F51): the one already
  * running under this tab's key if there is one, as after a restart of the app,
  * else a new one in the server's start folder or the login directory.
  */

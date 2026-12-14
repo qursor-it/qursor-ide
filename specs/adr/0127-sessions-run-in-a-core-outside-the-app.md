@@ -12,7 +12,7 @@ speaks the protocol a phone or a VPS would later use. C is deferred.
 
 ## Decision
 
-`crates/qursor-core` is a library and a headless binary with no Tauri
+`crates/locus-core` is a library and a headless binary with no Tauri
 dependency, and it owns every terminal (agent, footer shell, SSH), the SSH pool,
 the vault, agent policy, the server and workspace listings, and attention
 decisions. The app keeps the window, the migrations, the usage poller and the

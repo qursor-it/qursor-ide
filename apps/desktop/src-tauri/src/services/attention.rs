@@ -1,13 +1,13 @@
 //! A session that wants you, while you are somewhere else (F32, ADR-0081).
 //!
-//! The decision is the core's (`qursor_core::attention`, which also reads the
+//! The decision is the core's (`locus_core::attention`, which also reads the
 //! `notifications.desktop` setting); this is the app's display: the
 //! notification plugin and the main window's attention request.
 
 use tauri::Manager;
 use tracing::warn;
 
-pub use qursor_core::attention::AttentionNotice;
+pub use locus_core::attention::AttentionNotice;
 
 /// The window came back: stop asking for attention.
 pub fn clear_attention(app: &tauri::AppHandle) {

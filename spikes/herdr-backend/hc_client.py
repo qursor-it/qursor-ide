@@ -6,7 +6,7 @@ Channel 0 carries JSON-RPC; `terminal.attach` and `events.subscribe` return a
 channel for their stream. The transport is any byte pipe to `herdr-core connect`:
 locally, or `ssh -T host herdr-core connect` for a remote machine.
 
-This is the shape a Rust `HerdrBackend` in qursor-core would have; ~150 lines.
+This is the shape a Rust `HerdrBackend` in locus-core would have; ~150 lines.
 """
 import itertools
 import json

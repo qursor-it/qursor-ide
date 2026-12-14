@@ -556,7 +556,7 @@ function CreateProfile({ existing, onCancel, onCreated, onFailure }: CreateProfi
 					id="profile-dir"
 					data-testid="profile-dir"
 					className="font-mono text-xs"
-					placeholder="~/.factorai/profiles/work"
+					placeholder="~/.locus/profiles/work"
 					value={dir}
 					onChange={(e) => {
 						setDirEdited(true);

@@ -1,9 +1,9 @@
-//! The app finds or starts its qursor-core
+//! The app finds or starts its locus-core
 //! (docs/superpowers/specs/2026-11-26-local-core-design.md §1).
 //!
 //! Runs the real binary: `cargo test --workspace` builds it beside this test;
 //! `cargo test -p qursor-ide --test core_link` alone needs
-//! `cargo build -p qursor-core` first.
+//! `cargo build -p locus-core` first.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -11,11 +11,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
+use locus_core::protocol::frame::{self, Op};
+use locus_core::server::record::{self, Record};
+use locus_core::services::ide::lockfile::pid_is_alive;
+use locus_core::test_support::runtime;
 use locus_lib::core_link::{CoreCell, CoreLink};
-use qursor_core::protocol::frame::{self, Op};
-use qursor_core::server::record::{self, Record};
-use qursor_core::services::ide::lockfile::pid_is_alive;
-use qursor_core::test_support::runtime;
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -25,7 +25,7 @@ use common::core_binary;
 /// A data folder the app has already opened, so the database is migrated.
 fn data_dir(root: &Path) -> PathBuf {
 	std::fs::create_dir_all(root).unwrap();
-	qursor_core::db::Db::open(root).unwrap();
+	locus_core::db::Db::open(root).unwrap();
 	root.to_path_buf()
 }
 
@@ -33,7 +33,7 @@ fn write_record(data_dir: &Path, pid: u32, port: u16) {
 	let dir = record::core_dir(data_dir).unwrap();
 	let rec = Record {
 		pid,
-		protocol_version: 1,
+		protocol_version: 2,
 		app_version: "test".into(),
 		port,
 		secret: "not-the-secret".into(),
@@ -296,7 +296,7 @@ fn shutdown_kills_terminals() {
 		let (mut ws, _) =
 			tokio_tungstenite::client_async(endpoint.url.as_str(), stream).await.unwrap();
 		let hello = json!({"type":"hello","secret":endpoint.secret,"clientId":"t",
-			"clientType":"cli","protocolVersion":1,"appVersion":"test","capabilities":[]});
+			"clientType":"cli","protocolVersion":2,"appVersion":"test","capabilities":[]});
 		ws.send(Message::Text(hello.to_string().into())).await.unwrap();
 		let attach = json!({"type":"request","requestId":1,"method":"terminal.attach",
 			"params":{"terminalId":terminal_id}});

@@ -1,4 +1,4 @@
-//! The app's link to its qursor-core: find the one serving this data folder or
+//! The app's link to its locus-core: find the one serving this data folder or
 //! start it, then stay connected as the `app` client
 //! (docs/superpowers/specs/2026-11-26-local-core-design.md §1-§3).
 //!
@@ -16,11 +16,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context};
 use futures_util::{SinkExt, StreamExt};
+use locus_core::protocol::PROTOCOL_VERSION;
+use locus_core::server::record::{self, Record};
+use locus_core::services::ide::lockfile::pid_is_alive;
+use locus_core::services::usage::mcp::GO_KEY_ENV;
 use parking_lot::Mutex;
-use qursor_core::protocol::PROTOCOL_VERSION;
-use qursor_core::server::record::{self, Record};
-use qursor_core::services::ide::lockfile::pid_is_alive;
-use qursor_core::services::usage::mcp::GO_KEY_ENV;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::AsyncBufReadExt;
@@ -161,12 +161,12 @@ impl CoreLink {
 						Some(rec) if rec.pid == pid && rec.port == port => rec,
 						_ => {
 							let _ = child.start_kill();
-							bail!("qursor-core's record does not name the process just started");
+							bail!("locus-core's record does not name the process just started");
 						}
 					};
 					return match handshake(port, &rec.secret, app_version).await {
 						Ok((ws, host_id)) => {
-							info!(pid, port, "qursor-core started");
+							info!(pid, port, "locus-core started");
 							Ok(Self::run(ws, rec, host_id))
 						}
 						Err(error) => {
@@ -245,7 +245,7 @@ impl CoreLink {
 			Ok(())
 		})
 		.await
-		.context("qursor-core did not stop within 3 s")?
+		.context("locus-core did not stop within 3 s")?
 	}
 
 	/// Suspend every Claude session and stop the core with the rest, and wait
@@ -255,12 +255,12 @@ impl CoreLink {
 	pub async fn suspend_all(&self) -> anyhow::Result<SuspendedAll> {
 		let answer = tokio::time::timeout(SUSPEND_ALL, self.request("core.suspendAll", json!({})))
 			.await
-			.context("qursor-core did not suspend its sessions within 10 s")??;
+			.context("locus-core did not suspend its sessions within 10 s")??;
 		// HOLDER, the tolerance the next app's `ensure` gives an exiting core:
 		// the shells and SSH tabs still have to die after the answer.
 		tokio::time::timeout(HOLDER, self.closed())
 			.await
-			.context("qursor-core did not stop within 10 s of suspending its sessions")?;
+			.context("locus-core did not stop within 10 s of suspending its sessions")?;
 		Ok(serde_json::from_value(answer)?)
 	}
 
@@ -313,9 +313,9 @@ impl CoreLink {
 			}
 			let _ = closed_tx.send(true);
 			for (_, call) in reader.pending.lock().drain() {
-				let _ = call.send(Err(anyhow::anyhow!("the connection to qursor-core closed")));
+				let _ = call.send(Err(anyhow::anyhow!("the connection to locus-core closed")));
 			}
-			warn!("the connection to qursor-core closed");
+			warn!("the connection to locus-core closed");
 		});
 		// A core we found may already have terminals.
 		refresh_counts(&inner);
@@ -330,14 +330,14 @@ async fn request(inner: &Inner, method: &str, params: Value) -> anyhow::Result<V
 	let msg = json!({ "type": "request", "requestId": id, "method": method, "params": params });
 	if inner.out.send(Message::Text(msg.to_string().into())).is_err() {
 		inner.pending.lock().remove(&id);
-		bail!("the connection to qursor-core is closed");
+		bail!("the connection to locus-core is closed");
 	}
-	rx.await.context("the connection to qursor-core closed")?
+	rx.await.context("the connection to locus-core closed")?
 }
 
 fn on_text(inner: &Arc<Inner>, text: &str) {
 	let Ok(msg) = serde_json::from_str::<Value>(text) else {
-		return warn!("qursor-core sent a frame that is not JSON");
+		return warn!("locus-core sent a frame that is not JSON");
 	};
 	match msg["type"].as_str() {
 		Some("response" | "rpc_error") => {
@@ -370,7 +370,7 @@ fn refresh_counts(inner: &Arc<Inner>) {
 	let inner = inner.clone();
 	tokio::spawn(async move {
 		if let Err(error) = refresh(&inner).await {
-			warn!("could not read qursor-core's counts: {error:#}");
+			warn!("could not read locus-core's counts: {error:#}");
 		}
 	});
 }
@@ -467,8 +467,8 @@ async fn spawn(binary: &Path, data_dir: &Path, env: &[(&str, &str)]) -> anyhow::
 		.stderr(Stdio::null());
 	let mut child = detached_spawn(&mut cmd)
 		.with_context(|| format!("could not start {}", binary.display()))?;
-	let pid = child.id().context("qursor-core exited at once")?;
-	let stdout = child.stdout.take().context("qursor-core's stdout")?;
+	let pid = child.id().context("locus-core exited at once")?;
+	let stdout = child.stdout.take().context("locus-core's stdout")?;
 	let mut lines = tokio::io::BufReader::new(stdout).lines();
 	let line = match tokio::time::timeout(READY, lines.next_line()).await {
 		Ok(Ok(line)) => line,
@@ -478,7 +478,7 @@ async fn spawn(binary: &Path, data_dir: &Path, env: &[(&str, &str)]) -> anyhow::
 		}
 		Err(_) => {
 			let _ = child.start_kill();
-			bail!("qursor-core did not report ready within 10 s");
+			bail!("locus-core did not report ready within 10 s");
 		}
 	};
 	let Some(line) = line else {
@@ -486,7 +486,7 @@ async fn spawn(binary: &Path, data_dir: &Path, env: &[(&str, &str)]) -> anyhow::
 		if status.code() == Some(3) {
 			return Ok(Started::LockHeld);
 		}
-		bail!("qursor-core exited before it was ready: {}", exit_reason(status.code()));
+		bail!("locus-core exited before it was ready: {}", exit_reason(status.code()));
 	};
 	#[derive(Deserialize)]
 	struct Ready {
@@ -497,20 +497,20 @@ async fn spawn(binary: &Path, data_dir: &Path, env: &[(&str, &str)]) -> anyhow::
 		Ok(Ready { ready: true, port }) => Ok(Started::Ready { child: Box::new(child), pid, port }),
 		Ok(_) => {
 			let _ = child.start_kill();
-			bail!("qursor-core said it is not ready")
+			bail!("locus-core said it is not ready")
 		}
 		Err(error) => {
 			let _ = child.start_kill();
-			Err(error).with_context(|| format!("qursor-core's ready line is not JSON: {line:?}"))
+			Err(error).with_context(|| format!("locus-core's ready line is not JSON: {line:?}"))
 		}
 	}
 }
 
-/// The binary's exit codes (its header in `qursor-core.rs`).
+/// The binary's exit codes (its header in `locus-core.rs`).
 fn exit_reason(code: Option<i32>) -> String {
 	match code {
 		Some(2) => "it did not understand its arguments".into(),
-		Some(3) => "another qursor-core holds this data folder and did not answer".into(),
+		Some(3) => "another locus-core holds this data folder and did not answer".into(),
 		Some(4) => "the database is missing or not migrated".into(),
 		Some(code) => format!("exit code {code}; see core/core.log"),
 		None => "killed by a signal".into(),
@@ -584,7 +584,7 @@ fn shares_app_job(pid: u32, in_job: std::io::Result<bool>) -> bool {
 	in_job.unwrap_or_else(|error| {
 		warn!(
 			pid,
-			"could not tell whether qursor-core is in a job; not offering to keep it: {error}"
+			"could not tell whether locus-core is in a job; not offering to keep it: {error}"
 		);
 		true
 	})
@@ -595,7 +595,7 @@ fn shares_app_job(pid: u32, in_job: std::io::Result<bool>) -> bool {
 pub fn sidecar() -> anyhow::Result<PathBuf> {
 	let exe = std::env::current_exe()?;
 	let dir = exe.parent().context("the app's executable has no folder")?;
-	Ok(dir.join(format!("qursor-core{}", std::env::consts::EXE_SUFFIX)))
+	Ok(dir.join(format!("locus-core{}", std::env::consts::EXE_SUFFIX)))
 }
 
 /// The other Qursor IDE's core, if it is running: the dev build and the
@@ -631,9 +631,9 @@ impl Stop {
 	/// Why no core is linked, for the one asking.
 	fn error(self) -> AppError {
 		match self {
-			Stop::Updating => AppError::Process("qursor-core is stopping for an update".into()),
+			Stop::Updating => AppError::Process("locus-core is stopping for an update".into()),
 			Stop::Running | Stop::Quit => {
-				AppError::Process("qursor-core was stopped for the quit".into())
+				AppError::Process("locus-core was stopped for the quit".into())
 			}
 		}
 	}
@@ -732,14 +732,14 @@ impl CoreCell {
 				// this link is left to close with it.
 				if stop == Stop::Quit {
 					if let Err(error) = link.shutdown().await {
-						warn!("qursor-core did not stop cleanly: {error:#}");
+						warn!("locus-core did not stop cleanly: {error:#}");
 					}
 				}
 				Err(stop.error())
 			}
 			Err(error) => {
-				warn!("qursor-core is not available: {error:#}");
-				Err(AppError::Process(format!("qursor-core is not available: {error:#}")))
+				warn!("locus-core is not available: {error:#}");
+				Err(AppError::Process(format!("locus-core is not available: {error:#}")))
 			}
 		}
 	}
@@ -759,7 +759,7 @@ impl CoreCell {
 		};
 		if let Some(link) = link {
 			if let Err(error) = link.shutdown().await {
-				warn!("qursor-core did not stop cleanly: {error:#}");
+				warn!("locus-core did not stop cleanly: {error:#}");
 			}
 		}
 	}

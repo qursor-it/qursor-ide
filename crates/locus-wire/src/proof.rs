@@ -40,10 +40,10 @@ impl Purpose {
 	}
 }
 
-/// `"qursor-locus-proof/1\0" purpose "\0" hash, then each data part as a
+/// `"locus-proof/2\0" purpose "\0" hash, then each data part as a
 /// 4-byte big-endian length and its bytes`, so parts cannot run into each other.
 pub fn message(purpose: Purpose, handshake_hash: &[u8], data: &[&[u8]]) -> Vec<u8> {
-	let mut m = b"qursor-locus-proof/1\0".to_vec();
+	let mut m = b"locus-proof/2\0".to_vec();
 	m.extend_from_slice(purpose.name().as_bytes());
 	m.push(0);
 	m.extend_from_slice(handshake_hash);

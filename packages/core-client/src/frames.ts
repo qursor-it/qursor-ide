@@ -2,7 +2,7 @@ import type { Op as OpCode } from '@locus/types';
 
 // Binary frames: `opcode u8 | slot u16 BE | payload`
 // (docs/superpowers/specs/2026-11-26-local-core-design.md §3). Mirrors
-// `qursor_core::protocol::frame`.
+// `locus_core::protocol::frame`.
 
 const HEADER = 3;
 const SNAPSHOT_CHUNK = 64 * 1024;

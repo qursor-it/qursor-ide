@@ -30,7 +30,7 @@ pub mod evidence;
 pub mod lifecycle;
 pub mod patch;
 pub mod provider;
-pub use qursor_core::services::redact;
+pub use locus_core::services::redact;
 pub mod run;
 pub mod store;
 

@@ -8,7 +8,7 @@
 `app_data_dir()`, because that path is derived from one field —
 `identifier`, `dev.factorai` — and both builds read it out of the same
 `tauri.conf.json`. Everything the app persists therefore lived in one
-place for both: `factorai.db`, and the WebKit storage directory that
+place for both: `locus.db`, and the WebKit storage directory that
 holds the renderer's `localStorage`.
 
 That is a shared *database*, not a shared folder, and a database is
@@ -46,7 +46,7 @@ them, which makes `app.windows` in particular a trap.
 
 Consequences, all of them the point:
 
-- Dev's database is `~/.local/share/dev.factorai-dev/factorai.db`. A
+- Dev's database is `~/.local/share/dev.factorai-dev/locus.db`. A
   migration written in dev reaches the release when the release is
   rebuilt, which is when its code knows about it.
 - Dev's `localStorage` moves with it, so layout and preference state no

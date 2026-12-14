@@ -12,11 +12,11 @@ Labels: `bug`, `enhancement`, `test`, `docs`, `chore`.
 
 ---
 
-## #1 test: find the cause of the 12 e2e failures that predate qursor-core
+## #1 test: find the cause of the 12 e2e failures that predate locus-core
 
 **State:** closed (0b41382, b87a6bb, cae19ac, 2026-11-30) · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
-`pnpm e2e` fails the same 12 tests on `develop` (b5cb196), `feat/opencode` @ 79154e9 and after the qursor-core merge (ae73373), so plan 1 did not cause them — but nobody knows what does, and a new regression can hide among them.
+`pnpm e2e` fails the same 12 tests on `develop` (b5cb196), `feat/opencode` @ 79154e9 and after the locus-core merge (ae73373), so plan 1 did not cause them — but nobody knows what does, and a new regression can hide among them.
 
 Failing: `file-links` ×5, `shell-footer` ×2, `spawn-failure` ×1, `terminal-copy` ×3, `terminal-grid` ×1 (Windows 11).
 
@@ -27,13 +27,13 @@ Causes: on a Windows host the smoke lane's user agent said Windows, so the termi
 
 ---
 
-## #2 Quit guard: ask when qursor-core is unreachable and sessions are live
+## #2 Quit guard: ask when locus-core is unreachable and sessions are live
 
 **State:** closed (6b2b22f, 2026-11-30) · **Labels:** `enhancement` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
-Quit guard (`apps/desktop/src-tauri/src/lib.rs`, `CloseRequested`): it waits up to 1 s for a link to qursor-core and fresh counts, then decides on the **last counts heard**. If the link is down at quit, the re-link misses the 1 s window, and an agent started working while the link was down, the app closes without asking (ADR-0020). Kill-on-quit still holds through `--parent-pid` (ADR-0005).
+Quit guard (`apps/desktop/src-tauri/src/lib.rs`, `CloseRequested`): it waits up to 1 s for a link to locus-core and fresh counts, then decides on the **last counts heard**. If the link is down at quit, the re-link misses the 1 s window, and an agent started working while the link was down, the app closes without asking (ADR-0020). Kill-on-quit still holds through `--parent-pid` (ADR-0005).
 
-Asking with `workingCount = 0` would break the dialog's contract and its sentence. Proposal: a variant of the dialog for "qursor-core is not answering and N sessions are live", shown when the core is unreachable and the last counts show live sessions.
+Asking with `workingCount = 0` would break the dialog's contract and its sentence. Proposal: a variant of the dialog for "locus-core is not answering and N sessions are live", shown when the core is unreachable and the last counts show live sessions.
 
 ---
 
@@ -41,7 +41,7 @@ Asking with `workingCount = 0` would break the dialog's contract and its sentenc
 
 **State:** closed (d76cadb, 2026-12-04) · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
-`apps/desktop/src-tauri/tests/core_link.rs` (~line 256, `shutdown_during_a_start`): the test shuts down 50 ms after starting `link()` and expects `link()` to fail. On a runner where qursor-core starts in under 50 ms, `link()` returns `Ok` before the shutdown and the test fails even though the fix (stopped flag under the link lock, `core_link.rs` ~574) is correct.
+`apps/desktop/src-tauri/tests/core_link.rs` (~line 256, `shutdown_during_a_start`): the test shuts down 50 ms after starting `link()` and expects `link()` to fail. On a runner where locus-core starts in under 50 ms, `link()` returns `Ok` before the shutdown and the test fails even though the fix (stopped flag under the link lock, `core_link.rs` ~574) is correct.
 
 Make it deterministic: e.g. hold the start at a known point (a hook or a slow fake binary) instead of sleeping.
 
@@ -75,33 +75,33 @@ Done: a lost connection rejects with `Disconnected` (renderer-only kind), a refu
 
 ---
 
-## #6 qursor-core: minor follow-ups from the plan-1 reviews
+## #6 locus-core: minor follow-ups from the plan-1 reviews
 
 **State:** open · **Labels:** `chore` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
 Minor items deferred from the plan-1 reviews (none blocks; each is small):
 
-- [ ] `crates/qursor-core/src/services/ssh/sftp.rs` uses `Handle::current().block_on` (≈6 sites). Fine today (callers run under `spawn_blocking`), but same hazard class as the `tokio::spawn`-from-plain-thread bug fixed in plan 1: pass a `Handle`.
+- [ ] `crates/locus-core/src/services/ssh/sftp.rs` uses `Handle::current().block_on` (≈6 sites). Fine today (callers run under `spawn_blocking`), but same hazard class as the `tokio::spawn`-from-plain-thread bug fixed in plan 1: pass a `Handle`.
 - [ ] Per-connection slots and `UiState` visible sets are not pruned for exited terminals.
 - [ ] `client.ts` `terminalWrite` by id silently drops and leaks a server slot when the terminal is not attached (one caller, AgentPane Ctrl+C; the `.catch(() => {})` predates plan 1). Make it explicit.
 - [ ] Two `attach()` on the same terminal overwrite `bySlot` (no path does it today).
 - [ ] No test that `spawned` is cleared on `lost()` and consumed on attach.
-- [ ] The `sessions` functions moved into qursor-core are still tested only in the app suite: move the tests.
+- [ ] The `sessions` functions moved into locus-core are still tested only in the app suite: move the tests.
 - [ ] `a_core_on_its_way_out_is_waited_for` (`tests/core_link.rs`) does not prove the LockHeld branch ran.
 - [ ] Baseline/throughput tests hard-code `/bin/cat` on POSIX.
 
 ---
 
-## #7 qursor-core: verify macOS/Linux, POSIX tests and a real install/upgrade
+## #7 locus-core: verify macOS/Linux, POSIX tests and a real install/upgrade
 
 **State:** open · **Labels:** `test` · **Opened:** 2026-11-30 · **From:** plan 1, local core (ADR-0127)
 
-Plan 1 (qursor-core sidecar, ADR-0127) was built and tested only on Windows 11. Never run:
+Plan 1 (locus-core sidecar, ADR-0127) was built and tested only on Windows 11. Never run:
 
-- [ ] macOS/Linux build of `qursor-core` and the app; `.github/workflows` has only `windows-release.yml`.
-- [ ] POSIX branches of `crates/qursor-core/tests/pty_throughput.rs` and the `baseline_*` tests; P9 in `specs/10-performance.md` is Windows-only.
+- [ ] macOS/Linux build of `locus-core` and the app; `.github/workflows` has only `windows-release.yml`.
+- [ ] POSIX branches of `crates/locus-core/tests/pty_throughput.rs` and the `baseline_*` tests; P9 in `specs/10-performance.md` is Windows-only.
 - [ ] Unix-only tests (e.g. the SSH tab/reaper tests, which need sshd).
-- [ ] A real install and upgrade: NSIS hook that stops a running `qursor-core.exe`, `core_suspend_all` before the updater restart.
+- [ ] A real install and upgrade: NSIS hook that stops a running `locus-core.exe`, `core_suspend_all` before the updater restart.
 - [ ] In the real window: the quit dialog after a dropped core link, focus re-sent after a re-link.
 
 ---
@@ -142,9 +142,9 @@ Done: the close handler's work apart from the window is `close_requested` (`lib.
 
 **State:** closed (branch `feat/session-suspend`, ADR-0128, 2026-12-01; Windows only until #12) · **Labels:** `enhancement` · **Opened:** 2026-11-30 · **From:** a colleague's report (21 live `claude.exe`, 18 idle for 2–19 days, ~4.5 GB)
 
-Every open session tab is a live agent process with its own MCP server and helpers (`uvx`, shells). There is no inactivity timeout (only `GRACE`, `PARENT_POLL`, `SSH_REAP` in `crates/qursor-core/src/server/mod.rs:42-48`), so an app left open for weeks with many tabs holds them all. They are not orphans: tab close and quit kill the whole tree (Job Object, `terminal.rs:428-457`, `673-688`, `2619-2643`).
+Every open session tab is a live agent process with its own MCP server and helpers (`uvx`, shells). There is no inactivity timeout (only `GRACE`, `PARENT_POLL`, `SSH_REAP` in `crates/locus-core/src/server/mod.rs:42-48`), so an app left open for weeks with many tabs holds them all. They are not orphans: tab close and quit kill the whole tree (Job Object, `terminal.rs:428-457`, `673-688`, `2619-2643`).
 
-**Cost of suspending, measured 2026-11-30** (release qursor-core, ConPTY + factorai MCP + the user's MCP servers, Claude Code 2.1.332, Windows 11, 3 runs each):
+**Cost of suspending, measured 2026-11-30** (release locus-core, ConPTY + factorai MCP + the user's MCP servers, Claude Code 2.1.332, Windows 11, 3 runs each):
 
 | Case | First byte | Input box ready | Screen settled |
 |---|---|---|---|
@@ -172,7 +172,7 @@ Done: the core suspends a finished Claude session idle for `sessionSuspendMinute
 
 **State:** closed (b383514, 64e41ea, 2026-12-04) · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** a colleague's report (the same session open twice via `--resume`)
 
-`TerminalManager::spawn` (`crates/qursor-core/src/services/terminal.rs:1754` → `spawn_inner` 1931) never checks whether a live terminal already holds the session id; `session_flag` (3019-3027) picks `--resume` from the transcript only. The renderer dedupes within one window (`Terminal.tsx:389`, adoption at `:1121`), which covers today's single window, not a race or a second client.
+`TerminalManager::spawn` (`crates/locus-core/src/services/terminal.rs:1754` → `spawn_inner` 1931) never checks whether a live terminal already holds the session id; `session_flag` (3019-3027) picks `--resume` from the transcript only. The renderer dedupes within one window (`Terminal.tsx:389`, adoption at `:1121`), which covers today's single window, not a race or a second client.
 
 - [x] In the core: a spawn for a session id that is live returns the existing terminal (or a `Conflict` error) instead of a second process. Test it.
 - [x] Note, not fixable in one core: two app instances with separate data folders (dev build `it.qursor.ide-dev` and the installed one) run two cores that read the same `~/.claude` transcripts, so both can resume one session. At least warn about it (e.g. a lock per session id under `~/.claude` or the data folder).
@@ -185,7 +185,7 @@ Done: the note is a notice, not a lock. On boot the app reads the other identifi
 
 **State:** open · **Labels:** `bug` · **Opened:** 2026-11-30 · **From:** lifecycle review of a colleague's report
 
-On Windows a session's whole tree dies with its Job Object. On POSIX, `TerminalHandle::kill_process_tree` (`crates/qursor-core/src/services/terminal.rs:673-688`) calls only `killer.kill()` on the root. portable-pty makes the child a session leader (`setsid`), but nothing signals the group, so MCP servers (`uvx`), tool shells and other grandchildren can outlive the session.
+On Windows a session's whole tree dies with its Job Object. On POSIX, `TerminalHandle::kill_process_tree` (`crates/locus-core/src/services/terminal.rs:673-688`) calls only `killer.kill()` on the root. portable-pty makes the child a session leader (`setsid`), but nothing signals the group, so MCP servers (`uvx`), tool shells and other grandchildren can outlive the session.
 
 - [ ] Kill the process group (`killpg(pgid, SIGTERM)`, then `SIGKILL` after a grace) on tab close, `kill_all` and `Drop`.
 - [ ] A Unix test: a session that starts a grandchild (`sh -c 'sleep 1000 & wait'`) leaves no process after kill.
@@ -196,7 +196,7 @@ On Windows a session's whole tree dies with its Job Object. On POSIX, `TerminalH
 
 **State:** closed (8fa4d6d, 2026-12-03) · **Labels:** `bug` · **Opened:** 2026-12-01 · **From:** review of the session suspend work (ADR-0128)
 
-`numeric_setting` (`crates/qursor-core/src/services/routines.rs` ~:755) reads with `settings::get(...).ok()`, so a failing query reads as "unset" and returns the default. Owner rule: no default hides an error. Routines use it, and now the suspend tick too (`sessionSuspendMinutes`).
+`numeric_setting` (`crates/locus-core/src/services/routines.rs` ~:755) reads with `settings::get(...).ok()`, so a failing query reads as "unset" and returns the default. Owner rule: no default hides an error. Routines use it, and now the suspend tick too (`sessionSuspendMinutes`).
 
 - [x] Return the error (or log it and skip the pass) instead of the default; keep the default only for a missing row.
 - [x] A test with a failing settings read.
@@ -211,7 +211,7 @@ Closed: `numeric_setting` returns `AppResult<i64>`; the default stays for a miss
 
 After `/clear` the CLI continues under a new session id: later hook payloads carry it (seen 31936665 -> 3bb861d8). The tab and the core keep the id it was spawned with, so a restart (F16) or a resume brings back the pre-clear conversation. Since ADR-0128 such a tab is never suspended (`HookState::session_moved`), which avoids the wrong resume but leaves the process alive.
 
-- [x] Adopt the hook's `session_id` as the terminal's id, through the path Codex already uses (`adopt_session` in `crates/qursor-core/src/services/terminal.rs`, `SessionAdoptedEvent` to the renderer).
+- [x] Adopt the hook's `session_id` as the terminal's id, through the path Codex already uses (`adopt_session` in `crates/locus-core/src/services/terminal.rs`, `SessionAdoptedEvent` to the renderer).
 - [x] Then let a `/clear`-ed session be suspended again (drop the `session_moved` blocker or reset it on adoption). Test both.
 
 Closed: a hook under an id other than the session's current one adopts it, once per `/clear`; the event's `provisional` is the id the session had until then, which is what the renderer's rebind and the delegations (now matched on their current child and parent ids) know it by. `session_moved` is gone, so a cleared session is suspended and resumed under its new id. Only `Stop` and `UserPromptSubmit` adopt (a subagent's hooks may carry its own id), and after an adoption a spawn or a mention matches only the current id, so opening the pre-clear conversation resumes it in a new tab. Stores keyed by session id other than delegations and the suspended set are not re-keyed: #22.
@@ -309,7 +309,7 @@ The `vt100` screen behind the reattach snapshot cannot give back an app on the a
 
 An adoption (Codex and OpenCode once, Claude on every `/clear`, #14) moves the tab, the renderer's stores, the delegations and the suspended set to the new id. Two stores keyed by session id stay on the old one:
 
-- [x] `session_routines` (`crates/qursor-core/src/services/routines.rs`): a routine session that runs `/clear` and is then suspended and resumed comes back under the new id, which has no row. It escapes the routine cap (`running_count`) and the "previous run still running" guard, and its tab loses the routine origin icon.
+- [x] `session_routines` (`crates/locus-core/src/services/routines.rs`): a routine session that runs `/clear` and is then suspended and resumed comes back under the new id, which has no row. It escapes the routine cap (`running_count`) and the "previous run still running" guard, and its tab loses the routine origin icon.
 - [x] The worktree store (`WorktreeStore`, `session:worktree`): the checkout recorded for the old id is not found for the new one after a resume or a restart.
 
 Done: a tap on the adoption (`with_adopted_tap`, wired in `server/wiring.rs`) moves the `session_routines` row and `routines.last_session_id` to the adopted id, and copies the `session_worktrees` row (the running PTY's bridge still answers under the spawn id, and the pre-`/clear` conversation ran in that checkout too). A worktree signal after a `/clear` is still recorded under the spawn id only, like the checks below.
@@ -317,7 +317,7 @@ Done: a tap on the adoption (`with_adopted_tap`, wired in `server/wiring.rs`) mo
 Also from the same review (documented, not fixed):
 
 - [ ] After a Claude `/clear`, opening the pre-clear conversation starts a second terminal whose spawn id is the old PTY's spawn id. Checks keyed by the spawn id (`signal_session`, `can_start_delegate`, the tools server's author check, `suspend_idle`'s `in_delegation`) see both terminals. This matters only when the cleared session was in a delegation.
-- [ ] `live_session_ids` (`crates/qursor-core/src/services/terminal.rs`) keeps reporting the spawn id while the session runs under another id: deleting the pre-clear transcript is refused as live, the indexer's reap and Project Intelligence treat it as running. The UI does not mark it running: the renderer's running state comes from `terminal.list` (current ids) and its own store, not from this set.
+- [ ] `live_session_ids` (`crates/locus-core/src/services/terminal.rs`) keeps reporting the spawn id while the session runs under another id: deleting the pre-clear transcript is refused as live, the indexer's reap and Project Intelligence treat it as running. The UI does not mark it running: the renderer's running state comes from `terminal.list` (current ids) and its own store, not from this set.
 
 ## #23 Plan 3b: update while sessions keep running
 
@@ -338,11 +338,11 @@ Plan 3 makes an update suspend the Claude sessions; their running turn is lost a
 
 - [ ] Find which waits are real time and drive them with fake timers, or give the file its own timeout with the reason.
 
-## #25 qursor-core tests fail on Linux
+## #25 locus-core tests fail on Linux
 
 **State:** open · **Labels:** `bug`, `test` · **Opened:** 2026-12-04 · **From:** the remote-runtime evaluation (`docs/research/remote-runtime/15-poc-results.md`)
 
-On Linux (x86_64, as root in a cloud sandbox, after `d178432` made the crate build there), `cargo test -p qursor-core --release` runs 708 tests: 699 pass, 9 fail. The path had never run on Linux (#7, #20).
+On Linux (x86_64, as root in a cloud sandbox, after `d178432` made the crate build there), `cargo test -p locus-core --release` runs 708 tests: 699 pass, 9 fail. The path had never run on Linux (#7, #20).
 
 - [x] `services::terminal::tests::spawn_runs_and_streams_output`: `/bin/sh -c 'echo HELLO_PTY'` exits and the stream is empty. Deterministic. The 50 MB `baseline_throughput` passes, so a short-lived child's output is lost, not every output. Also failing: `write_input_reaches_child_process`, `a_child_runs_with_the_login_shell_path`, `the_ambient_profile_leaves_the_config_variable_unset`, `kill_all_drops_every_terminal`.
   Fixed: on Unix the waiter now waits (up to 500 ms) for the reader to drain the last bytes before it reports the exit. `kill_all_drops_every_terminal` was a stale test: it spawned the same session three times, and a live session's second spawn returns the first terminal.

@@ -22,5 +22,5 @@ webpki-roots = "1"
 url = "2"
 
 [dev-dependencies]
-qursor-core = { path = "../qursor-core" }
+locus-core = { path = "../locus-core" }
 tempfile = "3"

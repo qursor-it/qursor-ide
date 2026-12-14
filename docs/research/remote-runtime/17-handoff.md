@@ -21,7 +21,7 @@ Stato del lavoro sul runtime remoto, per riprenderlo da un'altra macchina.
 | Fase | Fatto | Decisioni |
 |---|---|---|
 | P0 | Core autonomo su Linux: `--service`, `--port`, migrazione da solo, chiave del vault in file 0600, `hello` con versione | ADR-0131 |
-| P1 | Backend herdr: terminali in herdr-core, label, riadozione dopo il riavvio del core con 2000 righe di storia, server MCP e bridge IDE di Claude sulla stessa porta e token, cartella di configurazione nella label `qursor.dir` | ADR-0131 |
+| P1 | Backend herdr: terminali in herdr-core, label, riadozione dopo il riavvio del core con 2000 righe di storia, server MCP e bridge IDE di Claude sulla stessa porta e token, cartella di configurazione nella label `locus.dir` | ADR-0131 |
 | P2 | Un server diventa host solo per scelta della persona; tunnel SSH del core locale; schede sul core del server; banner "host irraggiungibile" e Riconnetti | ADR-0132 |
 | P3 | Progetti e sessioni d'agente nel database del core dell'host; "New agent session…" con Browse via SFTP; "Sessions on this server…"; End session con conferma; Resume solo dalla persona; progetti dell'host nella barra Workspace mentre è connesso; pannelli "Not available on a remote host." | ADR-0136, ADR-0137, ADR-0138 |
 | P4 | `scripts/server/install.sh` (pin di herdr con SHA-256, cartelle per versione, systemd, `--status`, `--rollback`, `--version`); rilascio Linux musl x86_64 e aarch64 con `SHA256SUMS` sui tag | ADR-0135 |
@@ -37,7 +37,7 @@ Il gate completo è in `AGENTS.md`. In più, per questo lavoro:
 - **Test herdr.** Senza il binario i test passano senza fare niente:
 
   ```bash
-  QURSOR_HERDR_BIN=/percorso/herdr-core cargo test -p qursor-core \
+  QURSOR_HERDR_BIN=/percorso/herdr-core cargo test -p locus-core \
     --test herdr_integration --test herdr_ide_adoption
   ```
 
@@ -47,8 +47,8 @@ Il gate completo è in `AGENTS.md`. In più, per questo lavoro:
   server il core gira così:
 
   ```bash
-  qursor-core --data-dir ~/.local/share/qursor --service --port 47823 \
-    --herdr ~/.local/lib/qursor/herdr/0.1.23/herdr-core
+  locus-core --data-dir ~/.local/share/locus --service --port 47823 \
+    --herdr ~/.local/lib/locus/herdr/0.1.23/herdr-core
   ```
 
   Un `claude` finto nel `PATH` dell'utente di prova basta per provare avvio,
@@ -62,7 +62,7 @@ Il gate completo è in `AGENTS.md`. In più, per questo lavoro:
 
 - `services::files::tests::write_file_reports_an_unwritable_directory` fallisce
   da root (root ignora i permessi). Da utente normale passa.
-- Nessun test cambia il profilo tra i due core. La label `qursor.dir` evita il
+- Nessun test cambia il profilo tra i due core. La label `locus.dir` evita il
   problema, ma un test non lo prova.
 - Non sappiamo per quanto tempo Claude riprova il bridge IDE. Se smette prima
   che il nuovo core parta, il bridge torna ma Claude non si collega di nuovo.
