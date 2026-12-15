@@ -935,7 +935,9 @@ test.describe('servers', () => {
 
 		// Start from the page: the agent spawns only when its tab mounts, in Server mode.
 		await page.getByTestId('mode-sessions').click();
+		await openProjects(page);
 		await section.getByTestId('host-project').click();
+		await expect(page.getByTestId('projects-dialog')).toBeHidden();
 		await view.getByRole('button', { name: 'New agent session' }).click();
 		await expect(page.getByTestId('host-agent-path')).toHaveValue('/srv/app');
 		await page.getByRole('button', { name: 'Start' }).click();
