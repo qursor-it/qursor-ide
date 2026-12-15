@@ -499,6 +499,7 @@ export const useTerminalStore = create<TerminalState>()(
 			partialize: (s) => ({
 				tabs: s.tabs.filter(
 					(t) =>
+						!t.projectId.startsWith('folder-') &&
 						!s.delegates[t.sessionId] &&
 						canRestoreSessionTab(s.bySession[t.sessionId]?.agent, t.sessionId),
 				),

@@ -1,3 +1,6 @@
+import { ChatLauncher } from './ChatLauncher';
+import { useChatLaunch } from '@store/chatLaunch';
+import { Plus } from 'lucide-react';
 import { AppRail } from './AppRail';
 import { DevBadge } from './DevBadge';
 import { LocusMark, BrandWordmark } from '@components/brand/Brand';
@@ -70,6 +73,13 @@ export function TopBar() {
 						</IconButton>
 					)}
 				</AppRail>
+				{mode === 'sessions' && (
+					<Button onClick={() => useChatLaunch.getState().show()}>
+						<Plus />
+						New chat
+					</Button>
+				)}
+				<ChatLauncher />
 			</header>
 			{/* Row 2, the work row (ADR-0100): the open sessions in Sessions mode, the
 			    open repositories in Git mode, each its own list. Both stay mounted and

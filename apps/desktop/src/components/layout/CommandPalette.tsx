@@ -1,3 +1,4 @@
+import { useFolderChats } from '@store/chatLaunch';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { StatusDot } from '@components/layout/StatusDot';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, Input } from '@locus/ui';
@@ -52,7 +53,15 @@ export function CommandPalette() {
 	const tabs = useTerminalStore((s) => s.tabs);
 	const bySession = useTerminalStore((s) => s.bySession);
 	const unseen = useAttentionStore((s) => s.unseen);
-	const projectsQ = useQuery({ queryKey: queryKeys.projects(), queryFn: () => cmd.listProjects() });
+	const tracked = useQuery({
+		queryKey: queryKeys.projects(),
+		queryFn: () => cmd.listProjects(),
+	}).data;
+	const folders = useFolderChats((s) => s.folders);
+	const available = useMemo(
+		() => (tracked ? [...tracked, ...folders] : undefined),
+		[tracked, folders],
+	);
 	const hitsQ = useQuery({
 		queryKey: queryKeys.search(query, null),
 		queryFn: () => cmd.searchSessions(query, undefined, SEARCH_LIMIT),
@@ -71,16 +80,16 @@ export function CommandPalette() {
 
 	const inbox = useMemo(() => {
 		const { needsYou, working } = inboxSections(
-			tabsInKnownProjects(tabs, projectsQ.data),
+			tabsInKnownProjects(tabs, available),
 			bySession,
 			unseen,
 		);
 		return [...needsYou, ...working];
-	}, [tabs, bySession, unseen, projectsQ.data]);
-	const titles = useSessionTitles(inbox);
+	}, [tabs, bySession, unseen, available]);
+	const titles = useSessionTitles(tabs);
 
 	const items = useMemo<Item[]>(() => {
-		const projects = projectsQ.data ?? [];
+		const projects = available ?? [];
 		const nameOf = new Map(projects.map((p) => [p.id, p.displayName]));
 		const close = () => setOpen(false);
 		const openSession = (sessionId: string, pid: string) => {
@@ -109,8 +118,27 @@ export function CommandPalette() {
 					run: () => openSession(e.sessionId, e.projectId),
 				}));
 
+		if (q)
+			for (const tab of tabs) {
+				const title = titles.get(tab.sessionId) ?? 'New chat';
+				const name = nameOf.get(tab.projectId);
+				if (
+					!name ||
+					!`${title} ${name}`.toLowerCase().includes(q) ||
+					sessions.some((s) => s.key === `s:${tab.sessionId}`)
+				)
+					continue;
+				sessions.push({
+					key: `s:${tab.sessionId}`,
+					group: 'Sessions',
+					label: title,
+					detail: name,
+					icon: <ProjectIcon name={name} size={16} />,
+					run: () => openSession(tab.sessionId, tab.projectId),
+				});
+			}
 		const matchedProjects: Item[] = q
-			? projects
+			? (tracked ?? [])
 					.filter((p) => p.displayName.toLowerCase().includes(q))
 					.slice(0, 5)
 					.map((p) => ({
@@ -185,7 +213,9 @@ export function CommandPalette() {
 		inbox,
 		titles,
 		unseen,
-		projectsQ.data,
+		available,
+		tabs,
+		tracked,
 		projectId,
 		navigate,
 		goToSession,

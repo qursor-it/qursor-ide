@@ -1,3 +1,7 @@
+import { useChatLaunch } from '@store/chatLaunch';
+import { Plus as AddChat } from 'lucide-react';
+import { IconButton as ChatButton } from '@locus/ui';
+import { useFolderChats } from '@store/chatLaunch';
 import { wheelScrollsX } from '@lib/wheel';
 import {
 	type CloseGesture,
@@ -141,14 +145,22 @@ export function SessionTabs() {
 	// no longer exists must not paint, so nothing renders until it resolves. There
 	// is no default state to flash, which is why waiting is free here and was not
 	// for `sidebarStore` (F16).
-	const projectsQ = useQuery({ queryKey: queryKeys.projects(), queryFn: () => cmd.listProjects() });
+	const tracked = useQuery({
+		queryKey: queryKeys.projects(),
+		queryFn: () => cmd.listProjects(),
+	}).data;
+	const folders = useFolderChats((s) => s.folders);
+	const available = useMemo(
+		() => (tracked ? [...tracked, ...folders] : undefined),
+		[tracked, folders],
+	);
 
 	// `tabs` is the source of truth for what is open and in what order;
 	// `bySession` only says which of them are running. A tab with no entry there
 	// is stopped — that is the whole of the restore rule, and it needs no branch.
 	const tabs = useMemo(
 		() =>
-			tabsInKnownProjects(openTabs, projectsQ.data).map((t) => ({
+			tabsInKnownProjects(openTabs, available).map((t) => ({
 				sessionId: t.sessionId,
 				projectId: t.projectId,
 				status: resuming[t.sessionId]
@@ -157,15 +169,12 @@ export function SessionTabs() {
 						(suspended[t.sessionId] ? ('suspended' as const) : ('stopped' as const))),
 				unseen: unseen[t.sessionId] === true,
 			})),
-		[openTabs, projectsQ.data, bySession, suspended, resuming, unseen],
+		[openTabs, available, bySession, suspended, resuming, unseen],
 	);
 
 	// Pull request tabs share the strip, and their project's group (F31). Same
 	// staleness gate: a tab naming a project that no longer exists does not paint.
-	const prTabs = useMemo(
-		() => tabsInKnownProjects(prTabsAll, projectsQ.data),
-		[prTabsAll, projectsQ.data],
-	);
+	const prTabs = useMemo(() => tabsInKnownProjects(prTabsAll, available), [prTabsAll, available]);
 	const activeKey = activeId
 		? sessionTabKey(activeId)
 		: routeProjectId && routeNumber
@@ -188,10 +197,7 @@ export function SessionTabs() {
 	);
 
 	const titles = useSessionTitles(tabs);
-	const projectById = useMemo(
-		() => new Map((projectsQ.data ?? []).map((p) => [p.id, p])),
-		[projectsQ.data],
-	);
+	const projectById = useMemo(() => new Map((available ?? []).map((p) => [p.id, p])), [available]);
 
 	const sensors = useSensors(
 		useSensor(PointerSensor, { activationConstraint: { distance: DRAG_START_PX } }),
@@ -278,6 +284,10 @@ export function SessionTabs() {
 				// them (ADR-0032).
 				// Only navigate if you were looking at the session you just closed.
 				if (activeId === sessionId) {
+					if (projectId.startsWith('folder-')) {
+						void navigate({ to: '/' });
+						return;
+					}
 					void navigate({ to: '/projects/$id', params: { id: projectId } });
 				}
 			})();
@@ -465,6 +475,13 @@ export function SessionTabs() {
 								onToggle={toggleCollapsed}
 								onNudge={nudgeGroup}
 							>
+								<ChatButton
+									aria-label={`New chat in ${projectById.get(g.projectId)?.displayName}`}
+									title="New chat"
+									onClick={() => useChatLaunch.getState().show(projectById.get(g.projectId))}
+								>
+									<AddChat />
+								</ChatButton>
 								<SortableContext
 									items={g.visibleItems.map((i) => i.key)}
 									strategy={horizontalListSortingStrategy}

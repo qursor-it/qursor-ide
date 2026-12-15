@@ -1,3 +1,4 @@
+import { useFolderChats } from '@store/chatLaunch';
 import { HandoffOriginStrip } from '@components/session/HandoffOriginStrip';
 import type { SessionSummary, TerminalId } from '@locus/types';
 import { Button, IconButton } from '@locus/ui';
@@ -73,7 +74,8 @@ function SessionView() {
 		queryKey: queryKeys.projects(),
 		queryFn: () => cmd.listProjects(),
 	});
-	const project = projectsQ.data?.find((p) => p.id === projectId);
+	const folder = useFolderChats((s) => s.folders.find((f) => f.id === projectId));
+	const project = folder ?? projectsQ.data?.find((p) => p.id === projectId);
 	// **`undefined` until the query has answered** (PERF-09). `Terminal` puts
 	// this in its mount effect's dependency list, so a `null` that later becomes
 	// a path runs that effect twice — the first time spawning a PTY with no cwd.
@@ -262,7 +264,8 @@ function SessionView() {
 		//
 		// The project route names its param `id`; only the session route calls it
 		// `projectId` (see useActiveProject, which reads both).
-		void navigate({ to: '/projects/$id', params: { id: projectId } });
+		if (folder) void navigate({ to: '/' });
+		else void navigate({ to: '/projects/$id', params: { id: projectId } });
 	}
 
 	return (
@@ -287,6 +290,7 @@ function SessionView() {
 						<ProjectIcon name={project?.displayName ?? projectId} size={14} />
 						<span className="truncate text-secondary-foreground">
 							{project?.displayName ?? projectId}
+							{folder && ' · Folder only'}
 						</span>
 					</span>
 					{/* Quiet by design: muted, no border, no background — it says where you
