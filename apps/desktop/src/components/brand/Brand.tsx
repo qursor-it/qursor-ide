@@ -25,7 +25,7 @@ const SPLINE = {
  * `<animate>` is rendered at all, because SMIL ignores the stylesheet. A loop
  * pauses while the window is hidden or unfocused. Decorative next to the wordmark.
  */
-export function LocusMark({
+function LocusMark({
 	size = 18,
 	className,
 	animate,
@@ -42,9 +42,10 @@ export function LocusMark({
 		const svg = ref.current;
 		if (animate !== 'loop' || !repeatCount || !svg) return;
 		// Chromium can advance the SVG clock without sampling a dynamically mounted mark (B6).
-		let frame = requestAnimationFrame(() => {
-			frame = requestAnimationFrame(() => svg.setCurrentTime(0));
+		const visibility = new IntersectionObserver(([entry]) => {
+			if (entry?.isIntersecting) svg.setCurrentTime(svg.getCurrentTime());
 		});
+		visibility.observe(svg);
 		const pause = () => svg.pauseAnimations();
 		const resume = () => svg.unpauseAnimations();
 		const onVisibility = () => (document.hidden ? pause() : resume());
@@ -54,7 +55,7 @@ export function LocusMark({
 		window.addEventListener('blur', pause);
 		window.addEventListener('focus', resume);
 		return () => {
-			cancelAnimationFrame(frame);
+			visibility.disconnect();
 			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('blur', pause);
 			window.removeEventListener('focus', resume);

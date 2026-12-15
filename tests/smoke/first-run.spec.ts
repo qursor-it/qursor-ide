@@ -64,6 +64,12 @@ test.describe('first run', () => {
 		const length = await outline();
 		await expect.poll(dot).not.toBe(x);
 		await expect.poll(outline).not.toBe(length);
+		await page.getByTestId('mode-servers').click();
+		await expect(mark).toBeHidden();
+		await page.getByTestId('mode-sessions').click();
+		await expect(mark).toBeVisible();
+		const after = await dot();
+		await expect.poll(dot).not.toBe(after);
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(mark.locator('animate')).toHaveCount(0);
 		await expect(mark).toBeVisible();
