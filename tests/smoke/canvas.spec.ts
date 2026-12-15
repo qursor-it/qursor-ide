@@ -158,7 +158,7 @@ test.describe('canvas mode', () => {
 		await expect(page.getByRole('combobox', { name: 'Project' })).toHaveText('alpha');
 		await page.getByRole('button', { name: 'Cancel' }).click();
 		// (a) a canvas of zulu selected wins over the session.
-		await page.locator('[data-project="' + ZULU_ID + '"] [data-testid="canvas-row"]').click();
+		await page.locator(`[data-project="${ZULU_ID}"] [data-testid="canvas-row"]`).click();
 		await page.getByTestId('new-canvas-top').click();
 		await expect(page.getByRole('combobox', { name: 'Project' })).toHaveText('zulu');
 	});
@@ -533,7 +533,7 @@ test.describe('canvas mode', () => {
 
 	test('@smoke the top bar lists the open canvases in Canvas mode', async ({ page }) => {
 		await openIdea(page);
-		await page.getByTestId('new-canvas').click();
+		await page.getByTestId('new-canvas-top').click();
 		await page.getByLabel('Canvas title').fill('Second');
 		await page.getByRole('button', { name: 'Create' }).click();
 
