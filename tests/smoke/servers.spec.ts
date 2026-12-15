@@ -6,6 +6,7 @@
  */
 import { expect, test } from '@playwright/test';
 import {
+	openProjects,
 	ALPHA_ID,
 	fixtureOneProjectOneSession,
 	fixtureTwoProjectsManySessions,
@@ -171,6 +172,7 @@ test.describe('servers', () => {
 			claudeCli: { installed: true, binaryPath: '/usr/local/bin/claude', version: '2.1.0' },
 		});
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 		await page.getByRole('link', { name: /Refactor the auth middleware/ }).click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
@@ -909,6 +911,7 @@ test.describe('servers', () => {
 		await page.getByTestId('server-row-web01').dblclick();
 		await expect(page.getByTestId('server-terminal')).toBeVisible();
 		await page.getByTestId('mode-sessions').click();
+		await openProjects(page);
 		const section = page.getByTestId('host-projects');
 		await expect(section).toHaveAttribute('data-server', 'web01');
 		await section.getByTestId('host-project').click();

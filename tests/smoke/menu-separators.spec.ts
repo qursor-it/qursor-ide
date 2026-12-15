@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { openProjects, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 /**
  * A menu built from optional blocks draws no double rule where a block is
@@ -10,6 +10,7 @@ test.describe('menu separators', () => {
 	test('@smoke the project menu never shows two rules in a row', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
+		await openProjects(page);
 		await page.locator('aside').getByText('foo').click({ button: 'right' });
 		const menu = page.getByRole('menu');
 		await expect(menu.getByText('Reveal in file manager')).toBeVisible();

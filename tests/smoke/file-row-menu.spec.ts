@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { fixtureWithFileTree, installMockBridge } from './fixtures';
+import { openProjects, chooseProject, fixtureWithFileTree, installMockBridge } from './fixtures';
 
 const ROOT = '/home/alice/code/foo';
 
@@ -13,7 +13,7 @@ const ROOT = '/home/alice/code/foo';
  * a manual pass in the real app whatever this says.
  */
 async function openPanelOnProject(page: Page) {
-	await page.locator('aside').first().getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByRole('button', { name: 'Toggle file tree' }).click();
 	return page.getByTestId('file-tree-panel');
 }
@@ -158,6 +158,7 @@ test.describe('file tree row menu', () => {
 		expect(await prevented('[data-testid="file-tree-panel"] header')).toBe(true);
 		// A real text field keeps its menu — paste is worth more there than
 		// consistency is.
+		await openProjects(page);
 		expect(await prevented('input')).toBe(false);
 	});
 

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { fixtureWithFileTree, installMockBridge } from './fixtures';
+import { chooseProject, fixtureWithFileTree, installMockBridge } from './fixtures';
 
 /**
  * Files and images reach the agent through the terminal (F5, ADR-0083).
@@ -19,7 +19,7 @@ async function openBoth(page: Page): Promise<{ agent: Locator; shell: Locator }>
 		shellSpawnId: SHELL,
 	});
 	await page.goto('/');
-	await page.locator('aside').getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByText('Refactor the auth middleware').click();
 	await page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' }).click();
 	const shell = page.getByTestId('shell-pane-host');

@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import {
+	openProjects,
+	chooseProject,
+	FOO_ID,
+	fixtureOneProjectOneSession,
+	installMockBridge,
+} from './fixtures';
 
 /**
  * Removing a project from the workspace (specs/05-features.md F1, ADR-0011).
@@ -20,6 +26,7 @@ test.describe('remove project', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
+		await openProjects(page);
 		const sidebar = page.locator('aside');
 		await expect(sidebar.getByText('foo')).toBeVisible();
 
@@ -41,7 +48,7 @@ test.describe('remove project', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await page.getByTestId('sidebar-collapse').click();
@@ -74,7 +81,7 @@ test.describe('remove project', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await page.getByTestId('sidebar-collapse').click();
@@ -94,7 +101,7 @@ test.describe('remove project', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-
+		await openProjects(page);
 		await openRowMenu(page);
 
 		// F1's old rejection of a row context menu rested on pin being the only

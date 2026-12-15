@@ -37,12 +37,12 @@ test.describe('window-level errors', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await expect(page.locator('aside').getByText('foo')).toBeVisible();
+		await expect(page.getByTestId('open-palette')).toBeVisible();
 
 		await rejectWithCancellation(page);
 
 		// The app is still there — this is the assertion the old handler failed.
-		await expect(page.locator('aside').getByText('foo')).toBeVisible();
+		await expect(page.getByTestId('open-palette')).toBeVisible();
 		// And nothing was reported, because it is not an error.
 		await expect(page.locator('#locus-error-notice')).toHaveCount(0);
 	});
@@ -52,7 +52,7 @@ test.describe('window-level errors', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await expect(page.locator('aside').getByText('foo')).toBeVisible();
+		await expect(page.getByTestId('open-palette')).toBeVisible();
 
 		// The bare Error Monaco's diff provider throws when the worker no longer
 		// holds one of the two models — the same teardown as above, losing the
@@ -66,14 +66,14 @@ test.describe('window-level errors', () => {
 			);
 		});
 
-		await expect(page.locator('aside').getByText('foo')).toBeVisible();
+		await expect(page.getByTestId('open-palette')).toBeVisible();
 		await expect(page.locator('#locus-error-notice')).toHaveCount(0);
 	});
 
 	test('@smoke a real rejection is reported without destroying the app', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await expect(page.locator('aside').getByText('foo')).toBeVisible();
+		await expect(page.getByTestId('open-palette')).toBeVisible();
 
 		await page.evaluate(() => {
 			const err = new TypeError('something actually broke');
@@ -88,7 +88,7 @@ test.describe('window-level errors', () => {
 		await expect(notice).toBeVisible();
 		await expect(notice).toContainText('something actually broke');
 		// The whole point: reported *and* still usable.
-		await expect(page.locator('aside').getByText('foo')).toBeVisible();
+		await expect(page.getByTestId('open-palette')).toBeVisible();
 
 		// Dismissible, and dismissing takes the host with it.
 		await notice.getByRole('button', { name: 'Dismiss' }).click();
@@ -98,7 +98,7 @@ test.describe('window-level errors', () => {
 	test('@smoke repeats coalesce into a count rather than stacking', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await expect(page.locator('aside').getByText('foo')).toBeVisible();
+		await expect(page.getByTestId('open-palette')).toBeVisible();
 
 		await page.evaluate(() => {
 			for (let i = 0; i < 3; i++) {

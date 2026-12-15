@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
+	openProjects,
+	chooseProject,
 	FOO_ID,
 	fixtureOneProjectOneSession,
 	fixtureTwoSessionsOneProject,
@@ -21,7 +23,7 @@ test.describe('shell footer', () => {
 	test('@smoke the strip is there before any shell is', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 
@@ -39,7 +41,7 @@ test.describe('shell footer', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' }).click();
 
@@ -67,7 +69,7 @@ test.describe('shell footer', () => {
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		const footer = page.getByTestId('shell-footer');
 		const split = footer.getByRole('button', { name: 'Split' });
@@ -99,7 +101,7 @@ test.describe('shell footer', () => {
 		await page.setViewportSize({ width: 1800, height: 900 });
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		const footer = page.getByTestId('shell-footer');
 		const split = footer.getByRole('button', { name: 'Split' });
@@ -128,6 +130,7 @@ test.describe('the footer belongs to the project', () => {
 	test('@smoke a chip opened under one session is there under another', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoSessionsOneProject());
 		await page.goto('/');
+		await openProjects(page);
 		const sidebar = page.locator('aside');
 		await sidebar.getByText('foo', { exact: true }).click();
 		await page.getByText('Refactor the auth middleware').click();
@@ -153,7 +156,7 @@ test.describe('the footer belongs to the project', () => {
 	}) => {
 		await installMockBridge(page, fixtureTwoSessionsOneProject());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' }).click();
 		await expect(page.getByTestId('shell-pane')).toBeVisible();
@@ -173,7 +176,7 @@ test.describe('the footer belongs to the project', () => {
 	test('@smoke the project page has the footer, and opens a terminal from it', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await expect(page.getByRole('heading', { name: 'foo' })).toBeVisible();
 
 		// F23's first version drew nothing here, so a running build was
@@ -218,7 +221,7 @@ test.describe('the footer belongs to the project', () => {
 		];
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 
 		const group = page.getByRole('status', { name: 'Running sub-agents' });
@@ -238,7 +241,7 @@ test.describe('the footer belongs to the project', () => {
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		const footer = page.getByTestId('shell-footer');
 		await footer.getByRole('button', { name: 'Terminal' }).click();
@@ -265,7 +268,7 @@ test.describe('the footer belongs to the project', () => {
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		const footer = page.getByTestId('shell-footer');
 		await footer.getByRole('button', { name: 'Terminal' }).click();

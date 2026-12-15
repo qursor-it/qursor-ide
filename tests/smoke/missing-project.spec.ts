@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { fixtureMissingProject, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import {
+	openProjects,
+	fixtureMissingProject,
+	fixtureOneProjectOneSession,
+	installMockBridge,
+} from './fixtures';
 
 /**
  * A project whose folder is gone (specs/05-features.md F1 + F6).
@@ -13,6 +18,7 @@ test.describe('a project whose folder is gone', () => {
 	test('@smoke is dimmed, labelled, and cannot start a session', async ({ page }) => {
 		await installMockBridge(page, fixtureMissingProject());
 		await page.goto('/');
+		await openProjects(page);
 
 		const sidebar = page.locator('aside');
 		const row = sidebar.getByRole('link', { name: /foo/ });
@@ -30,6 +36,7 @@ test.describe('a project whose folder is gone', () => {
 	test('@smoke disables New session on the project page too', async ({ page }) => {
 		await installMockBridge(page, fixtureMissingProject());
 		await page.goto('/');
+		await openProjects(page);
 		await page.locator('aside').getByRole('link', { name: /foo/ }).click();
 
 		await expect(page.getByRole('button', { name: 'New session', exact: true })).toBeDisabled();
@@ -42,6 +49,7 @@ test.describe('a project whose folder is gone', () => {
 		// can't pass by making the two tests above greener.
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
+		await openProjects(page);
 
 		const row = page.locator('aside').getByRole('link', { name: /foo/ });
 		await expect(row).not.toHaveAttribute('data-missing', 'true');

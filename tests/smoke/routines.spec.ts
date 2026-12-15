@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { FOO_ID, fixtureOneProjectOneSession, installMockBridge, routineFixture } from './fixtures';
+import {
+	openProjects,
+	FOO_ID,
+	fixtureOneProjectOneSession,
+	installMockBridge,
+	routineFixture,
+} from './fixtures';
 
 /**
  * Routines — a project's scheduled prompts (specs/05-features.md F22).
@@ -169,6 +175,7 @@ test.describe('the project context menu', () => {
 		await installMockBridge(page, fixture());
 		await page.goto('/');
 
+		await openProjects(page);
 		await page.getByTestId(`project-row-${FOO_ID}`).click({ button: 'right' });
 		await expect(page.getByRole('menuitem', { name: 'New session' })).toBeVisible();
 		await page.getByRole('menuitem', { name: 'New routine' }).click();
@@ -273,6 +280,7 @@ test.describe('a fire decided before the window existed', () => {
 		});
 		await page.goto('/');
 
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 		const rows = page.getByTestId(`sidebar-sessions-${FOO_ID}`).getByRole('link');
 		// Named for its routine, above the indexed rows, and with the icon that

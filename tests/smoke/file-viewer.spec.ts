@@ -1,5 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import {
+	openProjects,
+	chooseProject,
 	FOO_ID,
 	ZULU_ID,
 	fixtureFileTreeInTwoCheckouts,
@@ -15,7 +17,7 @@ const SWITCHER = '/home/alice/code/worktrees/feature-x/switcher.ts';
 
 /** Open a project, reveal the tree, and return the panel locator. */
 async function openTree(page: Page) {
-	await page.locator('aside').first().getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByRole('button', { name: 'Toggle file tree' }).click();
 	const panel = page.getByTestId('file-tree-panel');
 	await expect(panel.getByRole('button', { name: 'README.md' })).toBeVisible();
@@ -157,6 +159,7 @@ test.describe('file viewer', () => {
 		await panel.getByRole('button', { name: 'README.md' }).click();
 		await expect(page.getByTestId('file-viewer')).toBeVisible();
 
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 		await page
 			.getByTestId(`sidebar-sessions-${FOO_ID}`)
@@ -197,6 +200,7 @@ test.describe('file viewer', () => {
 
 		// **Back, and the pane returns to what that checkout was reading** — not
 		// to the file the other one is on.
+		await openProjects(page);
 		await sessions.getByRole('link', { name: /Add the worktree switcher/ }).click();
 		await expect(page).toHaveURL(/sessions\/session-uuid-002/);
 		await expect(page.getByTestId('file-tab')).toHaveText(/switcher\.ts/);
@@ -221,7 +225,7 @@ test.describe('file viewer', () => {
 		// **A project that has read nothing shows nothing** (ADR-0043). `?file=`
 		// rides across a navigation, and a path in `foo` is in no tree `zulu`
 		// has — it would be one project's file over another project's tree.
-		await page.locator('aside').first().getByText('zulu').click();
+		await chooseProject(page, 'zulu');
 		await expect(page).toHaveURL(new RegExp(`projects/${ZULU_ID}`));
 		await expect(viewer).toBeHidden();
 		expect(page.url()).not.toContain('file=');
@@ -233,7 +237,7 @@ test.describe('file viewer', () => {
 		await expect(viewer.getByTestId('file-tab')).toHaveCount(1);
 
 		// **Back, and each project returns to its own last file.**
-		await page.locator('aside').first().getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await expect(viewer.getByTestId('file-tab')).toHaveText(/README\.md/);
 		expect(page.url()).toContain(`file=${encodeURIComponent(`${ROOT}/README.md`)}`);
 	});
@@ -979,7 +983,7 @@ test.describe('file viewer', () => {
 		await installMockBridge(page, fixtureWithFileTree());
 		await page.goto('/');
 		// Through a session, so there is an agent to send to.
-		await page.locator('aside').first().getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await page.goto(`${page.url().split('?')[0]}?file=${encodeURIComponent(`${ROOT}/Cargo.toml`)}`);
 
@@ -1067,7 +1071,7 @@ test.describe('file viewer', () => {
 		expect(page.url()).toContain(encodeURIComponent(`${ROOT}/README.md`));
 	});
 
-	test('@smoke a shell too narrow for four columns moves the viewer under the tree', async ({
+	test('@smoke a shell too narrow for three columns moves the viewer under the tree', async ({
 		page,
 	}) => {
 		// Wide: room for four columns beside the app rail (ADR-0093).
@@ -1084,7 +1088,7 @@ test.describe('file viewer', () => {
 
 		// Narrow: the same pane, split under the tree inside the panel. Nothing
 		// closes, and the file stays open.
-		await page.setViewportSize({ width: 1180, height: 900 });
+		await page.setViewportSize({ width: 1100, height: 900 });
 		await expect(page.getByTestId('viewer-split')).toBeVisible();
 		await expect(page.getByTestId('viewer-column')).toHaveCount(0);
 		await expect(page.getByTestId('file-viewer').getByTestId('markdown-view')).toBeVisible();
@@ -1538,7 +1542,7 @@ test.describe('file viewer', () => {
 		await installMockBridge(page, fixtureWithFileTree());
 		await page.setViewportSize({ width: 1800, height: 1000 });
 		await page.goto('/');
-		await page.locator('aside').first().getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByRole('link', { name: /Refactor the auth middleware/ }).click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await page.getByRole('button', { name: 'Toggle file tree' }).click();
@@ -1706,7 +1710,7 @@ test.describe('SOPS (F27)', () => {
 		await installMockBridge(page, fixtureFileTreeWithSops());
 		await page.goto('/');
 		// Through a session, so there is an agent to send to at all (F20).
-		await page.locator('aside').first().getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		const session = page.url().split('?')[0];
 		await page.goto(`${session}?file=${encodeURIComponent(`${ROOT}/Cargo.toml`)}`);

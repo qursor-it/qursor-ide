@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { fixtureWithFileTree, installMockBridge, type TestFixture } from './fixtures';
+import {
+	chooseProject,
+	fixtureWithFileTree,
+	installMockBridge,
+	type TestFixture,
+} from './fixtures';
 
 const ROOT = '/home/alice/code/foo';
 
@@ -32,7 +37,7 @@ test.describe('file links in a shell pane', () => {
 	 *  is the pane — no agent xterm to disambiguate from. */
 	async function openPane(page: Page): Promise<Locator> {
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' }).click();
 		const host = page.getByTestId('shell-pane-host');
 		await expect(host).toBeVisible();
@@ -164,7 +169,7 @@ test.describe('file links in a shell pane', () => {
 		// that move would take away.
 		await installMockBridge(page, { ...fixtureWithFileTree(), terminalSpawnId: 'agent-pty-1' });
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		const host = page.locator('.xterm:visible').first();
 		await expect(host).toBeVisible();

@@ -4,7 +4,7 @@
  * comes back with the screen it had, which the core sends as a snapshot.
  */
 import { expect, test } from '@playwright/test';
-import { FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { openProjects, FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 test('@smoke an adopted terminal shows its screen as it was', async ({ page }) => {
 	await installMockBridge(page, {
@@ -25,6 +25,7 @@ test('@smoke an adopted terminal shows its screen as it was', async ({ page }) =
 	});
 	await page.goto('/');
 	// The live terminal puts the session on the sidebar's live list.
+	await openProjects(page);
 	await page.getByTestId('live-session').click();
 	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('restored screen');
 	const spawns = await page.evaluate(() =>

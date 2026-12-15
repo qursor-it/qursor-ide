@@ -137,7 +137,7 @@ test.describe('usage status bar', () => {
 		await installMockBridge(page, fixtureWithUsage());
 		await page.goto('/');
 
-		await expect(page.getByTestId('sidebar')).toBeVisible();
+		await expect(page.getByTestId('open-palette')).toBeVisible();
 		await expect(page.getByTestId('status-bar')).toHaveCount(0);
 	});
 });

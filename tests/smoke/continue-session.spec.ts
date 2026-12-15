@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 import {
+	openProjects,
 	FOO_ID,
 	type TestFixture,
 	fixtureOneProjectOneSession,
@@ -42,6 +43,7 @@ function fixture(): TestFixture {
 
 async function openRowMenu(page: Page) {
 	await page.goto('/');
+	await openProjects(page);
 	await page.getByRole('button', { name: 'Expand foo' }).click();
 	await page
 		.getByTestId(`sidebar-sessions-${FOO_ID}`)

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
+import { openProjects, fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
 
 /**
  * The pooled terminal's DOM contract (F5).
@@ -20,6 +20,7 @@ import { fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
 test('@smoke switching session never takes a terminal out of the document', async ({ page }) => {
 	await installMockBridge(page, fixtureTwoProjectsManySessions());
 	await page.goto('/');
+	await openProjects(page);
 	await page.getByRole('button', { name: 'Expand zulu' }).click();
 	await page.getByRole('link', { name: /Zulu task 11/ }).click();
 	await expect(page.locator('.xterm:visible')).toBeVisible();
@@ -35,6 +36,7 @@ test('@smoke switching session never takes a terminal out of the document', asyn
 		}).observe(document.body, { childList: true, subtree: true });
 	});
 
+	await openProjects(page);
 	await page.getByRole('link', { name: /Zulu task 10/ }).click();
 	await expect(page.getByRole('tab', { name: /Zulu task 10/ })).toHaveAttribute(
 		'aria-selected',
@@ -79,9 +81,11 @@ test('@smoke the terminal that is not showing is off screen, and keeps its box',
 }) => {
 	await installMockBridge(page, fixtureTwoProjectsManySessions());
 	await page.goto('/');
+	await openProjects(page);
 	await page.getByRole('button', { name: 'Expand zulu' }).click();
 	await page.getByRole('link', { name: /Zulu task 11/ }).click();
 	await expect(page.locator('.xterm:visible')).toBeVisible();
+	await openProjects(page);
 	await page.getByRole('link', { name: /Zulu task 10/ }).click();
 	await expect(page.locator('.xterm')).toHaveCount(2);
 

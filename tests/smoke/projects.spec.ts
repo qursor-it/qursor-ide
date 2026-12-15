@@ -1,11 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import {
+	openProjects,
+	chooseProject,
+	FOO_ID,
+	fixtureOneProjectOneSession,
+	installMockBridge,
+} from './fixtures';
 
 test.describe('projects sidebar', () => {
 	test('@smoke renders the empty state when no projects', async ({ page }) => {
 		await installMockBridge(page, { projects: [] });
 		await page.goto('/');
 		await expect(page.getByText('Locus').first()).toBeVisible();
+		await openProjects(page);
 		await expect(page.getByTestId('sidebar-empty')).toHaveText('No projects yet.');
 		await expect(page.getByTestId('first-run')).toBeVisible();
 	});
@@ -36,6 +43,7 @@ test.describe('projects sidebar', () => {
 
 		// Project name shows up in the sidebar list. There's also "Locus"
 		// in the header, so filter to the list region.
+		await openProjects(page);
 		const sidebar = page.locator('aside');
 		await expect(sidebar.getByText('foo')).toBeVisible();
 		// The session count used to sit at the end of the row and was dropped: it
@@ -49,7 +57,7 @@ test.describe('projects sidebar', () => {
 		await installMockBridge(page, fx);
 		await page.goto('/');
 
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 
 		// Header on the project route shows the project name and its real
 		// path, plus the session title.
@@ -61,7 +69,7 @@ test.describe('projects sidebar', () => {
 		const fx = fixtureOneProjectOneSession();
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 
 		// The header names the session by its indexed title (F6) — the raw uuid
@@ -82,7 +90,7 @@ test.describe('projects sidebar', () => {
 		const fx = fixtureOneProjectOneSession();
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 
@@ -131,7 +139,7 @@ test.describe('projects sidebar', () => {
 		const fx = fixtureOneProjectOneSession();
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 

@@ -1,11 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
-import { fixtureWithFileTree, installMockBridge } from './fixtures';
+import { chooseProject, fixtureWithFileTree, installMockBridge } from './fixtures';
 
 const ROOT = '/home/alice/code/foo';
 
 /** Open a project so the route carries a projectId, then reveal the panel. */
 async function openPanelOnProject(page: Page) {
-	await page.locator('aside').first().getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByRole('button', { name: 'Toggle file tree' }).click();
 	return page.getByTestId('file-tree-panel');
 }
@@ -165,7 +165,7 @@ test.describe('add files to agent context', () => {
 
 	/** A session has to be in front for the gesture to have a target. */
 	async function openSessionThenPanel(page: Page) {
-		await page.locator('aside').first().getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await page.getByRole('button', { name: 'Toggle file tree' }).click();
 		return page.getByTestId('file-tree-panel');

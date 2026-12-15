@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { fixtureWithFileTree, installMockBridge } from './fixtures';
+import { chooseProject, fixtureWithFileTree, installMockBridge } from './fixtures';
 
 /**
  * PDF preview in the file viewer (F7, ADR-0018).
@@ -12,7 +12,7 @@ import { fixtureWithFileTree, installMockBridge } from './fixtures';
 
 /** Open the project, reveal the tree, and click through to a PDF in it. */
 async function openPdf(page: Page, name = 'spec.pdf') {
-	await page.locator('aside').first().getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByRole('button', { name: 'Toggle file tree' }).click();
 	const panel = page.getByTestId('file-tree-panel');
 	await panel.getByRole('button', { name }).click();

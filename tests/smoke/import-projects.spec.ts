@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureImportCandidates, installMockBridge } from './fixtures';
+import { openProjects, fixtureImportCandidates, installMockBridge } from './fixtures';
 
 /**
  * Importing folders an agent has worked in (specs/05-features.md F1, ADR-0011).
@@ -10,6 +10,7 @@ import { fixtureImportCandidates, installMockBridge } from './fixtures';
  */
 test.describe('import from Claude Code', () => {
 	async function openDialog(page: import('@playwright/test').Page) {
+		await openProjects(page);
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('open-import').click();
 		await expect(page.getByTestId('import-projects')).toBeVisible();
@@ -135,6 +136,7 @@ test.describe('import from Claude Code', () => {
 		];
 		await installMockBridge(page, fx);
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('open-import-codex').click();
 
@@ -153,6 +155,7 @@ test.describe('import from Claude Code', () => {
 	test('@smoke an agent that is not installed is still a door, marked', async ({ page }) => {
 		await installMockBridge(page, fixtureImportCandidates());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByTestId('add-project-menu').click();
 		const codex = page.getByTestId('open-import-codex');
 		await expect(codex).toContainText('not installed');
@@ -175,6 +178,7 @@ test('@smoke importing OpenCode history opens its folder in the workspace', asyn
 	});
 	await installMockBridge(page, fx);
 	await page.goto('/');
+	await openProjects(page);
 	await page.getByTestId('add-project-menu').click();
 	await page.getByTestId('open-import-opencode').click();
 	const dialog = page.getByTestId('import-projects');

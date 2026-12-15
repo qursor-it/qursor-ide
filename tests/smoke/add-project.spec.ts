@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { openProjects, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 /**
  * Adding a folder to the workspace (specs/05-features.md F1).
@@ -21,10 +21,12 @@ test.describe('add project', () => {
 		const sidebar = page.locator('aside');
 		await expect(sidebar.getByText('brand-new')).toHaveCount(0);
 
+		await openProjects(page);
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('add-project').click();
 
-		// The row appears…
+		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+		await openProjects(page); // The row appears…
 		await expect(sidebar.getByText('brand-new')).toBeVisible();
 		// …and the folder was sent as picked, not decoded back out of the id.
 		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
@@ -44,6 +46,7 @@ test.describe('add project', () => {
 		await page.goto('/');
 		const before = page.url();
 
+		await openProjects(page);
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('add-project').click();
 
@@ -62,10 +65,12 @@ test.describe('add project', () => {
 		await installMockBridge(page, { ...fx, folderPick: existing.realPath });
 		await page.goto('/');
 
+		await openProjects(page);
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('add-project').click();
 
-		// One row, not two: the workspace is keyed by canonical path, so re-adding
+		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+		await openProjects(page); // One row, not two: the workspace is keyed by canonical path, so re-adding
 		// lands on the project that is already there rather than minting a second
 		// uuid for the same folder.
 		await expect(

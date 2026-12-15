@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+	openProjects,
 	FOO_ID,
 	ZULU_ID,
 	fixtureTwoProjectsManySessions,
@@ -22,6 +23,7 @@ test.describe('pin a session', () => {
 	test('@smoke the row menu pins a session to the top of the list', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 
 		const rows = page.getByTestId(`sidebar-sessions-${ZULU_ID}`).getByRole('link');
@@ -54,6 +56,7 @@ test.describe('pin a session', () => {
 		// shows ten rows. Icon only, and the icon says which way it goes.
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await page
 			.getByTestId(`sidebar-sessions-${ZULU_ID}`)
@@ -67,11 +70,11 @@ test.describe('pin a session', () => {
 
 		await expect(pin).toHaveAttribute('aria-pressed', 'true');
 		await expect(pin).toHaveAccessibleName('Unpin session');
-		// And the list it reordered is the sidebar's, in the background.
+		await openProjects(page);
 		const rows = page.getByTestId(`sidebar-sessions-${ZULU_ID}`).getByRole('link');
 		await expect(rows.first()).toHaveText(/Zulu task 2/);
 
-		// Unpinning leaves it at the top, and that is right rather than a bug: the
+		await page.keyboard.press('Escape'); // Unpinning leaves it at the top, and that is right rather than a bug: the
 		// session is open now, and `open` is the second sort key. What the assertion
 		// can say is that the pin is off — the menu test above is where the *order*
 		// falls back, from a row nobody opened.
@@ -97,6 +100,7 @@ test.describe('pin a session', () => {
 		// decision rather than a broken sort.
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await page
 			.getByTestId(`sidebar-sessions-${ZULU_ID}`)

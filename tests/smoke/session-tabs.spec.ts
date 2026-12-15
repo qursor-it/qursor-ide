@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
+	openProjects,
 	ALPHA_ID,
 	FOO_ID,
 	ZULU_ID,
@@ -20,7 +21,9 @@ import {
  *  a pooled terminal stays in the pane once it has been shown (F5), so with two
  *  sessions open there are two `.xterm` elements and exactly one on screen. */
 async function openSession(page: Page, name: RegExp) {
+	if (!(await page.getByTestId('projects-dialog').isVisible())) await openProjects(page);
 	await page.getByRole('link', { name }).click();
+	await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
 	await expect(page.locator('.xterm:visible')).toBeVisible();
 }
 
@@ -53,6 +56,7 @@ test.describe('session tabs', () => {
 			(bar?.x ?? 0) + (bar?.width ?? 0) - ((toggle?.x ?? 0) + (toggle?.width ?? 0));
 		expect(gapToRight).toBeLessThan(24);
 
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 
@@ -62,6 +66,7 @@ test.describe('session tabs', () => {
 	test('@smoke one tab per live session, and the current one is selected', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 		await openSession(page, /Zulu task 10/);
@@ -79,6 +84,7 @@ test.describe('session tabs', () => {
 	test('@smoke clicking a tab switches session', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 		await openSession(page, /Zulu task 10/);
@@ -95,6 +101,7 @@ test.describe('session tabs', () => {
 	test('@smoke closing asks first, and kills the PTY on confirm', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 
@@ -117,6 +124,7 @@ test.describe('session tabs', () => {
 	test('@smoke keeping it running closes the dialog and changes nothing', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 
@@ -132,6 +140,7 @@ test.describe('session tabs', () => {
 	test('@smoke middle-clicking a tab asks before closing it', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 
@@ -150,6 +159,7 @@ test.describe('session tabs', () => {
 	test('@smoke tabs can be dragged into a different order', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 		await openSession(page, /Zulu task 10/);
@@ -184,6 +194,7 @@ test.describe('session tabs', () => {
 		if (wide) wide.title = 'Zulu task 11, with a title long enough to fill a whole tab';
 		await installMockBridge(page, fx);
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 		await openSession(page, /Zulu task 10/);
@@ -236,6 +247,7 @@ test.describe('session tabs', () => {
 	test('@smoke Alt+arrows move the focused tab without a mouse', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 		await openSession(page, /Zulu task 10/);
@@ -268,6 +280,7 @@ test.describe('session tabs', () => {
 	test('@smoke the strip spans the bar rather than half of it', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 
@@ -299,6 +312,7 @@ test.describe('tab groups', () => {
 	async function openThree(page: Page) {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
 		await openSession(page, /Zulu task 11/);

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { chooseProject, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 /**
  * A session whose agent cannot start says so in its pane (F30). The prefix
@@ -12,7 +12,7 @@ test.describe('spawn failure', () => {
 		fx.terminalSpawnFails = { kind: 'NotFound', message: 'codex CLI not found' };
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 
 		const rows = page.locator('.xterm:visible .xterm-rows');

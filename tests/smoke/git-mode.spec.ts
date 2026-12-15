@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+	chooseProject,
 	FOO_ID,
 	fixtureOneProjectOneSession,
 	fixtureWithGraph,
@@ -99,7 +100,7 @@ test.describe('git-mode', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await expect(page.getByTestId('session-tabs')).toBeVisible();

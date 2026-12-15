@@ -4,14 +4,14 @@
  * through `terminal_write`, the same command typing uses.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { chooseProject, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 const TERMINAL_ID = 'mock-terminal-id';
 
 async function open(page: Page) {
 	await installMockBridge(page, fixtureOneProjectOneSession());
 	await page.goto('/');
-	await page.locator('aside').getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByText('Refactor the auth middleware').click();
 	await expect(page.locator('.xterm:visible')).toBeVisible();
 }

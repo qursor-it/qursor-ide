@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import {
+	openProjects,
+	chooseProject,
+	fixtureOneProjectOneSession,
+	installMockBridge,
+} from './fixtures';
 
 /**
  * The header's update badge (specs/05-features.md F14).
@@ -13,6 +18,7 @@ test.describe('update badge', () => {
 	test('@smoke offers a manual check when nothing is staged', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
+		await openProjects(page);
 
 		// The restart badge is absent, but the footer still says what the updater
 		// is for — and clicking it checks now rather than waiting for the poll.
@@ -35,6 +41,7 @@ test.describe('update badge', () => {
 			updateFails: { message: 'Process: update check: error sending request' },
 		});
 		await page.goto('/');
+		await openProjects(page);
 		const check = page.getByTestId('update-check');
 		await expect(check).toHaveText('Check for updates');
 		await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
@@ -47,6 +54,8 @@ test.describe('update badge', () => {
 		// A second failed check replaces it rather than stacking a copy.
 		await check.click();
 		await expect(toast).toHaveCount(1);
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('projects-dialog')).toBeHidden();
 		// And it closes: sonner positions its close button off the card when
 		// unstyled, so a visible, clickable one is the primitive's own fix (ADR-0065).
 		await toast.getByRole('button', { name: 'Close toast' }).click();
@@ -63,6 +72,7 @@ test.describe('update badge', () => {
 			updateFails: { message: 'Process: download failed: 404', version: '0.50.0-alpha.2' },
 		});
 		await page.goto('/');
+		await openProjects(page);
 		const toast = page.locator('[data-sonner-toast]');
 		await expect(toast).toContainText('Could not install 0.50.0-alpha.2');
 		await expect(toast).toContainText('404');
@@ -71,6 +81,7 @@ test.describe('update badge', () => {
 	test('@smoke shows the staged version and restarts when nothing is running', async ({ page }) => {
 		await installMockBridge(page, { ...fixtureOneProjectOneSession(), updateReady: '0.2.0' });
 		await page.goto('/');
+		await openProjects(page);
 
 		const badge = page.getByTestId('update-badge');
 		// **The label says `Update ready`; the version is in the tooltip.** F14 has
@@ -92,7 +103,7 @@ test.describe('update badge', () => {
 
 		// Open a session so a terminal is live — relaunch() would kill it, and
 		// unlike a window close it never reaches the quit guard (ADR-0005).
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await page.getByTestId('sidebar-collapse').click();
@@ -120,7 +131,7 @@ test.describe('update badge', () => {
 		// "working", the restart killed it without a word.
 		await installMockBridge(page, { ...fixtureOneProjectOneSession(), updateReady: '0.2.0' });
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await page.getByTestId('sidebar-collapse').click();
@@ -152,6 +163,7 @@ test.describe('update badge', () => {
 	test('@smoke the badge degrades instead of pushing the zoom controls out', async ({ page }) => {
 		await installMockBridge(page, { ...fixtureOneProjectOneSession(), updateReady: '0.2.0' });
 		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
 
 		const badge = page.getByTestId('update-badge');
 		const zoom = page.getByRole('button', { name: 'Zoom in' });
@@ -190,11 +202,13 @@ test.describe('update badge', () => {
 
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
 		await expect(page.getByTestId('update-check')).toBeVisible();
 		const atRest = await footer.boundingBox();
 
 		await installMockBridge(page, { ...fixtureOneProjectOneSession(), updateReady: '0.2.0' });
 		await page.reload();
+		await page.getByTestId('mode-servers').click();
 		await expect(page.getByTestId('update-badge')).toBeVisible();
 		const staged = await footer.boundingBox();
 
@@ -205,7 +219,7 @@ test.describe('update badge', () => {
 	test('@smoke Later dismisses without restarting', async ({ page }) => {
 		await installMockBridge(page, { ...fixtureOneProjectOneSession(), updateReady: '0.2.0' });
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await page.getByTestId('sidebar-collapse').click();

@@ -22,7 +22,8 @@ test.describe('first run', () => {
 		expect(add.height).toBe(imp.height);
 
 		// The sidebar keeps only the fact; the buttons moved to the hero.
-		await expect(page.getByTestId('sidebar-empty')).toHaveText('No projects yet.');
+		await expect(page.getByTestId('sidebar')).toHaveCount(0);
+		await expect(page.getByTestId('projects-dialog')).toHaveCount(0);
 		await expect(page.locator('aside').getByRole('button', { name: 'Add Project…' })).toHaveCount(
 			0,
 		);

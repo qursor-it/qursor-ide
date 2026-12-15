@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { openProjects, FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 /**
  * The Profiles section (specs/05-features.md F25).
@@ -112,6 +112,7 @@ test.describe('profiles', () => {
 		// assignment back, and it is where the "applies to new sessions" rule is
 		// stated.
 		await page.keyboard.press('Escape');
+		await openProjects(page);
 		await page.getByTestId(`project-row-${FOO_ID}`).click({ button: 'right' });
 		const trigger = page.getByTestId(`project-profile-${FOO_ID}`);
 		await expect(trigger).toContainText('Work');

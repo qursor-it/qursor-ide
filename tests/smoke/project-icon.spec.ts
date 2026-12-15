@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
+import { openProjects, fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
 
 /**
  * Geometry of the project avatar and its status badge (F1).
@@ -10,10 +10,12 @@ import { fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
  * of pixels, invisible at 1x and obvious at 10x.
  */
 async function boxes(page: import('@playwright/test').Page) {
+	await openProjects(page);
 	await page.getByRole('button', { name: 'Expand zulu' }).click();
 	await page.getByRole('link', { name: /Zulu task 11/ }).click();
 	await expect(page.locator('.xterm:visible')).toBeVisible();
 
+	await openProjects(page);
 	const icon = page
 		.locator('aside')
 		.getByTestId('project-icon')
@@ -71,7 +73,7 @@ test.describe('project icon', () => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
 
-		// A badged row and a plain one must have identical geometry: the badge is
+		await openProjects(page); // A badged row and a plain one must have identical geometry: the badge is
 		// absolutely positioned, so overflowing it cannot grow the wrapper or
 		// shift the avatar's baseline.
 		const heights = await page.locator('aside li > div').evaluateAll((rows) =>
@@ -90,6 +92,7 @@ test.describe('project icon', () => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
 
+		await openProjects(page);
 		const centres = await page
 			.locator('aside li > div')
 			.first()

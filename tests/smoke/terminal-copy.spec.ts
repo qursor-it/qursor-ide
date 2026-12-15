@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { fixtureWithFileTree, installMockBridge } from './fixtures';
+import { chooseProject, fixtureWithFileTree, installMockBridge } from './fixtures';
 
 /**
  * Copying out of a terminal (F5). WebKitGTK's native menu greys `Copy` out
@@ -11,7 +11,7 @@ const PTY = 'pty-copy';
 
 async function printAndSelect(page: Page, word: string): Promise<void> {
 	await page.goto('/');
-	await page.locator('aside').getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' }).click();
 	const host = page.getByTestId('shell-pane-host');
 	await expect(host).toBeVisible();

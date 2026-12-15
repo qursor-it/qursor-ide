@@ -11,7 +11,12 @@
  * hook `pending-session.spec.ts` uses for `sessions:changed`.
  */
 import { expect, test } from '@playwright/test';
-import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import {
+	openProjects,
+	chooseProject,
+	fixtureOneProjectOneSession,
+	installMockBridge,
+} from './fixtures';
 
 const TERMINAL_ID = 'mock-terminal-id';
 
@@ -19,7 +24,7 @@ const TERMINAL_ID = 'mock-terminal-id';
 async function openSession(page: import('@playwright/test').Page) {
 	await installMockBridge(page, fixtureOneProjectOneSession());
 	await page.goto('/');
-	await page.locator('aside').getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByText('Refactor the auth middleware').click();
 	await expect(page.locator('.xterm:visible')).toBeVisible();
 }
@@ -52,6 +57,7 @@ test('@smoke a status event moves every dot for that session', async ({ page }) 
 	// The header, the sidebar and the tab strip all describe the same session, so
 	// all three move together or one of them is lying.
 	await expect(page.locator('main header [title="Waiting for input"]')).toHaveCount(1);
+	await openProjects(page);
 	await expect(page.locator('aside [title="Waiting for input"]')).not.toHaveCount(0);
 	await expect(page.locator('header [title="Waiting for input"]').first()).toBeVisible();
 	await expect(page.locator('[title="Working"]')).toHaveCount(0);
@@ -137,7 +143,9 @@ test('@smoke a session that wants you while the window is away turns red until s
 	await emitWindow(page, 'tauri://blur');
 	await emitStatus(page, 'waiting_input');
 	await expect(page.getByTestId('session-tabs').locator('[data-unseen]')).toHaveCount(1);
+	await openProjects(page);
 	await expect(page.locator('aside [data-unseen]')).not.toHaveCount(0);
+	await page.keyboard.press('Escape');
 
 	// Back: it is the session in front, so coming back is seeing it.
 	await emitWindow(page, 'tauri://focus');
@@ -158,8 +166,10 @@ test('@smoke a session you are not looking at turns red everywhere until opened'
 	// Not the active session, so going idle is news even in a focused window.
 	await emitStatus(page, 'waiting_input');
 	await expect(page.getByTestId('session-tabs').locator('[data-unseen]')).toHaveCount(1);
+	await openProjects(page);
 	await expect(page.locator('aside [data-unseen]')).not.toHaveCount(0);
 	await expect(page.getByTestId('project-icon').locator('[data-unseen]')).not.toHaveCount(0);
+	await page.keyboard.press('Escape');
 
 	// Opening it is seeing it.
 	await page.getByTestId('session-tabs').getByRole('tab').click();

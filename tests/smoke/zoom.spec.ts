@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { openProjects, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 /**
  * Zoom controls in the sidebar footer (specs/05-features.md F15).
@@ -11,6 +11,7 @@ test.describe('zoom controls', () => {
 	test('@smoke steps up and down, and resets by clicking the readout', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
+		await openProjects(page);
 
 		const zoom = page.getByTestId('zoom-controls');
 		await expect(zoom).toContainText('100%');
@@ -29,6 +30,7 @@ test.describe('zoom controls', () => {
 	test('@smoke disables each control at its limit', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
+		await openProjects(page);
 		const zoom = page.getByTestId('zoom-controls');
 		const zoomIn = zoom.getByRole('button', { name: 'Zoom in' });
 		const zoomOut = zoom.getByRole('button', { name: 'Zoom out' });
@@ -53,6 +55,7 @@ test.describe('zoom controls', () => {
 	test('@smoke keeps the level across a reload', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
+		await openProjects(page);
 		const zoom = page.getByTestId('zoom-controls');
 
 		await zoom.getByRole('button', { name: 'Zoom in' }).click();
@@ -60,6 +63,7 @@ test.describe('zoom controls', () => {
 		await expect(zoom).toContainText('120%');
 
 		await page.reload();
+		await openProjects(page);
 		await expect(page.getByTestId('zoom-controls')).toContainText('120%');
 	});
 });

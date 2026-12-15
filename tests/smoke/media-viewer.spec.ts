@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { fixtureWithFileTree, installMockBridge } from './fixtures';
+import { chooseProject, fixtureWithFileTree, installMockBridge } from './fixtures';
 
 /**
  * Video and audio in the file viewer (F7, ADR-0057).
@@ -17,7 +17,7 @@ import { fixtureWithFileTree, installMockBridge } from './fixtures';
 
 /** Open the project, reveal the tree, and click through to a file in it. */
 async function openFile(page: Page, name: string) {
-	await page.locator('aside').first().getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByRole('button', { name: 'Toggle file tree' }).click();
 	await page.getByTestId('file-tree-panel').getByRole('button', { name }).click();
 	const viewer = page.getByTestId('file-viewer');

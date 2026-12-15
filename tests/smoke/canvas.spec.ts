@@ -1,5 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import {
+	openProjects,
+	chooseProject,
 	ALPHA_ID,
 	FOO_ID,
 	ZULU_ID,
@@ -151,6 +153,7 @@ test.describe('canvas mode', () => {
 		await installMockBridge(page, fx);
 		await page.goto('/');
 		// (b) no canvas selected, a session of alpha in front.
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
 		await page.getByRole('link', { name: /Alpha only task/ }).click();
 		await page.getByTestId('mode-canvas').click();
@@ -517,6 +520,7 @@ test.describe('canvas mode', () => {
 		fx.canvasSessions = { [`${FOO_ID}|canvas/idea.canvas`]: 'session-uuid-001' };
 		await installMockBridge(page, fx);
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 		await page.getByRole('link', { name: /Refactor the auth middleware/ }).click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
@@ -550,7 +554,7 @@ test.describe('canvas mode', () => {
 		await expect(page.getByTestId('canvas-title')).toHaveText('Second');
 
 		await page.getByTestId('mode-sessions').click();
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.getByTestId('session-tabs')).toBeVisible();
 		await expect(page.getByTestId('canvas-tabs')).toHaveCount(0);

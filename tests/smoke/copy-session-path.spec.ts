@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { openProjects, FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 /**
  * Copying a session's transcript path from the sidebar row's menu
@@ -20,6 +20,7 @@ test.describe('copy session transcript path', () => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 		await page
 			.getByTestId(`sidebar-sessions-${FOO_ID}`)

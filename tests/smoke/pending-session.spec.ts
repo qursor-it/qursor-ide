@@ -1,5 +1,10 @@
 import { type Page, expect, test } from '@playwright/test';
-import { ALPHA_ID, fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
+import {
+	openProjects,
+	ALPHA_ID,
+	fixtureTwoProjectsManySessions,
+	installMockBridge,
+} from './fixtures';
 
 /**
  * A session that is live but not indexed yet (specs/05-features.md F6,
@@ -22,10 +27,13 @@ test.describe('a session started but not yet indexed', () => {
 		await installMockBridge(page, fixture());
 		await page.goto('/');
 
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
 		await page.getByRole('button', { name: 'New session in alpha' }).click();
 
 		await expect(page).toHaveURL(new RegExp(`sessions/${NEW_ID}$`));
+		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+		await openProjects(page);
 		const rows = page.getByTestId(`sidebar-sessions-${ALPHA_ID}`).getByRole('link');
 		// Above the one indexed session, and it is the row the route is on.
 		await expect(rows.first()).toContainText('New session');
@@ -62,8 +70,11 @@ test.describe('when the index catches up', () => {
 		await installMockBridge(page, fixture());
 		await page.goto('/');
 
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
 		await page.getByRole('button', { name: 'New session in alpha' }).click();
+		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+		await openProjects(page);
 		const rows = page.getByTestId(`sidebar-sessions-${ALPHA_ID}`).getByRole('link');
 		await expect(rows.first()).toContainText('New session');
 
@@ -77,6 +88,7 @@ test.describe('when the index catches up', () => {
 		await installMockBridge(page, fixture());
 		await page.goto('/');
 
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
 		await page.getByRole('button', { name: 'New session in alpha' }).click();
 
@@ -134,6 +146,7 @@ test('@smoke an OpenCode delegate starts only after the user approves its brief'
 		opencodeCli: { installed: true, binaryPath: '/usr/local/bin/opencode', version: '1.18.30' },
 	});
 	await page.goto('/');
+	await openProjects(page);
 	await page.getByRole('button', { name: 'Expand alpha' }).click();
 	const emit = () =>
 		page.evaluate((payload) => window.__LOCUS_EMIT__?.('agent-session:start', payload), request);
@@ -186,6 +199,7 @@ test('@smoke starts OpenCode in the background when delegation confirmation is o
 		args: { key: 'confirmAgentDelegations', value: 'off' },
 	});
 
+	await openProjects(page);
 	await page.getByRole('button', { name: 'Expand alpha' }).click();
 	await page.evaluate(
 		({ projectId, id }) =>

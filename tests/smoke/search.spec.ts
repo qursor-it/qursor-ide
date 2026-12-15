@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureWithSearchHits, installMockBridge } from './fixtures';
+import { openProjects, fixtureWithSearchHits, installMockBridge } from './fixtures';
 
 test.describe('full-text search', () => {
 	test('@smoke typing in the sidebar search shows hits and opens a session', async ({ page }) => {
@@ -7,7 +7,9 @@ test.describe('full-text search', () => {
 		await page.goto('/');
 
 		// Type into the sidebar search box (debounced → navigates to /search).
-		await page.getByPlaceholder('Search projects and sessions…').fill('auth');
+		await openProjects(page);
+		await page.getByPlaceholder('Filter projects…').fill('auth');
+		await page.getByPlaceholder('Filter projects…').press('Enter');
 
 		// The hit's title and snippet render on the search route. (Exact match
 		// for the title — it's a substring of the snippet text below.)

@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import {
+	openProjects,
 	FOO_ID,
 	fixtureOneProjectOneSession,
 	fixtureWithGraph,
@@ -71,6 +72,7 @@ test.describe('sidebar: In progress and the filter row', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
+		await openProjects(page);
 		await expect(page.getByTestId('sidebar-live')).toHaveCount(0);
 		await expect(page.getByTestId('sidebar-new-session')).toBeDisabled();
 
@@ -84,6 +86,7 @@ test.describe('sidebar: In progress and the filter row', () => {
 				lastActivity: Date.now(),
 			}),
 		);
+		await openProjects(page);
 		const row = page.getByTestId('live-session');
 		await expect(row).toContainText('Refactor the auth middleware');
 		await expect(row).toContainText('foo');

@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import {
+	openProjects,
+	chooseProject,
+	FOO_ID,
+	fixtureOneProjectOneSession,
+	installMockBridge,
+} from './fixtures';
 
 /**
  * Deleting a session from the sidebar (specs/05-features.md F2, ADR-0027).
@@ -15,6 +21,7 @@ const SESSION_TITLE = 'Refactor the auth middleware';
 
 async function expandFoo(page: Page) {
 	await page.goto('/');
+	await openProjects(page);
 	await page.getByRole('button', { name: 'Expand foo' }).click();
 	await expect(page.getByTestId(`sidebar-sessions-${FOO_ID}`)).toBeVisible();
 }
@@ -74,11 +81,11 @@ test.describe('delete session', () => {
 	test('@smoke a running session is stopped before its transcript is moved', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText(SESSION_TITLE).first().click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
-		await page.getByTestId('sidebar-collapse').click();
 
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 		await openSessionMenu(page);
 		await page.getByTestId(`delete-session-${SESSION_ID}`).click();

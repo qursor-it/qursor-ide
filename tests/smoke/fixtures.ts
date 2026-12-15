@@ -2478,3 +2478,18 @@ export function fixtureWithUsage(): TestFixture {
 		},
 	};
 }
+
+export async function openProjects(page: Page) {
+	await page.getByRole('button', { name: 'Projects', exact: true }).click();
+	await page.getByTestId('projects-dialog').waitFor();
+	await page
+		.getByTestId('projects-dialog')
+		.evaluate((el) =>
+			Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))).then(() => undefined),
+		);
+}
+export async function chooseProject(page: Page, name: string) {
+	await openProjects(page);
+	await page.getByTestId('projects-dialog').getByText(name, { exact: true }).first().click();
+	await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+}

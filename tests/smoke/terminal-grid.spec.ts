@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { chooseProject, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 /**
  * The terminal's grid geometry (F5).
@@ -20,7 +20,7 @@ test.describe('terminal grid', () => {
 		const fx = fixtureOneProjectOneSession();
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 

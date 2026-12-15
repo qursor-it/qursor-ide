@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
+import { openProjects, fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
 
 /**
  * House rules for interactive affordances (`DESIGN.md`): every clickable thing
@@ -10,6 +10,7 @@ import { fixtureTwoProjectsManySessions, installMockBridge } from './fixtures';
 test('@smoke clickable elements resolve to cursor:pointer', async ({ page }) => {
 	await installMockBridge(page, fixtureTwoProjectsManySessions());
 	await page.goto('/');
+	await openProjects(page);
 
 	const cursorOf = (sel: string) =>
 		page
@@ -32,6 +33,7 @@ test('@smoke clickable elements resolve to cursor:pointer', async ({ page }) => 
 test('@smoke an icon button paints no background, and colours on hover', async ({ page }) => {
 	await installMockBridge(page, fixtureTwoProjectsManySessions());
 	await page.goto('/');
+	await openProjects(page);
 
 	const sort = page.getByRole('button', { name: 'Sort and expand projects' });
 	const styles = () =>
@@ -56,6 +58,7 @@ test('@smoke an icon button paints no background, and colours on hover', async (
 test('@smoke a chevron takes colour when its row is hovered', async ({ page }) => {
 	await installMockBridge(page, fixtureTwoProjectsManySessions());
 	await page.goto('/');
+	await openProjects(page);
 
 	const chevron = page.getByRole('button', { name: 'Expand zulu' });
 	const colour = () => chevron.evaluate((el) => getComputedStyle(el).color);
@@ -68,6 +71,7 @@ test('@smoke a chevron takes colour when its row is hovered', async ({ page }) =
 test('@smoke menu items get a pointer too', async ({ page }) => {
 	await installMockBridge(page, fixtureTwoProjectsManySessions());
 	await page.goto('/');
+	await openProjects(page);
 
 	await page.getByRole('button', { name: 'Sort and expand projects' }).click();
 
@@ -83,6 +87,7 @@ test('@smoke menu items get a pointer too', async ({ page }) => {
 test('@smoke only the session header dot animates', async ({ page }) => {
 	await installMockBridge(page, fixtureTwoProjectsManySessions());
 	await page.goto('/');
+	await openProjects(page);
 	await page.getByRole('button', { name: 'Expand zulu' }).click();
 	await page.getByRole('link', { name: /Zulu task 11/ }).click();
 	await expect(page.locator('.xterm:visible')).toBeVisible();
@@ -95,6 +100,7 @@ test('@smoke only the session header dot animates', async ({ page }) => {
 	// …and every other dot on screen is still. With sidebar projects, sidebar
 	// sessions and tabs all showing status, a dozen independent pulses is a
 	// christmas tree rather than a signal.
+	await openProjects(page);
 	const elsewhere = page.locator('aside [title="Working"]');
 	expect(await elsewhere.count()).toBeGreaterThan(0);
 	for (const dot of await elsewhere.all()) {

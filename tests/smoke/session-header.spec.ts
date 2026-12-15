@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
+	openProjects,
+	chooseProject,
 	ZULU_ID,
 	fixtureOneProjectOneSession,
 	fixtureTwoProjectsManySessions,
@@ -17,7 +19,9 @@ import {
  * same gesture and the same dialog as a tab's ×, which is what these assert.
  */
 async function openSession(page: Page, name: RegExp) {
+	if (!(await page.getByTestId('projects-dialog').isVisible())) await openProjects(page);
 	await page.getByRole('link', { name }).click();
+	await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
 	await expect(page.locator('.xterm:visible')).toBeVisible();
 }
 
@@ -25,6 +29,7 @@ test.describe('session header', () => {
 	test('@smoke closing from the header asks first', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 
@@ -40,6 +45,7 @@ test.describe('session header', () => {
 	test('@smoke keeping it running leaves the terminal alive', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 
@@ -56,6 +62,7 @@ test.describe('session header', () => {
 	test('@smoke confirming kills the session and lands on the project', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 
@@ -72,6 +79,7 @@ test.describe('session header', () => {
 	test('@smoke the header and a tab open the same dialog', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await openSession(page, /Zulu task 11/);
 
@@ -99,7 +107,7 @@ test.describe('session header', () => {
  */
 test.describe('session header branch badge', () => {
 	async function openTheOneSession(page: Page) {
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 	}
 
@@ -148,7 +156,7 @@ test.describe('session header branch badge', () => {
  */
 test.describe('session header ide bridge', () => {
 	async function openTheOneSession(page: Page) {
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 	}
 
@@ -214,7 +222,7 @@ test.describe('session header profile badge', () => {
 		session.profileName = 'client-x';
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.locator('aside').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 
 		await expect(page.getByTestId('session-profile')).toHaveAttribute(

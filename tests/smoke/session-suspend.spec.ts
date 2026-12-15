@@ -6,7 +6,7 @@
  * The suspension is injected as the `terminal:exit` the core emits for it.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import { chooseProject, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
 const TERMINAL_ID = 'mock-terminal-id';
 
@@ -23,7 +23,7 @@ const calls = (page: Page, name: string) =>
 test('@smoke a suspended tab resumes once when the window comes back to it', async ({ page }) => {
 	await installMockBridge(page, fixtureOneProjectOneSession());
 	await page.goto('/');
-	await page.locator('aside').getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByText('Refactor the auth middleware').click();
 	const screen = page.locator('.xterm:visible .xterm-rows');
 	await output(page, 'before the suspension');
@@ -71,7 +71,7 @@ test('@smoke a suspended tab resumes once when the window comes back to it', asy
 async function resumeBehindTheOldScreen(page: Page) {
 	await installMockBridge(page, fixtureOneProjectOneSession());
 	await page.goto('/');
-	await page.locator('aside').getByText('foo').click();
+	await chooseProject(page, 'foo');
 	await page.getByText('Refactor the auth middleware').click();
 	await output(page, 'before the suspension');
 	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('before the suspension');
@@ -131,7 +131,7 @@ test('@smoke a suspended tab with no screen yet waits for the window to spawn', 
 	});
 	await page.goto('/');
 	await emit(page, 'tauri://blur', null);
-	await page.locator('aside').getByText('foo', { exact: true }).click();
+	await chooseProject(page, 'foo');
 	await page.getByText('Refactor the auth middleware').click();
 	await expect(page.locator('.xterm:visible')).toHaveCount(1);
 	const tab = page.getByTestId('session-tabs').getByRole('tab');
