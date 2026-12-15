@@ -51,26 +51,26 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 							)}
 						</Button>
 					</div>
+					<div className="flex w-40 shrink-0 items-center justify-end gap-3">
+						{mode === 'sessions' && (
+							<>
+								<Button onClick={() => useChatLaunch.getState().show()}>
+									<Plus />
+									New chat
+								</Button>
+								<IconButton
+									size="md"
+									aria-label="Toggle file tree"
+									aria-pressed={open}
+									title={panelTitle}
+									onClick={toggle}
+								>
+									<PanelRight />
+								</IconButton>
+							</>
+						)}
+					</div>
 				</AppRail>
-				<div className="flex w-40 shrink-0 items-center justify-end gap-3">
-					{mode === 'sessions' && (
-						<>
-							<Button onClick={() => useChatLaunch.getState().show()}>
-								<Plus />
-								New chat
-							</Button>
-							<IconButton
-								size="md"
-								aria-label="Toggle file tree"
-								aria-pressed={open}
-								title={panelTitle}
-								onClick={toggle}
-							>
-								<PanelRight />
-							</IconButton>
-						</>
-					)}
-				</div>
 				<ChatLauncher />
 			</header>
 			{/* Row 2, the work row (ADR-0100): the open sessions in Sessions mode, the

@@ -1047,4 +1047,4 @@ without that constant would simply never be drawn.
   inline override.
 
 ### Session workspace
-Main chat stays first in a local strip with delegates and file previews. File tabs belong to a session and checkout. Split keeps the terminal visible. Expanded view uses the existing modal. Projects starts the second row, before the session groups. It opens a centered dialog above Sessions. No project rail or resize handle occupies the workspace. The canvas library opens on demand.
+Main chat stays first in a local strip with delegates and file previews. File tabs belong to a session and checkout. Split keeps the terminal visible. Expanded view uses the existing modal. Settings stays at the far right of the header across modes. Session actions sit immediately before it. Projects starts the second row, before the session groups. It opens a centered dialog above Sessions. No project rail or resize handle occupies the workspace. The canvas library opens on demand.

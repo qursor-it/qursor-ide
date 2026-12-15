@@ -68,11 +68,12 @@ test('@smoke header controls and the tab origin stay fixed across modes', async 
 				page.getByTestId(id).boundingBox(),
 			),
 		);
-	for (const width of [1100, 1440]) {
+	for (const width of [1100, 1440, 2553]) {
 		await page.setViewportSize({ width, height: 900 });
 		const before = await positions();
-		const [search, , , projects] = before;
-		if (!search || !projects) throw new Error('Missing header controls');
+		const [search, settings, , projects] = before;
+		if (!search || !settings || !projects) throw new Error('Missing header controls');
+		expect(width - settings.x - settings.width).toBeLessThanOrEqual(16);
 		expect(projects.y).toBeGreaterThanOrEqual(search.y + search.height);
 		expect(projects.x).toBeLessThan(search.x);
 		for (const mode of ['git', 'canvas', 'servers', 'sessions']) {
