@@ -33,6 +33,9 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 					<DevBadge />
 				</span>
 				<AppRail>
+					<div className="flex w-28 shrink-0 items-center [&>button]:w-full [&>button]:justify-start">
+						<SidebarCollapseButton />
+					</div>
 					{/* ADR-0162: reserve the session actions' width across modes so search stays put. */}
 					<div className="flex min-w-0 flex-1 justify-center px-2">
 						<Button
@@ -77,9 +80,6 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 			    open repositories in Git mode, each its own list. Both stay mounted and
 			    the idle one is hidden, so a mode flip costs the session strip nothing. */}
 			<div className="flex h-10 items-center gap-2 px-2 pb-1">
-				<div className="flex w-28 shrink-0 items-center [&>button]:w-full [&>button]:justify-start">
-					<SidebarCollapseButton />
-				</div>
 				<div className={mode !== 'sessions' ? 'hidden' : 'flex min-w-0 flex-1 items-center'}>
 					<SessionTabs />
 				</div>

@@ -34,6 +34,7 @@ export function SidebarToolbar({
 	const mount = headerLabel && host;
 	const button = (
 		<Button
+			type="button"
 			size={mount ? 'sm' : 'icon'}
 			aria-label={action.label}
 			title={action.label}

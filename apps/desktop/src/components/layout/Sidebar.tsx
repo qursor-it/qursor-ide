@@ -45,7 +45,7 @@ import {
 import { useActiveProject } from '@hooks/useActiveProject';
 import { useAddProject } from '@hooks/useAddProject';
 import { useDragDwell } from '@hooks/useDragDwell';
-import { useStartSession } from '@hooks/useStartSession';
+import { useChatLaunch } from '@store/chatLaunch';
 import { useSessionMarks } from '@hooks/useSessionMarks';
 import { queryKeys } from '@lib/queryKeys';
 import { projectStatus, projectUnseen } from '@lib/sessionGroups';
@@ -499,49 +499,55 @@ export const Sidebar = memo(function Sidebar() {
 	const adding = useAddProjectStore((s) => s.adding);
 	const addError = useAddProjectStore((s) => s.error);
 
-	// Debounced search: typing navigates to /search?q=… (the route runs the
-	// query) and filters the project list. Empty input doesn't navigate, so
-	// clearing the box is harmless.
-
-	// `Mod+K` and `Mod+F` land here (F28). The store bumps a counter rather than
-	// setting a flag, so pressing the key while the field already has focus
-	// selects its text again instead of doing nothing. The rail has already been
-	// expanded by the time this runs — `focusSearch` does that — but the input
-	// only exists after that render, so the select happens in an effect.
+	// F1: filter projects in place. Enter opens full-text results.
 	const searchRef = useRef<HTMLInputElement>(null);
-	const startSession = useStartSession();
+
 	const searchFocusRequest = useSidebarStore((s) => s.searchFocusRequest);
 	useEffect(() => {
 		if (searchFocusRequest === 0) return;
 		searchRef.current?.focus();
 		searchRef.current?.select();
 	}, [searchFocusRequest]);
-	useEffect(() => {
-		const q = term.trim();
-		if (!q) return;
-		const t = setTimeout(() => navigate({ to: '/search', search: { q } }), 250);
-		return () => clearTimeout(t);
-	}, [term, navigate]);
 
 	return (
 		<>
-			{/* The brand row and the collapse toggle are the frame's (ModeSidebar). */}
-			<SidebarToolbar
-				inputRef={searchRef}
-				value={term}
-				onChange={setTerm}
-				placeholder="Search projects and sessions…"
-				action={{
-					// Named for the project, so it is not a second "New session" beside
-					// the project page's; disabled where that one is (F1, missing folder).
-					label: activeProject
-						? `New session in ${activeProject.displayName}`
-						: 'Open a project to start a session',
-					testId: 'sidebar-new-session',
-					disabled: !activeProject || activeProject.missing,
-					onClick: () => activeProject && void startSession(activeProject.id),
+			<form
+				onSubmit={(event) => {
+					event.preventDefault();
+					const q = term.trim();
+					if (q) {
+						useSidebarStore.setState({ projectsOpen: false });
+						void navigate({ to: '/search', search: { q } });
+					}
 				}}
-			/>
+			>
+				<SidebarToolbar
+					inputRef={searchRef}
+					value={term}
+					onChange={setTerm}
+					placeholder="Filter projects…"
+					action={{
+						// Named for the project, so it is not a second "New session" beside
+						// the project page's; disabled where that one is (F1, missing folder).
+						label: activeProject
+							? `New session in ${activeProject.displayName}`
+							: 'Open a project to start a session',
+						testId: 'sidebar-new-session',
+						disabled: !activeProject || activeProject.missing,
+						onClick: () => {
+							if (activeProject) {
+								useSidebarStore.setState({ projectsOpen: false });
+								useChatLaunch.getState().show(activeProject);
+							}
+						},
+					}}
+				/>
+				{filtering && (
+					<Button type="submit" className="mx-3 max-w-[95%] truncate" variant="ghost" size="sm">
+						Search sessions for “{term.trim()}”
+					</Button>
+				)}
+			</form>
 			<SessionsLive />
 
 			{/* Outside the scroll container, not `position: sticky` inside it: the
@@ -549,7 +555,7 @@ export const Sidebar = memo(function Sidebar() {
 			    showing through as they pass under, and it still scrolls a pixel
 			    before it sticks. A sibling above the scroller simply never moves. */}
 			<SidebarSectionHeader
-				title="Projects"
+				title="Folders and groups"
 				className="mt-2"
 				actions={
 					<>
@@ -559,14 +565,17 @@ export const Sidebar = memo(function Sidebar() {
 				    header is 180px at its narrowest and already carries sort. */}
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
-								<IconButton
+								<Button
+									variant="outline"
+									size="sm"
 									aria-label="Add a project or group"
 									title="Add a project or group"
 									data-testid="add-project-menu"
 									disabled={adding}
 								>
 									<FolderPlus />
-								</IconButton>
+									Add folder
+								</Button>
 							</DropdownMenuTrigger>
 							{/* **`onCloseAutoFocus` prevented, and it is load-bearing.** Radix
 					    returns focus to the trigger as the menu closes, which lands

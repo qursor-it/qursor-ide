@@ -122,7 +122,6 @@ export const useSidebarStore = create<SidebarState>()(
 			// The search field lives in the project tree, so asking for it shows that.
 			focusSearch: () =>
 				set((s) => ({
-					collapsed: false,
 					projectsOpen: true,
 					searchFocusRequest: s.searchFocusRequest + 1,
 				})),

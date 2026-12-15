@@ -1,3 +1,6 @@
+import { Button } from '@locus/ui';
+import { useChatLaunch } from '@store/chatLaunch';
+import { useSidebarStore } from '@store/sidebarStore';
 import { BrandWordmark } from '@components/brand/Brand';
 import { FirstRunHero } from '@components/layout/FirstRunHero';
 import { queryKeys } from '@lib/queryKeys';
@@ -20,8 +23,14 @@ function IndexView() {
 				<BrandWordmark className="text-xl" />
 			</h2>
 			<p className="text-muted-foreground text-sm">
-				Select a project from the sidebar to see its sessions.
+				Start a chat or reopen a session from Projects.
 			</p>
+			<div className="flex gap-2">
+				<Button variant="outline" onClick={() => useSidebarStore.getState().focusSearch()}>
+					Browse projects
+				</Button>
+				<Button onClick={() => useChatLaunch.getState().show()}>Start a chat</Button>
+			</div>
 		</main>
 	);
 }
