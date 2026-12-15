@@ -237,7 +237,7 @@ function SessionView() {
 	// see `00-overview.md` § "The operating model".
 	const viewer = useFileViewer();
 	const files = useViewerStore((s) => tabsFor(s, s.checkout));
-	const [split, setSplit] = useState(false);
+	const split = useViewerStore((s) => s.splitChat);
 	const [closing, setClosing] = useState(false);
 	// A pin that failed colours the button for a moment. The alternative is a
 	// header that says the session is pinned while the list disagrees.
@@ -614,7 +614,7 @@ function SessionView() {
 							aria-label="Split with chat"
 							aria-pressed={split}
 							title="Split with chat"
-							onClick={() => setSplit(!split)}
+							onClick={() => useViewerStore.setState({ splitChat: !split })}
 						>
 							<Columns2 />
 						</IconButton>
@@ -661,7 +661,7 @@ function SessionView() {
 						</>
 					)}
 				</div>
-				{viewer.path && <ViewerPane embedded />}
+				{viewer.path && !split && <ViewerPane embedded />}
 			</div>
 			{/* The same dialog the tab strip opens — one component, so the two
 			    call sites cannot drift apart. A dead session needs no confirm, so

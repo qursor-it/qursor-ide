@@ -208,6 +208,7 @@ interface ViewerState {
 	 * `expandedByCheckout` is: the paths are absolute, and a project with two
 	 * worktrees is two trees whose files only look the same.
 	 */
+	splitChat: boolean;
 	checkout: string | null;
 	tabsByCheckout: Record<string, ViewerTab[]>;
 	/** The last file shown per checkout, so a relaunch comes back to it. `?file=`
@@ -270,6 +271,7 @@ type PersistedViewerState = Pick<ViewerState, 'tabsByCheckout' | 'activeByChecko
 export const useViewerStore = create<ViewerState>()(
 	persist(
 		(set, get) => ({
+			splitChat: false,
 			checkout: null,
 			tabsByCheckout: {},
 			activeByCheckout: {},

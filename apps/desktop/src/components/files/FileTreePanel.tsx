@@ -151,13 +151,13 @@ function PanelBody() {
 
 	return (
 		<>
-			<header className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
+			<header className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b border-border px-2 py-1">
 				{/* Four tabs, hardcoded — not a registry (Q18, amended when pull
 				    requests took a fourth slot). Appended rather than reordered, so
 				    Files, Changes and Graph keep the positions muscle memory already
 				    has. */}
 				<div
-					className="scrollbar-none flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+					className="scrollbar-hairline flex min-w-0 flex-auto basis-60 items-center gap-0.5 overflow-x-auto"
 					role="tablist"
 					aria-label="Panel"
 				>
@@ -338,7 +338,7 @@ function TabButton({ tab, label }: { tab: PanelTab; label: string }) {
 			type="button"
 			role="tab"
 			aria-selected={active}
-			className={`shrink-0 rounded px-1.5 py-0.5 font-medium text-sm transition-colors ${
+			className={`shrink-0 rounded px-1.5 py-1 font-medium text-xs transition-colors ${
 				active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
 			}`}
 			onClick={() => setTab(tab)}

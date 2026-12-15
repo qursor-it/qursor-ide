@@ -995,17 +995,13 @@ test.describe('file viewer', () => {
 		// Asserted on the label's own visibility, not on the button's text:
 		// `toHaveText` reads `textContent`, which happily returns a string from a
 		// `display: none` child and would pass either way.
+		await page.getByRole('button', { name: 'Split with chat' }).click();
 		const label = button.locator('span');
 		await expect(label).toBeHidden();
 		await expect(button).toBeVisible();
 		await expect(page.getByTestId('file-viewer')).toContainText('· 3 lines');
 
-		// Wide enough for it, and it is back. 1600 leaves the viewer column room
-		// to be dragged past the 36rem the label needs.
-		await page.setViewportSize({ width: 1600, height: 900 });
-		await page
-			.getByRole('separator', { name: 'Resize file viewer' })
-			.dragTo(page.getByTestId('sidebar'));
+		await page.getByRole('button', { name: 'Split with chat' }).click();
 		await expect(label).toBeVisible();
 
 		// **Bottom right, past the metadata.** Everything to the left of the
@@ -1547,6 +1543,7 @@ test.describe('file viewer', () => {
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await page.getByRole('button', { name: 'Toggle file tree' }).click();
 		await page.getByTestId('file-tree-panel').getByRole('button', { name: 'README.md' }).click();
+		await page.getByRole('button', { name: 'Split with chat' }).click();
 		const column = page.getByTestId('viewer-column');
 		await expect(column).toBeVisible();
 

@@ -193,7 +193,9 @@ export function AppShell({ children }: AppShellProps) {
 	// so with the panel collapsed a `split` answer would render the viewer
 	// nowhere at all — a file opened from a terminal link with no tree showing
 	// would look like a broken link, which is the failure ADR-0037 names.
-	const showColumn = !sessionId && viewer.path !== null && (host === 'column' || !panelOpen);
+	const splitChat = useViewerStore((s) => s.splitChat);
+	const showColumn =
+		viewer.path !== null && (sessionId ? splitChat : host === 'column' || !panelOpen);
 
 	return (
 		// The border is what gives the app a defined silhouette against the
@@ -260,10 +262,10 @@ export function AppShell({ children }: AppShellProps) {
 									/>
 									<aside
 										data-testid="viewer-column"
-										style={{ width: appliedViewerWidth }}
+										style={{ width: appliedViewerWidth, maxWidth: sessionId ? '55%' : undefined }}
 										className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-card"
 									>
-										<ViewerPane />
+										<ViewerPane embedded={Boolean(sessionId)} />
 									</aside>
 								</>
 							)}
