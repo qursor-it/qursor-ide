@@ -62,6 +62,7 @@ test.describe('app rail', () => {
 test('@smoke header controls and the tab origin stay fixed across modes', async ({ page }) => {
 	await installMockBridge(page, fixtureOneProjectOneSession());
 	await page.goto('/');
+	const action = page.getByTestId('mode-action').getByRole('button');
 	const positions = () =>
 		Promise.all(
 			['open-palette', 'open-settings', 'mode-git', 'sidebar-collapse'].map((id) =>
@@ -70,15 +71,26 @@ test('@smoke header controls and the tab origin stay fixed across modes', async 
 		);
 	for (const width of [1100, 1440, 2553]) {
 		await page.setViewportSize({ width, height: 900 });
+		await expect(action).toHaveText('New chat');
+		const primary = await action.boundingBox();
+		const plus = await action.locator('svg').boundingBox();
 		const before = await positions();
 		const [search, settings, , projects] = before;
 		if (!search || !settings || !projects) throw new Error('Missing header controls');
 		expect(width - settings.x - settings.width).toBeLessThanOrEqual(16);
 		expect(projects.y).toBeGreaterThanOrEqual(search.y + search.height);
 		expect(projects.x).toBeLessThan(search.x);
-		for (const mode of ['git', 'canvas', 'servers', 'sessions']) {
+		for (const [mode, label] of Object.entries({
+			git: 'Open repository',
+			canvas: 'New canvas',
+			servers: 'Add server',
+			sessions: 'New chat',
+		})) {
 			await page.getByTestId(`mode-${mode}`).click();
 			await expect(page.getByTestId(`mode-${mode}`)).toHaveAttribute('aria-selected', 'true');
+			await expect(action).toHaveText(label);
+			expect(await action.boundingBox()).toEqual(primary);
+			expect(await action.locator('svg').boundingBox()).toEqual(plus);
 			const after = await positions();
 			expect(after).toEqual(before);
 		}

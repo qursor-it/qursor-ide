@@ -29,7 +29,7 @@ import { useState } from 'react';
 export function GitTabs() {
 	const tabs = useGitModeStore((s) => s.tabs);
 	const activeDir = useGitModeStore((s) => s.activeDir);
-	const openTab = useGitModeStore((s) => s.openTab);
+
 	const projectsQ = useQuery({ queryKey: queryKeys.projects(), queryFn: () => cmd.listProjects() });
 	const projects = projectsQ.data ?? [];
 	const nameOf = (id: string) =>
@@ -42,6 +42,61 @@ export function GitTabs() {
 		tabs: tabs.filter((t) => t.projectId === projectId),
 	}));
 	const [folded, setFolded] = useState<Set<string>>(new Set());
+	const toggle = (id: string) =>
+		setFolded((c) => {
+			const next = new Set(c);
+			if (!next.delete(id)) next.add(id);
+			return next;
+		});
+
+	return (
+		<div
+			role="tablist"
+			aria-label="Git tabs"
+			data-testid="git-tabs"
+			className="scrollbar-hairline flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
+			onWheel={wheelScrollsX}
+		>
+			{/* `TabGroup` is sortable, so it needs the contexts even with nothing to
+			    move. */}
+			<DndContext>
+				<SortableContext
+					items={groups.map((g) => groupSortId(g.projectId))}
+					strategy={horizontalListSortingStrategy}
+				>
+					{groups.map((g) => {
+						// The active tab stays drawn when its group is folded, as in the
+						// session strip.
+						const collapsed = folded.has(g.projectId) && !g.tabs.some((t) => t.dir === activeDir);
+						return (
+							<TabGroup
+								key={g.projectId}
+								projectId={g.projectId}
+								name={nameOf(g.projectId)}
+								collapsed={collapsed}
+								count={g.tabs.length}
+								onToggle={toggle}
+								onNudge={() => {}}
+							>
+								{!collapsed &&
+									g.tabs.map((tab) => (
+										<GitTabItem key={tab.dir} tab={tab} active={tab.dir === activeDir} />
+									))}
+							</TabGroup>
+						);
+					})}
+				</SortableContext>
+			</DndContext>
+		</div>
+	);
+}
+
+export function GitOpenMenu() {
+	const openTab = useGitModeStore((s) => s.openTab);
+	const { data: projects = [] } = useQuery({
+		queryKey: queryKeys.projects(),
+		queryFn: () => cmd.listProjects(),
+	});
 	const [filter, setFilter] = useState('');
 	const [menuOpen, setMenuOpen] = useState(false);
 	const needle = filter.trim().toLowerCase();
@@ -51,124 +106,76 @@ export function GitTabs() {
 			p.displayName.toLowerCase().includes(needle) ||
 			p.realPath.toLowerCase().includes(needle),
 	);
-	const toggle = (id: string) =>
-		setFolded((c) => {
-			const next = new Set(c);
-			if (!next.delete(id)) next.add(id);
-			return next;
-		});
-
 	return (
-		<>
-			{' '}
-			<div
-				role="tablist"
-				aria-label="Git tabs"
-				data-testid="git-tabs"
-				className="scrollbar-hairline flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
-				onWheel={wheelScrollsX}
-			>
-				{/* `TabGroup` is sortable, so it needs the contexts even with nothing to
-			    move. */}
-				<DndContext>
-					<SortableContext
-						items={groups.map((g) => groupSortId(g.projectId))}
-						strategy={horizontalListSortingStrategy}
-					>
-						{groups.map((g) => {
-							// The active tab stays drawn when its group is folded, as in the
-							// session strip.
-							const collapsed = folded.has(g.projectId) && !g.tabs.some((t) => t.dir === activeDir);
-							return (
-								<TabGroup
-									key={g.projectId}
-									projectId={g.projectId}
-									name={nameOf(g.projectId)}
-									collapsed={collapsed}
-									count={g.tabs.length}
-									onToggle={toggle}
-									onNudge={() => {}}
-								>
-									{!collapsed &&
-										g.tabs.map((tab) => (
-											<GitTabItem key={tab.dir} tab={tab} active={tab.dir === activeDir} />
-										))}
-								</TabGroup>
-							);
-						})}
-					</SortableContext>
-				</DndContext>
-			</div>
-			<DropdownMenu
-				open={menuOpen}
-				onOpenChange={(open) => {
-					setMenuOpen(open);
-					if (!open) setFilter('');
-				}}
-			>
-				<DropdownMenuTrigger asChild>
-					{/* Labelled, not a bare +: this is how another project's history is
+		<DropdownMenu
+			open={menuOpen}
+			onOpenChange={(open) => {
+				setMenuOpen(open);
+				if (!open) setFilter('');
+			}}
+		>
+			<DropdownMenuTrigger asChild>
+				{/* Labelled, not a bare +: this is how another project's history is
 					    opened, and a glyph alone did not say so (ADR-0100). */}
-					<Button
-						variant="default"
-						size="sm"
-						aria-label="Open Git tab"
-						title="Open another project's repository"
-						data-testid="git-open-tab"
-						className="shrink-0 gap-1.5"
-					>
-						<Plus /> Open repository
-					</Button>
-				</DropdownMenuTrigger>
-				<DropdownMenuContent align="start">
-					<DropdownMenuItem
-						data-testid="git-open-repository"
-						onSelect={() =>
-							void pickFolder('Open repository').then((dir) => {
-								if (dir) openTab(looseRepoId(dir), dir);
-							})
-						}
-					>
-						Open repository…
+				<Button
+					variant="default"
+					size="default"
+					aria-label="Open Git tab"
+					title="Open another project's repository"
+					data-testid="git-open-tab"
+					className="w-full"
+				>
+					<Plus /> Open repository
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end">
+				<DropdownMenuItem
+					data-testid="git-open-repository"
+					onSelect={() =>
+						void pickFolder('Open repository').then((dir) => {
+							if (dir) openTab(looseRepoId(dir), dir);
+						})
+					}
+				>
+					Open repository…
+				</DropdownMenuItem>
+				{projects.length > 0 && (
+					<>
+						<DropdownMenuSeparator />
+						<div className="px-1 py-1">
+							<Input
+								autoFocus
+								value={filter}
+								onChange={(e) => setFilter(e.target.value)}
+								// The menu's typeahead would steal every letter; only the keys
+								// that move into the list or close it reach it.
+								onKeyDown={(e) => {
+									if (e.key !== 'ArrowDown' && e.key !== 'Escape') e.stopPropagation();
+									if (e.key === 'Enter' && shown[0]) {
+										openTab(shown[0].id, shown[0].realPath);
+										setMenuOpen(false);
+										setFilter('');
+									}
+								}}
+								placeholder="Filter projects…"
+								aria-label="Filter projects"
+								data-testid="git-open-filter"
+								className="h-7 text-sm"
+							/>
+						</div>
+						{shown.length === 0 && (
+							<p className="px-2 py-1.5 text-muted-foreground text-xs">No project matches.</p>
+						)}
+					</>
+				)}
+				{shown.map((p) => (
+					<DropdownMenuItem key={p.id} onSelect={() => openTab(p.id, p.realPath)}>
+						<ProjectIcon name={p.displayName} size={16} />
+						{p.displayName}
 					</DropdownMenuItem>
-					{projects.length > 0 && (
-						<>
-							<DropdownMenuSeparator />
-							<div className="px-1 py-1">
-								<Input
-									autoFocus
-									value={filter}
-									onChange={(e) => setFilter(e.target.value)}
-									// The menu's typeahead would steal every letter; only the keys
-									// that move into the list or close it reach it.
-									onKeyDown={(e) => {
-										if (e.key !== 'ArrowDown' && e.key !== 'Escape') e.stopPropagation();
-										if (e.key === 'Enter' && shown[0]) {
-											openTab(shown[0].id, shown[0].realPath);
-											setMenuOpen(false);
-											setFilter('');
-										}
-									}}
-									placeholder="Filter projects…"
-									aria-label="Filter projects"
-									data-testid="git-open-filter"
-									className="h-7 text-sm"
-								/>
-							</div>
-							{shown.length === 0 && (
-								<p className="px-2 py-1.5 text-muted-foreground text-xs">No project matches.</p>
-							)}
-						</>
-					)}
-					{shown.map((p) => (
-						<DropdownMenuItem key={p.id} onSelect={() => openTab(p.id, p.realPath)}>
-							<ProjectIcon name={p.displayName} size={16} />
-							{p.displayName}
-						</DropdownMenuItem>
-					))}
-				</DropdownMenuContent>
-			</DropdownMenu>
-		</>
+				))}
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
 

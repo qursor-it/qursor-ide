@@ -6,7 +6,7 @@ import { DevBadge } from './DevBadge';
 import { Brand } from '@components/brand/Brand';
 import { ServerTabs } from '@components/servers/ServerModeView';
 import { CanvasTabs } from '@components/layout/CanvasTabs';
-import { GitTabs } from '@components/layout/GitTabs';
+import { GitOpenMenu, GitTabs } from '@components/layout/GitTabs';
 import { SessionTabs } from '@components/layout/SessionTabs';
 import { SidebarCollapseButton } from '@components/layout/ModeSidebar';
 import { Button, IconButton } from '@locus/ui';
@@ -33,7 +33,7 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 					<DevBadge />
 				</span>
 				<AppRail>
-					{/* ADR-0162: reserve the session actions' width across modes so search stays put. */}
+					{/* ADR-0162: reserve the mode actions' width across modes so search stays put. */}
 					<div className="flex min-w-0 flex-1 justify-center px-2">
 						<Button
 							variant="secondary"
@@ -51,24 +51,18 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 							)}
 						</Button>
 					</div>
-					<div className="flex w-40 shrink-0 items-center justify-end gap-3">
+					<div
+						ref={actions}
+						data-testid="mode-action"
+						className="flex w-40 shrink-0 items-center [&>button]:w-full [&>button]:justify-start [&>button]:pl-4"
+					>
 						{mode === 'sessions' && (
-							<>
-								<Button onClick={() => useChatLaunch.getState().show()}>
-									<Plus />
-									New chat
-								</Button>
-								<IconButton
-									size="md"
-									aria-label="Toggle file tree"
-									aria-pressed={open}
-									title={panelTitle}
-									onClick={toggle}
-								>
-									<PanelRight />
-								</IconButton>
-							</>
+							<Button onClick={() => useChatLaunch.getState().show()}>
+								<Plus />
+								New chat
+							</Button>
 						)}
+						{mode === 'git' && <GitOpenMenu />}
 					</div>
 				</AppRail>
 				<ChatLauncher />
@@ -86,7 +80,18 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 				{mode === 'git' && <GitTabs />}
 				{mode === 'canvas' && <CanvasTabs />}
 				{mode === 'servers' && <ServerTabs />}
-				<div ref={actions} className="ml-auto shrink-0 empty:hidden" />
+				{mode === 'sessions' && (
+					<IconButton
+						size="md"
+						className="mr-1 size-9"
+						aria-label="Toggle file tree"
+						aria-pressed={open}
+						title={panelTitle}
+						onClick={toggle}
+					>
+						<PanelRight />
+					</IconButton>
+				)}
 			</div>
 		</div>
 	);

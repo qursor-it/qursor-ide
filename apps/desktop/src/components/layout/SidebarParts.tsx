@@ -35,13 +35,13 @@ export function SidebarToolbar({
 	const button = (
 		<Button
 			type="button"
-			size={mount ? 'sm' : 'icon'}
+			size={mount ? 'default' : 'icon'}
 			aria-label={action.label}
 			title={action.label}
 			data-testid={action.testId}
 			disabled={action.disabled}
 			onClick={action.onClick}
-			className="shrink-0 [&_svg]:size-4"
+			className={mount ? undefined : 'shrink-0 [&_svg]:size-4'}
 		>
 			<Plus />
 			{mount && headerLabel}
