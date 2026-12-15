@@ -1,3 +1,4 @@
+import { useFolderChats } from '@store/chatLaunch';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import type { Project } from '@locus/types';
@@ -29,7 +30,8 @@ export function useActiveProject(): ActiveProject {
 		queryFn: () => cmd.listProjects(),
 	});
 
-	const project = projectId ? projectsQ.data?.find((p) => p.id === projectId) : undefined;
+	const folder = useFolderChats((s) => s.folders.find((f) => f.id === projectId));
+	const project = folder ?? projectsQ.data?.find((p) => p.id === projectId);
 
 	return {
 		projectId,

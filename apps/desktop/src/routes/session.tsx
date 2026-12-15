@@ -81,7 +81,10 @@ function SessionView() {
 	// a path runs that effect twice — the first time spawning a PTY with no cwd.
 	// A query that errors settles too, and lands on `null`, which is the same
 	// answer this used to give immediately.
-	const projectCwd = projectsQ.isPending ? undefined : (project?.realPath ?? null);
+	const projectCwd =
+		projectsQ.isPending || (projectId.startsWith('folder-') && !folder)
+			? undefined
+			: (project?.realPath ?? null);
 
 	// **Which checkout this session is working in** (F21). Absent for a
 	// single-checkout project, which is the 95% case — so that header renders

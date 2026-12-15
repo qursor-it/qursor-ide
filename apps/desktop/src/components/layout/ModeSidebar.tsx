@@ -1,3 +1,5 @@
+import { useParams } from '@tanstack/react-router';
+import { useCanvasStore } from '@store/canvasStore';
 import { CanvasSidebar } from '@components/canvas/CanvasSidebar';
 import { GitSidebar } from '@components/gitmode/GitSidebar';
 import { PanelEmpty } from '@components/layout/PanelEmpty';
@@ -7,17 +9,29 @@ import { VaultControls } from '@components/settings/VaultControls';
 import { Sidebar } from '@components/layout/Sidebar';
 import { UpdateBadge } from '@components/layout/UpdateBadge';
 import { ZoomControls } from '@components/layout/ZoomControls';
-import { IconButton } from '@locus/ui';
+import { Button, IconButton } from '@locus/ui';
 import { useGitModeStore } from '@store/gitModeStore';
 import { useIndexerStore } from '@store/indexerStore';
 import { clampSidebarWidth, useSidebarStore } from '@store/sidebarStore';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+function useNavigationPane() {
+	const mode = useGitModeStore((s) => s.mode);
+	const { sessionId } = useParams({ strict: false }) as { sessionId?: string };
+	const board = useCanvasStore((s) => s.selected);
+	const key =
+		mode === 'sessions' && sessionId
+			? 'projectsOpen'
+			: mode === 'canvas' && board
+				? 'libraryOpen'
+				: null;
+	return { key, collapsed: useSidebarStore((s) => (key ? !s[key] : s.collapsed)) };
+}
 export function ModeSidebar() {
 	const mode = useGitModeStore((s) => s.mode);
 	const width = useSidebarStore((s) => s.width);
-	const collapsed = useSidebarStore((s) => s.collapsed);
+	const { collapsed } = useNavigationPane();
 	const setWidth = useSidebarStore((s) => s.setWidth);
 	if (collapsed) return null;
 
@@ -83,7 +97,7 @@ function GitSlot() {
 /** The collapse / expand toggle, in the frame's header and, while collapsed, in
  *  the top bar. */
 export function SidebarCollapseButton() {
-	const collapsed = useSidebarStore((s) => s.collapsed);
+	const { collapsed, key } = useNavigationPane();
 	const toggleCollapsed = useSidebarStore((s) => s.toggleCollapsed);
 
 	// **Focus must not be left on a button that is about to unmount** (F1,
@@ -95,7 +109,8 @@ export function SidebarCollapseButton() {
 		const here =
 			document.activeElement === e.currentTarget ||
 			document.activeElement?.closest('[data-testid="sidebar"]') != null;
-		toggleCollapsed();
+		if (key) useSidebarStore.setState({ [key]: collapsed });
+		else toggleCollapsed();
 		if (here) {
 			requestAnimationFrame(() =>
 				document.querySelector<HTMLElement>('[data-testid="sidebar-collapse"]')?.focus(),
@@ -103,6 +118,19 @@ export function SidebarCollapseButton() {
 		}
 	}
 
+	if (key)
+		return (
+			<Button
+				variant="ghost"
+				size="sm"
+				data-testid="sidebar-collapse"
+				aria-expanded={!collapsed}
+				onClick={onClick}
+			>
+				{collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+				{key === 'projectsOpen' ? 'Projects' : 'Library'}
+			</Button>
+		);
 	return (
 		<IconButton
 			size={collapsed ? 'md' : 'sm'}

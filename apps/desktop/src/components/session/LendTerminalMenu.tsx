@@ -6,7 +6,7 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
-	IconButton,
+	Button,
 	toast,
 } from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -47,13 +47,16 @@ export function LendTerminalMenu({
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<IconButton
+				<Button
+					variant="secondary"
+					size="sm"
 					data-testid="session-lend-terminal"
 					aria-label="Lend a server terminal"
 					title="Lend a server terminal"
 				>
 					<ServerIcon aria-hidden />
-				</IconButton>
+					<span className="hidden xl:inline">Share SSH</span>
+				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-72">
 				{lent.length > 0 && (

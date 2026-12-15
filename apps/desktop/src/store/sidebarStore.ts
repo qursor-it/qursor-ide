@@ -49,6 +49,8 @@ interface SidebarState {
 	 *  `width` apart and this follows it: collapsing leaves `width` untouched, so
 	 *  expanding restores the width you dragged rather than the default. */
 	collapsed: boolean;
+	projectsOpen: boolean;
+	libraryOpen: boolean;
 
 	/** Bumped when something asks for the search field (F28's `Mod+K`).
 	 *
@@ -107,6 +109,8 @@ export const useSidebarStore = create<SidebarState>()(
 			expanded: [],
 			width: DEFAULT_SIDEBAR_WIDTH,
 			collapsed: false,
+			projectsOpen: false,
+			libraryOpen: false,
 			searchFocusRequest: 0,
 
 			setSort: (sort) => set({ sort }),
@@ -119,6 +123,7 @@ export const useSidebarStore = create<SidebarState>()(
 			focusSearch: () =>
 				set((s) => ({
 					collapsed: false,
+					projectsOpen: true,
 					searchFocusRequest: s.searchFocusRequest + 1,
 				})),
 			toggleProject: (projectId) =>
