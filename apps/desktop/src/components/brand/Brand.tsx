@@ -23,7 +23,7 @@ const SPLINE = {
  *
  * Animated with SMIL, which costs no JS timers. Under reduced motion no
  * `<animate>` is rendered at all, because SMIL ignores the stylesheet. A loop
- * pauses while the window is hidden or unfocused. Decorative, like `BrandMark`.
+ * pauses while the window is hidden or unfocused. Decorative next to the wordmark.
  */
 export function LocusMark({
 	size = 18,
@@ -109,26 +109,6 @@ export function LocusMark({
 }
 
 /**
- * The Locus mark, the drop (specs/09-branding.md B1, ADR-0159): a blob in the
- * brand's blue-to-violet gradient with a white dot. Served from
- * `public/locus-mark.svg`, a copy of the master, so it is full-colour only — it
- * does not take `currentColor`.
- *
- * Decorative by default: the wordmark beside it already says "Locus".
- */
-function BrandMark({ className }: { className?: string }) {
-	return (
-		<img
-			src="/locus-mark.svg"
-			alt=""
-			aria-hidden="true"
-			draggable={false}
-			className={cn('size-4.5 object-contain', className)}
-		/>
-	);
-}
-
-/**
  * The wordmark: "Locus", one text node.
  */
 export function BrandWordmark({ className }: { className?: string }) {
@@ -147,8 +127,8 @@ export function BrandIcon({ className }: { className?: string }) {
 export function Brand({ className }: { className?: string }) {
 	return (
 		<span className={cn('flex items-center gap-2', className)}>
-			<BrandMark />
-			<BrandWordmark />
+			<LocusMark size={28} animate="loop" />
+			<BrandWordmark className="text-base" />
 		</span>
 	);
 }

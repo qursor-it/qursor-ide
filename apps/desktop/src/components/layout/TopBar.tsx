@@ -3,7 +3,7 @@ import { useChatLaunch } from '@store/chatLaunch';
 import { Plus } from 'lucide-react';
 import { AppRail } from './AppRail';
 import { DevBadge } from './DevBadge';
-import { LocusMark, BrandWordmark } from '@components/brand/Brand';
+import { Brand } from '@components/brand/Brand';
 import { ServerTabs } from '@components/servers/ServerModeView';
 import { CanvasTabs } from '@components/layout/CanvasTabs';
 import { GitTabs } from '@components/layout/GitTabs';
@@ -29,8 +29,7 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 		<div className="shrink-0 bg-chrome">
 			<header className="flex h-13 items-center gap-3 px-3">
 				<span className="flex items-center gap-1.5 border-r border-border pr-3">
-					<LocusMark size={28} animate="loop" />
-					<BrandWordmark className="text-base" />
+					<Brand />
 					<DevBadge />
 				</span>
 				<AppRail>
