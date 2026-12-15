@@ -660,6 +660,7 @@ function SessionList({
 			{pending.map((p) => (
 				<li key={p.sessionId}>
 					<Link
+						onClick={() => useSidebarStore.setState({ projectsOpen: true })}
 						to="/projects/$projectId/sessions/$sessionId"
 						params={{ projectId: project.id, sessionId: p.sessionId }}
 						title={
@@ -966,6 +967,7 @@ function SessionRow({
 			<ContextMenu>
 				<ContextMenuTrigger asChild>
 					<Link
+						onClick={() => useSidebarStore.setState({ projectsOpen: true })}
 						to="/projects/$projectId/sessions/$sessionId"
 						params={{ projectId, sessionId: session.id }}
 						// The stamp is in the row too, but a long title truncates it

@@ -11,9 +11,7 @@ async function openSession(page: import('@playwright/test').Page) {
 }
 
 test.describe('unified sidebar', () => {
-	test('@smoke the sidebar runs from the top and the top bar starts at its edge', async ({
-		page,
-	}) => {
+	test('@smoke the workspace header and session strip span the sidebar', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
 		await openSession(page);
@@ -21,10 +19,10 @@ test.describe('unified sidebar', () => {
 		const sidebar = (await page.getByTestId('sidebar').boundingBox())!;
 		const palette = (await page.getByTestId('open-palette').boundingBox())!;
 		const chip = (await page.getByTestId('tab-group-chip').first().boundingBox())!;
-		expect(sidebar.y).toBeLessThan(palette.y);
+		expect(sidebar.y).toBeGreaterThan(palette.y);
 		expect(palette.x).toBeGreaterThan(sidebar.x + sidebar.width);
-		expect(chip.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width);
-		await expect(page.getByTestId('sidebar').getByText('Locus')).toBeVisible();
+		expect(chip.y + chip.height).toBeLessThanOrEqual(sidebar.y);
+		await expect(page.locator('header').first().getByText('Locus')).toBeVisible();
 	});
 
 	test('@smoke a shell survives a mode round trip', async ({ page }) => {
@@ -100,12 +98,12 @@ test.describe('unified sidebar', () => {
 	test('@smoke focus follows the toggle in both directions', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		const sidebar = page.getByTestId('sidebar');
-		await sidebar.getByRole('button', { name: 'Collapse sidebar' }).click();
+
+		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
 		await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeFocused();
 
 		await page.getByRole('button', { name: 'Expand sidebar' }).click();
-		await expect(sidebar.getByRole('button', { name: 'Collapse sidebar' })).toBeFocused();
+		await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeFocused();
 	});
 
 	test('@smoke canvas lists its canvases in the shared sidebar', async ({ page }) => {

@@ -50,13 +50,14 @@ export function FileTreePanel() {
 	// ceiling 208px tighter than the room it actually has.
 	const viewer = useFileViewer();
 
+	const { sessionId } = useParams({ strict: false }) as { sessionId?: string };
 	if (!open) return null;
 
 	// **The split's own width** (ADR-0037). A panel holding the tree *and* the
 	// viewer wants more than one holding a tree, and each layout restores what
 	// you dragged it to rather than sharing one number that is wrong for one of
 	// them.
-	const { sessionId } = useParams({ strict: false }) as { sessionId?: string };
+
 	const split = !sessionId && host === 'split' && viewer.path !== null;
 	const ceiling = maxPanelWidth({
 		shellWidth,
