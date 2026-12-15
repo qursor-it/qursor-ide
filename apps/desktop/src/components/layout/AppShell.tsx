@@ -1,8 +1,9 @@
+import { ModeActionHost } from './SidebarParts';
 import { useParams } from '@tanstack/react-router';
 import { CommandPalette } from '@components/layout/CommandPalette';
 import { Toaster } from '@locus/ui';
 import type { ReactNode } from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ImportProjects } from '@components/dialog/ImportProjects';
 import { FileTreePanel } from '@components/files/FileTreePanel';
 import { CanvasModeView } from '@components/canvas/CanvasModeView';
@@ -80,6 +81,7 @@ export function AppShell({ children }: AppShellProps) {
 	// The shell row measures itself, because the host rule is about the room
 	// there actually is (ADR-0037) — the window's own size says nothing. It is
 	// the Sessions body only, to the right of the sidebar frame.
+	const [actions, setActions] = useState<HTMLDivElement | null>(null);
 	const row = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const el = row.current;
@@ -215,9 +217,11 @@ export function AppShell({ children }: AppShellProps) {
 				isMacOS() ? 'rounded-b-xl' : ''
 			}`}
 		>
-			<TopBar />
+			<TopBar actions={setActions} />
 			<div className="relative flex min-h-0 flex-1 px-2">
-				<ModeSidebar />
+				<ModeActionHost value={actions}>
+					<ModeSidebar />
+				</ModeActionHost>
 				<div className="flex min-w-0 flex-1 flex-col">
 					<div className="flex min-h-0 flex-1">
 						{/* Git, Canvas and Servers modes hide this body rather than unmounting

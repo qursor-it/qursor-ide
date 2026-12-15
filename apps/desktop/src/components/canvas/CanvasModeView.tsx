@@ -90,12 +90,15 @@ function CanvasCard({ onOpenAsText }: { onOpenAsText: (path: string) => void }) 
 		<>
 			<section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-card">
 				<header className="flex shrink-0 items-center gap-2 border-border border-b px-4 py-2">
-					<div className="flex min-w-0 flex-1 flex-col">
-						<div className="flex items-center gap-2 text-muted-foreground text-xs">
+					<div className="flex min-w-0 flex-1 items-center gap-3">
+						<div className="order-last flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
 							<span className="truncate">{project?.displayName}</span>
 							<span className="truncate font-mono">{entry?.relPath}</span>
 						</div>
-						<h2 data-testid="canvas-title" className="truncate font-semibold text-base">
+						<h2
+							data-testid="canvas-title"
+							className="shrink-0 max-w-[50%] truncate font-semibold text-sm"
+						>
 							{entry?.title}
 						</h2>
 					</div>
@@ -143,7 +146,7 @@ function CanvasCard({ onOpenAsText }: { onOpenAsText: (path: string) => void }) 
 						className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-card"
 					>
 						<header className="flex shrink-0 items-center gap-2 border-border border-b px-4 py-2">
-							<h3 className="flex-1 font-semibold text-sm">Agent</h3>
+							<h3 className="flex-1 font-semibold text-sm">Canvas agent</h3>
 							{working && (
 								<span
 									data-testid="canvas-agent-working"

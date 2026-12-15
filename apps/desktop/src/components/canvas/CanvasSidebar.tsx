@@ -84,6 +84,7 @@ export function CanvasSidebar() {
 			className="flex min-h-0 flex-1 flex-col"
 		>
 			<SidebarToolbar
+				headerLabel="New canvas"
 				value={term}
 				onChange={setTerm}
 				placeholder="Filter canvases…"

@@ -33,12 +33,12 @@ export function ModeSidebar() {
 	const width = useSidebarStore((s) => s.width);
 	const { collapsed } = useNavigationPane();
 	const setWidth = useSidebarStore((s) => s.setWidth);
-	if (collapsed) return null;
+	if (collapsed && mode !== 'canvas' && mode !== 'servers') return null;
 
 	return (
-		<div className="flex shrink-0 pb-2">
+		<div className={collapsed ? 'hidden' : 'flex shrink-0 pb-2'}>
 			<aside
-				data-testid="sidebar"
+				data-testid={collapsed ? undefined : 'sidebar'}
 				style={{ width }}
 				className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card pt-2"
 			>

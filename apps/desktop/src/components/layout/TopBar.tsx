@@ -16,7 +16,7 @@ import { useGitModeStore } from '@store/gitModeStore';
 import { usePanelStore } from '@store/panelStore';
 import { PanelRight, Search } from 'lucide-react';
 
-export function TopBar() {
+export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 	const open = usePanelStore((s) => s.open);
 	const toggle = usePanelStore((s) => s.toggle);
 	const mode = useGitModeStore((s) => s.mode);
@@ -91,6 +91,7 @@ export function TopBar() {
 				{mode === 'git' && <GitTabs />}
 				{mode === 'canvas' && <CanvasTabs />}
 				{mode === 'servers' && <ServerTabs />}
+				<div ref={actions} className="ml-auto shrink-0 empty:hidden" />
 			</div>
 		</div>
 	);

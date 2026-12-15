@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom';
+import { createContext, useContext } from 'react';
+export const ModeActionHost = createContext<HTMLElement | null>(null);
 import { Button, Input, cn } from '@locus/ui';
 import { ChevronRight, CircleDot, Plus, Search } from 'lucide-react';
 import { type ReactNode, type Ref, useState } from 'react';
@@ -14,11 +17,35 @@ interface ToolbarProps {
 	placeholder: string;
 	inputRef?: Ref<HTMLInputElement>;
 	/** The mode's one creating action: New session, New branch, New canvas, New server. */
+	headerLabel?: string;
 	action: { label: string; onClick: () => void; disabled?: boolean; testId?: string };
 }
 
 /** The filter field and, beside it, the mode's primary `+`. */
-export function SidebarToolbar({ value, onChange, placeholder, inputRef, action }: ToolbarProps) {
+export function SidebarToolbar({
+	value,
+	onChange,
+	placeholder,
+	inputRef,
+	action,
+	headerLabel,
+}: ToolbarProps) {
+	const host = useContext(ModeActionHost);
+	const mount = headerLabel && host;
+	const button = (
+		<Button
+			size={mount ? 'sm' : 'icon'}
+			aria-label={action.label}
+			title={action.label}
+			data-testid={action.testId}
+			disabled={action.disabled}
+			onClick={action.onClick}
+			className="shrink-0 [&_svg]:size-4"
+		>
+			<Plus />
+			{mount && headerLabel}
+		</Button>
+	);
 	return (
 		<div className="flex shrink-0 items-center gap-1.5 px-3 py-2.5">
 			<div className="relative min-w-0 flex-1">
@@ -33,17 +60,7 @@ export function SidebarToolbar({ value, onChange, placeholder, inputRef, action 
 					className="pl-7"
 				/>
 			</div>
-			<Button
-				size="icon"
-				aria-label={action.label}
-				title={action.label}
-				data-testid={action.testId}
-				disabled={action.disabled}
-				onClick={action.onClick}
-				className="shrink-0 [&_svg]:size-4"
-			>
-				<Plus />
-			</Button>
+			{mount ? createPortal(button, mount) : button}
 		</div>
 	);
 }
