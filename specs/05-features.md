@@ -9439,6 +9439,14 @@ into `+N`. The sidebar nests the same delegates under the parent session
 instead of listing the child beside it, and the child session shows "delegated
 by" with the brief and the way back to its parent.
 
+**Agent activity (ADR-0161).** A session with live delegates or running
+Claude sub-agents has an activity button beside its status. A delegate can
+also reach its parent and siblings here. The map and the list name the same
+sessions. Hover or focus highlights both. Either opens the existing route.
+Pending approvals are information only. A native agent opens its read-only
+transcript only once indexed under the correct parent. Closing the map never
+ends a session. Finished delegates leave the map with the footer chips.
+
 **Delegates are disposable** ([ADR-0125](adr/0125-delegates-are-disposable.md)).
 A delegation that finishes leaves the footer and the sidebar. After
 `completeDelegation` Locus stops the child's PTY. Its tab then closes and a

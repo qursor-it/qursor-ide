@@ -1019,6 +1019,14 @@ Motion is earned, one thing at a time, and the human can turn it off
 - The other moving things keep their own rules: the session dot's pulse
   (§ Status Dot) and the First-Run Halo above.
 
+### Agent activity (F50)
+
+The session header uses a still activity glyph and a count. Only the open
+activity map animates. A central drop represents the parent. Small drops
+represent its children. The focused cell and row share a primary outline.
+Working cells breathe, waiting cells have a halo, and status is always also
+written out. Reduced motion keeps the drawing still.
+
 ### Graph Rail (signature)
 
 A 6px-pitch lane rail beside the commit list, drawn in the eight categorical

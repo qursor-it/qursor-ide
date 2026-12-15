@@ -164,3 +164,27 @@ test('@smoke closing a parent asks first and names the delegates that close with
 	await dialog.getByRole('button', { name: 'Keep it running' }).click();
 	await expect(dialog).toHaveCount(0);
 });
+
+test('@smoke agent map pairs each cell with its task and opens a live delegate', async ({
+	page,
+}) => {
+	const fx = fixture();
+	fx.delegations.active.push(extra(1, PARENT, 'pendingApproval'), extra(2));
+	await installMockBridge(page, fx);
+	await page.goto(`/#/projects/${ALPHA_ID}/sessions/${PARENT}`);
+	await page.getByRole('button', { name: 'Agent activity' }).click();
+	const map = page.getByRole('dialog', { name: 'Agent activity' });
+	const cell = map.getByRole('button', { name: /Open Write the regression test/ });
+	const row = map.getByRole('button', { name: /^OpenCode Write the regression test/ });
+	await cell.hover();
+	await expect(row).toHaveAttribute('data-highlighted', 'true');
+	await map.getByRole('button', { name: /Open Task 2/ }).focus();
+	await expect(cell).toHaveAttribute('data-highlighted', 'false');
+	await expect(map.getByRole('button', { name: /Open Task 1/ })).toBeDisabled();
+	await cell.click();
+	await expect(page).toHaveURL(new RegExp(`sessions/${CHILD}$`));
+	await expect(map).toHaveCount(0);
+	await page.getByRole('button', { name: 'Agent activity' }).click();
+	await map.getByRole('button', { name: /Open Main chat/ }).click();
+	await expect(page).toHaveURL(new RegExp(`sessions/${PARENT}$`));
+});

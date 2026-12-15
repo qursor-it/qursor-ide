@@ -18,6 +18,7 @@ import { useState } from 'react';
 import { CloseSessionConfirm, needsCloseConfirm } from '@components/dialog/CloseSessionConfirm';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { StatusDot } from '@components/layout/StatusDot';
+import { AgentActivity } from '@components/session/AgentActivity';
 import { ChangesChip, StatusPill } from '@components/session/HeaderChips';
 import { GitOriginStrip } from '@components/session/GitOriginStrip';
 import { CanvasOriginStrip } from '@components/session/CanvasOriginStrip';
@@ -399,6 +400,15 @@ function SessionView() {
 								: sessionLabel(sessionId, sessionsQ.data)}
 					</span>
 					{!isSubAgent && <StatusPill status={live?.status ?? 'stopped'} />}
+					{!isSubAgent && (
+						<AgentActivity
+							key={`activity-${sessionId}`}
+							projectId={projectId}
+							sessionId={sessionId}
+							active={delegations.active}
+							sessions={sessionsQ.data ?? []}
+						/>
+					)}
 					{/* Keyed so showing a session, even one of the same checkout, reads git again. */}
 					<ChangesChip key={sessionId} root={root} projectId={projectId} sessionId={sessionId} />
 					<span className="flex-1" />

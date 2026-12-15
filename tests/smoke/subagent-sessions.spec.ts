@@ -98,3 +98,58 @@ test.describe('sub-agent sessions', () => {
 		);
 	});
 });
+test('@smoke the map only opens indexed sub-agent transcripts', async ({ page }) => {
+	const fx = fixtureWithSubagents();
+	const projectId = fx.projects?.[0]?.id ?? '';
+	const parent = fx.sessionsByProject?.[projectId]?.[0]?.id ?? '';
+	fx.runningSubagents = ['1111', '2222', '3333'].map((id, i) => ({
+		id,
+		agentType: 'Explorer',
+		description: [
+			'Explore sidebar navigation',
+			'Review project visibility',
+			'Check the keyboard shortcuts',
+		][i],
+		model: null,
+		startedAt: Date.now(),
+	}));
+	await installMockBridge(page, fx);
+	await page.goto(`/#/projects/${projectId}/sessions/${parent}`);
+	await page.getByRole('button', { name: 'Agent activity' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Agent activity' });
+	await expect(dialog.getByRole('button', { name: /Open Check the keyboard/ })).toBeDisabled();
+	const row = dialog.locator('.agent-row').filter({ hasText: 'Explore sidebar navigation' });
+	await row.hover();
+	await expect(dialog.getByRole('button', { name: /Open Explore sidebar/ })).toHaveAttribute(
+		'data-highlighted',
+		'true',
+	);
+	await row.click();
+	await expect(page).toHaveURL(/sessions\/agent-1111$/);
+	await expect(page.getByTestId('subagent-transcript')).toBeVisible();
+});
+
+test('@smoke agent map pages through workers and respects reduced motion', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	const fx = fixtureWithSubagents();
+	const projectId = fx.projects?.[0]?.id ?? '';
+	const parent = fx.sessionsByProject?.[projectId]?.[0]?.id ?? '';
+	fx.runningSubagents = Array.from({ length: 9 }, (_, i) => ({
+		id: String(i),
+		agentType: 'Explorer',
+		description: `Worker ${i + 1}`,
+		model: null,
+		startedAt: Date.now(),
+	}));
+	await installMockBridge(page, fx);
+	await page.goto(`/#/projects/${projectId}/sessions/${parent}`);
+	await page.getByRole('button', { name: 'Agent activity' }).click();
+	const map = page.getByRole('dialog', { name: 'Agent activity' });
+	await expect(map.locator('.agent-cell')).toHaveCount(9);
+	await expect(map.locator('animate')).toHaveCount(0);
+	await map.getByRole('button', { name: 'Next' }).click();
+	await expect(map.locator('.agent-cell')).toHaveCount(2);
+	await expect(map.getByText('Worker 9', { exact: true })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(map).toHaveCount(0);
+});
