@@ -1081,3 +1081,6 @@ without that constant would simply never be drawn.
 - **Don't** put a raw `<input>`, `<button>` or `<select>` in app code — the
   primitives carry the scale, and an element that opts out of them is the next
   inline override.
+
+### Session workspace
+Main chat stays first in a local strip with delegates and file previews. File tabs belong to a session and checkout. Split keeps the terminal visible. Expanded view uses the existing modal. Projects and the canvas library open on demand.

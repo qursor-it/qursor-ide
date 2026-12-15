@@ -1,3 +1,4 @@
+import { useParams } from '@tanstack/react-router';
 import { CommandPalette } from '@components/layout/CommandPalette';
 import { Toaster } from '@locus/ui';
 import type { ReactNode } from 'react';
@@ -70,9 +71,11 @@ export function AppShell({ children }: AppShellProps) {
 	// rather than from the panel because the panel can be closed, and a file
 	// opened from a terminal link with no panel showing still belongs to a tree.
 	const { projectId, root } = useActiveCheckout();
+	const { sessionId } = useParams({ strict: false }) as { sessionId?: string };
+	const scope = root && sessionId ? JSON.stringify([root, sessionId]) : root;
 	useEffect(() => {
-		setCheckout(root ?? null);
-	}, [root, setCheckout]);
+		setCheckout(scope ?? null);
+	}, [scope, setCheckout]);
 
 	// The shell row measures itself, because the host rule is about the room
 	// there actually is (ADR-0037) — the window's own size says nothing. It is
@@ -133,17 +136,17 @@ export function AppShell({ children }: AppShellProps) {
 		// `setCheckout` above runs first, so this only holds on the render the
 		// route resolved on — and re-seeding against the old checkout's tabs is
 		// exactly what it is here to prevent.
-		if (state.checkout !== root) return;
+		if (!scope || state.checkout !== scope) return;
 
 		const previous = seen.current;
-		const next: ViewerSubject = { projectId, root };
+		const next: ViewerSubject = { projectId, sessionId, root };
 		seen.current = next;
 
 		const handoff = viewerHandoff({
 			previous,
 			next,
 			showing: viewerPath,
-			last: state.activeByCheckout[root],
+			last: state.activeByCheckout[scope],
 			within: isWithin,
 		});
 		if (handoff.kind === 'close') {
@@ -151,7 +154,7 @@ export function AppShell({ children }: AppShellProps) {
 			return;
 		}
 		if (handoff.kind === 'restore') {
-			const tab = tabsFor(state, root).find((t) => t.path === handoff.path);
+			const tab = tabsFor(state, scope).find((t) => t.path === handoff.path);
 			// Restored **as it was left**, preview included: reopening it as a
 			// pinned tab would silently promote it, and the next click in the tree
 			// would then append beside it instead of replacing it.
@@ -170,9 +173,9 @@ export function AppShell({ children }: AppShellProps) {
 		}
 
 		if (!viewerPath) return;
-		if (tabsFor(state, root).some((t) => t.path === viewerPath)) return;
+		if (tabsFor(state, scope).some((t) => t.path === viewerPath)) return;
 		state.openTab(viewerPath, { preview: true, diff: viewerDiff });
-	}, [projectId, root, viewerPath, viewerDiff, openViewer, closeViewer]);
+	}, [projectId, root, sessionId, scope, viewerPath, viewerDiff, openViewer, closeViewer]);
 
 	// **The stored width is clamped on every render, not only on drag.** A width
 	// dragged wide in a big window, or restored from a previous launch, would
@@ -188,7 +191,7 @@ export function AppShell({ children }: AppShellProps) {
 	// so with the panel collapsed a `split` answer would render the viewer
 	// nowhere at all — a file opened from a terminal link with no tree showing
 	// would look like a broken link, which is the failure ADR-0037 names.
-	const showColumn = viewer.path !== null && (host === 'column' || !panelOpen);
+	const showColumn = !sessionId && viewer.path !== null && (host === 'column' || !panelOpen);
 
 	return (
 		// The border is what gives the app a defined silhouette against the

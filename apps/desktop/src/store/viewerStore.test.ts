@@ -93,6 +93,17 @@ describe('viewerHandoff', () => {
 	const panora = { projectId: 'p2', root: '/dev/panora' };
 	const handoff = (args: Parameters<typeof viewerHandoff>[0]) => viewerHandoff(args);
 
+	it('does not carry a preview into a sibling chat', () => {
+		expect(
+			handoff({
+				previous: { ...locusRoot, sessionId: 'a' },
+				next: { ...locusRoot, sessionId: 'b' },
+				showing: '/dev/locus/x',
+				last: undefined,
+				within,
+			}),
+		).toEqual({ kind: 'close' });
+	});
 	it('closes a file carried in from another project', () => {
 		expect(
 			handoff({

@@ -37,7 +37,7 @@ import { tabsFor, useViewerStore, type ViewerTab, viewerFocusVerdict } from '@st
  * open. A tab that is *not* the one showing closes by `Escape` on its own chip,
  * which `FileTabs` handles and stops there.
  */
-export function ViewerPane() {
+export function ViewerPane({ embedded = false }: { embedded?: boolean } = {}) {
 	const viewer = useFileViewer();
 	const findSlot = useFindHandleSlot();
 	const keymap = useKeymap();
@@ -205,9 +205,10 @@ export function ViewerPane() {
 			{/* `pr-2` against the button's own `ml-2`: 8px either side, so the one
 			    control in this row sits centred in its slot rather than hugging the
 			    edge it happens to be nearest. */}
-			<div className="flex h-9 shrink-0 items-center border-border border-b bg-card pr-2">
-				<FileTabs tabs={tabs} active={viewer.path} onOpen={show} onPin={pinTab} onClose={close} />
-				{/* **Expand, and nothing else.** The close that used to sit here was the
+			{!embedded && (
+				<div className="flex h-9 shrink-0 items-center border-border border-b bg-card pr-2">
+					<FileTabs tabs={tabs} active={viewer.path} onOpen={show} onPin={pinTab} onClose={close} />
+					{/* **Expand, and nothing else.** The close that used to sit here was the
 				    active tab's `×` a second time, eight pixels away — two controls for
 				    one act, and the one on the tab is the one that says *which* file it
 				    closes. `ml-2` keeps it off the strip it scrolls beside.
@@ -215,16 +216,17 @@ export function ViewerPane() {
 				    What it opens is the demoted modal (ADR-0037), reached from here and
 				    from nowhere else: a file lands in this pane, and the full view is
 				    something you ask for when the column is too narrow to read in. */}
-				<IconButton
-					className="ml-2"
-					aria-label="Expand to full view"
-					title="Expand to full view"
-					data-testid="viewer-expand"
-					onClick={() => setExpanded(true)}
-				>
-					<Maximize2 />
-				</IconButton>
-			</div>
+					<IconButton
+						className="ml-2"
+						aria-label="Expand to full view"
+						title="Expand to full view"
+						data-testid="viewer-expand"
+						onClick={() => setExpanded(true)}
+					>
+						<Maximize2 />
+					</IconButton>
+				</div>
+			)}
 
 			{/* **This host names itself** (F7). Both hosts are mounted while the
 			    modal is open, and `MediaView` is the one view for which that

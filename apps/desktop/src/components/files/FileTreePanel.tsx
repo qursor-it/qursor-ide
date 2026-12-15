@@ -56,7 +56,8 @@ export function FileTreePanel() {
 	// viewer wants more than one holding a tree, and each layout restores what
 	// you dragged it to rather than sharing one number that is wrong for one of
 	// them.
-	const split = host === 'split' && viewer.path !== null;
+	const { sessionId } = useParams({ strict: false }) as { sessionId?: string };
+	const split = !sessionId && host === 'split' && viewer.path !== null;
 	const ceiling = maxPanelWidth({
 		shellWidth,
 		viewerWidth,

@@ -1,3 +1,8 @@
+import { ViewerPane } from '@components/viewer/ViewerPane';
+import { FileTabs } from '@components/viewer/FileTabs';
+import { tabsFor, useViewerStore } from '@store/viewerStore';
+import { useFileViewer } from '@hooks/useFileViewer';
+import { Columns2, Maximize2, MessagesSquare } from 'lucide-react';
 import { useFolderChats } from '@store/chatLaunch';
 import { HandoffOriginStrip } from '@components/session/HandoffOriginStrip';
 import type { SessionSummary, TerminalId } from '@locus/types';
@@ -203,6 +208,9 @@ function SessionView() {
 	// The confirm is open while this is true. Killing a live agent is
 	// irreversible, and this header used to do it on one unguarded click —
 	// see `00-overview.md` § "The operating model".
+	const viewer = useFileViewer();
+	const files = useViewerStore((s) => tabsFor(s, s.checkout));
+	const [split, setSplit] = useState(false);
 	const [closing, setClosing] = useState(false);
 	// A pin that failed colours the button for a moment. The alternative is a
 	// header that says the session is pinned while the list disagrees.
@@ -528,35 +536,91 @@ function SessionView() {
 					)}
 				</div>
 			</header>
-			{/* The project's shell footer is not here — it is in `AppShell`, so it
+			<div className="flex h-10 shrink-0 items-center gap-1 border-b border-border bg-card px-2">
+				<Button
+					size="sm"
+					variant={viewer.path ? 'secondary' : 'default'}
+					className="shrink-0 font-semibold"
+					aria-pressed={!viewer.path}
+					onClick={() => {
+						useViewerStore.getState().showChat();
+						viewer.close();
+						focusTerminal(sessionId);
+					}}
+				>
+					<MessagesSquare />
+					Main chat
+				</Button>
+				{files.length > 0 && (
+					<FileTabs
+						tabs={files}
+						active={viewer.path}
+						onOpen={(tab) => viewer.open(tab.path, { diff: tab.diff ?? undefined })}
+						onPin={useViewerStore.getState().pinTab}
+						onClose={(path) => {
+							const next = useViewerStore.getState().closeTab(path, viewer.path);
+							if (path !== viewer.path) return;
+							if (!next) viewer.close();
+							else
+								viewer.open(next, { diff: files.find((f) => f.path === next)?.diff ?? undefined });
+						}}
+					/>
+				)}
+				{viewer.path && (
+					<>
+						<IconButton
+							aria-label="Split with chat"
+							aria-pressed={split}
+							title="Split with chat"
+							onClick={() => setSplit(!split)}
+						>
+							<Columns2 />
+						</IconButton>
+						<IconButton
+							data-testid="viewer-expand"
+							aria-label="Expand to full view"
+							title="Expand to full view"
+							onClick={() => useViewerStore.getState().setExpanded(true)}
+						>
+							<Maximize2 />
+						</IconButton>
+					</>
+				)}
+			</div>
+			<div className="flex min-h-0 flex-1">
+				<div className={viewer.path && !split ? 'hidden' : 'flex min-w-0 flex-1 flex-col'}>
+					{/* The project's shell footer is not here — it is in `AppShell`, so it
 			    is drawn on this route, the project page and a sub-agent transcript
 			    alike, and a pane's host survives a session switch instead of being
 			    torn out of the document (F23, ADR-0032). */}
-			{isSubAgent ? (
-				<SubAgentTranscript sessionId={sessionId} />
-			) : (
-				<>
-					<WaitingBanner
-						sessionId={sessionId}
-						status={live?.status}
-						focusTerminal={() => focusTerminal(sessionId)}
-					/>
-					<div className="min-h-0 flex-1">
-						<Terminal
-							key={restartEpoch}
-							sessionId={sessionId}
-							projectId={projectId}
-							projectCwd={projectCwd}
-							// Where a relative path in the output resolves from (F19).
-							// Recorded in the transcript, so it is only ever different from
-							// the project root for a resumed session started in a
-							// subdirectory — which is exactly the case the fallback exists
-							// for.
-							sessionCwd={session?.cwd ?? null}
-						/>
-					</div>
-				</>
-			)}
+					{isSubAgent ? (
+						<SubAgentTranscript sessionId={sessionId} />
+					) : (
+						<>
+							<WaitingBanner
+								sessionId={sessionId}
+								status={live?.status}
+								focusTerminal={() => focusTerminal(sessionId)}
+							/>
+							<div className="min-h-0 flex-1">
+								<Terminal
+									key={restartEpoch}
+									sessionId={sessionId}
+									projectId={projectId}
+									projectCwd={projectCwd}
+									// Where a relative path in the output resolves from (F19).
+									// Recorded in the transcript, so it is only ever different from
+									// the project root for a resumed session started in a
+									// subdirectory — which is exactly the case the fallback exists
+									// for.
+									sessionCwd={session?.cwd ?? null}
+								/>
+							</div>
+						</>
+					)}
+				</div>
+				{viewer.path && <ViewerPane embedded />}
+			</div>
 			{/* The same dialog the tab strip opens — one component, so the two
 			    call sites cannot drift apart. A dead session needs no confirm, so
 			    only the live branch above can open it. */}

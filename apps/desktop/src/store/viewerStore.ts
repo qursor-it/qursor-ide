@@ -92,6 +92,7 @@ export function nextActivePath(
 /** Which checkout the viewer is showing, as the two things that identify one:
  *  the project the route is on, and the checkout that project resolved to. */
 export interface ViewerSubject {
+	sessionId?: string;
 	projectId: string | undefined;
 	root: string;
 }
@@ -139,6 +140,10 @@ export function viewerHandoff(args: {
 	// be overwritten by history.
 	if (previous === null)
 		return !showing && last ? { kind: 'restore', path: last } : { kind: 'keep' };
+	if (previous.sessionId !== next.sessionId) {
+		if (last && last !== showing) return { kind: 'restore', path: last };
+		return showing && !last ? { kind: 'close' } : { kind: 'keep' };
+	}
 	// Same checkout: the effect re-ran because `?file=` moved, and this rule has
 	// no opinion about that. Restoring here would reopen the viewer the instant
 	// you closed it, which is what ADR-0042 guarded with a `Set` of checkouts.
@@ -243,6 +248,7 @@ interface ViewerState {
 	 */
 	playback: Record<string, MediaPlayback>;
 
+	showChat: () => void;
 	setCheckout: (checkout: string | null) => void;
 	setShellWidth: (width: number) => void;
 	setHost: (host: ViewerHost) => void;
@@ -273,6 +279,10 @@ export const useViewerStore = create<ViewerState>()(
 			playback: {},
 			focusRequest: null,
 
+			showChat: () =>
+				set((s) =>
+					s.checkout ? { activeByCheckout: nextEntry(s.activeByCheckout, s.checkout, null) } : s,
+				),
 			setCheckout: (checkout) => set((s) => (s.checkout === checkout ? s : { checkout })),
 			setShellWidth: (width) =>
 				set((s) => (s.shellWidth === width ? s : { shellWidth: Math.round(width) })),
