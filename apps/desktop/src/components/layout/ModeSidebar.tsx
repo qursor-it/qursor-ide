@@ -61,6 +61,9 @@ export function ProjectsDialog() {
 				<DialogContent
 					data-testid="projects-dialog"
 					className="flex h-[min(76vh,680px)] max-w-2xl flex-col gap-1 overflow-hidden p-3"
+					onEscapeKeyDown={(e) => {
+						if (e.target instanceof HTMLInputElement && e.target.closest('nav')) e.preventDefault();
+					}}
 					onOpenAutoFocus={(e) => {
 						const input = directory.querySelector('input');
 						if (input) {

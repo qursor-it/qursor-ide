@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { GROUP_DWELL_MS } from '../../apps/desktop/src/hooks/useDragDwell';
 import {
+	openProjects,
 	ALPHA_ID,
 	PERSO_GROUP_ID,
 	PRO_GROUP_ID,
@@ -21,6 +22,7 @@ test.describe('sidebar projects', () => {
 	test('@smoke a project expands to its latest sessions, newest first', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 
@@ -35,6 +37,7 @@ test.describe('sidebar projects', () => {
 	test('@smoke expanding is per project and collapsing hides the sessions', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await expect(page.getByTestId(`sidebar-sessions-${ZULU_ID}`)).toBeVisible();
@@ -48,6 +51,7 @@ test.describe('sidebar projects', () => {
 	test('@smoke sorting by name reorders the list, and persists across reload', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		const names = page.locator('aside li > div a[href*="/projects/"]');
 		// The hand order out of the fixture: zulu first, despite the alphabet.
@@ -58,12 +62,14 @@ test.describe('sidebar projects', () => {
 		await expect(names.first()).toContainText('alpha');
 
 		await page.reload();
+		await openProjects(page);
 		await expect(names.first()).toContainText('alpha');
 	});
 
 	test('@smoke expand all and collapse all act on every project', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Sort and expand projects' }).click();
 		await page.getByRole('menuitem', { name: 'Expand all' }).click();
@@ -78,6 +84,7 @@ test.describe('sidebar projects', () => {
 	test('@smoke a session in the sidebar opens that session', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await page.getByRole('link', { name: /Zulu task 11/ }).click();
@@ -98,6 +105,7 @@ test.describe('hand-ordered projects', () => {
 	}) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		const names = rowNames(page);
 		await expect(names.first()).toContainText('zulu');
@@ -123,6 +131,7 @@ test.describe('hand-ordered projects', () => {
 	test('@smoke dragging a project past its neighbour reorders the list', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		const names = rowNames(page);
 		await expect(names.first()).toContainText('zulu');
@@ -151,6 +160,7 @@ test.describe('hand-ordered projects', () => {
 		// claims the pointerdown and swallows the click that follows.
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await rowNames(page).first().click();
 
@@ -160,6 +170,7 @@ test.describe('hand-ordered projects', () => {
 	test('@smoke a derived sort turns the reorder off entirely', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Sort and expand projects' }).click();
 		await page.getByRole('menuitemradio', { name: 'Name' }).click();
@@ -185,6 +196,7 @@ test.describe('hand-ordered projects', () => {
 	test('@smoke Move down in the row menu is the same move as the key', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		const names = rowNames(page);
 		await names.first().click({ button: 'right' });
@@ -203,6 +215,7 @@ test.describe('project groups', () => {
 	test('@smoke a group renders its projects, and counts them when collapsed', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		// Collapsed out of the box — `expanded` is empty on a fresh store — so the
 		// count is the only thing that can say what is inside.
@@ -224,6 +237,7 @@ test.describe('project groups', () => {
 		// of rows where some rows expand (F1).
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await expect(topLevel(page)).toHaveCount(3);
 		await expect(topLevel(page).nth(0)).toContainText('Pro');
@@ -234,6 +248,7 @@ test.describe('project groups', () => {
 	test('@smoke an empty group says so, and says it can take a drop', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Expand Perso', exact: true }).click();
 
@@ -249,6 +264,7 @@ test.describe('project groups', () => {
 		// is that the target decides the level.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand Perso', exact: true }).click();
 
 		const zulu = topLevel(page).nth(1);
@@ -269,6 +285,7 @@ test.describe('project groups', () => {
 	test('@smoke Alt+ArrowUp pulls a project back out of its group', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand Pro', exact: true }).click();
 
 		const alpha = page.getByTestId(`group-children-${PRO_GROUP_ID}`).getByRole('link', {
@@ -291,6 +308,7 @@ test.describe('project groups', () => {
 	test('@smoke dragging a project onto a group files it into that group', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand Perso', exact: true }).click();
 
 		const zulu = topLevel(page).nth(1);
@@ -312,6 +330,7 @@ test.describe('project groups', () => {
 	test('@smoke a derived sort dissolves the groups into one flat list', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Sort and expand projects' }).click();
 		await page.getByRole('menuitemradio', { name: 'Name' }).click();
@@ -329,6 +348,7 @@ test.describe('project groups', () => {
 	test('@smoke Expand all opens the groups too', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Sort and expand projects' }).click();
 		await page.getByRole('menuitem', { name: 'Expand all' }).click();
@@ -346,6 +366,7 @@ test.describe('creating, renaming and removing a group', () => {
 	test('@smoke New Group… creates a group at the top with its name selected', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('new-group').click();
@@ -368,6 +389,7 @@ test.describe('creating, renaming and removing a group', () => {
 		// rather than a modal whose Cancel has to decide.
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('new-group').click();
@@ -380,6 +402,7 @@ test.describe('creating, renaming and removing a group', () => {
 	test('@smoke Rename… renames a group, and it survives a refetch', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByTestId(`group-${PRO_GROUP_ID}`).locator('> div').click({ button: 'right' });
 		await page.getByRole('menuitem', { name: 'Rename…' }).click();
@@ -396,6 +419,7 @@ test.describe('creating, renaming and removing a group', () => {
 		// one thing everybody does with this feature.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByTestId(`group-${PERSO_GROUP_ID}`).locator('> div').click({ button: 'right' });
 		await page.getByTestId(`remove-group-${PERSO_GROUP_ID}`).click();
@@ -409,6 +433,7 @@ test.describe('creating, renaming and removing a group', () => {
 	}) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByTestId(`group-${PRO_GROUP_ID}`).locator('> div').click({ button: 'right' });
 		await page.getByTestId(`remove-group-${PRO_GROUP_ID}`).click();
@@ -427,6 +452,7 @@ test.describe('creating, renaming and removing a group', () => {
 	test('@smoke Cancel leaves the group alone', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByTestId(`group-${PRO_GROUP_ID}`).locator('> div').click({ button: 'right' });
 		await page.getByTestId(`remove-group-${PRO_GROUP_ID}`).click();
@@ -448,6 +474,7 @@ test.describe('Move to group', () => {
 		// slot, so picking a named group needs a target rather than a step.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await topLevel(page).nth(1).click({ button: 'right' });
 		await page.getByRole('menuitem', { name: 'Move to group' }).hover();
@@ -460,6 +487,7 @@ test.describe('Move to group', () => {
 		// The keyboard's answer to the dwell gesture.
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await topLevel(page).nth(0).click({ button: 'right' });
 		await page.getByRole('menuitem', { name: 'Move to group' }).hover();
@@ -476,6 +504,7 @@ test.describe('Move to group', () => {
 	test('@smoke Remove from group appears only for a project in one', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand Pro', exact: true }).click();
 
 		// A loose project has nothing to leave, so the row is absent rather than
@@ -497,6 +526,7 @@ test.describe('Move to group', () => {
 	test('@smoke the group a project is already in is greyed out', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand Pro', exact: true }).click();
 
 		const alpha = page.getByTestId(`group-children-${PRO_GROUP_ID}`).locator('> li > div');
@@ -538,6 +568,7 @@ test.describe('hold a project over another to group them', () => {
 	test('@smoke holding past the dwell offers a group, and the drop makes one', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		const zulu = await topLevel(page).nth(0).boundingBox();
 		const alpha = await topLevel(page).nth(1).boundingBox();
@@ -569,6 +600,7 @@ test.describe('hold a project over another to group them', () => {
 		// must not group anything.
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		const zulu = await topLevel(page).nth(0).boundingBox();
 		const alpha = await topLevel(page).nth(1).boundingBox();
@@ -588,6 +620,7 @@ test.describe('hold a project over another to group them', () => {
 	test('@smoke moving off the row cancels the offer', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		const pro = await topLevel(page).nth(0).boundingBox();
 		const zulu = await topLevel(page).nth(1).boundingBox();
@@ -616,6 +649,7 @@ test.describe('hold a project over another to group them', () => {
 		// the drop lands without expanding anything, and no ring appears.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		const rows = page.getByTestId('projects').locator('> li > div');
 		const zulu = await rows.nth(1).boundingBox();
@@ -636,6 +670,7 @@ test.describe('hold a project over another to group them', () => {
 		// gesture is not offered, and the drop just files into that group.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand Pro', exact: true }).click();
 
 		const zulu = await topLevel(page).nth(1).boundingBox();
@@ -658,6 +693,7 @@ test.describe('hold a project over another to group them', () => {
 	test('@smoke a derived sort offers no dwell at all', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Sort and expand projects' }).click();
 		await page.getByRole('menuitemradio', { name: 'Name' }).click();
 
@@ -726,6 +762,7 @@ test.describe('what the drag looks like while it happens', () => {
 		// Nothing displaces now; a line says where the drop goes.
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		const target = topLevel(page).nth(1);
 		const before = await target.boundingBox();
@@ -753,6 +790,7 @@ test.describe('what the drag looks like while it happens', () => {
 		// a row means before it whichever way you arrived.
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		const first = await topLevel(page).nth(0).boundingBox();
 		const second = await topLevel(page).nth(1).boundingBox();
@@ -774,6 +812,7 @@ test.describe('what the drag looks like while it happens', () => {
 		// between two groups. Its bottom quarter means "after it" now.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		// Pro, zulu, Perso — drop zulu after Perso's *predecessor* by aiming at the
 		// bottom edge of Pro, which puts it between the two groups.
@@ -800,6 +839,7 @@ test.describe('what the drag looks like while it happens', () => {
 		// into whichever container happened to be last.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		const zulu = await topLevel(page).nth(1).boundingBox();
 		const end = await page.getByTestId('sidebar-end-zone').boundingBox();
@@ -822,6 +862,7 @@ test.describe('what the drag looks like while it happens', () => {
 		// timer, wearing the same ring, which read as a promise the drop would break.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		const zulu = await topLevel(page).nth(1).boundingBox();
 		const perso = await topLevel(page).nth(2).boundingBox();
@@ -845,6 +886,7 @@ test.describe('what the drag looks like while it happens', () => {
 		// list of single rows.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand Pro', exact: true }).click();
 		await expect(page.getByTestId(`group-children-${PRO_GROUP_ID}`)).toBeVisible();
 
@@ -871,6 +913,7 @@ test.describe('what the drag looks like while it happens', () => {
 		// top-level, so the `parentOf(...) === null` test passed for them.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		const pro = await topLevel(page).nth(0).boundingBox();
 		const zulu = await topLevel(page).nth(1).boundingBox();
@@ -893,6 +936,7 @@ test.describe('what the drag looks like while it happens', () => {
 		// takes a ring and no line is drawn.
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		const zulu = await topLevel(page).nth(1).boundingBox();
 		const perso = await topLevel(page).nth(2).boundingBox();
@@ -916,6 +960,7 @@ test.describe('sidebar resizing', () => {
 	test('@smoke the separator resizes the sidebar and the width persists', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await page.getByTestId('mode-servers').click();
 
 		const sidebar = page.getByTestId('sidebar');
 		const before = (await sidebar.boundingBox())?.width ?? 0;
@@ -932,6 +977,7 @@ test.describe('sidebar resizing', () => {
 		expect(after).toBeGreaterThan(before);
 
 		await page.reload();
+		await page.getByTestId('mode-servers').click();
 		const restored = (await page.getByTestId('sidebar').boundingBox())?.width ?? 0;
 		expect(restored).toBe(after);
 	});
@@ -939,12 +985,14 @@ test.describe('sidebar resizing', () => {
 	test('@smoke a live project badges its avatar rather than its row', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		// Open a session so the project has a live PTY.
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 		await page.getByRole('link', { name: /Zulu task 11/ }).click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 
+		await openProjects(page);
 		// The dot is inside the avatar, not a sibling in the row.
 		const badgedIcon = page
 			.locator('aside')
@@ -962,10 +1010,11 @@ test.describe('sidebar header', () => {
 		await page.setViewportSize({ width: 1280, height: 400 });
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 		await page.getByRole('button', { name: 'Sort and expand projects' }).click();
 		await page.getByRole('menuitem', { name: 'Expand all' }).click();
 
-		const header = page.locator('aside').getByText('Projects', { exact: true });
+		const header = page.locator('aside').getByText('Folders and groups', { exact: true });
 		const before = await header.boundingBox();
 
 		const scroller = page.locator('aside nav');
@@ -988,6 +1037,7 @@ test.describe('session subtree guide', () => {
 	test('@smoke the guide hangs from the project chevron, and is inert', async ({ page }) => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 
@@ -1001,6 +1051,7 @@ test.describe('session subtree guide', () => {
 	test("@smoke inside a group it moves to that project's own chevron", async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Expand Pro', exact: true }).click();
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
@@ -1019,6 +1070,7 @@ test.describe('session subtree guide', () => {
 		zulu[0].pinned = true;
 		await installMockBridge(page, fixture);
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
 
@@ -1035,6 +1087,7 @@ test.describe('session subtree guide', () => {
 		const empty = fixtureOneProjectOneSession();
 		await installMockBridge(page, { ...empty, sessionsByProject: { [FOO_ID]: [] } });
 		await page.goto('/');
+		await openProjects(page);
 
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 
@@ -1053,8 +1106,9 @@ test.describe('sidebar search', () => {
 	test('@smoke typing in the search box filters the project list', async ({ page }) => {
 		await installMockBridge(page, fixtureGroupedProjects());
 		await page.goto('/');
+		await openProjects(page);
 		const list = page.getByTestId('projects');
-		const search = page.getByPlaceholder('Search projects and sessions…');
+		const search = page.getByPlaceholder('Filter projects…');
 
 		// alpha sits inside the Pro group, which opens to show it.
 		await search.fill('alp');
