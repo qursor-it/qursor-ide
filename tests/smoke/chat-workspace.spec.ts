@@ -35,3 +35,28 @@ test('@smoke a session preview can split and return to Main chat', async ({ page
 	await expect(page.getByTestId('file-viewer')).toHaveCount(0);
 	await expect(page.getByTestId('file-tab')).toHaveText(/README/);
 });
+
+test('@smoke adding a tracked folder selects it before launching', async ({ page }) => {
+	const folderPick = '/home/alice/code/registered';
+	await installMockBridge(page, {
+		...fixtureFileTreeTwoSessions(),
+		folderPick,
+		codexCli: { installed: true, binaryPath: '/bin/codex', version: '1.0' },
+	});
+	await page.goto('/');
+	await page.getByRole('button', { name: 'New chat', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByText('Add folder').click();
+	await expect(dialog.getByRole('button', { name: /registered/ })).toHaveAttribute(
+		'aria-pressed',
+		'true',
+	);
+	await dialog.getByRole('button', { name: /Codex/ }).click();
+	await expect(page.locator('.xterm:visible')).toBeVisible();
+	const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
+	expect(calls.filter((c) => c.name === 'add_project')).toHaveLength(1);
+	expect(calls.find((c) => c.name === 'terminal_spawn')?.args?.opts).toMatchObject({
+		cwd: folderPick,
+		agent: 'codex',
+	});
+});
