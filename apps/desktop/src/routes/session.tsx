@@ -5,9 +5,9 @@ import { useFileViewer } from '@hooks/useFileViewer';
 import { Columns2, Maximize2, MessagesSquare } from 'lucide-react';
 import { useFolderChats } from '@store/chatLaunch';
 import { HandoffOriginStrip } from '@components/session/HandoffOriginStrip';
-import type { SessionSummary, TerminalId } from '@locus/types';
+import type { RunningSubagent, SessionSummary, TerminalId } from '@locus/types';
 import { Button, IconButton } from '@locus/ui';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createRoute, useNavigate } from '@tanstack/react-router';
 import {
 	BookOpen,
@@ -168,6 +168,13 @@ function SessionView() {
 	const delegations = useDelegations(projectId);
 	const delegation = delegations.active.find((d) => d.sessionId === sessionId);
 	const mainId = delegation?.parentSessionId ?? session?.subagentOf ?? sessionId;
+	// F23: read the footer poll and keep indexed transcripts reachable from sibling tabs.
+	const parentStatus = useTerminalStore((s) => s.bySession[mainId]?.status);
+	const { data: workers } = useQuery<RunningSubagent[]>({
+		queryKey: queryKeys.runningSubagents(mainId),
+		queryFn: skipToken,
+	});
+	const native = parentStatus && parentStatus !== 'stopped' ? (workers ?? []) : [];
 	const openTabs = useTerminalStore((s) => s.tabs);
 	const children = delegations.active
 		.filter((d) => d.parentSessionId === mainId)
@@ -176,9 +183,18 @@ function SessionView() {
 			label: sessionsQ.data?.find((s) => s.id === d.sessionId)?.title || d.prompt,
 			locked: d.status === 'pendingApproval',
 		}));
+	for (const worker of native) {
+		const id = `agent-${worker.id}`;
+		children.push({
+			id,
+			label: worker.description || worker.agentType,
+			locked: !sessionsQ.data?.some((s) => s.id === id && s.subagentOf === mainId),
+		});
+	}
 	for (const s of sessionsQ.data ?? [])
 		if (
 			s.subagentOf === mainId &&
+			!children.some((c) => c.id === s.id) &&
 			(s.id === sessionId || openTabs.some((t) => t.sessionId === s.id))
 		)
 			children.push({ id: s.id, label: s.title || s.id, locked: false });
@@ -444,6 +460,7 @@ function SessionView() {
 					{!isSubAgent && <StatusPill status={live?.status ?? 'stopped'} />}
 					{!isSubAgent && (
 						<AgentActivity
+							native={native}
 							key={`activity-${sessionId}`}
 							projectId={projectId}
 							sessionId={sessionId}
@@ -584,7 +601,13 @@ function SessionView() {
 								data-testid={`agent-tab-${c.id}`}
 								aria-pressed={sessionId === c.id && !viewer.path}
 								disabled={c.locked}
-								title={c.locked ? 'Awaiting approval' : c.label}
+								title={
+									c.locked
+										? c.id.startsWith('agent-')
+											? 'Waiting for transcript'
+											: 'Awaiting approval'
+										: c.label
+								}
 								onClick={() => switchChat(c.id)}
 								className="max-w-48 shrink-0"
 							>

@@ -17,7 +17,7 @@ import {
 	IconButton,
 	cn,
 } from '@locus/ui';
-import { skipToken, useQuery } from '@tanstack/react-query';
+
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronRight, Orbit } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -26,7 +26,7 @@ import { AgentMark } from '@components/layout/AgentMark';
 import { DROP_KEYFRAMES, DROP_STILL } from '@components/brand/locusMark';
 import { agentName } from '@lib/agents';
 import { useMotion } from '@lib/motion';
-import { queryKeys } from '@lib/queryKeys';
+
 import { useTerminalStore } from '@store/terminalStore';
 import { describeDelegation, footerDelegates } from './Delegations';
 
@@ -34,6 +34,7 @@ interface Props {
 	projectId: string;
 	sessionId: string;
 	active: Delegation[];
+	native: RunningSubagent[];
 	sessions: SessionSummary[];
 }
 interface Entry {
@@ -248,19 +249,13 @@ function ActivityDialog({
 	);
 }
 
-export function AgentActivity({ projectId, sessionId, active, sessions }: Props) {
+export function AgentActivity({ projectId, sessionId, active, sessions, native }: Props) {
 	const [visible, setVisible] = useState(false);
 	const delegates = footerDelegates(active, sessionId);
 	const parent = delegates[0]?.parentSessionId ?? sessionId;
 	const ids = [parent, ...delegates.map((d) => d.sessionId)];
 	const states = useTerminalStore(useShallow((s) => ids.map((id) => s.bySession[id]?.status)));
 	const agent = useTerminalStore((s) => s.bySession[parent]?.agent);
-	// F23: ShellFooter owns the single polling interval.
-	const { data } = useQuery<RunningSubagent[]>({
-		queryKey: queryKeys.runningSubagents(sessionId),
-		queryFn: skipToken,
-	});
-	const native = parent === sessionId && states[0] && states[0] !== 'stopped' ? (data ?? []) : [];
 	if (!native.length && !delegates.length) return null;
 	const summary = sessions.find((s) => s.id === parent);
 	const status = states[0] ?? 'unknown';

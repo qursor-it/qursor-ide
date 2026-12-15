@@ -115,6 +115,8 @@ test('@smoke the map only opens indexed sub-agent transcripts', async ({ page })
 	}));
 	await installMockBridge(page, fx);
 	await page.goto(`/#/projects/${projectId}/sessions/${parent}`);
+	await expect(page.getByTestId('agent-tab-agent-1111')).toBeEnabled();
+	await expect(page.getByTestId('agent-tab-agent-3333')).toBeDisabled();
 	await page.getByRole('button', { name: 'Agent activity' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Agent activity' });
 	await expect(dialog.getByRole('button', { name: /Open Check the keyboard/ })).toBeDisabled();
