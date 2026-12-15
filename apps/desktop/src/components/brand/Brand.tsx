@@ -41,6 +41,10 @@ export function LocusMark({
 	useEffect(() => {
 		const svg = ref.current;
 		if (animate !== 'loop' || !repeatCount || !svg) return;
+		// Chromium can advance the SVG clock without sampling a dynamically mounted mark (B6).
+		let frame = requestAnimationFrame(() => {
+			frame = requestAnimationFrame(() => svg.setCurrentTime(0));
+		});
 		const pause = () => svg.pauseAnimations();
 		const resume = () => svg.unpauseAnimations();
 		const onVisibility = () => (document.hidden ? pause() : resume());
@@ -50,6 +54,7 @@ export function LocusMark({
 		window.addEventListener('blur', pause);
 		window.addEventListener('focus', resume);
 		return () => {
+			cancelAnimationFrame(frame);
 			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('blur', pause);
 			window.removeEventListener('focus', resume);
@@ -116,7 +121,7 @@ export function BrandWordmark({ className }: { className?: string }) {
 }
 
 /**
- * The app icon, for About (F29): the same gradient mark, larger, and looping. Kept as its own
+ * The app icon for first run and About (F29): the same gradient mark, larger, and looping. Kept as its own
  * export so callers need not care that the one-colour cut no longer exists.
  */
 export function BrandIcon({ className }: { className?: string }) {
