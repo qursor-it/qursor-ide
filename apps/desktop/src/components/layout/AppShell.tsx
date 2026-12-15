@@ -1,4 +1,3 @@
-import { AppRail } from '@components/layout/AppRail';
 import { CommandPalette } from '@components/layout/CommandPalette';
 import { Toaster } from '@locus/ui';
 import type { ReactNode } from 'react';
@@ -213,21 +212,16 @@ export function AppShell({ children }: AppShellProps) {
 				isMacOS() ? 'rounded-b-xl' : ''
 			}`}
 		>
-			<div className="flex min-h-0 flex-1">
-				{/* The app rail sits outside both modes' bodies, so it is there in Git
-			    mode too, which is where you switch back (ADR-0093). */}
-				<AppRail />
-				{/* The frame every mode shares, full height; the top bar starts at its
-			    right edge. */}
+			<TopBar />
+			<div className="relative flex min-h-0 flex-1 px-2">
 				<ModeSidebar />
 				<div className="flex min-w-0 flex-1 flex-col">
-					<TopBar />
 					<div className="flex min-h-0 flex-1">
 						{/* Git, Canvas and Servers modes hide this body rather than unmounting
 					    it: the terminals in it must keep running (F35, F44, F45). */}
 						<div
 							ref={row}
-							className={mode !== 'sessions' ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 pr-2 pb-2'}
+							className={mode !== 'sessions' ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 pb-2'}
 						>
 							{/* The route above, the project's shell footer below (F23, ADR-0032).
 				    Inside this column and not spanning the window, so the file panel

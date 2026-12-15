@@ -1,3 +1,4 @@
+import { Button } from '@locus/ui';
 import { useActiveProject } from '@hooks/useActiveProject';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
@@ -75,21 +76,23 @@ export function ModeSwitch() {
 	// and `Git`, which is what the tab role is for. The badge is the other mode's
 	// news: sessions working, files in conflict.
 	const half = (value: AppMode, label: string, count: number, icon: ReactNode) => (
-		<button
+		<Button
+			variant="ghost"
 			type="button"
 			role="tab"
 			aria-selected={mode === value}
 			aria-label={label}
 			title={label}
 			data-testid={`mode-${value}`}
-			className={`relative flex size-9 items-center justify-center rounded-lg [&_svg]:size-4.5 ${
+			className={`relative gap-2 h-8 px-2 text-sm items-center justify-center rounded-lg [&_svg]:size-4.5 ${
 				mode === value
-					? 'bg-background text-foreground shadow-sm'
+					? 'bg-primary/10 text-primary'
 					: 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground'
 			}`}
 			onClick={() => pick(value)}
 		>
 			{icon}
+			<span className="hidden min-[1130px]:inline">{label}</span>
 			{count > 0 && (
 				<span
 					data-testid={`mode-${value}-count`}
@@ -98,15 +101,15 @@ export function ModeSwitch() {
 					{count}
 				</span>
 			)}
-		</button>
+		</Button>
 	);
 
 	return (
 		<div
 			role="tablist"
 			aria-label="Mode"
-			aria-orientation="vertical"
-			className="flex flex-col items-center gap-1"
+			aria-orientation="horizontal"
+			className="flex items-center gap-1"
 		>
 			{half('sessions', 'Sessions', needsYou, <AgentMascot />)}
 			{half('git', 'Git', conflicts, <GitBranch />)}

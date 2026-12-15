@@ -1,5 +1,9 @@
 # Features
 
+## Workspace navigation (ADR-0162)
+
+The horizontal mode bar supersedes earlier placement rules. The mode actions are New chat, Open repository, New canvas and Add server. Projects and Library expose their existing management tools on demand. New chat searches projects, adds a folder and picks an installed agent. The group plus preselects the project. Chat-local tabs keep Main chat, live delegates and file views together. SSH sharing, review, branch menus, agent policies, SFTP and tunnels retain their command paths.
+
 For each feature: behavior, UI, backend touchpoints, edge cases.
 
 ---

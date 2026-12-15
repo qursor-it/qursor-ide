@@ -149,6 +149,10 @@ components:
 
 # Design System: Locus
 
+## Workspace chrome (ADR-0162)
+
+The full-width horizontal header replaces the vertical rail. Keep the 28px animated mark, labels, centered search and one primary workspace action. The 40px second row scrolls independently of the action. Compact screens retain icons and accessible names. Session-local tabs put Main chat first. These placement rules replace earlier rail and header dimensions.
+
 ## Overview
 
 **Creative North Star: "The Control Room"**

@@ -1,8 +1,6 @@
 import { CanvasSidebar } from '@components/canvas/CanvasSidebar';
 import { GitSidebar } from '@components/gitmode/GitSidebar';
 import { PanelEmpty } from '@components/layout/PanelEmpty';
-import { Brand } from '@components/brand/Brand';
-import { DevBadge } from '@components/layout/DevBadge';
 import { PanelResizer } from '@components/layout/PanelResizer';
 import { ServerBook } from '@components/servers/ServerModeView';
 import { VaultControls } from '@components/settings/VaultControls';
@@ -16,12 +14,6 @@ import { clampSidebarWidth, useSidebarStore } from '@store/sidebarStore';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-/**
- * The left column every mode shares (ADR-0115): brand and collapse toggle on
- * top, the mode's own body in the middle, the footer under it. Full height, so
- * the top bar starts at its right edge. Gone while collapsed — the rail is what
- * is left, and the top bar carries the expand button.
- */
 export function ModeSidebar() {
 	const mode = useGitModeStore((s) => s.mode);
 	const width = useSidebarStore((s) => s.width);
@@ -31,16 +23,11 @@ export function ModeSidebar() {
 
 	return (
 		<div className="flex shrink-0 pb-2">
-			<aside data-testid="sidebar" style={{ width }} className="flex shrink-0 flex-col bg-chrome">
-				<header className="flex h-10.5 min-w-0 shrink-0 items-center gap-2 overflow-hidden pr-2 pl-3">
-					<span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-						<Brand />
-						<DevBadge />
-					</span>
-					<span className="shrink-0">
-						<SidebarCollapseButton />
-					</span>
-				</header>
+			<aside
+				data-testid="sidebar"
+				style={{ width }}
+				className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card pt-2"
+			>
 				{/* Kept mounted and hidden in the other modes: the project tree holds
 				    the search term and the open groups. */}
 				<div className={mode !== 'sessions' ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
@@ -118,7 +105,6 @@ export function SidebarCollapseButton() {
 
 	return (
 		<IconButton
-			// `md` in the top bar, `sm` in the frame's header (DESIGN.md, The Rail Rule).
 			size={collapsed ? 'md' : 'sm'}
 			aria-expanded={!collapsed}
 			aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}

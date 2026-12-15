@@ -4,24 +4,14 @@ import { useSettingsModal } from '@hooks/useSettingsModal';
 import { useChordTitle } from '@hooks/useShortcuts';
 import { Settings } from 'lucide-react';
 
-/**
- * The app rail (ADR-0093, ADR-0100): the column at the window's left edge with
- * the two modes — Sessions, whose column is the project tree, and Git — and
- * settings at the foot. Always drawn; collapsing the sidebar hides only the
- * column beside it.
- */
-export function AppRail() {
+export function AppRail({ children }: { children: React.ReactNode }) {
 	const settings = useSettingsModal();
 	const settingsTitle = useChordTitle('Settings', 'openSettings');
 
 	return (
-		<nav
-			aria-label="App"
-			data-testid="app-rail"
-			className="flex w-14 shrink-0 flex-col items-center gap-1 pt-1 pb-2"
-		>
+		<nav aria-label="App" data-testid="app-rail" className="flex min-w-0 flex-1 items-center gap-2">
 			<ModeSwitch />
-			<div className="flex-1" />
+			{children}
 			<IconButton
 				size="md"
 				aria-label="Settings"
