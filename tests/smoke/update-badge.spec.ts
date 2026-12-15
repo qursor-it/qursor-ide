@@ -95,6 +95,7 @@ test.describe('update badge', () => {
 		await page.locator('aside').getByText('foo').click();
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
+		await page.getByTestId('sidebar-collapse').click();
 
 		await page.getByTestId('update-badge').click();
 

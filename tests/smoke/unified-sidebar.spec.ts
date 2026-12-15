@@ -1,5 +1,5 @@
 /**
- * The frame every mode shares: one full-height sidebar with the top bar beside
+ * The frame every mode shares: a full-width top bar with the sidebar below
  * it, the Sessions body inside it kept mounted across modes.
  */
 import { expect, test } from '@playwright/test';
@@ -8,6 +8,7 @@ import { FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtur
 async function openSession(page: import('@playwright/test').Page) {
 	await page.getByTestId('sidebar').getByText('foo').click();
 	await page.getByText('Refactor the auth middleware').click();
+	await page.getByRole('button', { name: 'Projects', exact: true }).click();
 }
 
 test.describe('unified sidebar', () => {
