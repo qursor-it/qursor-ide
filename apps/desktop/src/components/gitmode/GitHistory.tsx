@@ -89,6 +89,7 @@ export function GitHistory({ dir, projectId }: { dir: string; projectId: string 
 	const [naming, setNaming] = useState<{ kind: 'branch' | 'tag'; sha: string } | null>(null);
 	const [integrate, setIntegrate] = useState<IntegrateRequest | null>(null);
 	// The row the context menu was opened on, found from the event target.
+	const [branch, setBranch] = useState<string | null>(null);
 	const [menuSha, setMenuSha] = useState<string | null>(null);
 	const onSelect = useCallback((sha: string) => select(sha), []);
 
@@ -130,11 +131,14 @@ export function GitHistory({ dir, projectId }: { dir: string; projectId: string 
 					<ContextMenuTrigger asChild>
 						<ul
 							aria-label="Commits"
-							onContextMenu={(e) =>
+							onContextMenu={(e) => {
+								const target = (e.target as HTMLElement).closest<HTMLElement>('[data-local-branch]')
+									?.dataset.localBranch;
+								setBranch(refsQ.data?.local.find((b) => b.name === target)?.name ?? null);
 								setMenuSha(
 									(e.target as HTMLElement).closest<HTMLElement>('[data-sha]')?.dataset.sha ?? null,
-								)
-							}
+								);
+							}}
 						>
 							{commits.map((commit, index) => (
 								<CommitRow
@@ -162,6 +166,33 @@ export function GitHistory({ dir, projectId }: { dir: string; projectId: string 
 						</ul>
 					</ContextMenuTrigger>
 					<ContextMenuContent>
+						{branch && (
+							<>
+								<ContextMenuItem
+									disabled={running || current === branch}
+									onSelect={() => void run({ kind: 'checkout', branch })}
+								>
+									Checkout {branch}…
+								</ContextMenuItem>
+								{refsQ.data?.head && current !== branch && (
+									<>
+										<ContextMenuItem
+											disabled={running}
+											onSelect={() => setIntegrate({ kind: 'merge', target: branch })}
+										>
+											Merge '{branch}' into '{current}'…
+										</ContextMenuItem>
+										<ContextMenuItem
+											disabled={running}
+											onSelect={() => setIntegrate({ kind: 'rebase', target: branch })}
+										>
+											Rebase '{current}' on '{branch}'…
+										</ContextMenuItem>
+									</>
+								)}
+								<ContextMenuSeparator />
+							</>
+						)}
 						{menuSha && (
 							<>
 								<ContextMenuItem

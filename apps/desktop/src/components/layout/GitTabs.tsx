@@ -59,43 +59,46 @@ export function GitTabs() {
 		});
 
 	return (
-		<div
-			role="tablist"
-			aria-label="Git tabs"
-			data-testid="git-tabs"
-			className="scrollbar-hairline flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
-			onWheel={wheelScrollsX}
-		>
-			{/* `TabGroup` is sortable, so it needs the contexts even with nothing to
+		<>
+			{' '}
+			<div
+				role="tablist"
+				aria-label="Git tabs"
+				data-testid="git-tabs"
+				className="scrollbar-hairline flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5"
+				onWheel={wheelScrollsX}
+			>
+				{/* `TabGroup` is sortable, so it needs the contexts even with nothing to
 			    move. */}
-			<DndContext>
-				<SortableContext
-					items={groups.map((g) => groupSortId(g.projectId))}
-					strategy={horizontalListSortingStrategy}
-				>
-					{groups.map((g) => {
-						// The active tab stays drawn when its group is folded, as in the
-						// session strip.
-						const collapsed = folded.has(g.projectId) && !g.tabs.some((t) => t.dir === activeDir);
-						return (
-							<TabGroup
-								key={g.projectId}
-								projectId={g.projectId}
-								name={nameOf(g.projectId)}
-								collapsed={collapsed}
-								count={g.tabs.length}
-								onToggle={toggle}
-								onNudge={() => {}}
-							>
-								{!collapsed &&
-									g.tabs.map((tab) => (
-										<GitTabItem key={tab.dir} tab={tab} active={tab.dir === activeDir} />
-									))}
-							</TabGroup>
-						);
-					})}
-				</SortableContext>
-			</DndContext>
+				<DndContext>
+					<SortableContext
+						items={groups.map((g) => groupSortId(g.projectId))}
+						strategy={horizontalListSortingStrategy}
+					>
+						{groups.map((g) => {
+							// The active tab stays drawn when its group is folded, as in the
+							// session strip.
+							const collapsed = folded.has(g.projectId) && !g.tabs.some((t) => t.dir === activeDir);
+							return (
+								<TabGroup
+									key={g.projectId}
+									projectId={g.projectId}
+									name={nameOf(g.projectId)}
+									collapsed={collapsed}
+									count={g.tabs.length}
+									onToggle={toggle}
+									onNudge={() => {}}
+								>
+									{!collapsed &&
+										g.tabs.map((tab) => (
+											<GitTabItem key={tab.dir} tab={tab} active={tab.dir === activeDir} />
+										))}
+								</TabGroup>
+							);
+						})}
+					</SortableContext>
+				</DndContext>
+			</div>
 			<DropdownMenu
 				open={menuOpen}
 				onOpenChange={(open) => {
@@ -107,14 +110,14 @@ export function GitTabs() {
 					{/* Labelled, not a bare +: this is how another project's history is
 					    opened, and a glyph alone did not say so (ADR-0100). */}
 					<Button
-						variant="ghost"
+						variant="default"
 						size="sm"
 						aria-label="Open Git tab"
 						title="Open another project's repository"
 						data-testid="git-open-tab"
-						className="shrink-0 gap-1.5 text-muted-foreground hover:bg-background/60 hover:text-foreground"
+						className="shrink-0 gap-1.5"
 					>
-						<Plus /> Open project
+						<Plus /> Open repository
 					</Button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="start">
@@ -165,7 +168,7 @@ export function GitTabs() {
 					))}
 				</DropdownMenuContent>
 			</DropdownMenu>
-		</div>
+		</>
 	);
 }
 

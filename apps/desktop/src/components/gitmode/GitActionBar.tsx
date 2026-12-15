@@ -1,3 +1,6 @@
+import { MessageSquarePlus } from 'lucide-react';
+import { useChatLaunch, folderChat } from '@store/chatLaunch';
+import { IconButton, Input } from '@locus/ui';
 import type { GitOp } from '@locus/types';
 import {
 	Button,
@@ -41,6 +44,11 @@ export function GitActionBar({
 	 *  Git mode. */
 	compact?: boolean;
 }) {
+	const projects = useQuery({
+		queryKey: queryKeys.projects(),
+		queryFn: () => cmd.listProjects(),
+		enabled: !compact,
+	});
 	const { run, running } = useGitOp(dir);
 	const refsQ = useQuery({ queryKey: queryKeys.gitRefs(dir), queryFn: () => cmd.gitRefs(dir) });
 	const local = refsQ.data?.local ?? [];
@@ -148,7 +156,49 @@ export function GitActionBar({
 			>
 				{icon('stash', <Archive />)} Stash
 			</Button>
-			{!compact && <AskAgentField dir={dir} />}
+			{!compact && (
+				<>
+					<IconButton
+						aria-label="New chat in this checkout"
+						title="New chat in this checkout"
+						onClick={() =>
+							useChatLaunch
+								.getState()
+								.show(projects.data?.find((p) => p.realPath === dir) ?? folderChat(dir))
+						}
+					>
+						<MessageSquarePlus />
+					</IconButton>
+					<AskAgentField dir={dir} />
+					<Input
+						className="h-8 w-40 shrink"
+						aria-label="Find loaded commit"
+						placeholder="Message, author, SHA"
+						type="search"
+						onKeyDown={(e) => {
+							if (e.key !== 'Enter') return;
+							const q = e.currentTarget.value.trim().toLowerCase();
+							if (!q) return;
+							const matches = Array.from(
+								document.querySelectorAll<HTMLElement>('[data-testid="git-history"] [data-sha]'),
+							).filter((row) => `${row.dataset.sha} ${row.textContent}`.toLowerCase().includes(q));
+							const index = matches.findIndex(
+								(row) =>
+									row.matches('[aria-current=true]') || row.querySelector('[aria-current=true]'),
+							);
+							const row = matches[(index + 1) % matches.length];
+							if (row) {
+								row.scrollIntoView({ block: 'center' });
+								(row.querySelector<HTMLElement>('button') ?? row).click();
+							} else {
+								e.currentTarget.setCustomValidity('No match in loaded history');
+								e.currentTarget.reportValidity();
+							}
+						}}
+						onChange={(e) => e.currentTarget.setCustomValidity('')}
+					/>
+				</>
+			)}
 			<IntegrateDialog dir={dir} request={integrate} onClose={() => setIntegrate(null)} />
 			<PromptDialog
 				title="New branch from HEAD"

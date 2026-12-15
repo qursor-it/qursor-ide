@@ -95,6 +95,7 @@ function Chip({
 }) {
 	return (
 		<span
+			data-local-branch={chip.kind === 'localBranch' ? chip.label : undefined}
 			title={chip.title}
 			style={maxWidth ? { maxWidth } : undefined}
 			className={`${CHIP_SHAPE} ${maxWidth ? 'shrink-0' : 'max-w-full'} ${CHIP_CLASSES[chip.kind]}`}
