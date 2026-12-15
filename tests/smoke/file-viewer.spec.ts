@@ -150,7 +150,7 @@ test.describe('file viewer', () => {
 		await expect(viewer.getByText('README.md', { exact: true })).toBeVisible();
 	});
 
-	test('@smoke switching session leaves the viewer showing the same file', async ({ page }) => {
+	test('@smoke a new session starts on Main chat without the project preview', async ({ page }) => {
 		await installMockBridge(page, fixtureFileTreeTwoSessions());
 		await page.goto('/');
 		const panel = await openTree(page);
@@ -164,16 +164,13 @@ test.describe('file viewer', () => {
 			.click();
 		await expect(page).toHaveURL(/sessions\/session-uuid-002/);
 
-		// **The pane does not blank.** A `<Link>` to a session asks for a route
-		// and nothing else, and without the root route's retain middleware the
-		// param went with it — the strip's own persistence could not put it back,
-		// because `?file=` is the live answer (F7).
-		const viewer = page.getByTestId('file-viewer');
-		await expect(viewer).toBeVisible();
-		await expect(viewer.getByTestId('file-tab')).toHaveText(/README\.md/);
-		expect(page.url()).toContain(`file=${encodeURIComponent(`${ROOT}/README.md`)}`);
+		await expect(page.getByTestId('file-viewer')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Main chat' })).toHaveAttribute(
+			'aria-pressed',
+			'true',
+		);
+		expect(page.url()).not.toContain('file=');
 	});
-
 	test('@smoke a session in another checkout comes back to that checkout\u2019s own file', async ({
 		page,
 	}) => {
@@ -185,27 +182,24 @@ test.describe('file viewer', () => {
 		// The worktree session's own tree, and a file open in it.
 		await panel.getByRole('button', { name: 'switcher.ts' }).click();
 		const viewer = page.getByTestId('file-viewer');
-		await expect(viewer.getByTestId('file-tab')).toHaveText(/switcher\.ts/);
+		await expect(page.getByTestId('file-tab')).toHaveText(/switcher\.ts/);
 
-		// Over to the session in the project's own checkout, which has read
-		// nothing yet: the carried file stays rather than the viewer closing,
-		// because `root` resolves in two steps and closing on the second would
-		// shut a deep link a frame after it opened (ADR-0042).
+		await page.getByTestId('sidebar-collapse').click();
 		const sessions = page.getByTestId(`sidebar-sessions-${FOO_ID}`);
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 		await sessions.getByRole('link', { name: /Refactor the auth middleware/ }).click();
 		await expect(page).toHaveURL(/sessions\/session-uuid-001/);
-		await expect(viewer.getByTestId('file-tab')).toHaveText(/switcher\.ts/);
+		await expect(viewer).toHaveCount(0);
 
 		// Read something in this checkout, and now the two strips differ.
 		await panel.getByRole('button', { name: 'Cargo.toml' }).click();
-		await expect(viewer.getByTestId('file-tab')).toHaveText(/Cargo\.toml/);
+		await expect(page.getByTestId('file-tab')).toHaveText(/Cargo\.toml/);
 
 		// **Back, and the pane returns to what that checkout was reading** — not
 		// to the file the other one is on.
 		await sessions.getByRole('link', { name: /Add the worktree switcher/ }).click();
 		await expect(page).toHaveURL(/sessions\/session-uuid-002/);
-		await expect(viewer.getByTestId('file-tab')).toHaveText(/switcher\.ts/);
+		await expect(page.getByTestId('file-tab')).toHaveText(/switcher\.ts/);
 		expect(page.url()).toContain(`file=${encodeURIComponent(SWITCHER)}`);
 
 		// **And the re-seed does not take focus** (ADR-0048). Nobody opened this

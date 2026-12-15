@@ -77,6 +77,7 @@ test.describe('delete session', () => {
 		await page.locator('aside').getByText('foo').click();
 		await page.getByText(SESSION_TITLE).first().click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
+		await page.getByTestId('sidebar-collapse').click();
 
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 		await openSessionMenu(page);

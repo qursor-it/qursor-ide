@@ -1,0 +1,37 @@
+import { test, expect } from '@playwright/test';
+import { fixtureFileTreeTwoSessions, installMockBridge, FOO_ID } from './fixtures';
+test('@smoke a one-time folder passes its cwd and agent without registering a project', async ({
+	page,
+}) => {
+	const folderPick = '/home/alice/code/untracked';
+	await installMockBridge(page, {
+		...fixtureFileTreeTwoSessions(),
+		folderPick,
+		codexCli: { installed: true, binaryPath: '/bin/codex', version: '1.0' },
+	});
+	await page.goto('/');
+	await page.getByRole('button', { name: 'New chat', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByText('Open folder once').click();
+	await expect(dialog).toContainText(folderPick);
+	await dialog.getByRole('button', { name: /Codex/ }).click();
+	await expect(page.locator('.xterm:visible')).toBeVisible();
+	const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
+	expect(calls.some((c) => c.name === 'add_project')).toBe(false);
+	expect(calls.find((c) => c.name === 'terminal_spawn')?.args?.opts).toMatchObject({
+		cwd: folderPick,
+		agent: 'codex',
+	});
+});
+test('@smoke a session preview can split and return to Main chat', async ({ page }) => {
+	await installMockBridge(page, fixtureFileTreeTwoSessions());
+	await page.goto(`/#/projects/${FOO_ID}/sessions/session-uuid-001`);
+	await page.getByRole('button', { name: 'Toggle file tree' }).click();
+	await page.getByTestId('file-tree-panel').getByRole('button', { name: 'README.md' }).click();
+	await expect(page.getByTestId('file-viewer')).toBeVisible();
+	await page.getByRole('button', { name: 'Split with chat' }).click();
+	await expect(page.locator('.xterm:visible')).toBeVisible();
+	await page.getByRole('button', { name: 'Main chat' }).click();
+	await expect(page.getByTestId('file-viewer')).toHaveCount(0);
+	await expect(page.getByTestId('file-tab')).toHaveText(/README/);
+});

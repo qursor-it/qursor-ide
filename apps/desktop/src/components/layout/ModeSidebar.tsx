@@ -31,9 +31,9 @@ function useNavigationPane() {
 export function ModeSidebar() {
 	const mode = useGitModeStore((s) => s.mode);
 	const width = useSidebarStore((s) => s.width);
-	const { collapsed } = useNavigationPane();
+	const { collapsed, key } = useNavigationPane();
 	const setWidth = useSidebarStore((s) => s.setWidth);
-	if (collapsed && mode !== 'canvas' && mode !== 'servers') return null;
+	if (collapsed && !key && mode !== 'canvas' && mode !== 'servers') return null;
 
 	return (
 		<div className={collapsed ? 'hidden' : 'flex shrink-0 pb-2'}>
