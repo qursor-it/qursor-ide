@@ -1,27 +1,22 @@
 import { expect, test } from '@playwright/test';
 import { installMockBridge } from './fixtures';
 
-/**
- * The first-run hero (specs/05-features.md F1 § "The empty state", ADR-0067):
- * an empty workspace is said in the middle of the window, with the two doors
- * as two accent buttons of one size.
- */
 test.describe('first run', () => {
 	const claude = { installed: true, binaryPath: '/usr/bin/claude', version: '2.1.4' };
 
-	test('@smoke the empty workspace centres two equal doors', async ({ page }) => {
+	test('@smoke the empty workspace offers compact folder and import actions', async ({ page }) => {
 		await installMockBridge(page, { projects: [], sidebar: [], claudeCli: claude });
 		await page.goto('/');
 
 		const hero = page.getByTestId('first-run');
-		await expect(hero.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
+		await expect(hero.getByRole('heading', { name: 'Welcome to Locus' })).toBeVisible();
 		const add = await page.getByTestId('empty-add-project').boundingBox();
 		const imp = await page.getByTestId('empty-open-import').boundingBox();
-		if (!add || !imp) throw new Error('the doors are not on screen');
-		expect(Math.round(add.width)).toBe(Math.round(imp.width));
-		expect(add.height).toBe(imp.height);
+		if (!add || !imp) throw new Error('Missing first-run actions');
+		expect(add.height).toBeLessThanOrEqual(40);
+		expect(imp.height).toBe(add.height);
+		expect(imp.x).toBeGreaterThanOrEqual(add.x + add.width);
 
-		// The sidebar keeps only the fact; the buttons moved to the hero.
 		await expect(page.getByTestId('sidebar')).toHaveCount(0);
 		await expect(page.getByTestId('projects-dialog')).toHaveCount(0);
 		await expect(page.locator('aside').getByRole('button', { name: 'Add Project…' })).toHaveCount(
@@ -56,18 +51,22 @@ test.describe('first run', () => {
 		).toBeVisible();
 	});
 
-	test('@smoke the halo breathes, and holds still under reduced motion', async ({ page }) => {
+	test('@smoke the welcome mark loops unless motion is reduced', async ({ page }) => {
 		await installMockBridge(page, { projects: [], sidebar: [], claudeCli: claude });
 		await page.goto('/');
-		const halos = page.getByTestId('first-run-halo');
-		await expect(halos).toHaveCount(2);
-		const name = () => halos.first().evaluate((el) => getComputedStyle(el).animationName);
-		expect(await name()).toBe('first-run-halo');
-
+		const mark = page.getByTestId('first-run').getByTestId('locus-mark');
+		await expect(mark.locator('animate[repeatCount="indefinite"]')).toHaveCount(3);
+		const dot = () =>
+			mark.locator('circle').evaluate((el: SVGCircleElement) => el.cx.animVal.value);
+		const outline = () =>
+			mark.locator('path').evaluate((el: SVGPathElement) => el.getTotalLength());
+		const x = await dot();
+		const length = await outline();
+		await expect.poll(dot).not.toBe(x);
+		await expect.poll(outline).not.toBe(length);
 		await page.emulateMedia({ reducedMotion: 'reduce' });
-		expect(await name()).toBe('none');
-		const shadow = await halos.first().evaluate((el) => getComputedStyle(el).boxShadow);
-		expect(shadow).not.toBe('none');
+		await expect(mark.locator('animate')).toHaveCount(0);
+		await expect(mark).toBeVisible();
 	});
 
 	test('@smoke with no agent found, the hero points at Settings → Agents', async ({ page }) => {

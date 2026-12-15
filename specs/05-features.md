@@ -348,35 +348,16 @@ existing `+` starts the first session. Adding and starting stay separate
 actions: adding is cheap and reversible, starting a session is neither.
 
 **The empty state is the main pane's, not the sidebar's** (ADR-0067). With no
-project, the index route renders the first-run hero instead of "Select a
-project": the wordmark, **No projects yet**, one line — *Add any folder, or
-bring in the ones Claude Code or Codex already knows.* — and the two doors as
-two Door Tiles of one size (DESIGN.md § Door Tile, ADR-0068): **Add a folder**
-(*Any folder on this machine*) and **Import history ▾** (*From Claude Code or
-Codex*, with both agents' marks), the second a menu of the same agent items as
-the header's, each with its mark. The block sits at the optical centre of the
-pane, a little above the geometric one. It is the one screen
-where the way out is the only thing worth saying, so it is said in the middle
-of the window at the size of a decision; the sidebar keeps only a muted *No
-projects yet.* so its list does not read as one still loading. The two
-tiles breathe together under the first-run halo (DESIGN.md § First-Run
-Halo), which holds still under reduced motion and fades on the tile you
-hover or focus.
-
-Both are the same tile because neither is second: which door is right depends on
-whether an agent has already worked in the folder. The copy leads with "No
-projects yet", not with what `~/.claude` contains: an empty workspace has
-nothing to do with what an agent has.
+project, the index route shows the looping mark and **Welcome to Locus**.
+**Add a folder** opens the folder picker. **Import history** opens the same
+agent menu as Projects (ADR-0163).
 
 **No agent found** — neither probe finds a CLI — adds one muted line under the
-tiles: *No agent found. Install Claude Code or Codex, or set its path in
+actions: *No agent found. Install Claude Code or Codex, or set its path in
 Settings → Agents.*, the last words a link to that section. Adding stays
 enabled: a folder is a folder, and this is where the missing agent is
-cheapest to learn about. A failed add shows its error under the tiles here,
+cheapest to learn about. A failed add shows its error under the actions here,
 and in the sidebar header once there is a list to put it over.
-
-The hero is the offer at zero projects; a collapsed sidebar shows only the app
-rail, with no picker.
 
 **Import dialog.** Opened for one agent — `list_import_candidates { agent }`,
 `'claude'` when absent — and titled for it, never a merge of two stores. One
@@ -2404,8 +2385,7 @@ Below Theme: **Animations**, a `Select` of System, On and Off, `system` by
 default ([ADR-0160](adr/0160-the-mark-moves-in-two-places-and-motion-is-a-setting.md)).
 System follows the OS's reduced-motion preference and switches with it. Off
 ends every animation and transition at once (menus open without their fade,
-the halo and the session dot hold still, the mark in About and the first-run
-hero stays on its still frame); spinners keep turning. It applies on Save,
+the session dot and all animated marks hold still); spinners keep turning. It applies on Save,
 lives in `prefsStore` and reaches the page as `data-motion` on the document
 element (`lib/motion.ts`).
 

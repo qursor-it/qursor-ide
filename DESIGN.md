@@ -441,8 +441,7 @@ dialog, the popover, the menus, the toast — carries the stronger
 `shadow-popover`, whose first layer is a 1px ring, so it needs no border of its
 own. Inside a card the model is still tonal: rows, tabs, inputs and buttons are
 flat, and a header is one lightness step from the card it sits in. There are no
-gradients, no bevels and no glows on resting surfaces — with one named exception,
-the First-Run Halo, which exists on exactly one screen (ADR-0067).
+gradients, no bevels and no glows on resting surfaces.
 
 ### Shadow Vocabulary
 
@@ -966,43 +965,10 @@ title, one line of `text-sm` muted description, and the action the list is empty
 of. The house original is the "nothing selected" home. **Not a grey sentence in
 the top-left**: that reads as a loading state that never finished.
 
-The empty *workspace* is the one hero whose action is two: the wordmark in place
-of the glyph, **No projects yet**, one line, and two Door Tiles side by side,
-**Add a folder** and **Import history ▾**. Neither is secondary, so both are the
-same tile. It sits at the optical centre, not the geometric one: spacers of 2 : 3
-above and below, because a block at the true middle of a pane reads low.
-
-### Door Tile
-
-A choice between ways to start, where a button would be a command (ADR-0068).
-240px wide, `rounded-lg`, the panel tone, a 1px blue edge at 60%. Inside, left
-aligned on 16px padding: a 20px blue mark, then a `text-sm` semibold title and a
-`text-xs` muted hint. A tile that opens a menu carries a 16px muted chevron in its
-top-right corner. Hover steps the fill to `secondary` and the edge to full blue —
-never the blue fill `outline` gives, because the edge already says whose move it
-is. Built on `Button`, so focus and disabled are the primitive's. Used only by the
-First-Run hero today; a second use should be the same kind of fork in the road.
-
-### First-Run Halo
-
-The one glow in the app (ADR-0067), and the exception the elevation model names.
-It rings the two Door Tiles of the empty workspace and nothing else, ever: an empty
-workspace is the moment the human's move is the *only* move, and the rest of the
-product is built on blue meaning exactly that.
-
-- **A ring, not a blur.** A spread `box-shadow` in the primary, 1px at 10% at
-  rest to 4px at 22% with a faint 16px bloom at the peak, on a 3s ease-in-out
-  loop. A wide blur at high opacity turns blue brown on this ground; a tight
-  ring stays blue. One animation shared by both tiles.
-- **Its own layer.** The halo is a span behind the tile, not the tile's
-  shadow, so it never stops: hovering or focusing a tile fades *its* layer out
-  and the other keeps breathing in step. A restarted animation falls out of
-  phase with its twin, which reads as two things competing.
-- **Reduced motion holds it still** at a resting glow rather than removing it —
-  the emphasis is the point, the motion is not.
-- **Never copy it.** A second glowing thing makes both mean nothing; a surface
-  that wants attention gets blue, and a session that wanted you *unseen* gets
-  red (ADR-0081). One that wants more is asking for this rule to be superseded.
+The empty workspace centres the 64px animated mark above **Welcome to Locus**
+and a short explanation. Use the primary **Add a folder** button and a ghost
+**Import history** menu. Let the controls wrap in narrow panes. Keep the 2 to 3
+spacing above and below the group (ADR-0163).
 
 ### Motion
 
@@ -1016,12 +982,10 @@ Motion is earned, one thing at a time, and the human can turn it off
   animation needs no guard of its own.
 - **Spinners keep turning** when motion is reduced: they are the only sign that
   work is under way.
-- **The mark moves in two places**: a loop in About, one cycle in the
-  first-run hero, then the still frame (`specs/09-branding.md` B6). SMIL does not
+- The header, About and first-run marks loop while focused (ADR-0163). SMIL does not
   read CSS, so a reduced mark is drawn without its `<animate>` children, and a
   loop pauses while the window is hidden or unfocused.
-- The other moving things keep their own rules: the session dot's pulse
-  (§ Status Dot) and the First-Run Halo above.
+- Session activity follows the Status Dot rule.
 
 ### Agent activity (F50)
 
@@ -1071,7 +1035,7 @@ without that constant would simply never be drawn.
 - **Don't** introduce a third type size, and don't hand-write one
   (`text-[13px]`) to sneak past the scale.
 - **Don't** add a shadow to anything inside a card, or a border or shadow to the
-  chrome; see the Card-On-Chrome Rule. The First-Run Halo is the one exception.
+  chrome; see the Card-On-Chrome Rule.
 - **Don't** animate more than one thing at a time in a list. Status animation is
   opt-in and belongs to the single dot that describes the current view.
 - **Don't** use HTML5 drag-and-drop; it is dead in this shell on macOS. Drag with

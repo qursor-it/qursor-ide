@@ -100,7 +100,7 @@ the earlier mark, pending regeneration.
   widens it: on those surfaces the mark may also carry a *material* at rest.
   A site's navbar and favicon stay flat.
 - **Do not recolour the mark** outside the palette above.
-- The 28px header mark and About loop while focused. First run plays once. Reduced motion keeps all three still (ADR-0162).
+- The 28px header mark and the 64px About and first-run marks loop while focused. Reduced motion keeps all three still (ADR-0163).
 
 ---
 
