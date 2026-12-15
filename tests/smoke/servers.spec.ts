@@ -200,10 +200,10 @@ test.describe('servers', () => {
 		await page.getByTestId('agent-menu').click();
 		await page.getByTestId('agent-goto-session').click();
 		await page.getByTestId('agent-menu').waitFor({ state: 'detached' });
-		await page.getByTestId('session-lend-terminal').click();
+		await page.getByRole('button', { name: 'Connect server', exact: true }).click();
 		await page.getByRole('menuitem', { name: /Take back/ }).click();
 		await expect.poll(async () => (await calls('agent_unlink_terminal')).length).toBe(2);
-		await page.getByTestId('session-lend-terminal').click();
+		await page.getByRole('button', { name: 'Connect server', exact: true }).click();
 		await page.locator('[data-testid^="lend-tab-"]').click();
 		await expect.poll(async () => (await calls('agent_link_terminal')).length).toBe(3);
 	});

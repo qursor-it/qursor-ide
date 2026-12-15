@@ -51,17 +51,17 @@ export function LendTerminalMenu({
 					variant="secondary"
 					size="sm"
 					data-testid="session-lend-terminal"
-					aria-label="Lend a server terminal"
-					title="Lend a server terminal"
+					aria-label="Connect server"
+					title="Connect an open SSH terminal to this session"
 				>
 					<ServerIcon aria-hidden />
-					<span className="hidden xl:inline">Share SSH</span>
+					<span className="hidden xl:inline">Connect server</span>
 				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-72">
 				{lent.length > 0 && (
 					<>
-						<DropdownMenuLabel>Lent to this session</DropdownMenuLabel>
+						<DropdownMenuLabel>Connected to this session</DropdownMenuLabel>
 						{lent.map((t) => (
 							<DropdownMenuItem
 								key={t.key}
@@ -74,7 +74,7 @@ export function LendTerminalMenu({
 						<DropdownMenuSeparator />
 					</>
 				)}
-				<DropdownMenuLabel>Share a terminal</DropdownMenuLabel>
+				<DropdownMenuLabel>Available SSH terminals</DropdownMenuLabel>
 				{free.map((t) => (
 					<DropdownMenuItem
 						key={t.key}

@@ -9288,7 +9288,7 @@ loan; the session keeps running.
 A session that is already open can be lent a terminal too, from either side:
 - the SSH tab's **Agent** menu lists the running Claude and Codex sessions
   under "Lend to an open session";
-- the session header's **Lend a server terminal** menu lists the open, live SSH
+- the session header's **Connect server** menu lists the open, live SSH
   tabs that are not lent, and offers "Take back" for the ones lent to it (with
   no SSH tab open it sends the human to Servers).
 The loan is shared, like "shares this terminal". The session already has its
