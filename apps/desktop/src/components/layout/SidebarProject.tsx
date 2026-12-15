@@ -437,7 +437,10 @@ export function SidebarProject({
 								}`}
 								aria-label={`New session in ${project.displayName}`}
 								disabled={!canStart}
-								onClick={() => void startSession(project.id)}
+								onClick={() => {
+									useSidebarStore.setState({ projectsOpen: true });
+									void startSession(project.id);
+								}}
 							>
 								<Plus />
 							</IconButton>

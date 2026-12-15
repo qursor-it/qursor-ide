@@ -26,7 +26,8 @@ test.describe('motion setting', () => {
 		await choose(page, 'off');
 		await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
 		await page.goto('/?settings=about');
-		await expect(page.getByTestId('locus-mark')).toBeVisible();
+		await expect(page.getByTestId('settings-modal').getByTestId('locus-mark')).toBeVisible();
+		await expect(page.locator('header').first().getByTestId('locus-mark')).toBeVisible();
 		await expect(page.getByTestId('locus-mark').locator('animate')).toHaveCount(0);
 	});
 

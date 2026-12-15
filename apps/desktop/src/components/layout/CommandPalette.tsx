@@ -1,4 +1,4 @@
-import { useFolderChats } from '@store/chatLaunch';
+import { useChatLaunch, useFolderChats } from '@store/chatLaunch';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { StatusDot } from '@components/layout/StatusDot';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, Input } from '@locus/ui';
@@ -176,7 +176,9 @@ export function CommandPalette() {
 								icon: <Plus />,
 								run: () => {
 									close();
-									void startSession(projectId);
+									const folder = useFolderChats.getState().folders.find((p) => p.id === projectId);
+									if (folder) useChatLaunch.getState().show(folder);
+									else void startSession(projectId);
 								},
 							},
 						]
