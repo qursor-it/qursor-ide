@@ -66,6 +66,9 @@ test.describe('servers', () => {
 		await expect(page.getByTestId('server-row-web01')).toBeVisible();
 		await expect(page.getByTestId('server-row-db01').getByTestId('prod-badge')).toBeVisible();
 		await expect(page.getByTestId('server-row-web01').getByTestId('prod-badge')).toHaveCount(0);
+		await page.getByTestId('server-row-web01').click({ button: 'right' });
+		await expect(page.getByRole('menuitem', { name: 'Open SSH session' })).toBeVisible();
+		await expect(page.getByTestId('server-tab')).toHaveCount(0);
 	});
 
 	test('@smoke each open is its own SSH session tab, numbered per server', async ({ page }) => {

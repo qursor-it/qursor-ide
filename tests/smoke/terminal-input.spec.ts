@@ -111,6 +111,7 @@ test.describe('terminal input', () => {
 		await expect(agent).not.toHaveAttribute('data-drop-target', '');
 
 		// The sidebar is not a terminal.
+		await page.getByTestId('sidebar-collapse').click();
 		await emitDrag(page, {
 			type: 'drop',
 			paths: ['/tmp/x.png'],

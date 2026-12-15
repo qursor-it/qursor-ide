@@ -148,6 +148,16 @@ test.describe('git-mode', () => {
 		).toBeVisible();
 	});
 
+	test('@smoke a local history label offers branch operations before commit actions', async ({
+		page,
+	}) => {
+		await installMockBridge(page, fixtureWithRefs());
+		await page.goto(PROJECT);
+		await page.getByTestId('mode-git').click();
+		await page.locator('[data-local-branch="side"]').click({ button: 'right' });
+		for (const name of ['Checkout side…', "Merge 'side' into 'main'…", "Rebase 'main' on 'side'…"])
+			await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+	});
 	test('@smoke right-clicking a branch offers the Git client menu', async ({ page }) => {
 		await installMockBridge(page, fixtureWithRefs());
 		await page.goto(PROJECT);

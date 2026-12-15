@@ -138,6 +138,7 @@ test.describe('the footer belongs to the project', () => {
 		// across two navigations the footer used to be unmounted by — out to the
 		// project page and into a second session. Clicked rather than `goto`,
 		// which would reload the renderer and prove nothing about navigation.
+		await page.getByTestId('sidebar-collapse').click();
 		await sidebar.getByText('foo', { exact: true }).click();
 		await expect(page.getByRole('heading', { name: 'foo' })).toBeVisible();
 		await expect(page.getByTestId('shell-pane')).toBeVisible();
