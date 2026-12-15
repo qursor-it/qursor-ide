@@ -3,22 +3,27 @@
  * drawn, and the project tree beside it.
  */
 import { expect, test } from '@playwright/test';
-import { FOO_ID, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import {
+	openProjects,
+	chooseProject,
+	FOO_ID,
+	fixtureOneProjectOneSession,
+	installMockBridge,
+} from './fixtures';
 
 test.describe('app rail', () => {
-	test('@smoke collapsing hides the column and keeps the rail; Sessions brings it back', async ({
-		page,
-	}) => {
+	test('@smoke Projects is temporary and stays closed on reload', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.getByTestId('sidebar-collapse').click();
+		await expect(page.getByTestId('projects-dialog')).toHaveCount(0);
+		await openProjects(page);
 		await expect(page.getByTestId('sidebar')).toHaveCount(0);
 		await expect(page.getByTestId('app-rail')).toBeVisible();
 
 		await page.reload();
 		await expect(page.getByTestId('sidebar')).toHaveCount(0);
 
-		await page.getByTestId('mode-sessions').click();
+		await openProjects(page);
 		await expect(page.getByTestId('projects')).toBeVisible();
 	});
 
@@ -38,7 +43,7 @@ test.describe('app rail', () => {
 	test('@smoke the Sessions badge counts the sessions that need you', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.locator('aside nav').getByText('foo').click();
+		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await expect(page.getByTestId('mode-sessions-count')).toHaveCount(0);
@@ -66,13 +71,19 @@ test('@smoke header controls and the tab origin stay fixed across modes', async 
 	for (const width of [1100, 1440]) {
 		await page.setViewportSize({ width, height: 900 });
 		const before = await positions();
+		const [search, , , projects] = before;
+		if (!search || !projects) throw new Error('Missing header controls');
+		expect(projects.y).toBeGreaterThanOrEqual(search.y + search.height);
+		expect(projects.x).toBeLessThan(search.x);
 		for (const mode of ['git', 'canvas', 'servers', 'sessions']) {
 			await page.getByTestId(`mode-${mode}`).click();
 			await expect(page.getByTestId(`mode-${mode}`)).toHaveAttribute('aria-selected', 'true');
 			const after = await positions();
 			expect(after).toEqual(before);
 		}
-		await page.getByTestId('sidebar-collapse').click();
+		await openProjects(page);
+		await page.keyboard.press('Escape');
+		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
 		expect(await positions()).toEqual(before);
 	}
 });
