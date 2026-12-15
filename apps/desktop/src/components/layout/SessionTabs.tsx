@@ -21,7 +21,7 @@ import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dn
 // `CSS.escape is not a function` the moment you switch session.
 import { CSS as DndCss } from '@dnd-kit/utilities';
 import type { Project } from '@locus/types';
-import { useSessionTitles } from '@hooks/useSessionTitles';
+import { useSessionIndex } from '@hooks/useSessionTitles';
 import { useShortcuts } from '@hooks/useShortcuts';
 import { stepTab } from '@lib/keymap';
 import { queryKeys } from '@lib/queryKeys';
@@ -175,8 +175,15 @@ export function SessionTabs() {
 	// Pull request tabs share the strip, and their project's group (F31). Same
 	// staleness gate: a tab naming a project that no longer exists does not paint.
 	const prTabs = useMemo(() => tabsInKnownProjects(prTabsAll, available), [prTabsAll, available]);
+	const { titles, parents } = useSessionIndex(tabs);
+	const top = useMemo(() => {
+		const ids = new Set(tabs.map((t) => t.sessionId));
+		return tabs.filter((t) => !ids.has(parents.get(t.sessionId) ?? ''));
+	}, [tabs, parents]);
+	const selectedId =
+		(activeId && top.find((t) => t.sessionId === parents.get(activeId))?.sessionId) || activeId;
 	const activeKey = activeId
-		? sessionTabKey(activeId)
+		? sessionTabKey(selectedId ?? activeId)
 		: routeProjectId && routeNumber
 			? prTabKey(routeProjectId, Number(routeNumber))
 			: null;
@@ -186,8 +193,8 @@ export function SessionTabs() {
 		[groupOrder, itemOrder, collapsedIds],
 	);
 	const groups = useMemo(
-		() => groupTabs({ sessions: tabs, prs: prTabs, layout, activeKey }),
-		[tabs, prTabs, layout, activeKey],
+		() => groupTabs({ sessions: top, prs: prTabs, layout, activeKey }),
+		[top, prTabs, layout, activeKey],
 	);
 	const groupSortIds = useMemo(() => groups.map((g) => groupSortId(g.projectId)), [groups]);
 	const flatKeys = useMemo(() => visibleKeys(groups), [groups]);
@@ -196,7 +203,6 @@ export function SessionTabs() {
 		[groups],
 	);
 
-	const titles = useSessionTitles(tabs);
 	const projectById = useMemo(() => new Map((available ?? []).map((p) => [p.id, p])), [available]);
 
 	const sensors = useSensors(
@@ -206,8 +212,8 @@ export function SessionTabs() {
 	// Switching sessions from the sidebar (or a keyboard, later) must not leave
 	// you looking at the wrong end of a scrolled strip.
 	useEffect(() => {
-		const selector = activeId
-			? `[data-session-id="${CSS.escape(activeId)}"]`
+		const selector = selectedId
+			? `[data-session-id="${CSS.escape(selectedId)}"]`
 			: activeKey
 				? `[data-pr-tab="${CSS.escape(prTabDomId(activeKey))}"]`
 				: null;
@@ -215,7 +221,7 @@ export function SessionTabs() {
 		stripRef.current
 			?.querySelector(selector)
 			?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-	}, [activeId, activeKey]);
+	}, [selectedId, activeKey]);
 
 	const openPr = useCallback(
 		(projectId: string, number: number) => {

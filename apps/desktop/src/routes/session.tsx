@@ -167,6 +167,33 @@ function SessionView() {
 	// A delegate with no index row yet is named by its brief, not "New session" (F50).
 	const delegations = useDelegations(projectId);
 	const delegation = delegations.active.find((d) => d.sessionId === sessionId);
+	const mainId = delegation?.parentSessionId ?? session?.subagentOf ?? sessionId;
+	const openTabs = useTerminalStore((s) => s.tabs);
+	const children = delegations.active
+		.filter((d) => d.parentSessionId === mainId)
+		.map((d) => ({
+			id: d.sessionId,
+			label: sessionsQ.data?.find((s) => s.id === d.sessionId)?.title || d.prompt,
+			locked: d.status === 'pendingApproval',
+		}));
+	for (const s of sessionsQ.data ?? [])
+		if (
+			s.subagentOf === mainId &&
+			(s.id === sessionId || openTabs.some((t) => t.sessionId === s.id))
+		)
+			children.push({ id: s.id, label: s.title || s.id, locked: false });
+	function switchChat(id: string) {
+		if (id !== sessionId) {
+			void navigate({
+				to: '/projects/$projectId/sessions/$sessionId',
+				params: { projectId, sessionId: id },
+			});
+			return;
+		}
+		useViewerStore.getState().showChat();
+		viewer.close();
+		focusTerminal(id);
+	}
 	const delegates = liveDelegates(delegations, sessionId);
 
 	// Which Claude identity this session is (F25). Named in the header only when
@@ -539,18 +566,33 @@ function SessionView() {
 			<div className="flex h-10 shrink-0 items-center gap-1 border-b border-border bg-card px-2">
 				<Button
 					size="sm"
-					variant={viewer.path ? 'secondary' : 'default'}
+					variant={viewer.path || mainId !== sessionId ? 'secondary' : 'default'}
 					className="shrink-0 font-semibold"
-					aria-pressed={!viewer.path}
-					onClick={() => {
-						useViewerStore.getState().showChat();
-						viewer.close();
-						focusTerminal(sessionId);
-					}}
+					aria-pressed={!viewer.path && mainId === sessionId}
+					onClick={() => switchChat(mainId)}
 				>
 					<MessagesSquare />
 					Main chat
 				</Button>
+				{children.length > 0 && (
+					<div className="flex min-w-0 items-center gap-1 overflow-x-auto" aria-label="Subagents">
+						{children.map((c) => (
+							<Button
+								size="sm"
+								key={c.id}
+								variant={sessionId === c.id && !viewer.path ? 'secondary' : 'ghost'}
+								data-testid={`agent-tab-${c.id}`}
+								aria-pressed={sessionId === c.id && !viewer.path}
+								disabled={c.locked}
+								title={c.locked ? 'Awaiting approval' : c.label}
+								onClick={() => switchChat(c.id)}
+								className="max-w-48 shrink-0"
+							>
+								<span className="truncate">{c.label}</span>
+							</Button>
+						))}
+					</div>
+				)}
 				{files.length > 0 && (
 					<FileTabs
 						tabs={files}

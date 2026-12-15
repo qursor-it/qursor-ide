@@ -46,6 +46,7 @@ test('@smoke a live delegate hangs under its parent and leaves when it finishes'
 	await expect(chip).toHaveAttribute('aria-current', 'page');
 	await page.goto(`/#/projects/${ALPHA_ID}/sessions/${PARENT}`);
 
+	await page.getByTestId('sidebar-collapse').click();
 	await page.getByRole('button', { name: 'Expand alpha' }).click();
 	const nested = page.getByTestId(`sidebar-delegate-${CHILD}`);
 	await expect(nested.getByRole('img', { name: 'OpenCode' })).toBeVisible();
@@ -57,7 +58,8 @@ test('@smoke a live delegate hangs under its parent and leaves when it finishes'
 	await nested.click();
 	await expect(page.getByTestId('delegation-origin-strip')).toContainText('delegated by');
 	const tabs = page.getByTestId('session-tabs').getByRole('tab');
-	await expect(tabs.filter({ hasText: 'Write the regression test' })).toHaveCount(1);
+	await expect(tabs.filter({ hasText: 'Write the regression test' })).toHaveCount(0);
+	await expect(page.getByTestId(`agent-tab-${CHILD}`)).toHaveAttribute('aria-pressed', 'true');
 
 	// It finishes: Rust retires it, and every trace of it goes.
 	await page.evaluate(
