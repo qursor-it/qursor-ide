@@ -307,7 +307,7 @@ export function ServerModeView() {
 			>
 				{tab && server ? (
 					<>
-						<header className="flex h-12 shrink-0 items-center gap-2 border-border border-b px-4">
+						<header className="flex h-12 shrink-0 items-center gap-2 border-border border-b px-4 bg-card">
 							<ServerIcon className="size-4 text-muted-foreground" />
 							<span className="truncate text-sm font-semibold">{server.name}</span>
 							{tab.via === 'core' && <CoreMark server={server} />}
@@ -410,6 +410,20 @@ export function ServerModeView() {
 								</div>
 							)}
 						</div>
+						<footer className="flex items-center gap-2 border-t border-border bg-card px-4 py-1.5 text-muted-foreground text-xs">
+							<span
+								className={
+									tab.dead || !tab.terminalId
+										? 'size-2 rounded-full border border-muted-foreground'
+										: 'size-2 rounded-full bg-status-working'
+								}
+							/>
+							{tab.dead ? 'Disconnected' : tab.terminalId ? 'Connected' : 'Connecting'} ·{' '}
+							{tab.via === 'core' ? 'Core' : 'SSH'}
+							<span className="ml-auto truncate">
+								{server.username}@{server.host}:{server.port}
+							</span>
+						</footer>
 					</>
 				) : (
 					<div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -440,6 +454,7 @@ const EMPTY_BOOK: ServerBookData = { folders: [], servers: [], problems: [] };
 
 /** The address book, in the shared sidebar's body. */
 export function ServerBook() {
+	const [menuId, setMenuId] = useState<string | null>(null);
 	const { servers, folders, problems } = useServerBook().data ?? EMPTY_BOOK;
 	const sidebar = useQuery({ queryKey: queryKeys.sidebar(), queryFn: () => cmd.listSidebar() });
 	const qc = useQueryClient();
@@ -547,9 +562,17 @@ export function ServerBook() {
 					tabIndex={0}
 					data-testid={`server-row-${s.name}`}
 					title={`${s.username}@${s.host}:${s.port} · double-click to open a session`}
+					onContextMenu={(e) => {
+						e.preventDefault();
+						setMenuId(s.id);
+					}}
 					onDoubleClick={() => openRow(s)}
 					onKeyDown={(e) => {
-						if (e.key === 'Enter') openRow(s);
+						if (e.target !== e.currentTarget) return;
+						if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+							e.preventDefault();
+							setMenuId(s.id);
+						} else if (e.key === 'Enter') openRow(s);
 					}}
 					className={`group flex h-7 items-center gap-2 rounded-md pr-1 text-sm hover:bg-secondary/60 ${
 						indent ? 'pl-7' : 'pl-2'
@@ -572,11 +595,14 @@ export function ServerBook() {
 					{sessions > 0 && (
 						<span className="text-xs text-muted-foreground tabular-nums">{sessions}</span>
 					)}
-					<DropdownMenu>
+					<DropdownMenu
+						open={menuId === s.id}
+						onOpenChange={(shown) => setMenuId(shown ? s.id : null)}
+					>
 						<DropdownMenuTrigger asChild>
 							<IconButton
 								aria-label={`${s.name} actions`}
-								className="opacity-0 group-hover:opacity-100"
+								className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
 							>
 								<MoreHorizontal />
 							</IconButton>
@@ -790,18 +816,19 @@ export function ServerBook() {
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<SidebarToolbar
+				headerLabel="Add server"
 				value={term}
 				onChange={setTerm}
 				placeholder="Filter servers…"
 				action={{
-					label: 'New server',
+					label: 'Add server',
 					testId: 'new-server',
 					onClick: () => setEditing({ server: null, folderId: null }),
 				}}
 			/>
 			<LiveSection rows={live} />
 			<SidebarSectionHeader
-				title="Servers"
+				title="Address book"
 				className="mt-2"
 				actions={
 					<IconButton
