@@ -53,3 +53,26 @@ test.describe('app rail', () => {
 		await expect(page.getByTestId('mode-sessions-count')).toHaveText('1');
 	});
 });
+
+test('@smoke header controls and the tab origin stay fixed across modes', async ({ page }) => {
+	await installMockBridge(page, fixtureOneProjectOneSession());
+	await page.goto('/');
+	const positions = () =>
+		Promise.all(
+			['open-palette', 'open-settings', 'mode-git', 'sidebar-collapse'].map((id) =>
+				page.getByTestId(id).boundingBox(),
+			),
+		);
+	for (const width of [1100, 1440]) {
+		await page.setViewportSize({ width, height: 900 });
+		const before = await positions();
+		for (const mode of ['git', 'canvas', 'servers', 'sessions']) {
+			await page.getByTestId(`mode-${mode}`).click();
+			await expect(page.getByTestId(`mode-${mode}`)).toHaveAttribute('aria-selected', 'true');
+			const after = await positions();
+			expect(after).toEqual(before);
+		}
+		await page.getByTestId('sidebar-collapse').click();
+		expect(await positions()).toEqual(before);
+	}
+});

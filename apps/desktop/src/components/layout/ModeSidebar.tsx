@@ -9,7 +9,7 @@ import { VaultControls } from '@components/settings/VaultControls';
 import { Sidebar } from '@components/layout/Sidebar';
 import { UpdateBadge } from '@components/layout/UpdateBadge';
 import { ZoomControls } from '@components/layout/ZoomControls';
-import { Button, IconButton } from '@locus/ui';
+import { Button } from '@locus/ui';
 import { useGitModeStore } from '@store/gitModeStore';
 import { useIndexerStore } from '@store/indexerStore';
 import { clampSidebarWidth, useSidebarStore } from '@store/sidebarStore';
@@ -98,6 +98,7 @@ function GitSlot() {
  *  the top bar. */
 export function SidebarCollapseButton() {
 	const { collapsed, key } = useNavigationPane();
+	const mode = useGitModeStore((s) => s.mode);
 	const toggleCollapsed = useSidebarStore((s) => s.toggleCollapsed);
 
 	// **Focus must not be left on a button that is about to unmount** (F1,
@@ -118,30 +119,20 @@ export function SidebarCollapseButton() {
 		}
 	}
 
-	if (key)
-		return (
-			<Button
-				variant="ghost"
-				size="sm"
-				data-testid="sidebar-collapse"
-				aria-expanded={!collapsed}
-				onClick={onClick}
-			>
-				{collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-				{key === 'projectsOpen' ? 'Projects' : 'Library'}
-			</Button>
-		);
+	const label = { sessions: 'Projects', canvas: 'Library', git: 'Refs', servers: 'Servers' }[mode];
 	return (
-		<IconButton
-			size={collapsed ? 'md' : 'sm'}
+		<Button
+			size="sm"
+			variant="ghost"
 			aria-expanded={!collapsed}
-			aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+			aria-label={key ? label : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
 			title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
 			data-testid="sidebar-collapse"
 			onClick={onClick}
 		>
 			{collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-		</IconButton>
+			{label}
+		</Button>
 	);
 }
 

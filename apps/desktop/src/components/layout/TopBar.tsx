@@ -33,7 +33,7 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 					<DevBadge />
 				</span>
 				<AppRail>
-					{/* The palette's door (F37), centred in what the tools row leaves. */}
+					{/* ADR-0162: reserve the session actions' width across modes so search stays put. */}
 					<div className="flex min-w-0 flex-1 justify-center px-2">
 						<Button
 							variant="secondary"
@@ -52,38 +52,34 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 						</Button>
 					</div>
 				</AppRail>
-				{mode === 'sessions' && (
-					<Button onClick={() => useChatLaunch.getState().show()}>
-						<Plus />
-						New chat
-					</Button>
-				)}
-				{/* **One colour for both, changed 2026-08-20 on user feedback.** This
-			    button used to take full `foreground` while the panel was open, on the
-			    reasoning that open is a state rather than a hover. The rule is right
-			    for a list row and wrong here: the 288px panel is either on screen or
-			    it is not, so the colour was restating something impossible to miss —
-			    and it made two neighbouring icons in the same row disagree about what
-			    a header icon looks like. `aria-pressed` still carries the state where
-			    it is not otherwise visible. */}
-				{mode === 'sessions' && (
-					<IconButton
-						size="md"
-						aria-label="Toggle file tree"
-						aria-pressed={open}
-						title={panelTitle}
-						onClick={toggle}
-					>
-						<PanelRight />
-					</IconButton>
-				)}
+				<div className="flex w-40 shrink-0 items-center justify-end gap-3">
+					{mode === 'sessions' && (
+						<>
+							<Button onClick={() => useChatLaunch.getState().show()}>
+								<Plus />
+								New chat
+							</Button>
+							<IconButton
+								size="md"
+								aria-label="Toggle file tree"
+								aria-pressed={open}
+								title={panelTitle}
+								onClick={toggle}
+							>
+								<PanelRight />
+							</IconButton>
+						</>
+					)}
+				</div>
 				<ChatLauncher />
 			</header>
 			{/* Row 2, the work row (ADR-0100): the open sessions in Sessions mode, the
 			    open repositories in Git mode, each its own list. Both stay mounted and
 			    the idle one is hidden, so a mode flip costs the session strip nothing. */}
 			<div className="flex h-10 items-center gap-2 px-2 pb-1">
-				<SidebarCollapseButton />
+				<div className="flex w-28 shrink-0 items-center [&>button]:w-full [&>button]:justify-start">
+					<SidebarCollapseButton />
+				</div>
 				<div className={mode !== 'sessions' ? 'hidden' : 'flex min-w-0 flex-1 items-center'}>
 					<SessionTabs />
 				</div>
