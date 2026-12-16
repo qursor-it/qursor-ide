@@ -14,6 +14,20 @@ test.describe('motion setting', () => {
 		await page.getByTestId('settings-save').click();
 	}
 
+	test('@smoke the home mark loops above the wordmark and respects reduced motion', async ({
+		page,
+	}) => {
+		await installMockBridge(page, fixtureOneProjectOneSession());
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await page.goto('/');
+		const mark = page.getByRole('main').getByTestId('locus-mark');
+		await expect(mark).toBeVisible();
+		await expect(mark.locator('path animate')).toHaveAttribute('repeatCount', 'indefinite');
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await expect(mark).toBeVisible();
+		await expect(mark.locator('animate')).toHaveCount(0);
+	});
+
 	test('@smoke full by default, and the About mark carries its animation', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/?settings=about');

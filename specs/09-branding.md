@@ -100,7 +100,7 @@ the earlier mark, pending regeneration.
   widens it: on those surfaces the mark may also carry a *material* at rest.
   A site's navbar and favicon stay flat.
 - **Do not recolour the mark** outside the palette above.
-- The 28px header mark and the 64px About and first-run marks loop while focused. Reduced motion keeps all three still (ADR-0163).
+- The 28px header mark and the 64px About, home and first-run marks loop while focused. Reduced motion keeps them still (ADR-0163).
 
 ---
 
@@ -158,7 +158,7 @@ that is what roadmap item 18 (#24) still has open.
 |---|---|
 | `Brand` | the header lockup: the mark, then the wordmark |
 | `BrandWordmark` | `Locus`, one text node |
-| `BrandIcon` | the mark at 64px, for the settings modal's About section (F29) |
+| `BrandIcon` | the mark at 64px, for Home, first run and the settings modal's About section (F29) |
 
 **Wordmark rule: the name is set one way in this app** — `Locus`, bold, in the
 surrounding text colour, one word that reads, selects and copies as one.

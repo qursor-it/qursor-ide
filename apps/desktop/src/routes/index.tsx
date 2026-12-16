@@ -1,7 +1,7 @@
 import { Button } from '@locus/ui';
 import { useChatLaunch } from '@store/chatLaunch';
 import { useSidebarStore } from '@store/sidebarStore';
-import { BrandWordmark } from '@components/brand/Brand';
+import { BrandIcon, BrandWordmark } from '@components/brand/Brand';
 import { FirstRunHero } from '@components/layout/FirstRunHero';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
@@ -19,6 +19,7 @@ function IndexView() {
 		<main className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
 			{/* The same lockup as the header, one size up — the name is set one way
 			    in this app, not two. */}
+			<BrandIcon />
 			<h2>
 				<BrandWordmark className="text-xl" />
 			</h2>
