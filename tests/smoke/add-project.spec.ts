@@ -25,7 +25,7 @@ test.describe('add project', () => {
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('add-project').click();
 
-		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+		await expect(page.getByTestId('sidebar')).toBeVisible();
 		await openProjects(page); // The row appears…
 		await expect(sidebar.getByText('brand-new')).toBeVisible();
 		// …and the folder was sent as picked, not decoded back out of the id.
@@ -69,7 +69,7 @@ test.describe('add project', () => {
 		await page.getByTestId('add-project-menu').click();
 		await page.getByTestId('add-project').click();
 
-		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+		await expect(page.getByTestId('sidebar')).toBeVisible();
 		await openProjects(page); // One row, not two: the workspace is keyed by canonical path, so re-adding
 		// lands on the project that is already there rather than minting a second
 		// uuid for the same folder.

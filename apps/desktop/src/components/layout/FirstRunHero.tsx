@@ -1,4 +1,4 @@
-import { BrandIcon } from '@components/brand/Brand';
+import { WorkspaceLogoSlot } from '@components/brand/Brand';
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@locus/ui';
 import { useAddProject } from '@hooks/useAddProject';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';
@@ -15,14 +15,11 @@ export function FirstRunHero() {
 	const settings = useSettingsModal();
 
 	return (
-		// Two spacers, 2 : 3, rather than `justify-center`: the geometric middle
-		// of a pane reads low, and the optical centre sits a little above it.
 		<main
 			className="flex h-full flex-col items-center overflow-y-auto p-6 text-center"
 			data-testid="first-run"
 		>
-			<div aria-hidden className="flex-[2]" />
-			<BrandIcon />
+			<WorkspaceLogoSlot />
 			<h2 className="mt-4 font-bold text-2xl tracking-tight">Welcome to Locus</h2>
 			<p className="mt-2 max-w-md text-muted-foreground text-sm">
 				Add a project folder or import your previous sessions.
@@ -68,7 +65,6 @@ export function FirstRunHero() {
 					.
 				</p>
 			)}
-			<div aria-hidden className="flex-[3]" />
 		</main>
 	);
 }

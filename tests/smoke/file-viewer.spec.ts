@@ -187,7 +187,6 @@ test.describe('file viewer', () => {
 		const viewer = page.getByTestId('file-viewer');
 		await expect(page.getByTestId('file-tab')).toHaveText(/switcher\.ts/);
 
-		await page.getByTestId('sidebar-collapse').click();
 		const sessions = page.getByTestId(`sidebar-sessions-${FOO_ID}`);
 		await page.getByRole('button', { name: 'Expand foo' }).click();
 		await sessions.getByRole('link', { name: /Refactor the auth middleware/ }).click();

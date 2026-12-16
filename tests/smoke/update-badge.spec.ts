@@ -55,7 +55,7 @@ test.describe('update badge', () => {
 		await check.click();
 		await expect(toast).toHaveCount(1);
 		await page.keyboard.press('Escape');
-		await expect(page.getByTestId('projects-dialog')).toBeHidden();
+		await expect(page.getByTestId('sidebar')).toBeVisible();
 		// And it closes: sonner positions its close button off the card when
 		// unstyled, so a visible, clickable one is the primitive's own fix (ADR-0065).
 		await toast.getByRole('button', { name: 'Close toast' }).click();
@@ -106,7 +106,6 @@ test.describe('update badge', () => {
 		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
-		await page.getByTestId('sidebar-collapse').click();
 
 		await page.getByTestId('update-badge').click();
 
@@ -134,7 +133,6 @@ test.describe('update badge', () => {
 		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
-		await page.getByTestId('sidebar-collapse').click();
 
 		// Spawn leaves a session `working`; this is Claude handing the turn back.
 		await page.evaluate(() => {
@@ -222,7 +220,6 @@ test.describe('update badge', () => {
 		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
-		await page.getByTestId('sidebar-collapse').click();
 
 		await page.getByTestId('update-badge').click();
 		await page.getByRole('button', { name: /later/i }).click();

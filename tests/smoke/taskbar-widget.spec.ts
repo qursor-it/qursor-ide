@@ -7,7 +7,7 @@
  * details.
  */
 import { expect, test } from '@playwright/test';
-import { FOO_ID, fixtureWithUsage, installMockBridge } from './fixtures';
+import { FOO_ID, fixtureWithUsage, saveAndCloseSettings, installMockBridge } from './fixtures';
 
 test.describe('taskbar widget settings', () => {
 	// A Windows user agent: the widget's section is Windows-only.
@@ -81,8 +81,7 @@ test.describe('taskbar widget settings', () => {
 		await page.getByTestId('settings-usage-warn').fill('50');
 		await page.getByTestId('settings-usage-critical').fill('80');
 		await expect(page.getByTestId('settings-dirty-usage')).toBeVisible();
-		await page.getByTestId('settings-save').click();
-		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
+		await saveAndCloseSettings(page);
 
 		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		const sets = calls.filter((c) => c.name === 'set_setting').map((c) => c.args);
@@ -146,8 +145,7 @@ test.describe('taskbar widget settings', () => {
 
 		await page.getByRole('button', { name: 'Move Claude Code down' }).click();
 		await page.getByTestId('settings-widget-reset').click();
-		await page.getByTestId('settings-save').click();
-		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
+		await saveAndCloseSettings(page);
 
 		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		const saved = calls.find((c) => c.name === 'set_taskbar_widget_config');

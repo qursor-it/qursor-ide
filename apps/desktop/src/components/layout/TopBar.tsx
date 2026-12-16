@@ -45,15 +45,14 @@ export function TopBar({
 					<div className="flex min-w-0 flex-1 justify-center px-2">
 						<Button
 							variant="secondary"
-							size="sm"
 							data-testid="open-palette"
 							onClick={() => openPalette(true)}
-							className="w-full max-w-md justify-start gap-2 bg-secondary/70 font-normal text-muted-foreground hover:bg-secondary"
+							className="w-full max-w-2xl justify-start gap-2 border border-border bg-background font-normal text-muted-foreground hover:bg-secondary"
 						>
 							<Search />
 							<span className="truncate">Search sessions, projects and actions…</span>
 							{paletteChord && (
-								<kbd className="ml-auto rounded border border-border bg-background px-1.5 font-sans text-xs">
+								<kbd className="ml-auto shrink-0 rounded bg-secondary px-1.5 font-sans text-xs">
 									{paletteChord}
 								</kbd>
 							)}
@@ -62,7 +61,7 @@ export function TopBar({
 					<div
 						ref={actions}
 						data-testid="mode-action"
-						className="flex w-40 shrink-0 items-center [&>button]:w-full [&>button]:justify-start [&>button]:pl-4"
+						className="flex w-36 shrink-0 items-center [&>button]:w-full [&>button]:px-2"
 					>
 						{mode === 'sessions' && !overview && (
 							<Button onClick={() => useChatLaunch.getState().show()}>

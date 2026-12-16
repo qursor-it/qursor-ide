@@ -51,7 +51,6 @@ test.describe('remove project', () => {
 		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
-		await page.getByTestId('sidebar-collapse').click();
 		await openRowMenu(page);
 		await page.getByTestId(`remove-project-${FOO_ID}`).click();
 
@@ -84,7 +83,6 @@ test.describe('remove project', () => {
 		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
-		await page.getByTestId('sidebar-collapse').click();
 		await openRowMenu(page);
 		await page.getByTestId(`remove-project-${FOO_ID}`).click();
 		await page.getByRole('button', { name: 'Cancel' }).click();

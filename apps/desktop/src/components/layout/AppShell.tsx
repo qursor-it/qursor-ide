@@ -1,3 +1,4 @@
+import { BrandIcon } from '@components/brand/Brand';
 import { ModeActionHost } from './SidebarParts';
 import { useParams } from '@tanstack/react-router';
 import { CommandPalette } from '@components/layout/CommandPalette';
@@ -30,7 +31,7 @@ import { useGitModeStore } from '@store/gitModeStore';
 import { useAddProjectStore } from '@store/addProjectStore';
 import { usePanelStore } from '@store/panelStore';
 import { tabsFor, type ViewerSubject, useViewerStore, viewerHandoff } from '@store/viewerStore';
-import { ModeSidebar, ProjectsDialog } from './ModeSidebar';
+import { ModeSidebar } from './ModeSidebar';
 import { PanelResizer } from './PanelResizer';
 import { RestartConfirm } from './RestartConfirm';
 import { StatusBar } from './StatusBar';
@@ -222,13 +223,12 @@ export function AppShell({ children }: AppShellProps) {
 			}`}
 		>
 			<TopBar actions={setActions} panelAvailable={panelAvailable} />
-			<ProjectsDialog />
 			<div className="relative flex min-h-0 flex-1 px-2">
 				<ModeActionHost value={actions}>
 					<ModeSidebar />
 				</ModeActionHost>
 				<div className="flex min-w-0 flex-1 flex-col">
-					<div className="flex min-h-0 flex-1">
+					<div className="workspace-body relative flex min-h-0 flex-1">
 						{/* Git, Canvas and Servers modes hide this body rather than unmounting
 					    it: the terminals in it must keep running (F35, F44, F45). */}
 						<div
@@ -278,6 +278,12 @@ export function AppShell({ children }: AppShellProps) {
 						{gitMode && <GitModeView />}
 						{canvasMode && <CanvasModeView />}
 						{mode === 'servers' && <ServerModeView />}
+						<div
+							className="workspace-logo pointer-events-none absolute"
+							data-testid="workspace-logo"
+						>
+							<BrandIcon className="size-[112px]" />
+						</div>
 					</div>
 				</div>
 			</div>

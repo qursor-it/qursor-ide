@@ -2453,16 +2453,19 @@ export function fixtureWithUsage(): TestFixture {
 }
 
 export async function openProjects(page: Page) {
-	await page.getByRole('button', { name: 'Projects', exact: true }).click();
-	await page.getByTestId('projects-dialog').waitFor();
-	await page
-		.getByTestId('projects-dialog')
-		.evaluate((el) =>
-			Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))).then(() => undefined),
-		);
+	const toggle = page.getByRole('button', { name: 'Projects', exact: true });
+	if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+	await page.getByTestId('sidebar').waitFor();
 }
 export async function chooseProject(page: Page, name: string) {
 	await openProjects(page);
-	await page.getByTestId('projects-dialog').getByText(name, { exact: true }).first().click();
-	await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+	await page.getByTestId('sidebar').getByText(name, { exact: true }).first().click();
+}
+
+export async function saveAndCloseSettings(page: Page) {
+	const save = page.getByTestId('settings-save');
+	await save.click();
+	await save.filter({ hasText: 'Saved' }).waitFor();
+	await page.keyboard.press('Escape');
+	await save.waitFor({ state: 'hidden' });
 }

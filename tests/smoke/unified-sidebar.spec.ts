@@ -18,15 +18,12 @@ async function openSession(page: import('@playwright/test').Page) {
 }
 
 test.describe('unified sidebar', () => {
-	test('@smoke Projects never occupies a column on home, project or session routes', async ({
-		page,
-	}) => {
+	test('@smoke Projects keeps its column on home, project or session routes', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
 		const check = async () => {
-			await expect(page.getByTestId('sidebar')).toHaveCount(0);
-			await expect(page.getByTestId('projects-dialog')).toHaveCount(0);
-			await expect(page.getByRole('separator', { name: 'Resize sidebar' })).toHaveCount(0);
+			await expect(page.getByTestId('sidebar')).toBeVisible();
+			await expect(page.getByRole('separator', { name: 'Resize sidebar' })).toBeVisible();
 		};
 		await check();
 		await chooseProject(page, 'foo');
@@ -34,11 +31,9 @@ test.describe('unified sidebar', () => {
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await check();
-		const workspace = page.locator('main').first();
-		const before = await workspace.boundingBox();
+		await page.getByTestId('sidebar-collapse').click();
+		await expect(page.getByTestId('sidebar')).toHaveCount(0);
 		await openProjects(page);
-		expect(await workspace.boundingBox()).toEqual(before);
-		await page.keyboard.press('Escape');
 		await check();
 		await expect(page.getByTestId('sidebar-collapse')).toBeFocused();
 		await expect(page.locator('header').first().getByText('Locus')).toBeVisible();
@@ -58,9 +53,7 @@ test.describe('unified sidebar', () => {
 		expect(calls.filter((c) => c.name === 'shell_spawn')).toHaveLength(1);
 	});
 
-	test('@smoke filtering Projects stays on the session and closes without changing it', async ({
-		page,
-	}) => {
+	test('@smoke filtering Projects stays on the session without changing it', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
 		await openSession(page);
@@ -68,7 +61,7 @@ test.describe('unified sidebar', () => {
 		await openProjects(page);
 		await page.getByPlaceholder('Filter projects…').fill('foo');
 		await page.keyboard.press('Escape');
-		await expect(page.getByTestId('projects-dialog')).toHaveCount(0);
+		await expect(page.getByTestId('sidebar')).toBeVisible();
 		expect(page.url()).toBe(url);
 	});
 	test('@smoke at 1100px with a 480px sidebar the search and tabs are on screen', async ({

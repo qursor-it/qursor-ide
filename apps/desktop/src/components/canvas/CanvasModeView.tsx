@@ -2,7 +2,7 @@ import { agentShortName } from '@lib/agents';
 import { AgentPanel } from './AgentPanel';
 import type { NodeRef } from './Composer';
 import { StatusDot } from '@components/layout/StatusDot';
-import { PanelEmpty } from '@components/layout/PanelEmpty';
+import { ModeEmpty } from '@components/layout/ModeEmpty';
 import { PanelResizer } from '@components/layout/PanelResizer';
 import { LazyCanvasBoard } from '@components/viewer/lazyViews';
 import { IconButton } from '@locus/ui';
@@ -41,7 +41,7 @@ export function CanvasModeView() {
 				<CanvasCard key={selected.path} onOpenAsText={openAsText} />
 			) : (
 				<section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-card">
-					<PanelEmpty>Pick a canvas, or create one from a project.</PanelEmpty>
+					<ModeEmpty>Open a canvas from the library or create a new one.</ModeEmpty>
 				</section>
 			)}
 		</div>

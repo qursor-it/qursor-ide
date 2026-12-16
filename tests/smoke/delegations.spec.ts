@@ -46,7 +46,6 @@ test('@smoke a live delegate hangs under its parent and leaves when it finishes'
 	await expect(chip).toHaveAttribute('aria-current', 'page');
 	await page.goto(`/#/projects/${ALPHA_ID}/sessions/${PARENT}`);
 
-	await page.getByTestId('sidebar-collapse').click();
 	await page.getByRole('button', { name: 'Expand alpha' }).click();
 	const nested = page.getByTestId(`sidebar-delegate-${CHILD}`);
 	await expect(nested.getByRole('img', { name: 'OpenCode' })).toBeVisible();

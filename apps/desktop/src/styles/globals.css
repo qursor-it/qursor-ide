@@ -171,3 +171,36 @@
 		sans-serif;
 	text-align: center;
 }
+
+/* B6: only the slot changes. The SVG stays mounted while modes switch. */
+.workspace-logo-slot {
+	anchor-name: --workspace-logo;
+}
+
+.workspace-logo {
+	visibility: hidden;
+	left: calc(50% - 4px);
+	top: calc(50% - 4px);
+	position-anchor: --workspace-logo;
+	left: anchor(center, calc(50% - 4px));
+	top: anchor(bottom, calc(50% - 4px));
+	translate: -50% -100%;
+}
+
+.workspace-body:has(> :not(.hidden) .workspace-logo-slot) {
+	overflow: clip;
+	& > .workspace-logo {
+		visibility: visible;
+	}
+}
+
+/* Without CSS anchors only the repository list can scroll below the fixed mark. */
+@supports not (anchor-name: --workspace-logo) {
+	.workspace-picker {
+		display: flex;
+		flex-direction: column;
+	}
+	.workspace-picker > ul {
+		overflow-y: auto;
+	}
+}

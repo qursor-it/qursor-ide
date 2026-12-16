@@ -6,7 +6,7 @@ Open folder once uses a fresh session id and a window-scoped folder identity wit
 
 At a given window width, search, settings and the start of the tab strip stay in place across modes, open tabs and sidebar changes.
 
-The horizontal mode bar supersedes earlier placement rules. The first row reserves the same space before Settings for New chat, Open repository, New canvas and Add server. The file panel toggle ends the second row in Sessions only within a project or chat. Sessions never reserves a project column, including on first run, project pages and search. Projects opens a temporary grouped directory with filtering, history and management. Selecting a destination, Escape or dismissing it restores the unchanged workspace width. Library belongs only to Canvas. New chat searches projects, adds a folder and picks an installed agent. The group plus preselects the project. Chat-local tabs keep Main chat, live delegates and file views together. SSH sharing, review, branch menus, agent policies, SFTP and tunnels retain their command paths.
+The horizontal mode bar supersedes earlier placement rules. The first row reserves the same space before Settings for New chat, Open repository, New canvas and Add server. The file panel toggle ends the second row in Sessions only within a project or chat. Sessions, Git, Canvas and Servers share one resizable left sidebar. Its width and collapsed state persist across navigation, opening a canvas and restarts. Clicking the active mode or requesting project search reopens a collapsed sidebar. An empty project list offers Add folder directly, with imports and groups available from Add. New chat searches projects, adds a folder and picks an installed agent. The group plus preselects the project. Chat-local tabs keep Main chat, live delegates and file views together. SSH sharing, review, branch menus, agent policies, SFTP and tunnels retain their command paths.
 
 For each feature: behavior, UI, backend touchpoints, edge cases.
 
@@ -2293,6 +2293,7 @@ discoverable way in, which is the one that matters; the binding arrives with ite
 **An explicit Save for the whole modal, with Cancel discarding.** Nothing is
 written until you press it.
 
+- A successful Save keeps Settings open and resets the dirty indicators. The button shows a check and Saved for two seconds or until the next edit. Cancel discards only changes since the last save.
 - **Save is disabled until something changes**, so the button *is* the
   unsaved-changes indicator.
 - **A dot marks any nav section holding an edit.** With three sections and two

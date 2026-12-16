@@ -1,4 +1,5 @@
-import { PanelEmpty } from '@components/layout/PanelEmpty';
+import { ModeEmpty } from '@components/layout/ModeEmpty';
+import { WorkspaceLogoSlot } from '@components/brand/Brand';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { Button } from '@locus/ui';
 import { queryKeys } from '@lib/queryKeys';
@@ -56,18 +57,22 @@ function GitTabBody({ projectId, dir }: { projectId: string; dir: string }) {
 }
 
 /** With no Git tab open: the projects, one click each from their history, and
- *  the tab bar's Open project for anything else (F35, ADR-0100). */
+ *  Open repository for anything else (F35, ADR-0100). */
 function OpenAProject() {
 	const openTab = useGitModeStore((s) => s.openTab);
 	const projectsQ = useQuery({ queryKey: queryKeys.projects(), queryFn: () => cmd.listProjects() });
 	const projects = projectsQ.data ?? [];
 	if (projects.length === 0)
-		return <PanelEmpty>Open a repository with Open project in the tab bar.</PanelEmpty>;
+		return <ModeEmpty>Open a repository to view its history and changes.</ModeEmpty>;
 	return (
-		<div data-testid="git-pick-project" className="mx-auto w-full max-w-md p-8">
-			<h2 className="mb-1 font-semibold text-base">Open a project&apos;s repository</h2>
+		<div
+			data-testid="git-pick-project"
+			className="workspace-picker mx-auto h-full min-h-0 w-full max-w-md overflow-y-auto p-8 text-center"
+		>
+			<WorkspaceLogoSlot />
+			<h2 className="mt-3 mb-1 font-semibold text-base">Open a project&apos;s repository</h2>
 			<p className="mb-4 text-muted-foreground text-sm">
-				Each opens as a tab above; Open project there adds more, or any folder.
+				Choose a project below or use Open repository to browse folders.
 			</p>
 			<ul className="flex flex-col gap-1">
 				{projects.map((p) => (

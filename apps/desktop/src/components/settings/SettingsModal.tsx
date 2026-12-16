@@ -41,7 +41,7 @@ import {
 	Info,
 	X,
 } from 'lucide-react';
-import { type RefObject, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { AboutSection } from '@components/settings/AboutSection';
 import { AgentsSection, BINARY_KEY, type BinaryProbe } from '@components/settings/AgentsSection';
 import { IntelligenceSection } from '@components/settings/IntelligenceSection';
@@ -277,11 +277,8 @@ interface SettingsFormProps {
 }
 
 function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: SettingsFormProps) {
-	// Snapshotted once, on mount: this is what Cancel returns to and what the
-	// dirty dots are measured against. A preference changed behind the modal —
-	// the diff footer's own inline toggle is the only one that can — is picked up
-	// next time it opens rather than moving under an open draft.
-	const [saved] = useState<SettingsValues>(() => ({ ...currentPrefs(), ...savedSqlite }));
+	// F11: compare edits against the last successful save in this dialog.
+	const [saved, setSaved] = useState<SettingsValues>(() => ({ ...currentPrefs(), ...savedSqlite }));
 	const [draft, setDraft] = useState<SettingsValues>(saved);
 	const [customReview, setCustomReview] = useState(!!saved.prReviewInstructions.trim());
 	const [reviewBackup, setReviewBackup] = useState(saved.prReviewInstructions);
@@ -295,6 +292,12 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 	// One probe per agent (F30): a bad Codex path must not block Save because
 	// of a Claude answer, and vice versa.
 	const [probes, setProbes] = useState<Partial<Record<AgentId, BinaryProbe | null>>>({});
+	const [justSaved, setJustSaved] = useState(false);
+	useEffect(() => {
+		if (!justSaved) return;
+		const timer = window.setTimeout(() => setJustSaved(false), 2000);
+		return () => window.clearTimeout(timer);
+	}, [justSaved, saved]);
 	const [saving, setSaving] = useState(false);
 	const [failure, setFailure] = useState<string | null>(null);
 	const applyPrefs = usePrefsStore((s) => s.applyPrefs);
@@ -332,6 +335,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 
 	function set<K extends keyof SettingsValues>(key: K, value: SettingsValues[K]) {
 		setFailure(null);
+		setJustSaved(false);
 		setDraft((prev) => ({ ...prev, [key]: value }));
 	}
 
@@ -457,7 +461,8 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 			});
 			applyPrefs(prefsOf(draft));
 			if (channelChanged && !import.meta.env.DEV) checkNow();
-			onClose();
+			setSaved(draft);
+			setJustSaved(true);
 		} catch (e) {
 			setFailure(formatError(e));
 		} finally {
@@ -1178,11 +1183,22 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 				    differs from what is stored. */}
 					<Button
 						size="sm"
+						className="min-w-20"
+						aria-live="polite"
 						data-testid="settings-save"
 						disabled={!canSave}
 						onClick={() => void save()}
 					>
-						{saving ? 'Saving…' : 'Save'}
+						{saving ? (
+							'Saving…'
+						) : justSaved && !dirty.length ? (
+							<>
+								<Check aria-hidden="true" />
+								Saved
+							</>
+						) : (
+							'Save'
+						)}
 					</Button>
 				</footer>
 			</div>

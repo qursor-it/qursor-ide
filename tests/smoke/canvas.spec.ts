@@ -75,6 +75,27 @@ async function openIdea(page: Page, doc: object = { title: 'Idea', nodes: [], ed
 }
 
 test.describe('canvas mode', () => {
+	test('@smoke the left sidebar stays shared across all modes with a board open', async ({
+		page,
+	}) => {
+		await openIdea(page);
+		const toggle = page.getByTestId('sidebar-collapse');
+		const sidebar = page.getByTestId('sidebar');
+		await expect(sidebar).toBeVisible();
+		await toggle.click();
+		for (const mode of ['sessions', 'git', 'servers', 'canvas']) {
+			await page.getByTestId('mode-' + mode).click();
+			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+			await expect(sidebar).toBeHidden();
+		}
+		await page.getByTestId('mode-sessions').click();
+		await toggle.click();
+		for (const mode of ['servers', 'git', 'canvas', 'sessions']) {
+			await page.getByTestId('mode-' + mode).click();
+			await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+			await expect(sidebar).toBeVisible();
+		}
+	});
 	test('@smoke creating a canvas lists it and opens its board', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');

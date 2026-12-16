@@ -129,6 +129,12 @@ export function BrandIcon({ className }: { className?: string }) {
 	return <LocusMark size={64} animate="loop" className={className} />;
 }
 
+export function WorkspaceLogoSlot() {
+	return (
+		<div aria-hidden="true" className="workspace-logo-slot h-1/2 min-h-28 shrink-0 self-stretch" />
+	);
+}
+
 /** Mark plus wordmark, the lockup used in the header. */
 export function Brand({ className }: { className?: string }) {
 	return (

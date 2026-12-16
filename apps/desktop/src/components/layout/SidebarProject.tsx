@@ -349,7 +349,6 @@ export function SidebarProject({
 						</IconButton>
 
 						<Link
-							onClick={() => useSidebarStore.setState({ projectsOpen: false })}
 							to="/projects/$id"
 							params={{ id: project.id }}
 							// **A native anchor is draggable by default**, and that drag is
@@ -665,7 +664,6 @@ function SessionList({
 			{pending.map((p) => (
 				<li key={p.sessionId}>
 					<Link
-						onClick={() => useSidebarStore.setState({ projectsOpen: false })}
 						to="/projects/$projectId/sessions/$sessionId"
 						params={{ projectId: project.id, sessionId: p.sessionId }}
 						title={
@@ -754,7 +752,6 @@ function SessionList({
 				// Not a scroll-forever list: the rest live on the project page.
 				<li>
 					<Link
-						onClick={() => useSidebarStore.setState({ projectsOpen: false })}
 						to="/projects/$id"
 						params={{ id: project.id }}
 						className={`block py-1.5 pr-2 ${pad} text-muted-foreground/60 text-sm transition-colors hover:text-foreground`}
@@ -973,7 +970,6 @@ function SessionRow({
 			<ContextMenu>
 				<ContextMenuTrigger asChild>
 					<Link
-						onClick={() => useSidebarStore.setState({ projectsOpen: false })}
 						to="/projects/$projectId/sessions/$sessionId"
 						params={{ projectId, sessionId: session.id }}
 						// The stamp is in the row too, but a long title truncates it

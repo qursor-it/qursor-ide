@@ -1,3 +1,4 @@
+import { SidebarEmpty } from '@components/layout/PanelEmpty';
 import type { CanvasEntry, Project, SidebarRow } from '@locus/types';
 import { Button } from '@locus/ui';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
@@ -99,9 +100,7 @@ export function CanvasSidebar() {
 			<SidebarSectionHeader title="Canvases" className="mt-2" />
 			<div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 pb-1">
 				{!all.length && !anyLoading && (
-					<p className="px-1.5 text-muted-foreground text-sm">
-						No canvases yet. Create one in any project.
-					</p>
+					<SidebarEmpty>No canvases yet. Create one in any project.</SidebarEmpty>
 				)}
 				{withCanvases.map(({ project, canvases }) => (
 					<ProjectCanvases

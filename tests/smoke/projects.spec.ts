@@ -13,7 +13,7 @@ test.describe('projects sidebar', () => {
 		await page.goto('/');
 		await expect(page.getByText('Locus').first()).toBeVisible();
 		await openProjects(page);
-		await expect(page.getByTestId('sidebar-empty')).toHaveText('No projects yet.');
+		await expect(page.getByTestId('sidebar-empty')).toContainText('No projects yet.');
 		await expect(page.getByTestId('first-run')).toBeVisible();
 	});
 

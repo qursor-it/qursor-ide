@@ -19,9 +19,9 @@ import {
  * same gesture and the same dialog as a tab's ×, which is what these assert.
  */
 async function openSession(page: Page, name: RegExp) {
-	if (!(await page.getByTestId('projects-dialog').isVisible())) await openProjects(page);
+	await openProjects(page);
 	await page.getByRole('link', { name }).click();
-	await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+	await expect(page.getByTestId('sidebar')).toBeVisible();
 	await expect(page.locator('.xterm:visible')).toBeVisible();
 }
 

@@ -1,3 +1,5 @@
+import { SidebarEmpty } from '@components/layout/PanelEmpty';
+import { ModeEmpty } from '@components/layout/ModeEmpty';
 import { wheelScrollsX } from '@lib/wheel';
 import type {
 	Project,
@@ -426,12 +428,11 @@ export function ServerModeView() {
 						</footer>
 					</>
 				) : (
-					<div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-						<ServerIcon className="size-6" />
+					<ModeEmpty>
 						{servers.length === 0
 							? 'Add a server to open an SSH session on it.'
 							: 'Double-click a server to open an SSH session.'}
-					</div>
+					</ModeEmpty>
 				)}
 			</section>
 			<HostKeyDialog servers={servers} />
@@ -847,42 +848,50 @@ export function ServerBook() {
 				onDragEnd={onDragEnd}
 			>
 				<div className="min-h-0 flex-1 overflow-y-auto px-2" data-testid="server-book">
-					{folderForm(null)}
-					<Section title="This computer" testId="local" home="">
-						{tree(
-							folders.filter((f) => f.projectId === null),
-							servers.filter((s) => s.source.kind === 'local'),
-						)}
-					</Section>
-					{projects.map((p) => {
-						const pf = folders.filter((f) => f.projectId === p.id);
-						const ps = servers.filter(
-							(s) => s.source.kind === 'project' && s.source.projectId === p.id,
-						);
-						const pp = problems.filter((x) => x.projectId === p.id);
-						if (!ps.length && !pp.length) return null;
-						return (
-							<Section
-								key={p.id}
-								testId={p.id}
-								home={p.id}
-								title={p.displayName}
-								icon={<ProjectIcon name={p.displayName} size={18} />}
-								action={
-									<IconButton
-										aria-label={`New folder in ${p.displayName}`}
-										title="New folder"
-										onClick={() => setNewFolder({ projectId: p.id, name: '' })}
-									>
-										<FolderPlus />
-									</IconButton>
-								}
-							>
-								{folderForm(p.id)}
-								{tree(pf, ps, pp)}
+					{!servers.length && !folders.length && !problems.length && !newFolder ? (
+						<div className="flex min-h-full flex-col">
+							<SidebarEmpty>No servers yet.</SidebarEmpty>
+						</div>
+					) : (
+						<>
+							{folderForm(null)}
+							<Section title="This computer" testId="local" home="">
+								{tree(
+									folders.filter((f) => f.projectId === null),
+									servers.filter((s) => s.source.kind === 'local'),
+								)}
 							</Section>
-						);
-					})}
+							{projects.map((p) => {
+								const pf = folders.filter((f) => f.projectId === p.id);
+								const ps = servers.filter(
+									(s) => s.source.kind === 'project' && s.source.projectId === p.id,
+								);
+								const pp = problems.filter((x) => x.projectId === p.id);
+								if (!ps.length && !pp.length) return null;
+								return (
+									<Section
+										key={p.id}
+										testId={p.id}
+										home={p.id}
+										title={p.displayName}
+										icon={<ProjectIcon name={p.displayName} size={18} />}
+										action={
+											<IconButton
+												aria-label={`New folder in ${p.displayName}`}
+												title="New folder"
+												onClick={() => setNewFolder({ projectId: p.id, name: '' })}
+											>
+												<FolderPlus />
+											</IconButton>
+										}
+									>
+										{folderForm(p.id)}
+										{tree(pf, ps, pp)}
+									</Section>
+								);
+							})}
+						</>
+					)}
 				</div>
 				<DragOverlay dropAnimation={null}>
 					{dragging && (

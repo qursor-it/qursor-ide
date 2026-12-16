@@ -1014,7 +1014,7 @@ test.describe('sidebar header', () => {
 		await page.getByRole('button', { name: 'Sort and expand projects' }).click();
 		await page.getByRole('menuitem', { name: 'Expand all' }).click();
 
-		const header = page.locator('aside').getByText('Folders and groups', { exact: true });
+		const header = page.locator('aside').getByText('Projects', { exact: true });
 		const before = await header.boundingBox();
 
 		const scroller = page.locator('aside nav');

@@ -100,7 +100,7 @@ the earlier mark, pending regeneration.
   widens it: on those surfaces the mark may also carry a *material* at rest.
   A site's navbar and favicon stay flat.
 - **Do not recolour the mark** outside the palette above.
-- The 28px header mark, 112px home mark and 64px About and first-run marks loop while focused. Reduced motion keeps them still (ADR-0163).
+- The 28px header mark, 112px workspace and first-run marks and 64px About mark share one loop while focused. The shell keeps one workspace SVG mounted across mode switches. A switch must preserve the animated shape without restarting or seeking the timeline. Reduced motion keeps them still (ADR-0163).
 
 ---
 

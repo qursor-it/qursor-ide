@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { chooseProject, fixtureOneProjectOneSession, installMockBridge } from './fixtures';
+import {
+	chooseProject,
+	fixtureOneProjectOneSession,
+	saveAndCloseSettings,
+	installMockBridge,
+} from './fixtures';
 
 /**
  * The settings modal (specs/05-features.md F11).
@@ -19,8 +24,12 @@ test.describe('settings', () => {
 		await page.getByTestId('settings-nav-editor').click();
 		await page.getByTestId('settings-diff-inline-true').click();
 		await page.getByTestId('settings-frontmatter-open-true').click();
-		await page.getByTestId('settings-save').click();
-		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
+		const save = page.getByTestId('settings-save');
+		await save.click();
+		await expect(save).toHaveText('Saved');
+		await expect(save).toBeDisabled();
+		await expect(save).toHaveText('Save');
+		await page.keyboard.press('Escape');
 		await page.getByTestId('open-settings').click();
 		await page.getByTestId('settings-nav-appearance').click();
 		await expect(page.getByTestId('settings-clock24-false')).toHaveAttribute(
@@ -142,8 +151,7 @@ test.describe('settings', () => {
 		);
 		await page.getByTestId('settings-update-channel-alpha').click();
 		await expect(page.getByTestId('settings-dirty-advanced')).toBeVisible();
-		await page.getByTestId('settings-save').click();
-		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
+		await saveAndCloseSettings(page);
 
 		// Reopened in place rather than by URL: a navigation reloads the mock
 		// bridge's fixture, and the setting was written into this page's copy.
@@ -163,8 +171,7 @@ test.describe('settings', () => {
 		await endpoint.click();
 		await page.getByTestId('settings-usage-status-line').click();
 		await expect(page.getByTestId('settings-dirty-usage')).toBeVisible();
-		await page.getByTestId('settings-save').click();
-		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
+		await saveAndCloseSettings(page);
 
 		const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 		const sets = calls.filter((c) => c.name === 'set_setting').map((c) => c.args);
@@ -215,8 +222,7 @@ test.describe('settings', () => {
 
 		// Now the same edit, saved.
 		await page.getByTestId('settings-confirm-close').click();
-		await page.getByTestId('settings-save').click();
-		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
+		await saveAndCloseSettings(page);
 
 		// Persisted, so it survives a full reload rather than living in React
 		// state — `prefsStore` is on localStorage for exactly this.
@@ -245,7 +251,7 @@ test.describe('settings', () => {
 		// System moves with the OS appearance without a reload.
 		await page.goto('/?settings=appearance');
 		await page.getByTestId('settings-theme-system').click();
-		await page.getByTestId('settings-save').click();
+		await saveAndCloseSettings(page);
 		await expect(html).toHaveAttribute('data-theme', 'dark');
 		await page.emulateMedia({ colorScheme: 'light' });
 		await expect(html).toHaveAttribute('data-theme', 'light');
@@ -253,7 +259,7 @@ test.describe('settings', () => {
 		// A choice holds against the OS, and survives a reload.
 		await page.goto('/?settings=appearance');
 		await page.getByTestId('settings-theme-dark').click();
-		await page.getByTestId('settings-save').click();
+		await saveAndCloseSettings(page);
 		await expect(html).toHaveAttribute('data-theme', 'dark');
 		await page.reload();
 		await expect(html).toHaveAttribute('data-theme', 'dark');
@@ -293,8 +299,7 @@ test.describe('terminal settings', () => {
 
 		await page.getByTestId('settings-terminal-cursor-block').click();
 		await expect(page.getByTestId('settings-dirty-terminal')).toBeVisible();
-		await page.getByTestId('settings-save').click();
-		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
+		await saveAndCloseSettings(page);
 
 		// Live: the terminal that was already open took the new size.
 		await expect(rows).toHaveCSS('font-size', '16px');

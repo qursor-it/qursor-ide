@@ -20,7 +20,7 @@ test.describe('motion setting', () => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		await page.goto('/');
-		const mark = page.getByRole('main').getByTestId('locus-mark');
+		const mark = page.getByTestId('workspace-logo').getByTestId('locus-mark');
 		await expect(mark).toBeVisible();
 		await expect(mark).toHaveCSS('width', '112px');
 		await expect(mark).toHaveCSS('height', '112px');
@@ -29,6 +29,54 @@ test.describe('motion setting', () => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(mark).toBeVisible();
 		await expect(mark.locator('animate')).toHaveCount(0);
+	});
+
+	test('@smoke switching empty modes preserves the same moving SVG and its shape', async ({
+		page,
+	}) => {
+		await installMockBridge(page, { projects: [] });
+		await page.goto('/');
+		const logo = page.getByTestId('workspace-logo').getByTestId('locus-mark');
+		await expect(logo).toHaveCSS('width', '112px');
+		const original = await logo.elementHandle();
+		const point = (svg: SVGSVGElement) => svg.querySelector('circle')!.cx.animVal.value;
+		await logo.evaluate((svg: SVGSVGElement) => {
+			svg.pauseAnimations();
+			svg.setCurrentTime(2.3);
+		});
+		await expect.poll(() => logo.evaluate(point)).toBeGreaterThan(37.9);
+		for (const mode of [
+			'git',
+			'canvas',
+			'servers',
+			'sessions',
+			'servers',
+			'canvas',
+			'git',
+			'sessions',
+		]) {
+			await page.getByTestId('mode-' + mode).click();
+			await expect(page.getByTestId('mode-' + mode)).toHaveAttribute('aria-selected', 'true');
+			await expect(logo).toBeVisible();
+			expect(await logo.evaluate((svg, first) => svg === first, original)).toBe(true);
+			expect(await logo.evaluate(point)).toBeGreaterThan(37.9);
+		}
+		await logo.evaluate((svg: SVGSVGElement) => svg.unpauseAnimations());
+		await expect.poll(() => logo.evaluate(point)).toBeLessThan(37.9);
+	});
+
+	test('@smoke opening a repository hides the workspace mark until the home view returns', async ({
+		page,
+	}) => {
+		await installMockBridge(page, fixtureOneProjectOneSession());
+		await page.goto('/');
+		const logo = page.getByTestId('workspace-logo');
+		await expect(logo).toBeVisible();
+		await page.getByTestId('mode-git').click();
+		await page.getByTestId('git-pick-project').getByRole('button', { name: 'foo' }).click();
+		await expect(logo).toBeHidden();
+		await page.getByTestId('mode-sessions').click();
+		await expect(logo).toBeVisible();
 	});
 
 	test('@smoke full by default, and the About mark carries its animation', async ({ page }) => {
@@ -64,7 +112,7 @@ test.describe('motion setting', () => {
 	test('@smoke the first-run mark is still when Off', async ({ page }) => {
 		await installMockBridge(page, { projects: [], sidebar: [] });
 		await page.goto('/');
-		const mark = page.getByTestId('first-run').getByTestId('locus-mark');
+		const mark = page.getByTestId('workspace-logo').getByTestId('locus-mark');
 		await expect(mark).toBeVisible();
 		await expect(mark.locator('animate')).toHaveCount(3);
 

@@ -1,4 +1,3 @@
-import { useSidebarStore } from '@store/sidebarStore';
 import type { Project, Server } from '@locus/types';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -47,7 +46,6 @@ function HostSection({ server, term }: { server: Server; term: string }) {
 							draggable={false}
 							title={`${p.realPath} on ${server.name}`}
 							data-testid="host-project"
-							onClick={() => useSidebarStore.setState({ projectsOpen: false })}
 							className="flex min-w-0 items-center gap-2 rounded-md px-3 py-2 text-muted-foreground text-sm hover:text-foreground [&.active]:bg-secondary [&.active]:text-foreground"
 						>
 							<ProjectIcon name={p.displayName} size={16} />

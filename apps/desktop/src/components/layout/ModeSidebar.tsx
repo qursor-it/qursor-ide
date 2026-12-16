@@ -1,105 +1,24 @@
-import { createPortal } from 'react-dom';
-import { useState } from 'react';
-import { useLocation } from '@tanstack/react-router';
-import { useCanvasStore } from '@store/canvasStore';
 import { CanvasSidebar } from '@components/canvas/CanvasSidebar';
 import { GitSidebar } from '@components/gitmode/GitSidebar';
-import { PanelEmpty } from '@components/layout/PanelEmpty';
+import { SidebarEmpty } from '@components/layout/PanelEmpty';
 import { PanelResizer } from '@components/layout/PanelResizer';
 import { ServerBook } from '@components/servers/ServerModeView';
 import { VaultControls } from '@components/settings/VaultControls';
 import { Sidebar } from '@components/layout/Sidebar';
 import { UpdateBadge } from '@components/layout/UpdateBadge';
 import { ZoomControls } from '@components/layout/ZoomControls';
-import { Button, Dialog, DialogContent, DialogTitle, DialogDescription } from '@locus/ui';
+import { Button } from '@locus/ui';
 import { useGitModeStore } from '@store/gitModeStore';
 import { useIndexerStore } from '@store/indexerStore';
 import { clampSidebarWidth, useSidebarStore } from '@store/sidebarStore';
-import { LayoutGrid, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-function useNavigationPane() {
-	const mode = useGitModeStore((s) => s.mode);
-	const board = useCanvasStore((s) => s.selected);
-	const key =
-		mode === 'sessions' ? 'projectsOpen' : mode === 'canvas' && board ? 'libraryOpen' : null;
-	return { key, collapsed: useSidebarStore((s) => (key ? !s[key] : s.collapsed)) };
-}
-export function ProjectsDialog() {
-	// F53: keep pending handoffs and their conflict retries alive between visits.
-	const [directory] = useState(() => {
-		const el = document.createElement('aside');
-		el.className = 'flex min-h-0 flex-1 flex-col';
-		return el;
-	});
-	const sessions = useGitModeStore((s) => s.mode === 'sessions');
-
-	const open = useSidebarStore((s) => s.projectsOpen);
-	useEffect(() => {
-		if (!sessions && open) useSidebarStore.setState({ projectsOpen: false });
-	}, [open, sessions]);
-	const path = useLocation({ select: (l) => l.pathname });
-	useEffect(
-		() => () => {
-			useSidebarStore.setState({ projectsOpen: false });
-		},
-		[path],
-	);
-	return (
-		<>
-			{createPortal(
-				<>
-					<Sidebar />
-					<SidebarFooter />
-				</>,
-				directory,
-			)}
-			<Dialog
-				open={open && sessions}
-				onOpenChange={(projectsOpen) => useSidebarStore.setState({ projectsOpen })}
-			>
-				<DialogContent
-					data-testid="projects-dialog"
-					className="flex h-[min(76vh,680px)] max-w-2xl flex-col gap-1 overflow-hidden p-3"
-					onEscapeKeyDown={(e) => {
-						if (e.target instanceof HTMLInputElement && e.target.closest('nav')) e.preventDefault();
-					}}
-					onOpenAutoFocus={(e) => {
-						const input = directory.querySelector('input');
-						if (input) {
-							e.preventDefault();
-							input.focus();
-							input.select();
-						}
-					}}
-					onCloseAutoFocus={(e) => {
-						if (document.activeElement?.closest('main')) return;
-						e.preventDefault();
-						document.querySelector<HTMLElement>('[data-testid="sidebar-collapse"]')?.focus();
-					}}
-				>
-					<DialogTitle className="px-3 pt-2">Projects</DialogTitle>
-					<DialogDescription className="sr-only">
-						Find a project, open a session or manage folders and groups.
-					</DialogDescription>
-					<div
-						className="contents"
-						ref={(host) => {
-							if (host) host.appendChild(directory);
-						}}
-					/>
-				</DialogContent>
-			</Dialog>
-		</>
-	);
-}
 export function ModeSidebar() {
 	const mode = useGitModeStore((s) => s.mode);
 	const width = useSidebarStore((s) => s.width);
-	const { collapsed, key } = useNavigationPane();
+	const collapsed = useSidebarStore((s) => s.collapsed);
 	const setWidth = useSidebarStore((s) => s.setWidth);
-	if (mode === 'sessions') return null;
-	if (collapsed && !key && mode !== 'canvas' && mode !== 'servers') return null;
 
 	return (
 		<div className={collapsed ? 'hidden' : 'flex shrink-0 pb-2'}>
@@ -108,12 +27,16 @@ export function ModeSidebar() {
 				style={{ width }}
 				className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card pt-2"
 			>
+				{/* F53: keep pending handoffs alive across mode changes. */}
+				<div className={mode === 'sessions' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+					<Sidebar />
+				</div>
 				{mode === 'canvas' && (
 					<div className="flex min-h-0 flex-1 flex-col">
 						<CanvasSidebar />
 					</div>
 				)}
-				{mode === 'git' && (
+				{mode === 'git' && !collapsed && (
 					<div className="flex min-h-0 flex-1 flex-col">
 						<GitSlot />
 					</div>
@@ -143,7 +66,7 @@ function GitSlot() {
 	const tab = useGitModeStore((s) => s.tabs.find((t) => t.dir === s.activeDir));
 	const section = useGitModeStore((s) => (tab ? s.sectionByDir[tab.dir] : undefined)) ?? 'history';
 	const setSection = useGitModeStore((s) => s.setSection);
-	if (!tab) return <PanelEmpty>Open a repository from the tab bar.</PanelEmpty>;
+	if (!tab) return <SidebarEmpty>No repository selected.</SidebarEmpty>;
 	return (
 		<GitSidebar
 			key={tab.dir}
@@ -158,7 +81,7 @@ function GitSlot() {
 /** The collapse / expand toggle, in the frame's header and, while collapsed, in
  *  the top bar. */
 export function SidebarCollapseButton() {
-	const { collapsed, key } = useNavigationPane();
+	const collapsed = useSidebarStore((s) => s.collapsed);
 	const mode = useGitModeStore((s) => s.mode);
 	const toggleCollapsed = useSidebarStore((s) => s.toggleCollapsed);
 
@@ -171,8 +94,7 @@ export function SidebarCollapseButton() {
 		const here =
 			document.activeElement === e.currentTarget ||
 			document.activeElement?.closest('[data-testid="sidebar"]') != null;
-		if (key) useSidebarStore.setState({ [key]: collapsed });
-		else toggleCollapsed();
+		toggleCollapsed();
 		if (here) {
 			requestAnimationFrame(() =>
 				document.querySelector<HTMLElement>('[data-testid="sidebar-collapse"]')?.focus(),
@@ -181,18 +103,18 @@ export function SidebarCollapseButton() {
 	}
 
 	const label = { sessions: 'Projects', canvas: 'Library', git: 'Refs', servers: 'Servers' }[mode];
+	const action = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
 	return (
 		<Button
 			size="sm"
 			variant="ghost"
 			aria-expanded={!collapsed}
-			aria-label={key ? label : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-			aria-haspopup={mode === 'sessions' ? 'dialog' : undefined}
-			title={key ? label : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+			aria-label={mode === 'sessions' || mode === 'canvas' ? label : action}
+			title={action}
 			data-testid="sidebar-collapse"
 			onClick={onClick}
 		>
-			{mode === 'sessions' ? <LayoutGrid /> : collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+			{collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
 			{label}
 		</Button>
 	);

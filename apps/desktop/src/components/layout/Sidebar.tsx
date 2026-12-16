@@ -1,3 +1,4 @@
+import { SidebarEmpty } from '@components/layout/PanelEmpty';
 import { DragChip } from '@components/layout/DragChip';
 import { HostProjects } from '@components/layout/HostProjects';
 import { ImportMenuItems } from '@components/layout/ImportMenuItems';
@@ -24,6 +25,7 @@ import { SortableContext } from '@dnd-kit/sortable';
 import type { SidebarRow } from '@locus/types';
 
 import {
+	cn,
 	Button,
 	Dialog,
 	DialogContent,
@@ -506,6 +508,9 @@ export const Sidebar = memo(function Sidebar() {
 	// Adding a folder to the workspace (F1). Two doors — the picker, and the
 	// import dialog for folders an agent already knows — shared with the rail
 	// and the first-run hero, so the state is a store's, not this component's.
+	const empty = sidebarQ.data?.length === 0;
+	const compact = useSidebarStore((s) => s.width < 240);
+	const addRef = useRef<HTMLButtonElement>(null);
 	const addProject = useAddProject();
 	const adding = useAddProjectStore((s) => s.adding);
 	const addError = useAddProjectStore((s) => s.error);
@@ -516,49 +521,49 @@ export const Sidebar = memo(function Sidebar() {
 	const searchFocusRequest = useSidebarStore((s) => s.searchFocusRequest);
 	useEffect(() => {
 		if (searchFocusRequest === 0) return;
-		searchRef.current?.focus();
+		(searchRef.current ?? addRef.current)?.focus();
 		searchRef.current?.select();
 	}, [searchFocusRequest]);
 
 	return (
 		<>
-			<form
-				onSubmit={(event) => {
-					event.preventDefault();
-					const q = term.trim();
-					if (q) {
-						useSidebarStore.setState({ projectsOpen: false });
-						void navigate({ to: '/search', search: { q } });
-					}
-				}}
-			>
-				<SidebarToolbar
-					inputRef={searchRef}
-					value={term}
-					onChange={setTerm}
-					placeholder="Filter projects…"
-					action={{
-						// Named for the project, so it is not a second "New session" beside
-						// the project page's; disabled where that one is (F1, missing folder).
-						label: activeProject
-							? `New chat in ${activeProject.displayName}`
-							: 'Open a project to start a session',
-						testId: 'sidebar-new-session',
-						disabled: !activeProject || activeProject.missing,
-						onClick: () => {
-							if (activeProject) {
-								useSidebarStore.setState({ projectsOpen: false });
-								useChatLaunch.getState().show(activeProject);
-							}
-						},
+			{!empty && (
+				<form
+					onSubmit={(event) => {
+						event.preventDefault();
+						const q = term.trim();
+						if (q) {
+							void navigate({ to: '/search', search: { q } });
+						}
 					}}
-				/>
-				{filtering && (
-					<Button type="submit" className="mx-3 max-w-[95%] truncate" variant="ghost" size="sm">
-						Search sessions for “{term.trim()}”
-					</Button>
-				)}
-			</form>
+				>
+					<SidebarToolbar
+						inputRef={searchRef}
+						value={term}
+						onChange={setTerm}
+						placeholder="Filter projects…"
+						action={{
+							// Named for the project, so it is not a second "New session" beside
+							// the project page's; disabled where that one is (F1, missing folder).
+							label: activeProject
+								? `New chat in ${activeProject.displayName}`
+								: 'Open a project to start a session',
+							testId: 'sidebar-new-session',
+							disabled: !activeProject || activeProject.missing,
+							onClick: () => {
+								if (activeProject) {
+									useChatLaunch.getState().show(activeProject);
+								}
+							},
+						}}
+					/>
+					{filtering && (
+						<Button type="submit" className="mx-3 max-w-[95%] truncate" variant="ghost" size="sm">
+							Search sessions for “{term.trim()}”
+						</Button>
+					)}
+				</form>
+			)}
 			<SessionsLive />
 
 			{/* Outside the scroll container, not `position: sticky` inside it: the
@@ -566,7 +571,7 @@ export const Sidebar = memo(function Sidebar() {
 			    showing through as they pass under, and it still scrolls a pixel
 			    before it sticks. A sibling above the scroller simply never moves. */}
 			<SidebarSectionHeader
-				title="Folders and groups"
+				title="Projects"
 				className="mt-2"
 				actions={
 					<>
@@ -576,16 +581,27 @@ export const Sidebar = memo(function Sidebar() {
 				    header is 180px at its narrowest and already carries sort. */}
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
-								<Button
-									variant="outline"
-									size="sm"
-									aria-label="Add a project or group"
-									title="Add a project or group"
-									data-testid="add-project-menu"
-									disabled={adding}
-								>
-									<FolderPlus /> Add <ChevronDown className="size-3" />
-								</Button>
+								{compact ? (
+									<IconButton
+										aria-label="Add a project or group"
+										title="Add a project or group"
+										data-testid="add-project-menu"
+										disabled={adding}
+									>
+										<FolderPlus />
+									</IconButton>
+								) : (
+									<Button
+										variant="outline"
+										size="sm"
+										aria-label="Add a project or group"
+										title="Add a project or group"
+										data-testid="add-project-menu"
+										disabled={adding}
+									>
+										<FolderPlus /> Add <ChevronDown className="size-3" />
+									</Button>
+								)}
 							</DropdownMenuTrigger>
 							{/* **`onCloseAutoFocus` prevented, and it is load-bearing.** Radix
 					    returns focus to the trigger as the menu closes, which lands
@@ -599,7 +615,7 @@ export const Sidebar = memo(function Sidebar() {
 								onCloseAutoFocus={(e) => e.preventDefault()}
 							>
 								<DropdownMenuItem data-testid="add-project" onSelect={() => void addProject()}>
-									<FolderOpen /> Open folder…
+									<FolderOpen /> Add folder…
 								</DropdownMenuItem>
 								<DropdownMenuSub>
 									<DropdownMenuSubTrigger data-testid="import-sources">
@@ -618,32 +634,37 @@ export const Sidebar = memo(function Sidebar() {
 								</DropdownMenuItem>
 							</DropdownMenuContent>
 						</DropdownMenu>
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<IconButton aria-label="Sort and expand projects" title="Sort and expand projects">
-									<ArrowUpDown />
-								</IconButton>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" className="w-44">
-								<DropdownMenuLabel>Sort</DropdownMenuLabel>
-								{/* `Manual` first and default: it is the order you built, and the
+						{!empty && (
+							<DropdownMenu>
+								<DropdownMenuTrigger asChild>
+									<IconButton
+										aria-label="Sort and expand projects"
+										title="Sort and expand projects"
+									>
+										<ArrowUpDown />
+									</IconButton>
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="end" className="w-44">
+									<DropdownMenuLabel>Sort</DropdownMenuLabel>
+									{/* `Manual` first and default: it is the order you built, and the
 						    other two are views over it that write nothing. Picking one of
 						    them turns the drag off rather than reinterpreting it. */}
-								<DropdownMenuRadioGroup
-									value={sort}
-									onValueChange={(value) => setSort(value as ProjectSort)}
-								>
-									<DropdownMenuRadioItem value="manual">Manual</DropdownMenuRadioItem>
-									<DropdownMenuRadioItem value="name">Name</DropdownMenuRadioItem>
-									<DropdownMenuRadioItem value="recent">Recent</DropdownMenuRadioItem>
-								</DropdownMenuRadioGroup>
-								<DropdownMenuSeparator />
-								<DropdownMenuItem onSelect={() => expandAll(allExpandableIds)}>
-									Expand all
-								</DropdownMenuItem>
-								<DropdownMenuItem onSelect={() => collapseAll()}>Collapse all</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
+									<DropdownMenuRadioGroup
+										value={sort}
+										onValueChange={(value) => setSort(value as ProjectSort)}
+									>
+										<DropdownMenuRadioItem value="manual">Manual</DropdownMenuRadioItem>
+										<DropdownMenuRadioItem value="name">Name</DropdownMenuRadioItem>
+										<DropdownMenuRadioItem value="recent">Recent</DropdownMenuRadioItem>
+									</DropdownMenuRadioGroup>
+									<DropdownMenuSeparator />
+									<DropdownMenuItem onSelect={() => expandAll(allExpandableIds)}>
+										Expand all
+									</DropdownMenuItem>
+									<DropdownMenuItem onSelect={() => collapseAll()}>Collapse all</DropdownMenuItem>
+								</DropdownMenuContent>
+							</DropdownMenu>
+						)}
 					</>
 				}
 			/>
@@ -662,24 +683,36 @@ export const Sidebar = memo(function Sidebar() {
 				</div>
 			)}
 
-			<nav className="flex min-h-0 flex-1 flex-col overflow-y-auto pr-2 pb-3">
+			<nav
+				className={cn(
+					'flex min-h-0 flex-1 flex-col overflow-y-auto',
+					shownRows.length > 0 && 'pr-2 pb-3',
+				)}
+			>
 				{sidebarQ.isLoading && (
 					<div className="px-4 py-2 text-muted-foreground text-xs">Loading…</div>
 				)}
-				{/* An empty workspace has nothing to do with what an agent has, and
-				    the way out of it is the first-run hero in the main pane (F1): its
-				    buttons are the size of a decision, and a column this narrow gives
-				    them the size of a footnote. What stays here is only the fact, so
-				    the list does not read as one still loading. */}
+
 				{filtering && shownRows.length === 0 && rows.length > 0 && (
 					<p className="px-4 py-2 text-muted-foreground text-xs" data-testid="sidebar-no-match">
 						No project matches.
 					</p>
 				)}
-				{sidebarQ.data && sidebarQ.data.length === 0 && (
-					<p className="px-4 py-2 text-muted-foreground text-xs" data-testid="sidebar-empty">
-						No projects yet.
-					</p>
+				{empty && (
+					<SidebarEmpty>
+						<FolderOpen className="size-6" aria-hidden="true" />
+						<p>No projects yet.</p>
+						<Button
+							ref={addRef}
+							size="sm"
+							variant="outline"
+							disabled={adding}
+							onClick={() => void addProject()}
+						>
+							<FolderPlus />
+							Add folder
+						</Button>
+					</SidebarEmpty>
 				)}
 				{/* One list, no tiers. The pinned block and its divider lived here
 				    until the order became something you write by hand: a boolean was
@@ -771,7 +804,7 @@ export const Sidebar = memo(function Sidebar() {
 					    group — or a project inside one — every drop near the bottom lands
 					    inside that group. `flex-1` so it claims whatever height the list
 					    leaves, and a floor so it is reachable on a full list. */}
-					<SidebarEndZone active={indicator?.kind === 'end'} />
+					{shownRows.length > 0 && <SidebarEndZone active={indicator?.kind === 'end'} />}
 					{/* **The thing in your hand is a chip, not the row.** With rows no
 					    longer displacing, a translated full-width row sat exactly on top
 					    of the row it was hovering and hid the drop line, the accent ring

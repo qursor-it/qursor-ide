@@ -3,6 +3,7 @@ import {
 	openProjects,
 	ALPHA_ID,
 	fixtureTwoProjectsManySessions,
+	saveAndCloseSettings,
 	installMockBridge,
 } from './fixtures';
 
@@ -32,7 +33,7 @@ test.describe('a session started but not yet indexed', () => {
 		await page.goto(`/#/projects/${ALPHA_ID}/sessions/${NEW_ID}`);
 
 		await expect(page).toHaveURL(new RegExp(`sessions/${NEW_ID}$`));
-		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+		await expect(page.getByTestId('sidebar')).toBeVisible();
 		await openProjects(page);
 		const rows = page.getByTestId(`sidebar-sessions-${ALPHA_ID}`).getByRole('link');
 		// Above the one indexed session, and it is the row the route is on.
@@ -73,7 +74,7 @@ test.describe('when the index catches up', () => {
 		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
 		await page.goto(`/#/projects/${ALPHA_ID}/sessions/${NEW_ID}`);
-		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+		await expect(page.getByTestId('sidebar')).toBeVisible();
 		await openProjects(page);
 		const rows = page.getByTestId(`sidebar-sessions-${ALPHA_ID}`).getByRole('link');
 		await expect(rows.first()).toContainText('New session');
@@ -191,7 +192,7 @@ test('@smoke starts OpenCode in the background when delegation confirmation is o
 	});
 	await expect(confirmation).toBeChecked();
 	await confirmation.click();
-	await page.getByTestId('settings-save').click();
+	await saveAndCloseSettings(page);
 	await expect(confirmation).toHaveCount(0);
 	const calls = () => page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 	expect(await calls()).toContainEqual({

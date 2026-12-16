@@ -17,13 +17,25 @@ test.describe('first run', () => {
 		expect(imp.height).toBe(add.height);
 		expect(imp.x).toBeGreaterThanOrEqual(add.x + add.width);
 
-		await expect(page.getByTestId('sidebar')).toHaveCount(0);
-		await expect(page.getByTestId('projects-dialog')).toHaveCount(0);
+		await expect(
+			page.getByTestId('sidebar-empty').getByRole('button', { name: 'Add folder' }),
+		).toBeVisible();
 		await expect(page.locator('aside').getByRole('button', { name: 'Add Project…' })).toHaveCount(
 			0,
 		);
 		// An installed agent needs no pointer.
 		await expect(page.getByTestId('first-run-no-agent')).toHaveCount(0);
+	});
+
+	test('@smoke Add folder in the empty sidebar registers the first project', async ({ page }) => {
+		await installMockBridge(page, {
+			projects: [],
+			folderPick: '/home/alice/code/first',
+		});
+		await page.goto('/');
+		await page.getByTestId('sidebar-empty').getByRole('button', { name: 'Add folder' }).click();
+		await expect(page.getByTestId('sidebar').getByText('first', { exact: true })).toBeVisible();
+		await expect(page.getByTestId('sidebar-empty')).toHaveCount(0);
 	});
 
 	test('@smoke Add Project opens the picker and lands on the new project', async ({ page }) => {
@@ -54,7 +66,7 @@ test.describe('first run', () => {
 	test('@smoke the welcome mark loops unless motion is reduced', async ({ page }) => {
 		await installMockBridge(page, { projects: [], sidebar: [], claudeCli: claude });
 		await page.goto('/');
-		const mark = page.getByTestId('first-run').getByTestId('locus-mark');
+		const mark = page.getByTestId('workspace-logo').getByTestId('locus-mark');
 		await expect(mark.locator('animate[repeatCount="indefinite"]')).toHaveCount(3);
 		const dot = () =>
 			mark.locator('circle').evaluate((el: SVGCircleElement) => el.cx.animVal.value);
@@ -65,7 +77,7 @@ test.describe('first run', () => {
 		await expect.poll(dot).not.toBe(x);
 		await expect.poll(outline).not.toBe(length);
 		await page.getByTestId('mode-servers').click();
-		await expect(mark).toBeHidden();
+		await expect(mark).toBeVisible();
 		await page.getByTestId('mode-sessions').click();
 		await expect(mark).toBeVisible();
 		const after = await dot();

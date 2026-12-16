@@ -13,3 +13,14 @@
 export function PanelEmpty({ children }: { children: string }) {
 	return <p className="px-3 py-2 text-muted-foreground text-xs">{children}</p>;
 }
+
+export function SidebarEmpty({ children }: { children: React.ReactNode }) {
+	return (
+		<div
+			data-testid="sidebar-empty"
+			className="my-auto flex shrink-0 flex-col items-center gap-2 px-3 py-4 text-center text-sm text-muted-foreground"
+		>
+			{children}
+		</div>
+	);
+}

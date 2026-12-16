@@ -57,7 +57,7 @@ export function ModeSwitch() {
 	const pick = (next: AppMode) => {
 		// Clicking the icon of the mode you are in is the way back to a collapsed
 		// sidebar; switching to another mode leaves it as it is (ADR-0115).
-		if (next === mode && next !== 'sessions' && collapsed) toggleCollapsed();
+		if (next === mode && collapsed) toggleCollapsed();
 		if (next === 'git') {
 			// Git opens on every project you have a session tab in, so the two strips
 			// list the same projects (F35). Closed Git tabs come back on the next switch.

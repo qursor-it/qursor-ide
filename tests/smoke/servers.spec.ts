@@ -918,8 +918,7 @@ test.describe('servers', () => {
 		const view = page.getByTestId('host-project-view');
 		await expect(view).toContainText('web01 · /srv/app');
 
-		await page.getByRole('button', { name: 'Toggle file tree' }).click();
-		await expect(page.getByText('Not available on a remote host.')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Toggle file tree' })).toHaveCount(0);
 		const local = await page.evaluate(() =>
 			(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) =>
 				(JSON.stringify(c.args) ?? '').includes('hp1'),
@@ -937,7 +936,7 @@ test.describe('servers', () => {
 		await page.getByTestId('mode-sessions').click();
 		await openProjects(page);
 		await section.getByTestId('host-project').click();
-		await expect(page.getByTestId('projects-dialog')).toBeHidden();
+		await expect(page.getByTestId('sidebar')).toBeVisible();
 		await view.getByRole('button', { name: 'New agent session' }).click();
 		await expect(page.getByTestId('host-agent-path')).toHaveValue('/srv/app');
 		await page.getByRole('button', { name: 'Start' }).click();

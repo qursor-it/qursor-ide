@@ -21,9 +21,9 @@ import {
  *  a pooled terminal stays in the pane once it has been shown (F5), so with two
  *  sessions open there are two `.xterm` elements and exactly one on screen. */
 async function openSession(page: Page, name: RegExp) {
-	if (!(await page.getByTestId('projects-dialog').isVisible())) await openProjects(page);
+	await openProjects(page);
 	await page.getByRole('link', { name }).click();
-	await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
+	await expect(page.getByTestId('sidebar')).toBeVisible();
 	await expect(page.locator('.xterm:visible')).toBeVisible();
 }
 
@@ -47,14 +47,7 @@ test.describe('session tabs', () => {
 
 		await expect(page.getByTestId('session-tabs')).toHaveCount(0);
 
-		// …and with no tabs the panel toggle still sits at the right end of the
-		// bar. It slid over to the app name when the strip returned null, because
-		// it was the only flexible thing in that row.
-		const bar = await page.locator('header').first().boundingBox();
-		const toggle = await page.getByRole('button', { name: 'Toggle file tree' }).boundingBox();
-		const gapToRight =
-			(bar?.x ?? 0) + (bar?.width ?? 0) - ((toggle?.x ?? 0) + (toggle?.width ?? 0));
-		expect(gapToRight).toBeLessThan(24);
+		await expect(page.getByRole('button', { name: 'Toggle file tree' })).toHaveCount(0);
 
 		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand zulu' }).click();
@@ -295,6 +288,7 @@ test.describe('session tabs', () => {
 		await installMockBridge(page, fixtureTwoProjectsManySessions());
 		await page.goto('/');
 
+		await page.locator('aside nav').getByText('zulu', { exact: true }).click();
 		// Regression: the strip renders nothing when no session is live, and with
 		// no spacer left in the bar the toggle slid up against the wordmark.
 		await expect(page.getByTestId('session-tabs')).toHaveCount(0);

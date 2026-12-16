@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import {
 	fixtureSessionInAWorktree,
 	fixtureOneProjectOneSession,
+	saveAndCloseSettings,
 	installMockBridge,
 	FOO_ID,
 } from './fixtures';
@@ -64,8 +65,7 @@ test('@smoke delegate uses the configured provider and selected checkout', async
 	await page.goto('/?settings=agents');
 	await page.getByRole('combobox', { name: 'Subagent', exact: true }).click();
 	await page.getByRole('option', { name: 'Claude Code', exact: true }).click();
-	await page.getByTestId('settings-save').click();
-	await expect(page.getByTestId('settings-save')).toHaveCount(0);
+	await saveAndCloseSettings(page);
 	await page.goto(`/#/projects/${FOO_ID}`);
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	const chat = page.getByTestId('unified-chat');
@@ -162,7 +162,7 @@ test('@smoke team routing saves preferences and limits planner suggestions befor
 		await page.getByRole('option', { name: value, exact: true }).click();
 	}
 	if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'unified-chat-routing.png' });
-	await page.getByTestId('settings-save').click();
+	await saveAndCloseSettings(page);
 	const input = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
 	await input.fill('@codex Read files');
 	await input.press('Enter');

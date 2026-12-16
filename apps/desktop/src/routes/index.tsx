@@ -1,7 +1,7 @@
 import { Button } from '@locus/ui';
 import { useChatLaunch } from '@store/chatLaunch';
 import { useSidebarStore } from '@store/sidebarStore';
-import { BrandIcon, BrandWordmark } from '@components/brand/Brand';
+import { WorkspaceLogoSlot, BrandWordmark } from '@components/brand/Brand';
 import { FirstRunHero } from '@components/layout/FirstRunHero';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
@@ -16,10 +16,10 @@ function IndexView() {
 	const sidebarQ = useQuery({ queryKey: queryKeys.sidebar(), queryFn: () => cmd.listSidebar() });
 	if (sidebarQ.data && sidebarQ.data.length === 0) return <FirstRunHero />;
 	return (
-		<main className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+		<main className="flex h-full flex-col items-center gap-3 overflow-y-auto p-8 text-center">
 			{/* The same lockup as the header, one size up — the name is set one way
 			    in this app, not two. */}
-			<BrandIcon className="size-[112px]" />
+			<WorkspaceLogoSlot />
 			<h2>
 				<BrandWordmark className="text-xl" />
 			</h2>

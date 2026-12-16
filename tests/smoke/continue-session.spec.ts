@@ -411,7 +411,6 @@ test.describe('continue a session with another agent', () => {
 		await page.getByTestId(`continue-session-${SESSION_ID}-codex`).click();
 
 		await expect(page).toHaveURL(new RegExp(`/sessions/${EARLIER_ID}`));
-		await page.getByTestId('sidebar-collapse').click();
 		await expect(page.getByTestId(`sidebar-sessions-${FOO_ID}`).getByRole('link')).toHaveCount(2);
 		await expect.poll(async () => (await calls(page, 'terminal_spawn')).length).toBeGreaterThan(0);
 		const opts = (await calls(page, 'terminal_spawn'))[0]?.args?.opts as {

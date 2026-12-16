@@ -105,7 +105,6 @@ test('@smoke coming back to a resuming tab puts the caret in the screen on show'
 }) => {
 	await resumeBehindTheOldScreen(page);
 	// Away to the project and back: the session's terminal mounts again.
-	await page.getByTestId('sidebar-collapse').click();
 	await page.locator('aside').getByText('foo', { exact: true }).click();
 	await expect(page.locator('.xterm:visible')).toHaveCount(0);
 	await page.getByTestId('session-tabs').getByRole('tab').click();
