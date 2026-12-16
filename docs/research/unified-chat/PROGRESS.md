@@ -51,3 +51,20 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 ## Studio delle deleghe tra provider
 
 - Confrontati T3 Code, Zed, OpenCode, Pi, Vibe Kanban e OpenAI Agents SDK con F50 e F54. [Analisi e primo esperimento proposto](orchestration.md). Nessuna modifica applicativa.
+
+## Workspace e deleghe
+
+- Avvio del passaggio dal modal a conversazioni con id autonomi, schede di progetto e attività figlie. In parallelo persistenza SQLite, permessi e strumenti dei provider.
+
+## 16 dicembre 2026 — Integrazione nel progetto
+
+- Portata la chat nelle schede, nella ricerca e nel progetto. Aggiunte persistenza SQLite e importazione della preview.
+- Introdotte deleghe manuali tra provider, scelta del worktree, limiti di concorrenza e bozze per gli scambi di contesto.
+- Aggiunte autorizzazioni per singola richiesta, modalità Ask ed Edit e bozze per azioni Git e review.
+- Aggiornati guida e screenshot con dati sintetici. Nessun prompt inviato agli account reali durante questi test.
+
+### Verifica della chat integrata
+
+- Playwright ha superato 604 casi su 607 in parallelo. I tre timeout (app rail, Canvas e video) sono passati in sequenza. Verificato anche il caso aggiuntivo di ripristino del worktree di una delega Claude Code.
+- Superati test unitari, controlli TypeScript, lint, dipendenze, nomi, formattazione frontend e Clippy. Per la chat Rust sono passati 29 test e due test con account reale sono rimasti esclusi.
+- Il controllo globale rustfmt segnala differenze preesistenti in checkout.rs e jsonl.rs.
