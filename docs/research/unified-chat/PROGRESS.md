@@ -44,3 +44,6 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 
 - Appunti · Prova aggiuntiva in Chromium con un PNG negli appunti e pressione di Ctrl+V. Il testo nella bozza è rimasto intatto, la miniatura si è aperta e l’immagine è rimasta nel messaggio dopo l’invio simulato.
 - Qualità · Superati controlli frontend, Clippy e test dei componenti aggiornati. I primi due timeout esterni alla chat sono passati al secondo tentativo. Copie delle schermate incluse nella [guida](README.md#schermate).
+
+- Esito finale · Playwright completato con 599 test al primo tentativo e tre al secondo (file viewer, sessioni fissate e worktree). Il quarto scenario della chat, aggiunto durante il passaggio generale, è passato nella suite mirata. Superati tutti i controlli pnpm, Clippy e cargo test --workspace. Rustfmt globale rileva differenze precedenti in services/gh/checkout.rs e services/jsonl.rs, lasciate invariate.
+- Limiti della verifica · Interfaccia provata con renderer Chromium e bridge simulato. Il trascinamento nativo Tauri e le risposte vere dei provider con allegati restano da verificare. Nessuna inferenza inviata.
