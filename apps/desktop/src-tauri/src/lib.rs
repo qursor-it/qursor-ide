@@ -239,6 +239,7 @@ pub fn run() {
 			let usage_db = db.clone();
 			let usage_poll_store = usage.clone();
 			app.manage(AppState {
+				chat: Default::default(),
 				db,
 				indexer: indexer.clone(),
 				core: core.clone(),
@@ -338,7 +339,10 @@ pub fn run() {
 						// The close goes ahead and the widget goes with it: on Keep
 						// the core outlives the app on its own (Windows), on Stop
 						// `close_requested` has stopped it already.
-						QuitDecision::Keep | QuitDecision::Stop => state.taskbar_widget.stop(),
+						QuitDecision::Keep | QuitDecision::Stop => {
+							state.chat.cancel_all();
+							state.taskbar_widget.stop();
+						}
 					}
 				}
 			}
@@ -433,6 +437,9 @@ pub fn run() {
 			commands::settings::set_setting,
 			commands::settings::check_claude_cli,
 			commands::settings::validate_claude_binary,
+			commands::unified_chat::chat_models,
+			commands::unified_chat::chat_send,
+			commands::unified_chat::chat_stop,
 			commands::settings::check_agent_cli,
 			commands::settings::validate_agent_binary,
 			commands::intelligence::get_intelligence_status,

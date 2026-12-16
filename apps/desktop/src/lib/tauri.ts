@@ -119,7 +119,7 @@ export function isTauri(): boolean {
 	return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-async function invoke<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+export async function invoke<T>(name: string, args?: Record<string, unknown>): Promise<T> {
 	if (isTauri()) return tauriInvoke<T>(name, args);
 	return mockInvoke<T>(name, args);
 }
@@ -1220,6 +1220,12 @@ interface TestFixture {
 	ghBlobs?: Record<string, string>;
 	/** What `get_usage` answers (usage monitor). Absent means no readings yet. */
 	usage?: ProviderUsage[];
+	chatPreview?: {
+		models: Record<string, { id: string; name: string; efforts: string[] }[]>;
+		reply: string;
+		delayMs?: number;
+		failure?: string;
+	};
 	/** What `get_taskbar_widget_config` answers; `set_taskbar_widget_config` writes
 	 *  back into it. Absent means the widget's defaults. */
 	taskbarWidget?: TaskbarWidgetConfig;
@@ -1493,6 +1499,23 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 		window.__LOCUS_TEST_CALLS__.push(name === 'set_open_code_go_key' ? { name } : { name, args });
 	}
 	switch (name) {
+		case 'chat_models': {
+			const models = fx?.chatPreview?.models[String(args?.provider)];
+			if (!models) throw new Error('Open the desktop app to use a local CLI.');
+			return models as T;
+		}
+		case 'chat_send': {
+			if (!fx?.chatPreview || !args?.turn || !args.stream)
+				throw new Error('No chat runtime available.');
+			if (fx.chatPreview.failure) throw new Error(fx.chatPreview.failure);
+			if (fx.chatPreview.delayMs)
+				await new Promise((resolve) => setTimeout(resolve, fx.chatPreview?.delayMs));
+			const stream = args.stream as { onmessage: (chunk: { kind: string; text: string }) => void };
+			stream.onmessage({ kind: 'text', text: fx.chatPreview.reply });
+			return [(args.turn as { text: string }).text, fx.chatPreview.reply] as T;
+		}
+		case 'chat_stop':
+			return undefined as T;
 		case 'list_projects':
 			// Alphabetical, as the real command is since ADR-0025 — the order the
 			// user arranged lives on the sidebar's rows, not here.

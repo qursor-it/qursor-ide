@@ -24,6 +24,7 @@ pub mod settings;
 pub mod sidebar;
 pub mod sops;
 pub mod terminal;
+pub mod unified_chat;
 pub mod updates;
 pub mod usage;
 pub mod webview;

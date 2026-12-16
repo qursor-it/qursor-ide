@@ -1,0 +1,186 @@
+//! Codex app-server subscription turns. Never switch to a key or another backend.
+use super::{Model, Rpc, Selection};
+use anyhow::{ensure, Context, Result};
+use serde_json::{json, Value};
+
+fn check_account(account: &Value) -> Result<()> {
+	ensure!(
+		account["account"]["type"] == "chatgpt",
+		"Sign into Codex with ChatGPT in the project's profile. Unified Chat requires a ChatGPT account."
+	);
+	Ok(())
+}
+
+fn check_thread(start: &Value, requested: &str) -> Result<()> {
+	ensure!(
+		start["modelProvider"] == "openai" && start["sandbox"]["type"] == "readOnly",
+		"Codex did not confirm the requested provider and read-only sandbox."
+	);
+	ensure!(
+		requested.is_empty() || start["model"] == requested,
+		"Codex changed the requested model. Review the selection and retry."
+	);
+	Ok(())
+}
+
+fn effort<'a>(model: &'a Model, requested: &'a str, list: &'a Value) -> Option<&'a str> {
+	let default = list["data"].as_array()?.iter().find(|m| m["model"] == model.id)?
+		["defaultReasoningEffort"]
+		.as_str();
+	let desired = if requested.is_empty() { default.unwrap_or("medium") } else { requested };
+	std::iter::once(desired)
+		.chain(["high", "medium", "low", "minimal", "none"])
+		.find(|v| model.efforts.iter().any(|e| e.as_str() == *v))
+}
+
+fn catalog(v: &Value) -> Vec<Model> {
+	v["data"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.filter_map(|m| {
+			if m["hidden"] == true {
+				return None;
+			}
+			let id = m["model"].as_str().filter(|id| !id.is_empty())?;
+			let efforts = m["supportedReasoningEfforts"]
+				.as_array()
+				.into_iter()
+				.flatten()
+				.filter_map(|e| e["reasoningEffort"].as_str())
+				.filter(|e| matches!(*e, "none" | "minimal" | "low" | "medium" | "high"))
+				.map(str::to_owned)
+				.collect::<Vec<_>>();
+			if efforts.is_empty()
+				&& m["supportedReasoningEfforts"]
+					.as_array()
+					.is_some_and(|options| !options.is_empty())
+			{
+				return None;
+			}
+			Some(Model {
+				id: id.into(),
+				name: m["displayName"].as_str().unwrap_or(id).into(),
+				efforts,
+			})
+		})
+		.collect()
+}
+
+pub(super) fn run(
+	rpc: &mut Rpc,
+	cwd: &str,
+	s: &Selection,
+	prompt: Option<&str>,
+) -> Result<Vec<Model>> {
+	rpc.request(
+		"initialize",
+		json!({"clientInfo":{"name":"locus","version":env!("CARGO_PKG_VERSION")}}),
+	)?;
+	rpc.write(json!({"jsonrpc":"2.0","method":"initialized"}))?;
+	check_account(&rpc.request("account/read", json!({"refreshToken":false}))?)?;
+	let list = rpc.request("model/list", json!({"limit":100,"modelProvider":"openai"}))?;
+	let models = catalog(&list);
+	ensure!(!models.is_empty(), "No Codex models available for this ChatGPT account.");
+	let Some(prompt) = prompt else { return Ok(models) };
+	let model = models.iter().find(|m| m.id == s.model);
+	ensure!(s.model.is_empty() || model.is_some(), "Select an available Codex model.");
+	ensure!(
+		s.effort.is_empty() || model.is_some_and(|m| m.efforts.contains(&s.effort)),
+		"Select a supported reasoning level."
+	);
+	let mut options = json!({"cwd":cwd,"modelProvider":"openai","approvalPolicy":"never","sandbox":"read-only","ephemeral":true,"config":{"web_search":"disabled","mcp_servers":{},"features.multi_agent":false}});
+	if !s.model.is_empty() {
+		options["model"] = json!(s.model);
+	}
+	let start = rpc.request("thread/start", options)?;
+	check_thread(&start, &s.model)?;
+	let active = models
+		.iter()
+		.find(|m| start["model"] == m.id)
+		.context("Choose an available Codex model.")?;
+	let thread = start["thread"]["id"].as_str().context("Missing Codex thread.")?;
+	let mut params = json!({"threadId":thread,"input":[{"type":"text","text":prompt}]});
+	if let Some(level) = effort(active, &s.effort, &list) {
+		params["effort"] = json!(level);
+	}
+	let response = rpc.request("turn/start", params)?;
+	let turn = response["turn"]["id"].as_str().context("Missing Codex turn.")?;
+	let mut streamed = std::collections::HashSet::new();
+	loop {
+		let v = rpc.next()?;
+		let p = &v["params"];
+		if p["threadId"] != thread {
+			continue;
+		}
+		if v["method"] == "turn/completed" && p["turn"]["id"] == turn {
+			ensure!(
+				p["turn"]["status"] == "completed",
+				"Codex did not complete the turn. Check the selected model and quota."
+			);
+			break;
+		}
+		if p["turnId"] != turn {
+			continue;
+		}
+		match v["method"].as_str() {
+			Some("item/agentMessage/delta") => {
+				streamed.insert(p["itemId"].as_str().unwrap_or_default().to_owned());
+				rpc.emit("text", p["delta"].as_str().unwrap_or_default())?;
+			}
+			Some("item/completed")
+				if p["item"]["type"] == "agentMessage"
+					&& !streamed.contains(p["item"]["id"].as_str().unwrap_or_default()) =>
+			{
+				rpc.emit("text", p["item"]["text"].as_str().unwrap_or_default())?;
+			}
+			Some("item/started")
+				if matches!(
+					p["item"]["type"].as_str(),
+					Some("commandExecution" | "fileChange" | "mcpToolCall")
+				) =>
+			{
+				rpc.emit("tool", p["item"]["type"].as_str().unwrap_or_default())?;
+			}
+			_ => {}
+		}
+	}
+	Ok(Vec::new())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	#[test]
+	fn subscription_and_explicit_thread_settings_are_required() {
+		assert!(check_account(&json!({"account":{"type":"chatgpt"}})).is_ok());
+		assert!(check_account(&json!({"account":{"type":"apiKey"}})).is_err());
+		assert!(check_account(&json!({"account":null})).is_err());
+		let mut thread =
+			json!({"model":"a","modelProvider":"openai","sandbox":{"type":"readOnly"}});
+		assert!(check_thread(&thread, "a").is_ok());
+		assert!(check_thread(&thread, "b").is_err());
+		thread["modelProvider"] = json!("other");
+		assert!(check_thread(&thread, "a").is_err());
+		thread["modelProvider"] = json!("openai");
+		thread["sandbox"]["type"] = json!("workspaceWrite");
+		assert!(check_thread(&thread, "a").is_err());
+	}
+
+	#[test]
+	fn a_high_cli_default_is_capped_even_when_no_effort_is_selected() {
+		let list = json!({"data":[{"model":"a","defaultReasoningEffort":"xhigh","supportedReasoningEfforts":[{"reasoningEffort":"high"},{"reasoningEffort":"low"},{"reasoningEffort":"xhigh"}]},{"model":"b","supportedReasoningEfforts":[{"reasoningEffort":"xhigh"}]}]});
+		let models = catalog(&list);
+		assert_eq!(models.len(), 1);
+		assert_eq!(effort(&models[0], "", &list), Some("high"));
+		assert_eq!(effort(&models[0], "low", &list), Some("low"));
+	}
+	#[test]
+	fn catalog_uses_cli_identifiers_and_caps_reasoning() {
+		let models = catalog(
+			&json!({"data":[{"model":"hidden","hidden":true},{"model":"visible","displayName":"Visible","supportedReasoningEfforts":[{"reasoningEffort":"high"},{"reasoningEffort":"xhigh"}]}]}),
+		);
+		assert_eq!(models.len(), 1);
+		assert_eq!(models[0].efforts, ["high"]);
+	}
+}

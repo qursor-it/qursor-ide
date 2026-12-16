@@ -12,6 +12,7 @@ use crate::services::webview_health::Health;
 /// Application state shared across Tauri commands. Constructed in
 /// `setup()`.
 pub struct AppState {
+	pub chat: crate::commands::unified_chat::Processes,
 	pub db: Db,
 	pub indexer: Arc<Indexer>,
 	/// The link to locus-core, which owns every terminal

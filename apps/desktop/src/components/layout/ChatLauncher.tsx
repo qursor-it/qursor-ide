@@ -23,6 +23,7 @@ import { useChatLaunch, useFolderChats, folderChat } from '@store/chatLaunch';
 import { useTerminalStore } from '@store/terminalStore';
 import { useGitModeStore } from '@store/gitModeStore';
 import { ProjectIcon } from './ProjectIcon';
+import { ChatDialog } from '@components/chat/ChatDialog';
 import { AgentMark } from './AgentMark';
 export function ChatLauncher() {
 	const { target, hide } = useChatLaunch();
@@ -34,6 +35,7 @@ function Picker({ initial, hide }: { initial: Project | null; hide: () => void }
 		useQuery({ queryKey: queryKeys.projects(), queryFn: () => cmd.listProjects() }).data ?? [];
 	const agents = useInstalledAgents();
 	const [selected, select] = useState<Project | undefined>(initial ?? project);
+	const [conversation, openChat] = useState<Project>();
 	const [query, filter] = useState('');
 	const [busy, lock] = useState(false);
 	const [error, fail] = useState('');
@@ -94,6 +96,7 @@ function Picker({ initial, hide }: { initial: Project | null; hide: () => void }
 		useGitModeStore.getState().setMode('sessions');
 		hide();
 	}
+	if (conversation) return <ChatDialog project={conversation} close={hide} />;
 	return (
 		<Dialog
 			open
@@ -168,6 +171,11 @@ function Picker({ initial, hide }: { initial: Project | null; hide: () => void }
 					</div>
 				)}
 				<div className="flex flex-wrap gap-2">
+					{choice && !choice.missing && !choice.id.startsWith('folder-') && (
+						<Button disabled={busy} onClick={() => openChat(choice)}>
+							Unified chat <span className="text-xs opacity-80">Preview</span>
+						</Button>
+					)}
 					{agents.map((a) => (
 						<Button
 							key={a}

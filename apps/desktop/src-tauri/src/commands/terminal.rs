@@ -20,6 +20,7 @@ pub fn shell_name() -> String {
 #[tauri::command]
 pub async fn app_quit_confirmed(app: AppHandle) -> AppResult<()> {
 	if let Some(state) = app.try_state::<AppState>() {
+		state.chat.cancel_all();
 		state.intelligence.cancel_all();
 		state.core.shutdown().await;
 		state.taskbar_widget.stop();
@@ -34,6 +35,7 @@ pub async fn app_quit_confirmed(app: AppHandle) -> AppResult<()> {
 #[tauri::command]
 pub fn app_quit_keep(app: AppHandle) {
 	if let Some(state) = app.try_state::<AppState>() {
+		state.chat.cancel_all();
 		state.intelligence.cancel_all();
 		state.taskbar_widget.stop();
 	}

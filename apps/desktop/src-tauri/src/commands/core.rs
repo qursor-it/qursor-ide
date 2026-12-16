@@ -24,6 +24,7 @@ pub async fn core_endpoint(state: State<'_, AppState>) -> AppResult<CoreEndpoint
 /// renderer has asked the quit guard's question already (`RestartConfirm`).
 #[tauri::command]
 pub async fn core_suspend_all(state: State<'_, AppState>) -> AppResult<SuspendedAll> {
+	state.chat.cancel_all();
 	state.intelligence.cancel_all();
 	state.core.suspend_all().await
 }

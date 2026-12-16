@@ -1,0 +1,172 @@
+//! ACP v1 for F54. Authentication stays with the CLI (ADR-0165).
+
+use super::{Model, Provider, Rpc, Selection};
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::{json, Value};
+
+fn option<'a>(session: &'a Value, category: &str) -> Option<&'a Value> {
+	session["configOptions"]
+		.as_array()?
+		.iter()
+		.find(|item| item["category"] == category || item["id"] == category)
+}
+
+/// ACP select options are either flat or grouped one level deep.
+fn choices(config: &Value) -> impl Iterator<Item = (&str, &str)> {
+	config["options"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.flat_map(|item| {
+			item["options"].as_array().map_or_else(|| std::slice::from_ref(item), Vec::as_slice)
+		})
+		.filter_map(|item| {
+			let value = item["value"].as_str().filter(|v| !v.is_empty())?;
+			Some((value, item["name"].as_str().unwrap_or(value)))
+		})
+}
+
+fn models(session: &Value, provider: Provider) -> Result<Vec<Model>> {
+	let model = option(session, "model").context("The CLI did not expose a model selector.")?;
+	let models: Vec<_> = choices(model)
+		.filter(|(id, _)| {
+			provider == Provider::Antigravity
+				|| id.strip_prefix("opencode-go/").is_some_and(|id| !id.is_empty())
+		})
+		.map(|(id, name)| {
+			// The effort selector describes the active model only.
+			let efforts = option(session, "thought_level")
+				.filter(|_| model["currentValue"] == id)
+				.into_iter()
+				.flat_map(choices)
+				.map(|(value, _)| value.to_owned())
+				.collect();
+			Model { id: id.into(), name: name.into(), efforts }
+		})
+		.collect();
+	if models.is_empty() {
+		match provider {
+			Provider::Opencode => bail!("Connect OpenCode Go in the OpenCode CLI first."),
+			_ => bail!("No Antigravity models available. Check your CLI sign-in."),
+		}
+	}
+	Ok(models)
+}
+
+fn select(
+	rpc: &mut Rpc,
+	session: &mut Value,
+	session_id: &str,
+	category: &str,
+	value: &str,
+) -> Result<()> {
+	let config = option(session, category).context("This option is no longer available.")?;
+	ensure!(choices(config).any(|(id, _)| id == value), "Unavailable ACP option.");
+	if config["currentValue"] != value {
+		let id = config["id"].as_str().context("Missing ACP config ID.")?;
+		*session = rpc.request(
+			"session/set_config_option",
+			json!({"sessionId":session_id,"configId":id,"value":value}),
+		)?;
+		ensure!(
+			option(session, category).is_some_and(|item| item["currentValue"] == value),
+			"The CLI did not confirm the requested option."
+		);
+	}
+	Ok(())
+}
+
+fn selected_model<'a>(selection: &'a Selection, session: &'a Value) -> Result<&'a str> {
+	let id = if selection.provider == Provider::Antigravity && selection.model.is_empty() {
+		option(session, "model")
+			.and_then(|m| m["currentValue"].as_str())
+			.context("Select an Antigravity model.")?
+	} else {
+		&selection.model
+	};
+	ensure!(
+		models(session, selection.provider)?.iter().any(|m| m.id == id),
+		"Select an available model for your plan."
+	);
+	Ok(id)
+}
+
+pub(super) fn run(
+	rpc: &mut Rpc,
+	cwd: &str,
+	selection: &Selection,
+	prompt: Option<&str>,
+) -> Result<Vec<Model>> {
+	let init = rpc.request("initialize", json!({"protocolVersion":1,"clientCapabilities":{}}))?;
+	ensure!(init["protocolVersion"] == 1, "Unsupported ACP protocol version.");
+	let mut session = rpc.request("session/new", json!({"cwd":cwd,"mcpServers":[]}))?;
+	let Some(text) = prompt else {
+		return models(&session, selection.provider);
+	};
+	let sid = session["sessionId"]
+		.as_str()
+		.filter(|v| !v.is_empty())
+		.context("Missing ACP session ID.")?
+		.to_owned();
+	let model = selected_model(selection, &session)?.to_owned();
+	select(rpc, &mut session, &sid, "model", &model)?;
+	if !selection.effort.is_empty() {
+		select(rpc, &mut session, &sid, "thought_level", &selection.effort)?;
+	}
+	ensure!(
+		option(&session, "model").is_some_and(|m| m["currentValue"] == model),
+		"The CLI changed models. Review the selection and retry."
+	);
+	let result = rpc.request(
+		"session/prompt",
+		json!({"sessionId":sid,"prompt":[{"type":"text","text":text}]}),
+	)?;
+	match result["stopReason"].as_str() {
+		Some("end_turn") => Ok(Vec::new()),
+		Some("cancelled") => bail!("Turn cancelled."),
+		Some("refusal") => bail!("The agent declined this request."),
+		Some("max_tokens" | "max_turn_requests") => bail!("The agent reached its turn limit."),
+		_ => bail!("The agent did not confirm completion."),
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn go_requires_an_explicit_advertised_subscription_model() {
+		let session = json!({"configOptions":[{
+			"id":"model", "category":"model", "currentValue":"opencode-go/a",
+			"options":[{"value":"other/a"},{"value":"opencode-go/a","name":"A"},{"value":"opencode-go/b"}]
+		},{
+			"id":"effort","category":"thought_level","options":[{"value":"low"},{"value":"high"}]
+		}]});
+		let listed = models(&session, Provider::Opencode).expect("Go models");
+		assert_eq!(listed.len(), 2);
+		assert_eq!(listed[0].efforts, ["low", "high"]);
+		assert!(listed[1].efforts.is_empty());
+		for id in ["", "other/a", "opencode-go/unlisted"] {
+			let selection =
+				Selection { provider: Provider::Opencode, model: id.into(), effort: String::new() };
+			assert!(selected_model(&selection, &session).is_err());
+		}
+	}
+
+	#[test]
+	fn agy_default_must_be_present_in_the_grouped_catalog() {
+		let mut session = json!({"configOptions":[{
+			"id":"model","currentValue":"gemini",
+			"options":[{"group":"google","options":[{"value":"gemini","name":"Gemini"}]}]
+		}]});
+		let selection = Selection {
+			provider: Provider::Antigravity,
+			model: String::new(),
+			effort: String::new(),
+		};
+		assert_eq!(selected_model(&selection, &session).expect("active model"), "gemini");
+		session["configOptions"][0]["currentValue"] = json!("lost");
+		assert!(selected_model(&selection, &session).is_err());
+		assert!(models(&session, Provider::Opencode).is_err());
+	}
+}
