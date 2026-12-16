@@ -1,5 +1,7 @@
 //! Structured desktop turns (F54, ADR-0165).
 mod acp;
+mod attachments;
+mod claude;
 mod codex;
 mod rpc;
 
@@ -14,6 +16,7 @@ use crate::{
 	state::AppState,
 };
 use anyhow::{ensure, Context};
+use attachments::Attachment;
 use locus_core::services::redact::redact;
 use parking_lot::Mutex;
 use rpc::Rpc;
@@ -27,6 +30,7 @@ use tauri::{ipc::Channel, State};
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
+	Claude,
 	Codex,
 	Opencode,
 	Antigravity,
@@ -50,10 +54,31 @@ pub struct Message {
 	role: String,
 	text: String,
 }
+#[derive(Clone, Copy, Serialize)]
+pub struct Usage {
+	used: u64,
+	limit: Option<u64>,
+}
+
 #[derive(Serialize)]
-pub struct Chunk {
-	kind: &'static str,
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Chunk {
+	Text { text: String },
+	Tool { text: String },
+	Image { attachment: Attachment },
+	Usage { usage: Usage },
+}
+
+#[derive(Default)]
+struct Answer {
 	text: String,
+	images: Vec<Attachment>,
+	usage: Option<Usage>,
+}
+
+struct Prompt {
+	text: String,
+	images: Vec<Attachment>,
 }
 
 #[derive(Default)]
@@ -131,6 +156,7 @@ fn context(
 
 fn command(db: &Db, project: &str, provider: Provider) -> anyhow::Result<Command> {
 	let (binary, args, env) = match provider {
+		Provider::Claude => anyhow::bail!("Claude uses a separate CLI transport."),
 		Provider::Antigravity => {
 			let bin =
 				antigravity::binary().context("Install Antigravity CLI and sign in first.")?;
@@ -192,9 +218,9 @@ fn run(
 	project: String,
 	ticket: Ticket,
 	selection: Selection,
-	prompt: Option<String>,
+	prompt: Option<Prompt>,
 	stream: Option<Channel<Chunk>>,
-) -> anyhow::Result<(Vec<Model>, String)> {
+) -> anyhow::Result<(Vec<Model>, Answer)> {
 	let cwd: String = db.with(|c| {
 		Ok(c.query_row("SELECT real_path FROM projects WHERE id=?1", [&project], |r| r.get(0))?)
 	})?;
@@ -206,17 +232,30 @@ fn run(
 		ticket.processes.0.lock().get(&ticket.id).is_some_and(|slot| !slot.cancelled),
 		"Chat cancelled."
 	);
+	if selection.provider == Provider::Claude {
+		let input = prompt
+			.as_ref()
+			.map_or((None, &[][..]), |p| (Some(p.text.as_str()), p.images.as_slice()));
+		return claude::run(&db, &project, &cwd, &ticket, &selection, input, stream);
+	}
 	let mut cmd = command(&db, &project, selection.provider)?;
 	cmd.current_dir(&cwd);
+	let codex_home = cmd
+		.get_envs()
+		.find(|(k, _)| *k == "CODEX_HOME")
+		.and_then(|(_, v)| v)
+		.map(std::path::PathBuf::from);
 	let mut rpc = Rpc::start(cmd, &ticket, stream)?;
 	let result = match selection.provider {
-		Provider::Codex => codex::run(&mut rpc, &cwd, &selection, prompt.as_deref()),
-		_ => acp::run(&mut rpc, &cwd, &selection, prompt.as_deref()),
+		Provider::Codex => {
+			codex::run(&mut rpc, &cwd, &selection, prompt.as_ref(), codex_home.as_deref())
+		}
+		_ => acp::run(&mut rpc, &cwd, &selection, prompt.as_ref()),
 	}?;
 	if prompt.is_some() {
 		ensure!(
-			!rpc.answer.trim().is_empty(),
-			"No response text. Check the CLI account, model and quota."
+			!rpc.answer.text.trim().is_empty() || !rpc.answer.images.is_empty(),
+			"No response. Check the CLI account, model and quota."
 		)
 	}
 	Ok((result, rpc.answer))
@@ -254,22 +293,31 @@ pub struct Turn {
 	history: Vec<Message>,
 	share_history: bool,
 	request_id: String,
+	#[serde(default)]
+	attachments: Vec<Attachment>,
 }
+
+type TurnResult = (String, String, Vec<Attachment>, Option<Usage>);
 
 #[tauri::command]
 pub async fn chat_send(
 	state: State<'_, AppState>,
 	turn: Turn,
 	stream: Channel<Chunk>,
-) -> AppResult<[String; 2]> {
+) -> AppResult<TurnResult> {
 	let ticket = state.chat.reserve(turn.request_id)?;
 	let db = state.db.clone();
 	super::off_main(move || {
-		let prompt =
-			context(&turn.text, turn.history, turn.selection.provider, turn.share_history)?;
+		let question = if turn.text.trim().is_empty() && !turn.attachments.is_empty() {
+			"Review the attached material."
+		} else {
+			&turn.text
+		};
+		let text = context(question, turn.history, turn.selection.provider, turn.share_history)?;
+		let prompt = attachments::prepare(text, turn.attachments)?;
 		let (_, answer) =
 			run(db, turn.project_id, ticket, turn.selection, Some(prompt), Some(stream))?;
-		Ok([redact(&turn.text), redact(&answer)])
+		Ok((redact(question), redact(&answer.text), answer.images, answer.usage))
 	})
 	.await
 }
@@ -309,7 +357,7 @@ mod tests {
 			None,
 		)
 		.unwrap();
-		assert!(!models.is_empty() && answer.is_empty());
+		assert!(!models.is_empty() && answer.text.is_empty() && answer.images.is_empty());
 		assert!(pool.0.lock().is_empty());
 	}
 

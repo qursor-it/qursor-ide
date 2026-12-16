@@ -1,6 +1,6 @@
 //! ACP v1 for F54. Authentication stays with the CLI (ADR-0165).
 
-use super::{Model, Provider, Rpc, Selection};
+use super::{Model, Prompt, Provider, Rpc, Selection};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 
@@ -95,14 +95,19 @@ pub(super) fn run(
 	rpc: &mut Rpc,
 	cwd: &str,
 	selection: &Selection,
-	prompt: Option<&str>,
+	prompt: Option<&Prompt>,
 ) -> Result<Vec<Model>> {
 	let init = rpc.request("initialize", json!({"protocolVersion":1,"clientCapabilities":{}}))?;
 	ensure!(init["protocolVersion"] == 1, "Unsupported ACP protocol version.");
 	let mut session = rpc.request("session/new", json!({"cwd":cwd,"mcpServers":[]}))?;
-	let Some(text) = prompt else {
+	let Some(prompt) = prompt else {
 		return models(&session, selection.provider);
 	};
+	ensure!(
+		prompt.images.is_empty()
+			|| init["agentCapabilities"]["promptCapabilities"]["image"] == true,
+		"This ACP agent does not accept images."
+	);
 	let sid = session["sessionId"]
 		.as_str()
 		.filter(|v| !v.is_empty())
@@ -117,10 +122,14 @@ pub(super) fn run(
 		option(&session, "model").is_some_and(|m| m["currentValue"] == model),
 		"The CLI changed models. Review the selection and retry."
 	);
-	let result = rpc.request(
-		"session/prompt",
-		json!({"sessionId":sid,"prompt":[{"type":"text","text":text}]}),
-	)?;
+	let mut content = vec![json!({"type":"text","text":prompt.text})];
+	content.extend(
+		prompt
+			.images
+			.iter()
+			.map(|img| json!({"type":"image","data":img.data,"mimeType":img.mime_type})),
+	);
+	let result = rpc.request("session/prompt", json!({"sessionId":sid,"prompt":content}))?;
 	match result["stopReason"].as_str() {
 		Some("end_turn") => Ok(Vec::new()),
 		Some("cancelled") => bail!("Turn cancelled."),

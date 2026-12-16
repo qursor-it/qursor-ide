@@ -1,5 +1,5 @@
 //! Codex app-server subscription turns. Never switch to a key or another backend.
-use super::{Model, Rpc, Selection};
+use super::{attachments, Model, Prompt, Rpc, Selection};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 
@@ -71,7 +71,8 @@ pub(super) fn run(
 	rpc: &mut Rpc,
 	cwd: &str,
 	s: &Selection,
-	prompt: Option<&str>,
+	prompt: Option<&Prompt>,
+	home: Option<&std::path::Path>,
 ) -> Result<Vec<Model>> {
 	rpc.request(
 		"initialize",
@@ -100,7 +101,21 @@ pub(super) fn run(
 		.find(|m| start["model"] == m.id)
 		.context("Choose an available Codex model.")?;
 	let thread = start["thread"]["id"].as_str().context("Missing Codex thread.")?;
-	let mut params = json!({"threadId":thread,"input":[{"type":"text","text":prompt}]});
+	if !prompt.images.is_empty() {
+		let supports_images = list["data"]
+			.as_array()
+			.into_iter()
+			.flatten()
+			.find(|m| m["model"] == active.id)
+			.and_then(|m| m["inputModalities"].as_array())
+			.is_some_and(|modes| modes.iter().any(|mode| mode == "image"));
+		ensure!(supports_images, "Choose a Codex model that accepts images.");
+	}
+	let mut input = vec![json!({"type":"text","text":prompt.text})];
+	input.extend(prompt.images.iter().map(
+		|img| json!({"type":"image","url":format!("data:{};base64,{}",img.mime_type,img.data)}),
+	));
+	let mut params = json!({"threadId":thread,"input":input});
 	if let Some(level) = effort(active, &s.effort, &list) {
 		params["effort"] = json!(level);
 	}
@@ -124,6 +139,26 @@ pub(super) fn run(
 			continue;
 		}
 		match v["method"].as_str() {
+			Some("thread/tokenUsage/updated") => {
+				let usage = &p["tokenUsage"];
+				if let Some(used) = usage["last"]["totalTokens"].as_u64() {
+					rpc.usage(used, usage["modelContextWindow"].as_u64())?;
+				}
+			}
+			Some("item/completed")
+				if p["item"]["type"] == "imageGeneration" && p["item"]["status"] == "completed" =>
+			{
+				if let Some(data) = p["item"]["result"].as_str() {
+					rpc.image(data, None)?;
+				} else if let (Some(home), Some(path)) = (home, p["item"]["savedPath"].as_str()) {
+					match attachments::codex_image(home, thread, std::path::Path::new(path)) {
+						Ok(data) => rpc.image(&data, None)?,
+						Err(_) => {
+							rpc.emit("tool", "Generated image unavailable in this thread.")?
+						}
+					}
+				}
+			}
 			Some("item/agentMessage/delta") => {
 				streamed.insert(p["itemId"].as_str().unwrap_or_default().to_owned());
 				rpc.emit("text", p["delta"].as_str().unwrap_or_default())?;

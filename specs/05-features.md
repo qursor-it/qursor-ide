@@ -9422,3 +9422,14 @@ Codex requires ChatGPT auth and a read-only sandbox. OpenCode and Antigravity
 use ACP, with client permission requests denied. Local agent rules still apply.
 Close cancels pending work. Project files, terminal transcripts and OAuth
 secrets are not a chat history source. See ADR-0165.
+
+The composer accepts pasted screenshots, picked or dropped images and text
+documents. Show removable previews before sending, allow zooming images, and
+keep attachments scoped to that turn. Never silently omit unsupported input.
+Keep attachment bytes out of local history and subsequent requests. Display
+structured image responses without fetching arbitrary Markdown URLs. Show
+reported context and account limits where available, keeping these distinct.
+Fenced code supports local syntax highlighting and copy. Render diff fences
+with added and removed lines distinguished, without applying changes.
+Claude Code may be selected via its original authenticated CLI with restricted
+tools and no credential extraction. Preserve the native terminal entry.

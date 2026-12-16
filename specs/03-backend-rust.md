@@ -1878,8 +1878,21 @@ check whose only failure signal is a rejected promise in the webview.
 ### Unified chat (F54)
 
 - `chat_models(projectId, provider, requestId)` returns the CLI's selectable models and efforts.
-- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId}, stream)`
-  starts a fresh local structured turn, emitting text and tool notices through
-  a Tauri channel. On success it returns [redacted prompt, redacted answer]. The server filters and bounds history before writing stdin.
+- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?}, stream)`
+  starts a fresh local structured turn and emits text, tool notices, images
+  and usage updates through a Tauri channel. On success it returns
+  `[redacted prompt, redacted answer, output images, last usage or null]`.
+  The server filters and bounds history before writing stdin. Only text is
+  carried over to a later turn. Attachment contents are excluded from history.
+- Attachments carry `{name, mimeType, data}` with standard base64 data.
+  At most four, 5 MiB each and 8 MiB total, including at most 256 KiB of
+  UTF-8 text or JSON documents. Supported images are PNG, JPEG, GIF and WebP.
+  They travel inline with a prompt to the selected CLI. No attachment paths
+  or external URLs are dereferenced. Output image events use the same image
+  contract. A completed Codex generation may reference a local regular file
+  inside the current thread's generated_images directory under CODEX_HOME.
+- Usage carries `{used, limit}` in tokens. An unknown limit is null. Only
+  provider-reported readings are emitted. Claude, Codex, OpenCode and
+  Antigravity authentication stay under their respective CLI's control.
 - `chat_stop(requestId)` cancels a pending operation and its subprocess tree.
   Commands are limited to registered local project paths, never arbitrary argv.

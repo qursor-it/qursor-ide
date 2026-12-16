@@ -1,5 +1,5 @@
 //! Newline-delimited JSON-RPC transport for one guarded turn (F54).
-use super::{Chunk, KillOnDrop, Ticket};
+use super::{attachments, Answer, Chunk, KillOnDrop, Ticket, Usage};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -16,7 +16,7 @@ pub(super) struct Rpc {
 	deadline: Instant,
 	seq: u64,
 	stream: Option<Channel<Chunk>>,
-	pub(super) answer: String,
+	pub(super) answer: Answer,
 	size: usize,
 }
 
@@ -71,12 +71,12 @@ impl Rpc {
 				}
 			}
 		})?;
-		let (tx, output) = mpsc::sync_channel(64);
+		let (tx, output) = mpsc::sync_channel(8);
 		std::thread::Builder::new().name("chat-read".into()).spawn(move || {
 			let mut reader = BufReader::new(stdout);
 			loop {
 				let mut line = Vec::new();
-				if reader.by_ref().take(4 * 1024 * 1024).read_until(b'\n', &mut line).is_err()
+				if reader.by_ref().take(8 * 1024 * 1024).read_until(b'\n', &mut line).is_err()
 					|| line.last() != Some(&b'\n')
 				{
 					break;
@@ -95,7 +95,7 @@ impl Rpc {
 			seq: 0,
 			deadline: Instant::now() + Duration::from_secs(if stream.is_some() { 600 } else { 35 }),
 			stream,
-			answer: String::new(),
+			answer: Answer::default(),
 			size: 0,
 		})
 	}
@@ -109,13 +109,29 @@ impl Rpc {
 		}
 		self.size += text.len();
 		ensure!(self.size <= 2_000_000, "Response exceeded 2 MB.");
+		let chunk = if kind == "text" {
+			self.answer.text.push_str(text);
+			Chunk::Text { text: text.to_owned() }
+		} else {
+			Chunk::Tool { text: text.to_owned() }
+		};
+		self.send(chunk)
+	}
+	fn send(&self, chunk: Chunk) -> Result<()> {
 		if let Some(stream) = &self.stream {
-			stream.send(Chunk { kind, text: text.to_owned() }).context("Chat view closed.")?;
-			if kind == "text" {
-				self.answer.push_str(text);
-			}
+			stream.send(chunk).context("Chat view closed.")?;
 		}
 		Ok(())
+	}
+	pub(super) fn usage(&mut self, used: u64, limit: Option<u64>) -> Result<()> {
+		let usage = Usage { used, limit: limit.filter(|n| *n > 0) };
+		self.answer.usage = Some(usage);
+		self.send(Chunk::Usage { usage })
+	}
+	pub(super) fn image(&mut self, data: &str, mime: Option<&str>) -> Result<()> {
+		let attachment = attachments::output(&self.answer.images, data, mime)?;
+		self.answer.images.push(attachment.clone());
+		self.send(Chunk::Image { attachment })
 	}
 	pub(super) fn next(&mut self) -> Result<Value> {
 		if let Some(event) = self.early.pop_front() {
@@ -151,7 +167,24 @@ impl Rpc {
 					);
 				}
 				if method == "session/update" {
-					if let Some((kind, text)) = acp_chunk(&v["params"], acp_session) {
+					let params = &v["params"];
+					if acp_session.is_none() || params["sessionId"].as_str() != acp_session {
+						continue;
+					}
+					let update = &params["update"];
+					if update["sessionUpdate"] == "usage_update" {
+						if let Some(used) = update["used"].as_u64() {
+							self.usage(used, update["size"].as_u64())?;
+						}
+					} else if update["sessionUpdate"] == "agent_message_chunk"
+						&& update["content"]["type"] == "image"
+					{
+						let content = &update["content"];
+						self.image(
+							content["data"].as_str().context("Missing inline image.")?,
+							content["mimeType"].as_str(),
+						)?;
+					} else if let Some((kind, text)) = acp_chunk(params, acp_session) {
 						self.emit(kind, text)?;
 					}
 					continue;
@@ -174,14 +207,15 @@ impl Rpc {
 					&& matches!(
 						v["method"].as_str(),
 						Some(
-							"item/started"
-								| "item/completed" | "item/agentMessage/delta"
+							"thread/tokenUsage/updated"
+								| "item/started" | "item/completed"
+								| "item/agentMessage/delta"
 								| "turn/completed"
 						)
 					) {
 					bytes += serde_json::to_vec(&v)?.len();
 					ensure!(
-						self.early.len() < 256 && bytes <= 2_000_000,
+						self.early.len() < 256 && bytes <= 8 * 1024 * 1024,
 						"Too many early Codex events."
 					);
 					self.early.push_back(v);
@@ -209,20 +243,50 @@ mod tests {
 		assert_eq!(acp_chunk(&event, Some("active")), Some(("tool", "Tool call")));
 	}
 
-	#[test]
-	fn turn_start_preserves_early_notifications_for_the_requested_thread() {
-		let (input, _rx) = mpsc::sync_channel(1);
+	fn test_rpc() -> (Rpc, Receiver<Value>, SyncSender<Value>) {
+		let (input, rx) = mpsc::sync_channel(1);
 		let (tx, output) = mpsc::sync_channel(4);
-		let mut rpc = Rpc {
+		let rpc = Rpc {
 			input,
 			output,
 			early: VecDeque::new(),
 			deadline: Instant::now() + Duration::from_secs(2),
 			seq: 0,
 			stream: None,
-			answer: String::new(),
+			answer: Answer::default(),
 			size: 0,
 		};
+		(rpc, rx, tx)
+	}
+
+	#[test]
+	fn current_acp_session_supplies_usage_and_inline_images() {
+		let (mut rpc, _rx, tx) = test_rpc();
+		for (session, update) in [
+			("main", json!({"sessionUpdate":"usage_update","used":1234,"size":128000})),
+			("child", json!({"sessionUpdate":"usage_update","used":99})),
+			(
+				"main",
+				json!({"sessionUpdate":"agent_message_chunk","content":{"type":"image","mimeType":"image/png","data":"iVBORw0KGgo="}}),
+			),
+		] {
+			tx.send(
+				json!({"method":"session/update","params":{"sessionId":session,"update":update}}),
+			)
+			.unwrap();
+		}
+		tx.send(json!({"id":1,"result":{"stopReason":"end_turn"}})).unwrap();
+		rpc.request("session/prompt", json!({"sessionId":"main"})).unwrap();
+		let usage = rpc.answer.usage.expect("provider-reported context");
+		assert_eq!((usage.used, usage.limit), (1234, Some(128000)));
+		assert_eq!(rpc.answer.images.len(), 1);
+		assert_eq!(rpc.answer.images[0].mime_type, "image/png");
+		assert!(rpc.answer.text.is_empty());
+	}
+
+	#[test]
+	fn turn_start_preserves_early_notifications_for_the_requested_thread() {
+		let (mut rpc, _rx, tx) = test_rpc();
 		for (thread, method) in
 			[("other", "item/completed"), ("t", "item/agentMessage/delta"), ("t", "turn/completed")]
 		{

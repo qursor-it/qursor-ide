@@ -2178,7 +2178,15 @@ export interface Tunnel {
 
 export * from './core';
 
-export type ChatProvider = 'codex' | 'opencode' | 'antigravity';
+export type ChatProvider = 'codex' | 'opencode' | 'antigravity' | 'claude';
+/** Raw standard base64 for both UTF-8 documents and inline raster images. */
+export type ChatAttachment = { name: string; mimeType: string; data: string };
+export type ChatUsage = { used: number; limit: number | null };
+export type ChatChunk =
+	| { kind: 'text' | 'tool'; text: string }
+	| { kind: 'image'; attachment: ChatAttachment }
+	| { kind: 'usage'; usage: ChatUsage };
+export type ChatTurnResult = [string, string, ChatAttachment[], ChatUsage | null];
 export type ChatChoice = {
 	id: ChatProvider;
 	name: string;
@@ -2191,5 +2199,7 @@ export type ChatMessage = {
 	provider: ChatProvider;
 	model: string;
 	text: string;
+	attachments?: ChatAttachment[];
+	usage?: ChatUsage;
 };
 export type ChatSelection = { provider: ChatProvider; model: string; effort: string };
