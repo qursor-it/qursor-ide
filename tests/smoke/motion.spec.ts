@@ -22,6 +22,9 @@ test.describe('motion setting', () => {
 		await page.goto('/');
 		const mark = page.getByRole('main').getByTestId('locus-mark');
 		await expect(mark).toBeVisible();
+		await expect(mark).toHaveCSS('width', '112px');
+		await expect(mark).toHaveCSS('height', '112px');
+		await expect(page.getByRole('button', { name: 'Start a chat' })).toBeInViewport();
 		await expect(mark.locator('path animate')).toHaveAttribute('repeatCount', 'indefinite');
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(mark).toBeVisible();

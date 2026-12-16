@@ -19,7 +19,7 @@ function IndexView() {
 		<main className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
 			{/* The same lockup as the header, one size up — the name is set one way
 			    in this app, not two. */}
-			<BrandIcon />
+			<BrandIcon className="size-[112px]" />
 			<h2>
 				<BrandWordmark className="text-xl" />
 			</h2>
