@@ -1,5 +1,15 @@
 import { Dialog, DialogContent } from '@locus/ui';
-import type { ChatMessage, ChatProvider, ChatSelection, ChatChoice, Project } from '@locus/types';
+import type {
+	ChatMessage,
+	ChatProvider,
+	ChatSelection,
+	ChatChoice,
+	Project,
+	ChatAttachment,
+	ChatChunk,
+	ChatTurnResult,
+	ChatUsage,
+} from '@locus/types';
 import { Channel } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -7,9 +17,19 @@ import { invoke, isTauri } from '@lib/tauri';
 import { formatError } from '@lib/errors';
 import { UnifiedChat } from './UnifiedChat';
 
-const names = { codex: 'Codex', opencode: 'OpenCode Go', antigravity: 'Antigravity' };
-const providers: ChatProvider[] = ['codex', 'opencode', 'antigravity'];
-type Chunk = { kind: 'text' | 'tool'; text: string };
+const names = {
+	codex: 'Codex',
+	claude: 'Claude Code',
+	opencode: 'OpenCode Go',
+	antigravity: 'Antigravity',
+};
+const providers: ChatProvider[] = ['codex', 'claude', 'opencode', 'antigravity'];
+export function textHistory(messages: ChatMessage[]) {
+	return messages
+		.filter((m) => m.role !== 'tool')
+		.slice(-100)
+		.map(({ id, provider, model, role, text }) => ({ id, provider, model, role, text }));
+}
 const key = (id: string) => `locus.unifiedChat.v1.${id}`;
 function load(project: string): ChatMessage[] {
 	try {
@@ -92,7 +112,7 @@ export function ChatDialog({ project, close }: { project: Project; close: () => 
 		try {
 			if (!next.length) localStorage.removeItem(key(projectId));
 			else {
-				const recent = next.slice(-100);
+				const recent = textHistory(next);
 				while (
 					recent.length &&
 					new TextEncoder().encode(JSON.stringify(recent)).length > 512 * 1024
@@ -108,7 +128,7 @@ export function ChatDialog({ project, close }: { project: Project; close: () => 
 		return true;
 	}
 
-	async function send(text: string, shareHistory: boolean) {
+	async function send(text: string, shareHistory: boolean, attachments: ChatAttachment[]) {
 		if (pending.current) return false;
 		const requestId = crypto.randomUUID();
 		const { provider, model } = selection;
@@ -119,34 +139,55 @@ export function ChatDialog({ project, close }: { project: Project; close: () => 
 			model,
 			text: body,
 		});
-		const history = messages
-			.filter((m) => m.role !== 'tool' && (shareHistory || m.provider === provider))
-			.slice(-100);
-		let next = [...messages, message('user', text)];
+		const history = textHistory(messages.filter((m) => shareHistory || m.provider === provider));
+		let next: ChatMessage[] = [...messages, { ...message('user', text), attachments }];
+		let usage: ChatUsage | undefined;
+		const images: ChatAttachment[] = [];
 		let committed = false;
 		setError(null);
 		pending.current = requestId;
 		setBusy(true);
 		show(next);
-		const onmessage = (chunk: Chunk) => {
+		const onmessage = (chunk: ChatChunk) => {
 			if (pending.current !== requestId || stopped.current === requestId) return;
 			const last = next.at(-1);
-			if (last?.role === 'assistant' && chunk.kind === 'text') {
-				next = [...next.slice(0, -1), { ...last, text: last.text + chunk.text }];
-			} else next = [...next, message(chunk.kind === 'tool' ? 'tool' : 'assistant', chunk.text)];
+			if (chunk.kind === 'tool') next = [...next, message('tool', chunk.text)];
+			else {
+				if (chunk.kind === 'usage') usage = chunk.usage;
+				if (chunk.kind === 'image') images.push(chunk.attachment);
+				const updating = last?.role === 'assistant';
+				const current = updating ? last : message('assistant', '');
+				const part = chunk.kind === 'text' ? chunk.text : '';
+				next = [
+					...(updating ? next.slice(0, -1) : next),
+					{
+						...current,
+						text: current.text + part,
+						usage,
+						attachments:
+							chunk.kind === 'image'
+								? [...(current.attachments ?? []), chunk.attachment]
+								: current.attachments,
+					},
+				];
+			}
 			show(next);
 		};
-		const stream = isTauri() ? new Channel<Chunk>(onmessage) : { onmessage };
+		const stream = isTauri() ? new Channel<ChatChunk>(onmessage) : { onmessage };
 		try {
-			const [question, answer] = await invoke<[string, string]>('chat_send', {
-				turn: { requestId, projectId, selection, text, history, shareHistory },
+			const [question, answer, received, finalUsage] = await invoke<ChatTurnResult>('chat_send', {
+				turn: { requestId, projectId, selection, text, history, shareHistory, attachments },
 				stream,
 			});
 			if (pending.current !== requestId || stopped.current === requestId) return false;
 			const completed = [
 				...messages,
-				message('user', question),
-				message('assistant', answer),
+				{ ...message('user', question), attachments },
+				{
+					...message('assistant', answer),
+					attachments: received?.length ? received : images,
+					usage: finalUsage ?? usage,
+				},
 			].slice(-100);
 			committed = true;
 			show(completed);
@@ -212,6 +253,7 @@ export function ChatDialog({ project, close }: { project: Project; close: () => 
 			>
 				<UnifiedChat
 					projectName={project.displayName}
+					claudeProfileId={project.profileId}
 					choices={choices}
 					selection={selection}
 					onSelect={(s) => {

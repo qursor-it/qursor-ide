@@ -2,6 +2,8 @@ import { Dialog } from '@locus/ui';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { checkAttachments } from './ChatAttachments';
+import { textHistory } from './ChatDialog';
 import { exceedsMessageLimit, UnifiedChat, type UnifiedChatProps } from './UnifiedChat';
 
 function render(props: Partial<UnifiedChatProps> = {}) {
@@ -25,6 +27,49 @@ function render(props: Partial<UnifiedChatProps> = {}) {
 }
 
 describe('Unified chat', () => {
+	it('never persists or transfers raw attachments, tool output or usage metadata', () => {
+		const item = {
+			id: 'a',
+			text: 'Question',
+			model: 'test',
+			provider: 'codex' as const,
+			role: 'user' as const,
+		};
+		const attachment = { name: 'notes.txt', data: 'eA==', mimeType: 'text/plain' };
+		expect(
+			textHistory([
+				{ ...item, attachments: [attachment], usage: { used: 123, limit: null } },
+				{ ...item, id: 'b', role: 'tool' },
+			]),
+		).toEqual([item]);
+	});
+
+	it('bounds attachments by decoded byte size and rejects active images', () => {
+		const file = { name: 'notes', data: 'eA==', mimeType: 'text/plain' };
+		expect(() => checkAttachments([file])).not.toThrow();
+		expect(() => checkAttachments(Array(5).fill(file))).toThrow('four files');
+		expect(() => checkAttachments([{ ...file, mimeType: 'image/svg+xml' }])).toThrow('PNG');
+		expect(() => checkAttachments([{ ...file, data: 'AAAA'.repeat(88000) }])).toThrow('256 KiB');
+	});
+
+	it('renders received images and reported context with the correct provider', () => {
+		const html = render({
+			messages: [
+				{
+					id: 'a',
+					text: 'Result',
+					model: 'test',
+					provider: 'codex',
+					role: 'assistant',
+					attachments: [{ mimeType: 'image/png', name: 'plot.png', data: 'eA==' }],
+					usage: { used: 500, limit: 1000 },
+				},
+			],
+		});
+		expect(html).toContain('Preview plot.png');
+		expect(html).toContain('50%');
+	});
+
 	it('matches the 64,000 byte UTF-8 message limit', () => {
 		expect(exceedsMessageLimit(`${'€'.repeat(21333)}a`)).toBe(false);
 		expect(exceedsMessageLimit(`${'€'.repeat(21333)}ab`)).toBe(true);

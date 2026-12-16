@@ -100,6 +100,9 @@ import type {
 	Spawned,
 	SubmittedReview,
 	VerificationInput,
+	ChatAttachment,
+	ChatUsage,
+	ChatChunk,
 } from '@locus/types';
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { type UnlistenFn, listen as tauriListen } from '@tauri-apps/api/event';
@@ -1221,6 +1224,8 @@ interface TestFixture {
 	/** What `get_usage` answers (usage monitor). Absent means no readings yet. */
 	usage?: ProviderUsage[];
 	chatPreview?: {
+		images?: ChatAttachment[];
+		usage?: ChatUsage;
 		models: Record<string, { id: string; name: string; efforts: string[] }[]>;
 		reply: string;
 		delayMs?: number;
@@ -1510,9 +1515,12 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			if (fx.chatPreview.failure) throw new Error(fx.chatPreview.failure);
 			if (fx.chatPreview.delayMs)
 				await new Promise((resolve) => setTimeout(resolve, fx.chatPreview?.delayMs));
-			const stream = args.stream as { onmessage: (chunk: { kind: string; text: string }) => void };
+			const stream = args.stream as { onmessage: (chunk: ChatChunk) => void };
 			stream.onmessage({ kind: 'text', text: fx.chatPreview.reply });
-			return [(args.turn as { text: string }).text, fx.chatPreview.reply] as T;
+			const { images = [], usage = null } = fx.chatPreview;
+			for (const attachment of images) stream.onmessage({ kind: 'image', attachment });
+			if (usage) stream.onmessage({ kind: 'usage', usage });
+			return [(args.turn as { text: string }).text, fx.chatPreview.reply, images, usage] as T;
 		}
 		case 'chat_stop':
 			return undefined as T;

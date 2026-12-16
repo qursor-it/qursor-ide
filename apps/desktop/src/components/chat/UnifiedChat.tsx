@@ -1,7 +1,15 @@
 import { AgentMark } from '@components/layout/AgentMark';
 import { BrandIcon } from '@components/brand/Brand';
-import { openExternally } from '@lib/tauri';
-import type { ChatChoice, ChatMessage, ChatProvider, ChatSelection } from '@locus/types';
+import { ChatMarkdown } from './ChatMarkdown';
+import { Attachments, AddAttachment, useAttachments } from './ChatAttachments';
+import { PlanMeters, ContextMeter } from './ChatMeters';
+import type {
+	ChatAttachment,
+	ChatChoice,
+	ChatMessage,
+	ChatProvider,
+	ChatSelection,
+} from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -32,18 +40,17 @@ import {
 	X,
 } from 'lucide-react';
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import Markdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 
 export interface UnifiedChatProps {
 	projectName: string;
+	claudeProfileId?: string | null;
 	choices: ChatChoice[];
 	selection: ChatSelection;
 	onSelect: (selection: ChatSelection) => void;
 	messages: ChatMessage[];
 	busy: boolean;
 	error: string | null;
-	onSend: (text: string, shareHistory: boolean) => Promise<boolean>;
+	onSend: (text: string, shareHistory: boolean, attachments: ChatAttachment[]) => Promise<boolean>;
 	checking?: boolean;
 	stopping?: boolean;
 	onRetry?: () => void;
@@ -64,33 +71,12 @@ function Mark({ provider }: { provider: ChatProvider }) {
 	);
 }
 
-const plugins = [remarkGfm];
-// No network requests while displaying an answer. Links require a user gesture.
-const markdown: Components = {
-	img: ({ alt }) => <span>{alt}</span>,
-	a: ({ href, children }) =>
-		href && /^https?:\/\//i.test(href) ? (
-			<a
-				href={href}
-				title={href}
-				onClick={(event) => {
-					event.preventDefault();
-					void openExternally(href);
-				}}
-			>
-				{children}
-			</a>
-		) : (
-			<span>{children}</span>
-		),
-	input: ({ checked }) => <span>{checked ? '[x] ' : '[ ] '}</span>,
-};
-
 const Message = memo(function Message({ item, name }: { item: ChatMessage; name: string }) {
 	if (item.role === 'user') {
 		return (
 			<div className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-secondary px-4 py-2.5 text-secondary-foreground leading-relaxed [overflow-wrap:anywhere]">
 				<span className="sr-only">You </span>
+				<Attachments files={item.attachments} />
 				{item.text}
 			</div>
 		);
@@ -118,11 +104,10 @@ const Message = memo(function Message({ item, name }: { item: ChatMessage; name:
 					<span className="truncate font-normal text-muted-foreground text-xs">{item.model}</span>
 				)}
 			</div>
-			<div className="prose prose-sm prose-tokens max-w-none overflow-x-auto [overflow-wrap:anywhere] prose-headings:text-sm prose-pre:rounded-xl prose-code:text-xs">
-				<Markdown components={markdown} remarkPlugins={plugins} skipHtml>
-					{item.text}
-				</Markdown>
+			<div className="prose prose-sm prose-tokens max-w-none overflow-x-auto [overflow-wrap:anywhere] prose-headings:text-sm prose-code:text-xs">
+				<ChatMarkdown text={item.text} />
 			</div>
+			<Attachments files={item.attachments} large />
 		</article>
 	);
 });
@@ -156,10 +141,12 @@ function Picker({
 		>
 			<SelectTrigger
 				aria-label={label}
-				className="h-7 w-auto min-w-0 max-w-full gap-1.5 border-transparent bg-transparent px-2 text-xs hover:bg-secondary sm:max-w-52"
+				className="h-8 w-auto min-w-0 max-w-full gap-1.5 rounded-full border-transparent bg-transparent px-2 text-xs hover:bg-secondary sm:max-w-44"
 			>
 				{icon}
-				<SelectValue placeholder={label}>{options[index]?.name}</SelectValue>
+				<SelectValue placeholder={label}>
+					<span>{options[index]?.name ?? label}</span>
+				</SelectValue>
 			</SelectTrigger>
 			<SelectContent>
 				{options.map((item, i) => (
@@ -179,6 +166,7 @@ function Picker({
 
 export function UnifiedChat({
 	projectName,
+	claudeProfileId,
 	choices,
 	selection,
 	onSelect,
@@ -195,6 +183,11 @@ export function UnifiedChat({
 }: UnifiedChatProps) {
 	const [draft, setDraft] = useState('');
 	const busy = running || stopping;
+	const attachments = useAttachments(busy);
+	const context = messages
+		.slice()
+		.reverse()
+		.find((m) => m.provider === selection.provider && m.usage)?.usage;
 	const tooLong = exceedsMessageLimit(draft);
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [following, setFollowing] = useState(true);
@@ -205,7 +198,8 @@ export function UnifiedChat({
 	const go = provider === 'opencode';
 	const models =
 		agent?.models.filter((m) => m.id && (!go || m.id.startsWith('opencode-go/'))) ?? [];
-	const selected = models.find((m) => m.id === model);
+	const modelId = provider === 'claude' && !model ? 'default' : model;
+	const selected = models.find((m) => m.id === modelId);
 	const unavailable =
 		agent?.unavailable ??
 		(!agent
@@ -218,7 +212,8 @@ export function UnifiedChat({
 		!checking &&
 		!tooLong &&
 		!unavailable &&
-		draft.trim().length > 0 &&
+		!attachments.reading &&
+		(draft.trim().length > 0 || attachments.files.length > 0) &&
 		((!go && !model) || !!selected) &&
 		(!effort || selected?.efforts.includes(effort));
 	const otherAgents = Array.from(
@@ -237,11 +232,15 @@ export function UnifiedChat({
 		if (!canSend) return;
 		setFollowing(true);
 		composer.current?.focus();
-		if (await onSend(draft, share)) setDraft('');
+		if (await onSend(draft, share, attachments.files)) {
+			setDraft('');
+			attachments.reset();
+		}
 	}
 
 	return (
 		<div
+			ref={attachments.target}
 			data-testid="unified-chat"
 			className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit] bg-card text-foreground text-sm"
 		>
@@ -254,6 +253,10 @@ export function UnifiedChat({
 					<span className="truncate">{projectName}</span>
 				</DialogDescription>
 				<div className="ml-auto flex items-center gap-2">
+					<PlanMeters
+						provider={provider}
+						profileId={provider === 'claude' ? claudeProfileId : null}
+					/>
 					{messages.length > 0 && (
 						<IconButton
 							size="md"
@@ -311,7 +314,7 @@ export function UnifiedChat({
 					</div>
 				)}
 			</div>
-			<div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-3 pt-2">
+			<div className="mx-auto w-full max-w-[50rem] shrink-0 px-4 pb-4 pt-2">
 				{!following && messages.length > 0 && (
 					<Button
 						size="sm"
@@ -377,16 +380,45 @@ export function UnifiedChat({
 						</Button>
 					</div>
 				)}
-				<div className="rounded-2xl border border-input bg-background p-2 focus-within:border-ring">
+				{attachments.error && (
+					<p role="alert" className="mb-2 text-destructive text-xs">
+						{attachments.error}
+					</p>
+				)}
+				{attachments.reading && (
+					<p role="status" className="mb-2 text-muted-foreground text-xs">
+						Reading files…
+					</p>
+				)}
+				<div className="relative rounded-3xl border border-border bg-popover p-3 shadow-sm focus-within:border-muted-foreground/50">
+					{attachments.dragging && (
+						<div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-3xl border-2 border-dashed border-primary bg-card/95 font-medium">
+							Drop images or text files to attach
+						</div>
+					)}
+					{!busy && (
+						<Attachments
+							files={attachments.files}
+							remove={attachments.reading ? undefined : attachments.remove}
+						/>
+					)}
+
 					<Textarea
 						ref={composer}
+						onPaste={(event) => {
+							const files = Array.from(event.clipboardData.files);
+							if (!busy && files.length) {
+								event.preventDefault();
+								void attachments.add(files);
+							}
+						}}
 						value={busy ? '' : draft}
 						readOnly={busy}
 						aria-invalid={tooLong}
 						aria-label="Message"
 						placeholder={agent ? `Message ${agent.name}…` : 'Write a message…'}
 						rows={2}
-						className="min-h-14 max-h-40 resize-none border-0 bg-transparent px-2 py-1.5 text-sm focus-visible:ring-0 focus-visible:ring-offset-0 [field-sizing:content]"
+						className="min-h-16 max-h-40 resize-none border-0 bg-transparent px-2 py-1.5 text-sm leading-relaxed focus-visible:ring-0 focus-visible:ring-offset-0 [field-sizing:content]"
 						onChange={(event) => setDraft(event.target.value)}
 						onKeyDown={(event) => {
 							if (
@@ -400,8 +432,12 @@ export function UnifiedChat({
 							}
 						}}
 					/>
-					<div className="flex items-end gap-2">
-						<div className="flex min-w-0 flex-1 flex-wrap gap-1">
+					<div className="mt-2 flex items-end gap-2">
+						<AddAttachment
+							disabled={busy || attachments.reading || attachments.files.length >= 4}
+							add={attachments.add}
+						/>
+						<div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-1">
 							<Picker
 								label="Agent"
 								icon={agent && <Mark provider={provider} />}
@@ -416,9 +452,13 @@ export function UnifiedChat({
 							{!!models.length && (
 								<Picker
 									label="Model"
-									value={model}
+									value={modelId}
 									disabled={busy || checking || !!unavailable}
-									options={go ? models : [{ id: '', name: 'Default model' }, ...models]}
+									options={
+										go || provider === 'claude'
+											? models
+											: [{ id: '', name: 'Default model' }, ...models]
+									}
 									onChange={(id) => onSelect({ provider, model: id, effort: '' })}
 								/>
 							)}
@@ -435,22 +475,39 @@ export function UnifiedChat({
 								/>
 							)}
 						</div>
+						<ContextMeter usage={context} />
 						{busy ? (
-							<Button variant="secondary" size="sm" onClick={onStop} disabled={stopping}>
+							<Button
+								variant="secondary"
+								aria-label="Stop"
+								title="Stop"
+								className="size-8 rounded-full p-0"
+								onClick={onStop}
+								disabled={stopping}
+							>
 								<Square />
-								Stop
 							</Button>
 						) : (
-							<Button disabled={!canSend} size="sm" onClick={() => void send(false)}>
-								Send
+							<Button
+								aria-label="Send"
+								title="Send"
+								className="size-8 rounded-full p-0"
+								disabled={!canSend}
+								onClick={() => void send(false)}
+							>
 								<ArrowUp />
 							</Button>
 						)}
 					</div>
 				</div>
 				<p className="mt-2 text-center text-muted-foreground text-xs">
-					{provider === 'codex' ? 'Read-only sandbox.' : 'ACP uses the agent’s local permissions.'}{' '}
-					Check your CLI billing settings. Recent messages are stored on this device.
+					{provider === 'codex'
+						? 'Read-only sandbox.'
+						: provider === 'claude'
+							? 'Claude Code tools disabled.'
+							: 'ACP uses the agent’s local permissions.'}{' '}
+					Check your CLI billing settings. Recent messages are stored on this device. Attachments
+					are temporary.
 				</p>
 			</div>
 			<Dialog open={confirmClear} onOpenChange={setConfirmClear}>
