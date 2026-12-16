@@ -1,3 +1,4 @@
+import { useChatLaunch } from '@store/chatLaunch';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useMemo } from 'react';
 import { useActiveProject } from '@hooks/useActiveProject';
@@ -39,6 +40,7 @@ export function useGlobalShortcuts(): void {
 			// sidebar's own button is absent there for the same reason.
 			newSession: () => {
 				if (projectId) void startSession(projectId);
+				else useChatLaunch.getState().show();
 			},
 			openPalette: () => setPaletteOpen(true),
 			focusSidebarSearch: focusSessionsSearch,

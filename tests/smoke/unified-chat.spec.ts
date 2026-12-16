@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { fixtureOneProjectOneSession, fixtureWithUsage, installMockBridge } from './fixtures';
+import {
+	FOO_ID,
+	fixtureOneProjectOneSession,
+	fixtureWithUsage,
+	installMockBridge,
+} from './fixtures';
 
 test('@smoke unified chat isolates history, shares only on request, and restores after reload', async ({
 	page,
@@ -16,7 +21,7 @@ test('@smoke unified chat isolates history, shares only on request, and restores
 	await page.goto('/');
 	const open = async () => {
 		await page.getByRole('button', { name: 'New chat', exact: true }).first().click();
-		await page.getByRole('button', { name: /Unified chat/ }).click();
+		await page.getByRole('button', { name: 'Start chat' }).click();
 	};
 	await open();
 	const chat = page.getByTestId('unified-chat');
@@ -42,7 +47,6 @@ test('@smoke unified chat isolates history, shares only on request, and restores
 	expect(turns[2].history).toHaveLength(4);
 	expect(turns[2].shareHistory).toBe(true);
 	await page.reload();
-	await open();
 	await expect(chat.getByText('Original task')).toBeVisible();
 	await chat.getByRole('button', { name: 'Clear conversation' }).click();
 	await page.getByRole('button', { name: 'Clear chat' }).click();
@@ -57,7 +61,7 @@ test('@smoke rejected and stopped messages stay drafts and never enter a later t
 	await installMockBridge(page, fixture);
 	await page.goto('/');
 	await page.getByRole('button', { name: 'New chat', exact: true }).first().click();
-	await page.getByRole('button', { name: /Unified chat/ }).click();
+	await page.getByRole('button', { name: 'Start chat' }).click();
 	const chat = page.getByTestId('unified-chat');
 	const input = chat.getByRole('textbox', { name: 'Message' });
 	const send = chat.getByRole('button', { name: 'Send', exact: true });
@@ -112,7 +116,7 @@ test('@smoke Claude chat previews pasted images, renders code and sends attachme
 	await installMockBridge(page, fixture);
 	await page.goto('/');
 	await page.getByRole('button', { name: 'New chat', exact: true }).first().click();
-	await page.getByRole('button', { name: /Unified chat/ }).click();
+	await page.getByRole('button', { name: 'Start chat' }).click();
 	const chat = page.getByTestId('unified-chat');
 	await chat.getByRole('combobox', { name: 'Agent' }).click();
 	await page.getByRole('option', { name: 'Claude Code' }).click();
@@ -201,6 +205,110 @@ test('@smoke Claude chat previews pasted images, renders code and sends attachme
 	expect(state.saved).not.toContain(png);
 });
 
+test('@smoke delegated work runs in the background and returns only a reviewed draft', async ({
+	page,
+}) => {
+	const fixture = fixtureWithUsage();
+	fixture.chatPreview = {
+		models: { codex: [], claude: [{ id: 'sonnet', name: 'Sonnet', efforts: ['high'] }] },
+		reply: 'Use a debounced query.',
+	};
+	await installMockBridge(page, fixture);
+	await page.goto(`/#/projects/${FOO_ID}`);
+	const create = page.getByRole('button', { name: 'New chat', exact: true }).first();
+	await create.click();
+	const chat = page.getByTestId('unified-chat');
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	const send = chat.getByRole('button', { name: 'Send', exact: true });
+	await input.fill('Plan a search panel');
+	await send.click();
+	await expect(chat.getByText('Use a debounced query.')).toBeVisible();
+	await input.fill('Preserve keyboard navigation.');
+	await page.getByRole('button', { name: 'Delegate', exact: true }).click();
+	await expect(input).toHaveValue('');
+	await chat.getByRole('combobox', { name: 'Agent' }).click();
+	await page.getByRole('option', { name: 'Claude Code' }).click();
+	await chat.getByRole('combobox', { name: 'Model' }).click();
+	await page.getByRole('option', { name: 'Sonnet' }).click();
+	await page.evaluate(() => {
+		const mock = window.__LOCUS_TEST__?.chatPreview;
+		if (mock) {
+			mock.reply = 'Cancel obsolete requests when the search term changes.';
+			mock.delayMs = 3500;
+		}
+	});
+	await input.fill('Review search concurrency');
+	await send.click();
+	await expect(chat.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Main chat', exact: true }).click();
+	await expect(input).toHaveValue('Preserve keyboard navigation.');
+	const original = page.url();
+	await create.click();
+	await expect(page).not.toHaveURL(original);
+	await expect(input).toHaveValue('');
+	await input.fill('Draft in a separate chat');
+	await page
+		.getByTestId('session-tabs')
+		.getByRole('tab', { name: /Plan a search panel/ })
+		.click();
+	await expect(page).toHaveURL(original);
+	await expect(input).toHaveValue('Preserve keyboard navigation.');
+	await page.getByRole('button', { name: /Agent 1 .*Claude Code/ }).click();
+	const insert = chat.getByRole('button', { name: 'Insert result in main' });
+	await expect(insert).toBeVisible({ timeout: 10000 });
+	if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'unified-chat-delegate.png' });
+	await insert.click();
+	await expect(input).toHaveValue(/Preserve keyboard navigation\.[\s\S]*Cancel obsolete requests/);
+	const turns = await page.evaluate(() =>
+		(window.__LOCUS_TEST_CALLS__ ?? [])
+			.filter((c) => c.name === 'chat_send')
+			.map((c) => c.args?.turn),
+	);
+	expect(turns).toHaveLength(2);
+	expect(turns[1]).toMatchObject({
+		selection: { provider: 'claude', model: 'sonnet' },
+		history: [],
+		shareHistory: false,
+	});
+	if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'unified-chat-handoff.png' });
+	await page.reload();
+	await page.getByRole('button', { name: /Agent 1 .*Claude Code/ }).click();
+	await expect(insert).toBeVisible();
+});
+
+test('@smoke legacy project history is imported once and stays cleared after reload', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = { models: { codex: [] }, reply: 'Unused' };
+	await installMockBridge(page, fixture);
+	await page.addInitScript((id) => {
+		const key = `locus.unifiedChat.v1.${id}`;
+		if (!localStorage.getItem(key))
+			localStorage.setItem(
+				key,
+				JSON.stringify([
+					{
+						id: 'original',
+						provider: 'codex',
+						role: 'user',
+						text: 'Previous conversation',
+						model: '',
+					},
+				]),
+			);
+	}, FOO_ID);
+	await page.goto(`/#/projects/${FOO_ID}/chats/import-${FOO_ID}`);
+	const chat = page.getByTestId('unified-chat');
+	await expect(chat.getByText('Previous conversation')).toBeVisible();
+	await chat.getByRole('button', { name: 'Clear conversation' }).click();
+	await page.getByRole('button', { name: 'Clear chat' }).click();
+	await expect(chat.getByText('Previous conversation')).toHaveCount(0);
+	await page.reload();
+	await expect(chat).toBeVisible();
+	await expect(chat.getByText('Previous conversation')).toHaveCount(0);
+});
+
 test('@smoke chat keeps attachments on failure and lets the user remove them', async ({ page }) => {
 	const fixture = fixtureOneProjectOneSession();
 	fixture.chatPreview = {
@@ -211,7 +319,7 @@ test('@smoke chat keeps attachments on failure and lets the user remove them', a
 	await installMockBridge(page, fixture);
 	await page.goto('/');
 	await page.getByRole('button', { name: 'New chat', exact: true }).first().click();
-	await page.getByRole('button', { name: /Unified chat/ }).click();
+	await page.getByRole('button', { name: 'Start chat' }).click();
 	await page.setViewportSize({ width: 740, height: 640 });
 	const chat = page.getByTestId('unified-chat');
 	const file = chat.getByLabel('Attach files');
@@ -232,4 +340,69 @@ test('@smoke chat keeps attachments on failure and lets the user remove them', a
 	await remove.click();
 	await expect(send).toBeDisabled();
 	await expect(chat.getByRole('img', { name: 'toolbar.png' })).toHaveCount(0);
+});
+
+test('@smoke delegates can stage context, reuse the last model and stop together', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = {
+		models: { codex: [], claude: [{ id: 'sonnet', name: 'Sonnet', efforts: [] }] },
+		reply: 'Use a debounced query.',
+	};
+	await installMockBridge(page, fixture);
+	await page.goto(`/#/projects/${FOO_ID}`);
+	await page.getByRole('button', { name: 'New chat', exact: true }).first().click();
+	const chat = page.getByTestId('unified-chat');
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	const send = chat.getByRole('button', { name: 'Send', exact: true });
+	const delegate = page.getByRole('button', { name: 'Delegate', exact: true });
+	await input.fill('Plan a search panel');
+	await send.click();
+	await expect(chat.getByText('Use a debounced query.')).toBeVisible();
+	await delegate.click();
+	await chat.getByRole('combobox', { name: 'Agent' }).click();
+	await page.getByRole('option', { name: 'Claude Code' }).click();
+	await chat.getByRole('combobox', { name: 'Model' }).click();
+	await page.getByRole('option', { name: 'Sonnet' }).click();
+	await input.fill('Review the plan.');
+	const include = chat.getByRole('button', { name: 'Include main context' });
+	await include.click();
+	await expect(include).toBeDisabled();
+	await expect(input).toHaveValue(
+		/^Review the plan.[\s\S]*user: Plan a search panel[\s\S]*assistant: Use a debounced query/,
+	);
+	if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'unified-chat-context.png' });
+	await page.evaluate(() => {
+		const mock = window.__LOCUS_TEST__?.chatPreview;
+		if (mock) mock.delayMs = 6000;
+	});
+	await send.click();
+	await expect(chat.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+	await delegate.click();
+	await expect(input).toHaveValue('');
+	await expect(chat.getByRole('combobox', { name: 'Model' })).toContainText('Sonnet');
+	await input.fill('Write test cases');
+	await send.click();
+	const stop = page.getByRole('button', { name: 'Stop all', exact: true });
+	await stop.click();
+	await expect(stop).toBeHidden({ timeout: 10000 });
+	await expect(chat.getByText(/Turn stopped/)).toBeVisible({ timeout: 10000 });
+	await expect(input).toHaveValue('Write test cases');
+	await page.getByRole('button', { name: /Agent 1 .*Claude Code/ }).click();
+	await expect(chat.getByText(/Turn stopped/)).toBeVisible();
+	await expect(input).toHaveValue(/^Review the plan/);
+	const calls = await page.evaluate(() =>
+		window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'chat_send').map((c) => c.args?.turn),
+	);
+	expect(calls).toHaveLength(3);
+	expect(calls?.[1]).toMatchObject({
+		history: [],
+		text: expect.stringContaining('Plan a search panel'),
+	});
+	expect(calls?.[2]).toMatchObject({
+		history: [],
+		text: 'Write test cases',
+		selection: { provider: 'claude', model: 'sonnet' },
+	});
 });

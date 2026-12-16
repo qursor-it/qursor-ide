@@ -1,5 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createHashHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import {
+	createRoute,
+	createHashHistory,
+	createRouter,
+	RouterProvider,
+} from '@tanstack/react-router';
 import { installQueryFocusListener } from '@lib/queryFocus';
 import { revealWindow } from '@lib/windowReveal';
 import { useEffect } from 'react';
@@ -13,8 +18,14 @@ import { rootRoute } from './routes/__root';
 import { searchRoute } from './routes/search';
 import { sessionRoute } from './routes/session';
 
+const conversationRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: '/projects/$projectId/chats/$chatId',
+	component: () => null,
+});
 const routeTree = rootRoute.addChildren([
 	indexRoute,
+	conversationRoute,
 	projectRoute,
 	hostProjectRoute,
 	sessionRoute,

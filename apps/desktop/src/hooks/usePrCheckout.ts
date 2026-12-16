@@ -14,7 +14,7 @@ import { cmd } from '@lib/tauri';
  * the worktree would go and whether `pr/<n>` is free are facts about the disk
  * right now. The mutation is `retry: 0` — it adds a directory and a branch, and
  * a repeat is a second worktree. On success the worktree list is re-read, which
- * is what turns the button into "Open checkout", and a toast offers a session
+ * is what turns the button into "Open checkout", and a toast offers a chat
  * there.
  */
 export function usePrCheckout(
@@ -30,7 +30,7 @@ export function usePrCheckout(
 	reset: () => void;
 } {
 	const queryClient = useQueryClient();
-	const startThere = useStartWorktreeSession(projectId, root);
+	const startThere = useStartWorktreeSession(projectId);
 
 	const plan = useQuery({
 		queryKey: queryKeys.ghPrCheckoutPlan(root, number),

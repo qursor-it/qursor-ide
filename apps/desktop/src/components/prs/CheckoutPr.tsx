@@ -23,7 +23,7 @@ import { forkLabel, ghErrorText } from '@lib/pullRequests';
  * will add; the current checkout, its index and HEAD are never touched.
  *
  * When a worktree already has the head out the button is "Open checkout", which
- * starts a session there — the same worktree "Review with agent" prefers.
+ * opens a chat there — the same worktree "Review with agent" prefers.
  */
 export function CheckoutPr({
 	pr,
@@ -36,7 +36,7 @@ export function CheckoutPr({
 }) {
 	const worktrees = useWorktrees(root);
 	const existing = findPrWorktree(worktrees, pr);
-	const startThere = useStartWorktreeSession(projectId, root);
+	const startThere = useStartWorktreeSession(projectId);
 	const [open, setOpen] = useState(false);
 	const [opening, setOpening] = useState(false);
 	const [openFailed, setOpenFailed] = useState<string | null>(null);

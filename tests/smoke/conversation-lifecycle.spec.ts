@@ -1,0 +1,89 @@
+import { test, expect } from '@playwright/test';
+import {
+	fixtureSessionInAWorktree,
+	fixtureOneProjectOneSession,
+	installMockBridge,
+	FOO_ID,
+} from './fixtures';
+
+test('@smoke project opens chat directly, keeps approvals through tab changes and deletes saved history', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	await installMockBridge(page, {
+		...fixture,
+		chatPreview: {
+			models: { codex: [] },
+			reply: 'Applied',
+			approval: { title: 'Change requested', detail: 'Update README.md' },
+		},
+	});
+	await page.goto(`/#/projects/${FOO_ID}`);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	await expect(page).toHaveURL(/\/chats\//);
+	const chat = page.getByTestId('unified-chat');
+	await chat.getByTestId('chat-mode').click();
+	await page.getByTestId('chat-mode-edit').click();
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	await input.fill('Revise the readme');
+	const send = chat.getByRole('button', { name: 'Send', exact: true });
+	await send.click();
+	await expect(chat.getByTestId('chat-approval')).toContainText('README.md');
+	await page.getByTestId('mode-action').getByRole('button', { name: 'New chat' }).click();
+	const tabs = page.getByTestId('session-tabs').getByRole('tab');
+	await expect(tabs).toHaveCount(2);
+	await expect(chat.getByTestId('chat-approval')).toHaveCount(0);
+	await tabs.first().click();
+	await chat.getByTestId('chat-deny').click();
+	await expect(input).toHaveValue('Revise the readme');
+	await send.click();
+	await chat.getByTestId('chat-allow').click();
+	await expect(chat.getByText('Applied')).toBeVisible();
+	await page.reload();
+	await expect(chat.getByText('Applied')).toBeVisible();
+	await page.goto(`/#/projects/${FOO_ID}`);
+	const main = page.getByRole('main');
+	await main.getByRole('button', { name: 'Delete chat Revise the readme' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete chat' }).click();
+	await expect(main.getByText('Revise the readme')).toHaveCount(0);
+	await page.reload();
+	await expect(main.getByRole('button', { name: 'New chat', exact: true })).toBeVisible();
+	await expect(main.getByText('Revise the readme')).toHaveCount(0);
+	const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
+	expect(calls.some((c) => c.name === 'terminal_spawn')).toBe(false);
+});
+
+test('@smoke delegate uses the configured provider and selected checkout', async ({ page }) => {
+	const fixture = fixtureSessionInAWorktree();
+	fixture.chatPreview = {
+		models: { codex: [], claude: [{ id: 'sonnet', name: 'Sonnet', efforts: [] }] },
+		reply: 'Finished',
+	};
+	await installMockBridge(page, fixture);
+	await page.goto('/?settings=agents');
+	await page.getByRole('combobox', { name: 'Subagent', exact: true }).click();
+	await page.getByRole('option', { name: 'Claude Code', exact: true }).click();
+	await page.getByTestId('settings-save').click();
+	await expect(page.getByTestId('settings-save')).toHaveCount(0);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	await page.getByRole('button', { name: 'Delegate', exact: true }).click();
+	await expect(chat.getByRole('combobox', { name: 'Agent' })).toContainText('Claude Code');
+	const checkout = chat.getByRole('combobox', { name: 'Working directory' });
+	await checkout.click();
+	await page.getByRole('option', { name: /feature-x/ }).click();
+	await chat.getByRole('textbox', { name: 'Message' }).fill('Inspect checkout');
+	await chat.getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(chat.getByText('Finished')).toBeVisible();
+	const turn = await page.evaluate(
+		() => window.__LOCUS_TEST_CALLS__?.find((c) => c.name === 'chat_send')?.args?.turn,
+	);
+	expect(turn).toMatchObject({
+		selection: { provider: 'claude' },
+		folderPath: '/home/alice/code/worktrees/feature-x',
+	});
+	await page.reload();
+	await page.getByRole('button', { name: /Agent 1.*Claude Code/ }).click();
+	await expect(checkout).toContainText('feature-x');
+});

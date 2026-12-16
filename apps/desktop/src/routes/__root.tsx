@@ -1,3 +1,4 @@
+import { ConversationHost } from '@components/layout/ConversationHost';
 import { toast } from '@locus/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { createRootRoute, Outlet, useParams, useRouter } from '@tanstack/react-router';
@@ -349,6 +350,7 @@ function RootLayout() {
 	return (
 		<>
 			<AppShell>
+				<ConversationHost />
 				<Outlet />
 			</AppShell>
 			{/* **The demoted modal** (ADR-0037). A file lands in `ViewerPane` now —

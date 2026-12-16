@@ -2,11 +2,6 @@ import type { Project } from '@locus/types';
 import {
 	Button,
 	ContextMenuContent,
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-	IconButton,
 	ContextMenuItem,
 	ContextMenuLabel,
 	ContextMenuSeparator,
@@ -21,7 +16,7 @@ import {
 	DialogTitle,
 } from '@locus/ui';
 import { liveSessionsIn, useRemoveProject } from '@hooks/useRemoveProject';
-import { useInstalledAgents } from '@hooks/useInstalledAgents';
+
 import { useStartSession } from '@hooks/useStartSession';
 import { AgentMark } from '@components/layout/AgentMark';
 import { AGENTS, agentName } from '@lib/agents';
@@ -29,7 +24,7 @@ import { queryKeys } from '@lib/queryKeys';
 import { cmd, openExternally } from '@lib/tauri';
 import { useTerminalStore } from '@store/terminalStore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ChevronDown, FolderOpen, IdCard, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, FolderOpen, IdCard, Plus, Trash2 } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 
 /**
@@ -85,9 +80,9 @@ export function ProjectMenu({ project, arrange }: { project: Project; arrange?: 
 					onSelect={() => void startSession(project.id)}
 				>
 					<Plus />
-					New session
+					New chat
 				</ContextMenuItem>
-				<NewSessionWithSubmenu project={project} />
+
 				<ContextMenuSeparator />
 				{arrange}
 				<ProfileSubmenu project={project} />
@@ -247,88 +242,5 @@ function ProfileSubmenu({ project }: { project: Project }) {
 				</p>
 			</ContextMenuSubContent>
 		</ContextMenuSub>
-	);
-}
-
-/**
- * `New session with ▸` — the launch override (F30 § "What the human sees").
- *
- * Absent while only one agent is installed, the same rule `Profile ▸`
- * follows: a submenu whose only entry is the agent already in force is a dead
- * end. Lists every installed agent rather than "the others", because the menu
- * cannot know the project's agent without the resolver Rust holds, and one
- * extra entry that does what `New session` does is cheaper than a wrong guess.
- */
-function NewSessionWithSubmenu({ project }: { project: Project }) {
-	const startSession = useStartSession();
-	const installed = useInstalledAgents();
-	if (installed.length < 2) return null;
-	return (
-		<ContextMenuSub>
-			<ContextMenuSubTrigger
-				disabled={project.missing}
-				data-testid={`new-session-with-${project.id}`}
-			>
-				<Plus />
-				New session with
-			</ContextMenuSubTrigger>
-			<ContextMenuSubContent className="w-44">
-				{installed.map((agent) => (
-					<ContextMenuItem
-						key={agent}
-						data-testid={`new-session-with-${project.id}-${agent}`}
-						onSelect={() => void startSession(project.id, agent)}
-					>
-						<AgentMark agent={agent} aria-hidden />
-						{agentName(agent)}
-					</ContextMenuItem>
-				))}
-			</ContextMenuSubContent>
-		</ContextMenuSub>
-	);
-}
-
-/**
- * The chevron beside the sidebar's `+` (F30): a dropdown naming each installed
- * agent. Renders nothing while only one agent is installed, so today's sidebar
- * is byte-identical for a single-agent machine.
- */
-export function NewSessionAgentMenu({
-	project,
-	disabled,
-	className,
-}: {
-	project: Project;
-	disabled: boolean;
-	className?: string;
-}) {
-	const startSession = useStartSession();
-	const installed = useInstalledAgents();
-	if (installed.length < 2) return null;
-	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<IconButton
-					className={className}
-					aria-label={`New session in ${project.displayName} with…`}
-					data-testid={`new-session-agent-${project.id}`}
-					disabled={disabled}
-				>
-					<ChevronDown />
-				</IconButton>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-44">
-				{installed.map((agent) => (
-					<DropdownMenuItem
-						key={agent}
-						data-testid={`new-session-agent-${project.id}-${agent}`}
-						onSelect={() => void startSession(project.id, agent)}
-					>
-						<AgentMark agent={agent} aria-hidden />
-						{agentName(agent)}
-					</DropdownMenuItem>
-				))}
-			</DropdownMenuContent>
-		</DropdownMenu>
 	);
 }

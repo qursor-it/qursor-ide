@@ -1,3 +1,4 @@
+import { useConversations } from '@store/conversations';
 import { useChatLaunch } from '@store/chatLaunch';
 import { Plus as AddChat } from 'lucide-react';
 import { IconButton as ChatButton } from '@locus/ui';
@@ -128,10 +129,19 @@ export function SessionTabs() {
 	const setItemOrder = useTabLayoutStore((s) => s.setItemOrder);
 	const toggleCollapsed = useTabLayoutStore((s) => s.toggleCollapsed);
 	const {
-		sessionId: activeId,
+		sessionId: terminalId,
+		chatId,
 		projectId: routeProjectId,
 		number: routeNumber,
-	} = useParams({ strict: false }) as { sessionId?: string; projectId?: string; number?: string };
+	} = useParams({ strict: false }) as {
+		chatId?: string;
+		sessionId?: string;
+		projectId?: string;
+		number?: string;
+	};
+	const activeId = chatId ?? terminalId;
+	const chatIds = useConversations((s) => s.open);
+	const chats = useConversations((s) => s.chats);
 	const navigate = useNavigate();
 
 	const [closing, setClosing] = useState<string | null>(null);
@@ -180,6 +190,29 @@ export function SessionTabs() {
 		const ids = new Set(tabs.map((t) => t.sessionId));
 		return tabs.filter((t) => !ids.has(parents.get(t.sessionId) ?? ''));
 	}, [tabs, parents]);
+	const combined = useMemo(
+		() => [
+			...top,
+			...chatIds.flatMap((id) => {
+				const c = chats[id];
+				return c && available?.some((p) => p.id === c.projectId)
+					? [
+							{
+								sessionId: id,
+								projectId: c.projectId,
+								status: c.waiting
+									? ('waiting_input' as const)
+									: c.busy
+										? ('working' as const)
+										: ('unknown' as const),
+								unseen: false,
+							},
+						]
+					: [];
+			}),
+		],
+		[top, chatIds, chats, available],
+	);
 	const selectedId =
 		(activeId && top.find((t) => t.sessionId === parents.get(activeId))?.sessionId) || activeId;
 	const activeKey = activeId
@@ -193,8 +226,8 @@ export function SessionTabs() {
 		[groupOrder, itemOrder, collapsedIds],
 	);
 	const groups = useMemo(
-		() => groupTabs({ sessions: top, prs: prTabs, layout, activeKey }),
-		[top, prTabs, layout, activeKey],
+		() => groupTabs({ sessions: combined, prs: prTabs, layout, activeKey }),
+		[combined, prTabs, layout, activeKey],
 	);
 	const groupSortIds = useMemo(() => groups.map((g) => groupSortId(g.projectId)), [groups]);
 	const flatKeys = useMemo(() => visibleKeys(groups), [groups]);
@@ -248,6 +281,13 @@ export function SessionTabs() {
 
 	const openSession = useCallback(
 		(sessionId: string, projectId: string) => {
+			if (useConversations.getState().chats[sessionId]) {
+				void navigate({
+					to: '/projects/$projectId/chats/$chatId',
+					params: { projectId, chatId: sessionId },
+				});
+				return;
+			}
 			// **A stopped tab is a restart** (F16). Without this you would land on the
 			// pooled xterm's dead pane — or, for a tab restored from a previous run,
 			// on nothing at all — and a navigate to the route you are already on does
@@ -318,6 +358,10 @@ export function SessionTabs() {
 	);
 	const requestClose = useCallback(
 		(sessionId: string, projectId: string, gesture: CloseGesture) => {
+			if (useConversations.getState().chats[sessionId]) {
+				useConversations.getState().close(sessionId);
+				return;
+			}
 			const delegates = delegatesOf(sessionId, projectId);
 			if (needsCloseConfirm(bySession[sessionId]?.status, gesture, confirmPrefs, delegates))
 				setClosing(sessionId);
@@ -345,7 +389,7 @@ export function SessionTabs() {
 				if (pr) closePr(pr.projectId, pr.number);
 				return;
 			}
-			const tab = tabs.find((t) => t.sessionId === activeId);
+			const tab = combined.find((t) => t.sessionId === activeId);
 			if (tab) requestClose(activeId, tab.projectId, 'button');
 		},
 		// **Strip order, not recency.** The tabs are draggable (F16), so their
@@ -502,7 +546,11 @@ export function SessionTabs() {
 												status={item.tab.status}
 												unseen={item.tab.unseen}
 												project={projectById.get(item.projectId)}
-												title={titles.get(item.tab.sessionId) ?? shortId(item.tab.sessionId)}
+												title={
+													chats[item.tab.sessionId]?.title ??
+													titles.get(item.tab.sessionId) ??
+													shortId(item.tab.sessionId)
+												}
 												isActive={item.key === activeKey}
 												onOpen={openSession}
 												onRequestClose={requestClose}

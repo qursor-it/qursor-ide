@@ -1,3 +1,4 @@
+import { ChatDefaults } from './ChatDefaults';
 import { EditorChoices, SettingChoices, StepControls } from './SettingChoices';
 import { formatClock } from '@lib/cron';
 import {
@@ -565,16 +566,19 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 				</header>
 				<div key={section} className="min-h-0 flex-1 overflow-y-auto px-6 pb-3">
 					{section === 'agents' && (
-						<AgentsSection
-							values={{
-								claude: draft.claudeBinary,
-								codex: draft.codexBinary,
-								opencode: draft.opencodeBinary,
-							}}
-							onChange={(agent, next) => set(BINARY_KEY[agent], next)}
-							probes={probes}
-							onProbed={(agent, probe) => setProbes((prev) => ({ ...prev, [agent]: probe }))}
-						/>
+						<>
+							<ChatDefaults draft={draft} set={set} />
+							<AgentsSection
+								values={{
+									claude: draft.claudeBinary,
+									codex: draft.codexBinary,
+									opencode: draft.opencodeBinary,
+								}}
+								onChange={(agent, next) => set(BINARY_KEY[agent], next)}
+								probes={probes}
+								onProbed={(agent, probe) => setProbes((prev) => ({ ...prev, [agent]: probe }))}
+							/>
+						</>
 					)}
 
 					{/* No draft, no Save: this section writes as you click, which is why

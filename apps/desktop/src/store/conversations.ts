@@ -1,0 +1,221 @@
+import { usePrefsStore } from '@store/prefsStore';
+import { create } from 'zustand';
+import type { ChatMessage, ChatSelection, Project } from '@locus/types';
+import type { ChatDelegate } from '@components/chat/delegates';
+import { invoke } from '@lib/tauri';
+import { formatError } from '@lib/errors';
+
+export type Conversation = {
+	id: string;
+	projectId: string;
+	updatedAt: number;
+	title: string;
+	selection: ChatSelection;
+	messages: ChatMessage[];
+	delegates?: ChatDelegate[];
+	draft?: string;
+	busy?: boolean;
+	error?: string | null;
+	checkoutPath?: string;
+	activeThread?: string;
+	waiting?: boolean;
+};
+type Row = Pick<Conversation, 'id' | 'title' | 'updatedAt' | 'projectId'> & { data: string };
+interface State {
+	chats: Record<string, Conversation>;
+	open: string[];
+	ready: boolean;
+	error?: string;
+	load: (projects: Project[]) => Promise<void>;
+	create: (projectId: string, selection?: ChatSelection) => string;
+	show: (id: string) => void;
+	close: (id: string) => void;
+	update: (id: string, patch: Partial<Conversation>) => void;
+	remove: (id: string) => Promise<void>;
+}
+const empty: ChatSelection = { provider: 'codex', model: '', effort: '' };
+const temporary = (id: string) => id.startsWith('folder-');
+function history(messages: ChatMessage[]) {
+	return messages
+		.filter((m) => m.role !== 'tool')
+		.slice(-100)
+		.map(({ id, provider, model, role, text }) => ({ id, provider, model, role, text }));
+}
+export function serializeConversation(c: Conversation): Row {
+	const { id, title, projectId, updatedAt, selection } = c;
+	const delegates = c.delegates?.map((d) => ({
+		id: d.id,
+		selection: d.selection,
+		checkoutPath: d.checkoutPath,
+		messages: history(d.messages),
+	}));
+	return {
+		id,
+		title,
+		projectId,
+		updatedAt,
+		data: JSON.stringify({
+			checkoutPath: c.checkoutPath,
+			selection,
+			messages: history(c.messages),
+			delegates,
+		}),
+	};
+}
+function restore(row: Row): Conversation {
+	const { data, ...meta } = row;
+	const parsed = JSON.parse(data) as Conversation;
+	if (!Array.isArray(parsed.messages) || !parsed.selection)
+		throw new Error('Invalid conversation history');
+	return {
+		...meta,
+		selection: parsed.selection,
+		checkoutPath: parsed.checkoutPath,
+		messages: history(parsed.messages),
+		delegates: parsed.delegates?.map((d) => ({
+			id: d.id,
+			selection: d.selection,
+			checkoutPath: d.checkoutPath,
+			messages: history(d.messages),
+		})),
+	};
+}
+function titleOf(c: Conversation) {
+	const text =
+		c.messages.find((m) => m.role === 'user')?.text ||
+		c.delegates?.find((d) => d.messages.length)?.messages[0]?.text;
+	return Array.from(text?.trim().replace(/\s+/g, ' ') || 'New chat')
+		.slice(0, 68)
+		.join('');
+}
+let loading: Promise<void> | undefined;
+let queue = Promise.resolve();
+const pending = new Map<string, Conversation>();
+function save(c: Conversation) {
+	if (temporary(c.projectId)) return;
+	pending.set(c.id, c);
+	queue = queue
+		.then(async () => {
+			if (pending.get(c.id) !== c) return;
+			pending.delete(c.id);
+			await invoke('chat_save', { conversation: serializeConversation(c) });
+		})
+		.catch((e) => useConversations.setState({ error: formatError(e) }));
+}
+export const useConversations = create<State>((set, get) => ({
+	chats: {},
+	open: [],
+	ready: false,
+	async load(projects) {
+		if (loading) return loading;
+		loading = (async () => {
+			try {
+				const rows = await invoke<Row[]>('chat_list');
+				const chats: Record<string, Conversation> = {};
+				for (const row of rows) {
+					try {
+						chats[row.id] = restore(row);
+					} catch {
+						set({ error: 'A conversation could not be opened.' });
+					}
+				}
+				for (const p of projects) {
+					const id = `import-${p.id}`;
+					const key = `locus.unifiedChat.v1.${p.id}`;
+					const raw = localStorage.getItem(key);
+					if (!raw || temporary(p.id) || localStorage.getItem(`${key}.imported`)) continue;
+					try {
+						const messages = history(JSON.parse(raw));
+						if (!messages.length) continue;
+						if (!chats[id]) {
+							const c: Conversation = {
+								id,
+								projectId: p.id,
+								title: '',
+								updatedAt: Date.now(),
+								messages,
+								selection: { ...empty, provider: messages.at(-1)?.provider ?? 'codex' },
+							};
+							c.title = titleOf(c);
+							await invoke('chat_save', { conversation: serializeConversation(c) });
+							chats[id] = c;
+						}
+						localStorage.setItem(`${key}.imported`, '1');
+					} catch (e) {
+						set({ error: formatError(e) });
+					}
+				}
+				set((s) => ({ chats: { ...chats, ...s.chats }, ready: true }));
+			} catch (e) {
+				loading = undefined;
+				set({ ready: true, error: formatError(e) });
+			}
+		})();
+		return loading;
+	},
+	create(projectId, selection) {
+		const id = crypto.randomUUID();
+		const recent = Object.values(get().chats)
+			.filter((c) => c.projectId === projectId)
+			.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+		const preferred = usePrefsStore.getState().chatProvider;
+		const c = {
+			id,
+			projectId,
+			updatedAt: Date.now(),
+			title: 'New chat',
+			messages: [],
+			selection:
+				selection ??
+				(preferred === 'recent' ? (recent?.selection ?? empty) : { ...empty, provider: preferred }),
+		};
+		set((s) => ({ chats: { ...s.chats, [id]: c }, open: [...s.open, id] }));
+		return id;
+	},
+	show(id) {
+		if (get().chats[id] && !get().open.includes(id)) set((s) => ({ open: [...s.open, id] }));
+	},
+	close(id) {
+		set((s) => ({ open: s.open.filter((k) => k !== id) }));
+	},
+	update(id, patch) {
+		const before = get().chats[id];
+		if (!before) return;
+		const c = { ...before, ...patch };
+		const changed =
+			c.checkoutPath !== before.checkoutPath ||
+			c.messages !== before.messages ||
+			c.selection !== before.selection ||
+			c.delegates?.length !== before.delegates?.length ||
+			c.delegates?.some((d, i) => {
+				const prev = before.delegates?.[i];
+				return (
+					d.id !== prev?.id ||
+					d.checkoutPath !== prev.checkoutPath ||
+					d.messages !== prev.messages ||
+					d.selection !== prev.selection
+				);
+			});
+		if (changed) {
+			c.title = titleOf(c);
+			c.updatedAt = Date.now();
+			save(c);
+		}
+		set((s) => ({ chats: { ...s.chats, [id]: c } }));
+	},
+	async remove(id) {
+		const c = get().chats[id];
+		if (!c || c.busy) return;
+		pending.delete(id);
+		try {
+			await queue;
+			if (get().chats[id] !== c) return;
+			if (!temporary(c.projectId)) await invoke('chat_delete', { id });
+			const chats = { ...get().chats };
+			delete chats[id];
+			set((s) => ({ chats, open: s.open.filter((k) => k !== id) }));
+		} catch (e) {
+			set({ error: formatError(e) });
+		}
+	},
+}));

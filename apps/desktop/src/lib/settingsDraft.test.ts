@@ -28,6 +28,9 @@ const SAVED: SettingsValues = {
 	clock24: true,
 	theme: 'system',
 	motion: 'system',
+	chatProvider: 'recent',
+	delegateProvider: 'recent',
+	parallelDelegates: 3,
 	diffInline: false,
 	confirmCloseSession: true,
 	confirmCloseMiddleClick: true,
@@ -168,6 +171,8 @@ describe('dirtySections', () => {
 			else if (key === 'usageCriticalPercent') draft.usageCriticalPercent = '85';
 			else if (key === 'taskbarWidget')
 				draft.taskbarWidget = { ...SAVED.taskbarWidget, fontPx: 14 };
+			else if (key === 'chatProvider' || key === 'delegateProvider') draft[key] = 'claude';
+			else if (key === 'parallelDelegates') draft.parallelDelegates = 2;
 			else if (key === 'motion') draft.motion = 'off';
 			else draft[key] = !SAVED[key];
 			expect(dirtySections(SAVED, draft)).toEqual([SECTION_FOR[key]]);

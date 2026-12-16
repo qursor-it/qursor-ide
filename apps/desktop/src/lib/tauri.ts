@@ -1224,6 +1224,7 @@ interface TestFixture {
 	/** What `get_usage` answers (usage monitor). Absent means no readings yet. */
 	usage?: ProviderUsage[];
 	chatPreview?: {
+		approval?: { title: string; detail: string };
 		images?: ChatAttachment[];
 		usage?: ChatUsage;
 		models: Record<string, { id: string; name: string; efforts: string[] }[]>;
@@ -1497,6 +1498,7 @@ function mockImprovementChange(
 	return candidate;
 }
 
+const chatDecisions = new Map<string, { approvalId: string; decide: (allow: boolean) => void }>();
 export async function mockInvoke<T>(name: string, args?: Record<string, unknown>): Promise<T> {
 	const fx = testFixture();
 	if (fx) {
@@ -1504,6 +1506,28 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 		window.__LOCUS_TEST_CALLS__.push(name === 'set_open_code_go_key' ? { name } : { name, args });
 	}
 	switch (name) {
+		case 'chat_permission': {
+			const id = String(args?.requestId);
+			const pending = chatDecisions.get(id);
+			if (!pending || pending.approvalId !== args?.approvalId)
+				throw new Error('Approval no longer pending');
+			pending.decide(args?.allow === true);
+			chatDecisions.delete(id);
+			return undefined as T;
+		}
+		case 'chat_list':
+		case 'chat_save':
+		case 'chat_delete': {
+			const key = 'locus.mock.conversations';
+			const rows = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { id: string }>;
+			if (name === 'chat_list') return Object.values(rows) as T;
+			if (name === 'chat_save') {
+				const row = args?.conversation as { id: string };
+				rows[row.id] = row;
+			} else delete rows[String(args?.id)];
+			localStorage.setItem(key, JSON.stringify(rows));
+			return undefined as T;
+		}
 		case 'chat_models': {
 			const models = fx?.chatPreview?.models[String(args?.provider)];
 			if (!models) throw new Error('Open the desktop app to use a local CLI.');
@@ -1516,14 +1540,31 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			if (fx.chatPreview.delayMs)
 				await new Promise((resolve) => setTimeout(resolve, fx.chatPreview?.delayMs));
 			const stream = args.stream as { onmessage: (chunk: ChatChunk) => void };
+			const turn = args.turn as { mode?: string; requestId: string };
+			if (fx.chatPreview.approval && turn.mode === 'edit') {
+				const approval = {
+					...fx.chatPreview.approval,
+					requestId: turn.requestId,
+					approvalId: crypto.randomUUID(),
+				};
+				const approved = await new Promise<boolean>((decide) => {
+					chatDecisions.set(turn.requestId, { approvalId: approval.approvalId, decide });
+					stream.onmessage({ kind: 'approval', approval });
+				});
+				if (!approved) throw new Error('Approval declined');
+			}
 			stream.onmessage({ kind: 'text', text: fx.chatPreview.reply });
 			const { images = [], usage = null } = fx.chatPreview;
 			for (const attachment of images) stream.onmessage({ kind: 'image', attachment });
 			if (usage) stream.onmessage({ kind: 'usage', usage });
 			return [(args.turn as { text: string }).text, fx.chatPreview.reply, images, usage] as T;
 		}
-		case 'chat_stop':
+		case 'chat_stop': {
+			const id = String(args?.requestId);
+			chatDecisions.get(id)?.decide(false);
+			chatDecisions.delete(id);
 			return undefined as T;
+		}
 		case 'list_projects':
 			// Alphabetical, as the real command is since ADR-0025 — the order the
 			// user arranged lives on the sidebar's rows, not here.

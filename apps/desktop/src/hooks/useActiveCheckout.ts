@@ -1,3 +1,4 @@
+import { useConversations } from '@store/conversations';
 import type { GitWorktree, SessionSummary } from '@locus/types';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
@@ -73,7 +74,16 @@ export function useActiveCheckout(): ActiveCheckout {
 	const { projectId, root: projectRoot, isLoading } = useActiveProject();
 	// `strict: false` so this works on the project route too, where there is no
 	// session id — the same trick `useActiveProject` uses for its two param names.
-	const { sessionId } = useParams({ strict: false }) as { sessionId?: string };
+	const { sessionId, chatId } = useParams({ strict: false }) as {
+		sessionId?: string;
+		chatId?: string;
+	};
+	const chatPath = useConversations((s) => {
+		const chat = chatId ? s.chats[chatId] : undefined;
+		return chat?.activeThread && chat.activeThread !== 'main'
+			? chat.delegates?.find((d) => d.id === chat.activeThread)?.checkoutPath
+			: chat?.checkoutPath;
+	});
 
 	const worktrees = useWorktrees(projectRoot);
 
@@ -107,7 +117,7 @@ export function useActiveCheckout(): ActiveCheckout {
 	const cwd = session?.cwd ?? null;
 
 	return useMemo(() => {
-		const resolved = resolveCheckout(worktrees, signalled?.path, {
+		const resolved = resolveCheckout(worktrees, chatPath ?? signalled?.path, {
 			worktree: recorded,
 			touchedPaths: touchedKey ? touchedKey.split('\n') : [],
 			lastCwd,
@@ -129,6 +139,7 @@ export function useActiveCheckout(): ActiveCheckout {
 			isLoading,
 		};
 	}, [
+		chatPath,
 		projectId,
 		projectRoot,
 		worktrees,

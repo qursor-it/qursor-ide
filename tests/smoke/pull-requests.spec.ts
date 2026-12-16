@@ -502,9 +502,21 @@ test.describe('pull request page layout', () => {
 	});
 });
 
-test.describe('review with agent', () => {
-	const NEW_ID = '11111111-2222-4333-8444-555555555555';
+async function chatDraft(page: Page, folderPath?: string) {
+	await expect(page).toHaveURL(new RegExp(`/projects/${FOO_ID}/chats/[\\da-f-]+`));
+	const composer = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
+	await expect(composer).toBeVisible();
+	await expect
+		.poll(async () => (await calls(page, 'chat_models')).at(-1)?.args?.projectId)
+		.toBe(FOO_ID);
+	expect((await calls(page, 'chat_models')).at(-1)?.args?.folderPath).toBe(folderPath);
+	expect(await calls(page, 'chat_send')).toHaveLength(0);
+	expect(await calls(page, 'start_session')).toHaveLength(0);
+	expect(await calls(page, 'terminal_spawn')).toHaveLength(0);
+	return composer;
+}
 
+test.describe('review with agent', () => {
 	async function openPr(page: Page) {
 		await page.goto(PROJECT);
 		await openPrs(page);
@@ -512,27 +524,24 @@ test.describe('review with agent', () => {
 		await expect(page.getByTestId('pr-title')).toBeVisible();
 	}
 
-	test('@smoke starts a fresh session with the review prompt and opens it', async ({ page }) => {
-		await installMockBridge(page, { ...fixtureWithPullRequests(), newSessionId: NEW_ID });
+	test('@smoke opens an editable review brief in a fresh chat', async ({ page }) => {
+		const fixture = fixtureWithPullRequests();
+		fixture.claudeCli = { installed: true, binaryPath: '/usr/bin/claude', version: '2.1.0' };
+		await installMockBridge(page, fixture);
 		await openPr(page);
 		await page.getByTestId('pr-review-agent').click();
 
-		await expect(page).toHaveURL(new RegExp(`/projects/${FOO_ID}/sessions/${NEW_ID}`));
-		// The pull request's own tab, then the review session.
-		await expect(page.getByTestId('session-tabs').getByRole('tab')).toHaveCount(2);
-
-		const start = (await calls(page, 'start_session'))[0];
-		expect(start?.args?.fresh).toBe(true);
-		const spawn = (await calls(page, 'terminal_spawn'))[0];
-		const opts = spawn?.args?.opts as { initialPrompt?: string; cwd?: string };
-		expect(opts.initialPrompt).toContain('gh pr diff 11 --repo github.com/acme/widgets');
-		expect(opts.initialPrompt).not.toContain('feat: add the widget switcher');
-		expect(opts.initialPrompt).not.toContain('keyboard friendly');
-		expect(await calls(page, 'set_session_worktree')).toHaveLength(0);
+		const draft = await chatDraft(page);
+		expect((await calls(page, 'chat_models')).at(-1)?.args?.provider).toBe('claude');
+		const prompt = await draft.inputValue();
+		expect(prompt).toContain('gh pr diff 11 --repo github.com/acme/widgets');
+		expect(prompt).not.toContain('feat: add the widget switcher');
+		expect(prompt).not.toContain('keyboard friendly');
+		await expect(draft).toBeEditable();
 	});
 
 	test('@smoke offers Codex when it is installed', async ({ page }) => {
-		const fixture = { ...fixtureWithPullRequests(), newSessionId: NEW_ID };
+		const fixture = fixtureWithPullRequests();
 		fixture.claudeCli = { installed: true, binaryPath: '/usr/bin/claude', version: '2.1.0' };
 		fixture.codexCli = { installed: true, binaryPath: '/usr/bin/codex', version: '0.44.0' };
 		await installMockBridge(page, fixture);
@@ -540,15 +549,15 @@ test.describe('review with agent', () => {
 		await page.getByTestId('pr-review-agent').click();
 		await page.getByTestId('pr-review-agent-codex').click();
 
-		await expect(page).toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
-		const spawn = (await calls(page, 'terminal_spawn'))[0];
-		expect((spawn?.args?.opts as { agent?: string }).agent).toBe('codex');
+		await chatDraft(page);
+		expect((await calls(page, 'chat_models')).at(-1)?.args?.provider).toBe('codex');
 	});
 
 	test('@smoke runs in the worktree that has the head checked out', async ({ page }) => {
-		const fixture = { ...fixtureWithPullRequests(), newSessionId: NEW_ID };
+		const fixture = fixtureWithPullRequests();
 		const root = fixture.projects?.[0]?.realPath ?? '';
 		const wt = '/home/alice/code/worktrees/pr-11';
+		fixture.chatPreview = { models: { codex: [], claude: [] }, reply: 'Review complete' };
 		fixture.gitWorktrees = {
 			[root]: [
 				{
@@ -577,22 +586,26 @@ test.describe('review with agent', () => {
 		await openPr(page);
 		await page.getByTestId('pr-review-agent').click();
 
-		await expect(page).toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
-		const spawn = (await calls(page, 'terminal_spawn'))[0];
-		const opts = spawn?.args?.opts as { cwd?: string; initialPrompt?: string };
-		expect(opts.cwd).toBe(wt);
-		expect(opts.initialPrompt).toContain('checked out in the current directory');
-		const set = (await calls(page, 'set_session_worktree'))[0];
-		expect(set?.args?.path).toBe(wt);
+		const draft = await chatDraft(page, wt);
+		await expect(draft).toHaveValue(/checked out in the current directory/);
+		await draft.fill('Review this checkout.');
+		await page
+			.getByTestId('unified-chat')
+			.getByRole('button', { name: 'Send', exact: true })
+			.click();
+		await expect(page.getByText('Review complete')).toBeVisible();
+		expect((await calls(page, 'chat_send'))[0]?.args?.turn).toMatchObject({
+			text: 'Review this checkout.',
+			projectId: FOO_ID,
+			folderPath: wt,
+		});
 	});
 });
 
 test.describe('checking a pull request out', () => {
-	const NEW_ID = '11111111-2222-4333-8444-555555555555';
-
 	/** The fixture with the project's main checkout listed, as a repository has. */
 	function withMain() {
-		const fixture = { ...fixtureWithPullRequests(), newSessionId: NEW_ID };
+		const fixture = fixtureWithPullRequests();
 		const root = fixture.projects?.[0]?.realPath ?? '';
 		fixture.gitWorktrees = {
 			[root]: [
@@ -699,7 +712,7 @@ test.describe('checking a pull request out', () => {
 		expect(await calls(page, 'gh_pr_checkout')).toHaveLength(1);
 	});
 
-	test('@smoke starts a session in the checkout from Open checkout', async ({ page }) => {
+	test('@smoke opens an empty chat in the checkout from Open checkout', async ({ page }) => {
 		const { fixture } = withMain();
 		await installMockBridge(page, fixture);
 		await openPr(page);
@@ -709,11 +722,7 @@ test.describe('checking a pull request out', () => {
 
 		await page.getByTestId('pr-open-checkout').click();
 
-		await expect(page).toHaveURL(new RegExp(`/projects/${FOO_ID}/sessions/${NEW_ID}`));
-		expect((await calls(page, 'start_session'))[0]?.args?.fresh).toBe(true);
-		const spawn = (await calls(page, 'terminal_spawn'))[0];
-		expect((spawn?.args?.opts as { cwd?: string }).cwd).toBe(path);
-		expect((await calls(page, 'set_session_worktree'))[0]?.args?.path).toBe(path);
+		await expect(await chatDraft(page, path)).toHaveValue('');
 	});
 
 	test('@smoke reviews with the agent in the checkout once it exists', async ({ page }) => {
@@ -727,9 +736,7 @@ test.describe('checking a pull request out', () => {
 
 		await page.getByTestId('pr-review-agent').click();
 
-		await expect(page).toHaveURL(new RegExp(`/sessions/${NEW_ID}`));
-		const spawn = (await calls(page, 'terminal_spawn'))[0];
-		expect((spawn?.args?.opts as { cwd?: string }).cwd).toBe(path);
+		await expect(await chatDraft(page, path)).toHaveValue(/checked out in the current directory/);
 	});
 });
 

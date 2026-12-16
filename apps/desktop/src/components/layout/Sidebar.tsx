@@ -530,7 +530,7 @@ export const Sidebar = memo(function Sidebar() {
 						// Named for the project, so it is not a second "New session" beside
 						// the project page's; disabled where that one is (F1, missing folder).
 						label: activeProject
-							? `New session in ${activeProject.displayName}`
+							? `New chat in ${activeProject.displayName}`
 							: 'Open a project to start a session',
 						testId: 'sidebar-new-session',
 						disabled: !activeProject || activeProject.missing,

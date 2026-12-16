@@ -7,21 +7,25 @@ test('@smoke a one-time folder passes its cwd and agent without registering a pr
 	await installMockBridge(page, {
 		...fixtureFileTreeTwoSessions(),
 		folderPick,
-		codexCli: { installed: true, binaryPath: '/bin/codex', version: '1.0' },
+		chatPreview: { models: { codex: [] }, reply: 'Finished' },
 	});
 	await page.goto('/');
 	await page.getByRole('button', { name: 'New chat', exact: true }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByText('Open folder once').click();
 	await expect(dialog).toContainText(folderPick);
-	await dialog.getByRole('button', { name: /Codex/ }).click();
-	await expect(page.locator('.xterm:visible')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Start chat' }).click();
+	const chat = page.getByTestId('unified-chat');
+	await chat.getByRole('textbox', { name: 'Message' }).fill('Inspect this folder');
+	await chat.getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(chat.getByText('Finished')).toBeVisible();
 	const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 	expect(calls.some((c) => c.name === 'add_project')).toBe(false);
-	expect(calls.find((c) => c.name === 'terminal_spawn')?.args?.opts).toMatchObject({
-		cwd: folderPick,
-		agent: 'codex',
+	expect(calls.find((c) => c.name === 'chat_send')?.args?.turn).toMatchObject({
+		folderPath: folderPick,
+		selection: { provider: 'codex' },
 	});
+	expect(calls.some((c) => c.name === 'chat_save')).toBe(false);
 });
 test('@smoke a session preview can split and return to Main chat', async ({ page }) => {
 	await installMockBridge(page, fixtureFileTreeTwoSessions());
@@ -41,7 +45,7 @@ test('@smoke adding a tracked folder selects it before launching', async ({ page
 	await installMockBridge(page, {
 		...fixtureFileTreeTwoSessions(),
 		folderPick,
-		codexCli: { installed: true, binaryPath: '/bin/codex', version: '1.0' },
+		chatPreview: { models: { codex: [] }, reply: 'Finished' },
 	});
 	await page.goto('/');
 	await page.getByRole('button', { name: 'New chat', exact: true }).click();
@@ -51,12 +55,16 @@ test('@smoke adding a tracked folder selects it before launching', async ({ page
 		'aria-pressed',
 		'true',
 	);
-	await dialog.getByRole('button', { name: /Codex/ }).click();
-	await expect(page.locator('.xterm:visible')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Start chat' }).click();
+	const chat = page.getByTestId('unified-chat');
+	await chat.getByRole('textbox', { name: 'Message' }).fill('Inspect this folder');
+	await chat.getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(chat.getByText('Finished')).toBeVisible();
 	const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
 	expect(calls.filter((c) => c.name === 'add_project')).toHaveLength(1);
-	expect(calls.find((c) => c.name === 'terminal_spawn')?.args?.opts).toMatchObject({
-		cwd: folderPick,
-		agent: 'codex',
-	});
+	expect(calls.find((c) => c.name === 'chat_send')?.args?.turn).not.toHaveProperty(
+		'folderPath',
+		folderPick,
+	);
+	expect(calls.some((c) => c.name === 'chat_save')).toBe(true);
 });

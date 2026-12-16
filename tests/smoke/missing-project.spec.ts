@@ -30,16 +30,18 @@ test.describe('a project whose folder is gone', () => {
 
 		// The sidebar's + is disabled rather than removed: a control that vanishes
 		// leaves nowhere to hang the explanation.
-		await expect(sidebar.getByRole('button', { name: 'New session in foo' })).toBeDisabled();
+		await expect(sidebar.getByRole('button', { name: 'New chat in foo' })).toBeDisabled();
 	});
 
-	test('@smoke disables New session on the project page too', async ({ page }) => {
+	test('@smoke disables New chat on the project page too', async ({ page }) => {
 		await installMockBridge(page, fixtureMissingProject());
 		await page.goto('/');
 		await openProjects(page);
 		await page.locator('aside').getByRole('link', { name: /foo/ }).click();
 
-		await expect(page.getByRole('button', { name: 'New session', exact: true })).toBeDisabled();
+		await expect(
+			page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }),
+		).toBeDisabled();
 		// The header says why rather than leaving a dead button unexplained.
 		await expect(page.getByText(/folder not found/i)).toBeVisible();
 	});
@@ -56,6 +58,8 @@ test.describe('a project whose folder is gone', () => {
 		await expect(row.getByText('missing')).toHaveCount(0);
 
 		await row.click();
-		await expect(page.getByRole('button', { name: 'New session', exact: true })).toBeEnabled();
+		await expect(
+			page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }),
+		).toBeEnabled();
 	});
 });

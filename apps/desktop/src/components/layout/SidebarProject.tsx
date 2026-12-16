@@ -1,4 +1,5 @@
-import { NewSessionAgentMenu, ProjectMenu } from '@components/layout/ProjectMenu';
+import { ChatRows, useProjectChats } from './ConversationHost';
+import { ProjectMenu } from '@components/layout/ProjectMenu';
 import { DropLine } from '@components/layout/DropLine';
 import { DwellRing } from '@components/layout/DwellRing';
 import { AgentMark } from '@components/layout/AgentMark';
@@ -426,7 +427,7 @@ export function SidebarProject({
 							className="flex items-center"
 							title={
 								canStart
-									? `New session in ${project.displayName}`
+									? `New chat in ${project.displayName}`
 									: 'No project folder on disk — cannot start a session here'
 							}
 						>
@@ -436,7 +437,7 @@ export function SidebarProject({
 								className={`transition-all focus-visible:opacity-100 ${
 									alwaysShowControls ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
 								}`}
-								aria-label={`New session in ${project.displayName}`}
+								aria-label={`New chat in ${project.displayName}`}
 								disabled={!canStart}
 								onClick={() => {
 									void startSession(project.id);
@@ -444,13 +445,6 @@ export function SidebarProject({
 							>
 								<Plus />
 							</IconButton>
-							<NewSessionAgentMenu
-								project={project}
-								disabled={!canStart}
-								className={`transition-all focus-visible:opacity-100 ${
-									alwaysShowControls ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-								}`}
-							/>
 						</span>
 					</div>
 				</ContextMenuTrigger>
@@ -632,21 +626,29 @@ function SessionList({
 	const pad = flat ? 'pl-2' : ROW_PAD[depth];
 	// The guide line describes an indent, so the flat variant has nothing for it
 	// to describe and renders the block bare.
-	const frame = (children: ReactNode) =>
-		flat ? (
+	const chatRows = useProjectChats(project.id);
+	const frame = (other: ReactNode) => {
+		const children = (
+			<>
+				<ChatRows projectId={project.id} compact />
+				{other}
+			</>
+		);
+		return flat ? (
 			children
 		) : (
 			<Subtree depth={depth} projectId={project.id}>
 				{children}
 			</Subtree>
 		);
-
+	};
 	if (sessionsQ.isPending)
 		return frame(
 			<Row pad={pad} muted>
 				Loading…
 			</Row>,
 		);
+	if (!sessions.length && !pending.length && chatRows.length) return frame(null);
 	if (sessions.length === 0 && pending.length === 0)
 		return frame(
 			<Row pad={pad} muted>

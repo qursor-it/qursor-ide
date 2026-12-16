@@ -62,7 +62,7 @@ interface ShortcutSpec {
 export const SHORTCUT_SPECS: readonly ShortcutSpec[] = [
 	{
 		action: 'newSession',
-		label: 'New session in the active project',
+		label: 'New chat in the active project',
 		defaultHotkey: 'Mod+N',
 		overTerminal: true,
 	},

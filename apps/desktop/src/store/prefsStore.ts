@@ -1,3 +1,4 @@
+import type { ChatProvider } from '@locus/types';
 import type { KeymapOverrides } from '@lib/keymap';
 import type { MotionPref } from '@lib/motion';
 import type { TerminalCursor, TerminalFontId } from '@lib/monoFont';
@@ -25,6 +26,9 @@ import { deferredLocalStorage } from '@lib/persistStorage';
  * not also reset your window layout.
  */
 interface PrefsState {
+	chatProvider: ChatProvider | 'recent';
+	delegateProvider: ChatProvider | 'recent';
+	parallelDelegates: number;
 	/** Diff viewer: inline (unified) rather than side-by-side (F13).
 	 *
 	 *  Lived in `panelStore` until F11, for want of anywhere better. It arrives
@@ -137,6 +141,9 @@ export type Prefs = Omit<PrefsState, 'applyPrefs' | 'setDiffInline'>;
  *  preferences, and a second door onto the defaults is how a surface ends up
  *  showing one while the store holds the other. */
 const DEFAULT_PREFS: Prefs = {
+	chatProvider: 'recent',
+	delegateProvider: 'recent',
+	parallelDelegates: 3,
 	diffInline: false,
 	confirmCloseSession: true,
 	confirmCloseMiddleClick: true,
@@ -199,6 +206,9 @@ export const usePrefsStore = create<PrefsState>()(
 			// interface and not to storage is a type error rather than a value that
 			// quietly stops persisting.
 			partialize: (s): Prefs => ({
+				chatProvider: s.chatProvider,
+				delegateProvider: s.delegateProvider,
+				parallelDelegates: s.parallelDelegates,
 				diffInline: s.diffInline,
 				confirmCloseSession: s.confirmCloseSession,
 				confirmCloseMiddleClick: s.confirmCloseMiddleClick,
@@ -224,6 +234,9 @@ export const usePrefsStore = create<PrefsState>()(
 export function currentPrefs(): Prefs {
 	const s = usePrefsStore.getState();
 	return {
+		chatProvider: s.chatProvider,
+		delegateProvider: s.delegateProvider,
+		parallelDelegates: s.parallelDelegates,
 		diffInline: s.diffInline,
 		confirmCloseSession: s.confirmCloseSession,
 		confirmCloseMiddleClick: s.confirmCloseMiddleClick,

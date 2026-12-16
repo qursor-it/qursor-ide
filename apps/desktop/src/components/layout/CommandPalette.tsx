@@ -1,3 +1,4 @@
+import { useConversations } from '@store/conversations';
 import { useChatLaunch, useFolderChats } from '@store/chatLaunch';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { StatusDot } from '@components/layout/StatusDot';
@@ -45,6 +46,7 @@ export function CommandPalette() {
 	const [active, setActive] = useState(0);
 	const query = term.trim();
 	const navigate = useNavigate();
+	const conversations = useConversations((s) => s.chats);
 	const goToSession = useOpenSession();
 	const { projectId } = useActiveProject();
 	const startSession = useStartSession();
@@ -137,6 +139,34 @@ export function CommandPalette() {
 					run: () => openSession(tab.sessionId, tab.projectId),
 				});
 			}
+		const chatResults: Item[] = Object.values(conversations)
+			.filter(
+				(c) =>
+					nameOf.has(c.projectId) &&
+					(q
+						? [c.title, nameOf.get(c.projectId), ...c.messages.map((m) => m.text)].some((t) =>
+								t?.toLowerCase().includes(q),
+							)
+						: c.busy),
+			)
+			.sort((a, b) => b.updatedAt - a.updatedAt)
+			.slice(0, SEARCH_LIMIT)
+			.map((c) => ({
+				key: `chat:${c.id}`,
+				group: 'Sessions',
+				label: c.title,
+				detail: nameOf.get(c.projectId),
+				icon: <ProjectIcon name={nameOf.get(c.projectId) ?? 'Chat'} size={16} />,
+				run: () => {
+					close();
+					useConversations.getState().show(c.id);
+					void navigate({
+						to: '/projects/$projectId/chats/$chatId',
+						params: { projectId: c.projectId, chatId: c.id },
+					});
+				},
+			}));
+		sessions.unshift(...chatResults);
 		const matchedProjects: Item[] = q
 			? (tracked ?? [])
 					.filter((p) => p.displayName.toLowerCase().includes(q))
@@ -172,7 +202,7 @@ export function CommandPalette() {
 							{
 								key: 'a:new',
 								group: 'Actions' as const,
-								label: `New session in ${nameOf.get(projectId) ?? 'this project'}`,
+								label: `New chat in ${nameOf.get(projectId) ?? 'this project'}`,
 								icon: <Plus />,
 								run: () => {
 									close();
@@ -182,7 +212,18 @@ export function CommandPalette() {
 								},
 							},
 						]
-					: []),
+					: [
+							{
+								key: 'a:new',
+								group: 'Actions' as const,
+								label: 'New chat',
+								icon: <Plus />,
+								run: () => {
+									close();
+									useChatLaunch.getState().show();
+								},
+							},
+						]),
 				{
 					key: 'a:panel',
 					group: 'Actions',
@@ -211,6 +252,7 @@ export function CommandPalette() {
 		return q ? [...matchedProjects, ...actions, ...sessions] : [...sessions, ...actions];
 	}, [
 		query,
+		conversations,
 		hitsQ.data,
 		inbox,
 		titles,

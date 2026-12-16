@@ -7364,17 +7364,17 @@ the read-only label is `pull request — read-only`; nothing in it can be edited
 
 ### Review with agent
 
-**Phase 2; decision in
-[ADR-0078](adr/0078-a-human-gesture-can-start-a-session-with-its-first-message.md).**
+**Phase 2** follows
+[ADR-0169](adr/0169-open-git-actions-as-chat-drafts.md).
 The pull request's header has a **Review with agent** button (`pr-review-agent`)
-that starts a brand-new session in the project, opens its tab and goes to it.
-With only one agent installed it is a plain button using the project's agent;
-with Claude and Codex both installed it opens a menu, `Review with Claude` /
+that opens a fresh chat tab in the project.
+With only one agent installed it is a plain button using that agent.
+With Claude and Codex both installed it opens a menu, `Review with Claude` /
 `Review with Codex`. It is disabled while the start is in flight.
 
-- **Always a new session.** `start_session(projectId, agent, fresh: true)`
-  skips ADR-0008's reuse of an idle session, which would drop the first message.
-- **The first message** is built by `buildPrReviewPrompt`: the pull request's
+- **Always a new chat.** The review starts as an editable draft. Only Send
+  submits the brief to the selected agent.
+- **The draft** is built by `buildPrReviewPrompt` and includes the pull request's
   number, repository and URL, base at the merge base (12 characters) and head at
   its commit, the two `gh` commands to read it (each with `--repo`), the rules
   (untrusted data; no checkout, commit, push or posting to GitHub) and the report
@@ -7389,9 +7389,9 @@ with Claude and Codex both installed it opens a menu, `Review with Claude` /
   instructions, but it goes through the same one-line cleaning: line breaks,
   `"` and `%` are removed.
 - **Where it runs.** A linked worktree whose branch is `pr/<n>` or whose HEAD is
-  the head commit becomes the session's working directory and is pinned as its
-  worktree (F21); the brief says the head is checked out there. Otherwise the
-  session runs in the project folder and the brief says it is not.
+  the head commit becomes the chat's working directory. The brief says the
+  head is checked out there. Otherwise the chat runs in the project folder
+  and the brief says the head is elsewhere.
 
 ### Reviewing a pull request
 
@@ -7446,8 +7446,8 @@ taken), the branch `pr/<n>` and the short head commit, and says the current
 checkout is not touched. Confirming fetches the head and adds a **new linked
 worktree**; a toast says "Checked out PR #n in <folder>" with **Start session
 there**. The worktree list is re-read, so the button becomes **Open checkout**
-(`pr-open-checkout`), which starts a fresh session whose cwd is the worktree,
-pinned to it (F21); "Review with agent" already prefers that worktree (P2).
+(`pr-open-checkout`), which opens a fresh chat in that worktree with an empty
+composer. "Review with agent" already prefers that worktree (P2).
 
 - **A fork** (`isCrossRepository`) adds a warning to the dialog: "This code comes
   from a fork (<owner>). Running it can execute anything it contains."
@@ -8376,10 +8376,10 @@ cancellable, output shown as text and never executed except through `Run`.
   proposes commands as the request field does.
 - Branch context menu: `✦ Summarise this branch against <current>`.
 
-**Session (for long work).** A new agent session in the project, started with a
-prepared first message (`initial_prompt`, which `services/terminal.rs` already
-supports), in a new tab titled after the job, and the view switches to
-Sessions. A strip above that session shows where it came from (`✦ started from
+**Chat (for long work).** Open a fresh chat in the selected checkout with an
+editable draft ([ADR-0169](adr/0169-open-git-actions-as-chat-drafts.md)).
+The view switches to Sessions. The user chooses when to send the request.
+A strip above that chat shows where it came from (`✦ started from
 Git`), the live progress the view can read from the repository (files still in
 conflict), and a `Back to Git` button. When the user returns, Git re-reads the
 repository; it needs nothing from the session itself.
@@ -8395,7 +8395,7 @@ and can be resolved by hand **per file** (`Use mine` / `Use theirs`, which run
 conflict`). Per-block choices are not in v1: they would mean the app writing the
 working file itself, which is the three-way editor deferred above.
 
-`✦ Resolve with agent` opens a session whose first message names the operation,
+`✦ Resolve with agent` opens a chat whose draft names the operation,
 the two branches and the conflicted files, and asks the agent to keep the
 intent of both sides, run the tests the files touch, and `git add` what it
 resolves. Then:
@@ -8404,7 +8404,7 @@ resolves. Then:
   banner lists the files that were in conflict and are now resolved (marked
   `✦`, derived by comparing the conflict list before and after; the app reads
   nothing from the session) with the diff of each, and the user presses
-  `Confirm merge commit`, or `Abort merge`, or `Open the session` to read the
+  `Confirm merge commit`, or `Abort merge`, or `Open chat` to read the
   agent's own explanation there.
 - **Rebase:** the agent resolves each stopped commit and continues until the
   rebase finishes, since stopping at every step would make the button useless.
@@ -9402,26 +9402,37 @@ or `null`. The renderer starts the target with `prompt` as `initialPrompt`
 (ADR-0078). Stored in `session_handoffs` (migration 9011) and
 `session_handoff_seen` (migration 9012).
 
-## F54 — Unified chat preview
+## F54 — Workspace conversations and delegated tasks
 
-New chat in a registered local project also offers a structured conversation.
-A single local history per project stays separate from F53 and native terminal
-sessions. The launcher retains all native agents, including Claude Code.
-The preview sends each turn to one explicitly chosen CLI. Each turn starts a
-new protocol session with bounded recent text. Only same-provider history is
-included by default. A separate, explicit action can include recent redacted
-text from other providers on that turn. Never transfer tool output as history.
-Keep up to 100 recent messages per project, capped at 512 KiB for local storage.
-Only completed turns enter history, after secret-pattern redaction. Stopping or
-failing restores the draft. Clear requires confirmation and only deletes the
-local conversation.
+New chat in a local project starts a separate conversation in the central
+workspace. Global creation asks for a project only if none is active.
+The sidebar, project, tab strip, shortcut and palette share this path.
+Selecting a model or provider happens inside the conversation. Native
+agent terminals are not a creation option. The manual shell, old transcripts
+and specialized remote and review workflows remain separate during migration.
+
+Conversations have their own route, title, messages, selection and child
+tasks. Persist completed text in SQLite, exclude tool output, raw files and
+unfinished drafts. Import the old per-project preview once, retaining its
+source. A folder opened once is window-local. Switching tabs must preserve
+drafts and pending work. Hiding a tab does not cancel a running turn.
+Stop targets the chosen task. Deletion requires confirmation and is blocked
+during work. Shutdown terminates the child processes.
+
+Users may explicitly delegate a task to another agent with a separate
+selection, isolated context and visible progress in the same conversation.
+A result can be inserted for review in the main draft. Never send it to the
+main provider automatically. Changing provider does not change the owner of
+existing work. Only same-provider history is sent by default. Share and send
+authorizes recent redacted text for one turn, excluding tool output and files.
+Keep up to 100 recent messages per thread. Failures restore the draft.
+
 Show provider, model, effort when available, stream responses and support Stop.
 Unavailable runtimes explain why. No automatic provider or API-key fallback.
 Discovery reads local account and model metadata, never sends a user prompt.
-Codex requires ChatGPT auth and a read-only sandbox. OpenCode and Antigravity
-use ACP, with client permission requests denied. Local agent rules still apply.
-Close cancels pending work. Project files, terminal transcripts and OAuth
-secrets are not a chat history source. See ADR-0165.
+CLI authentication stays native. Default to Ask. Gate interactive operations
+by provider capabilities and bind approval to its request. Local ACP rules
+still apply. Never interpret ordinary message text as an authorization.
 
 The composer accepts pasted screenshots, picked or dropped images and text
 documents. Show removable previews before sending, allow zooming images, and
@@ -9432,4 +9443,6 @@ reported context and account limits where available, keeping these distinct.
 Fenced code supports local syntax highlighting and copy. Render diff fences
 with added and removed lines distinguished, without applying changes.
 Claude Code may be selected via its original authenticated CLI with restricted
-tools and no credential extraction. Preserve the native terminal entry.
+tools and no credential extraction. Preserve access to historical transcripts.
+
+Settings → Agents selects defaults for new chats and delegates, with one to eight concurrent delegates (default three). Stop all cancels live turns in the conversation. Include main context stages up to six recent text messages of up to 2,000 characters each for review. Each thread may select an existing Git worktree. Validate the checkout before sending and allow only one simultaneous Edit per canonical directory. Git and review actions open an unsent draft in the relevant checkout.

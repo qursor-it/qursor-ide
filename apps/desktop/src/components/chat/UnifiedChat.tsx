@@ -1,5 +1,7 @@
 import { AgentMark } from '@components/layout/AgentMark';
 import { BrandIcon } from '@components/brand/Brand';
+import { ChatModePicker, ChatApprovals } from './ChatApprovals';
+import type { ChatApproval, ChatMode } from '@locus/types';
 import { ChatMarkdown } from './ChatMarkdown';
 import { Attachments, AddAttachment, useAttachments } from './ChatAttachments';
 import { PlanMeters, ContextMeter } from './ChatMeters';
@@ -43,6 +45,19 @@ import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export interface UnifiedChatProps {
 	projectName: string;
+	active?: boolean;
+	draft?: string;
+	onDraft?: (text: string) => void;
+	mode?: ChatMode;
+	onMode?: (mode: ChatMode) => void;
+	approval?: ChatApproval | null;
+	onResolved?: (id: string) => void;
+	delegate?: boolean;
+	temporary?: boolean;
+	onInsert?: () => void;
+	checkout?: ReactNode;
+	suggestedContext?: string;
+
 	claudeProfileId?: string | null;
 	choices: ChatChoice[];
 	selection: ChatSelection;
@@ -166,6 +181,18 @@ function Picker({
 
 export function UnifiedChat({
 	projectName,
+	active = true,
+	draft: savedDraft,
+	onDraft,
+	mode = 'ask',
+	onMode,
+	approval,
+	onResolved,
+	delegate = false,
+	temporary = false,
+	onInsert,
+	checkout,
+	suggestedContext,
 	claudeProfileId,
 	choices,
 	selection,
@@ -181,9 +208,11 @@ export function UnifiedChat({
 	onClose,
 	onClear,
 }: UnifiedChatProps) {
-	const [draft, setDraft] = useState('');
+	const [localDraft, setLocalDraft] = useState('');
+	const draft = savedDraft ?? localDraft;
+	const setDraft = onDraft ?? setLocalDraft;
 	const busy = running || stopping;
-	const attachments = useAttachments(busy);
+	const attachments = useAttachments(busy || !active);
 	const context = messages
 		.slice()
 		.reverse()
@@ -193,6 +222,9 @@ export function UnifiedChat({
 	const [following, setFollowing] = useState(true);
 	const viewport = useRef<HTMLDivElement>(null);
 	const composer = useRef<HTMLTextAreaElement>(null);
+	useLayoutEffect(() => {
+		if (active) composer.current?.focus({ preventScroll: true });
+	}, [active]);
 	const { provider, model, effort } = selection;
 	const agent = choices.find((c) => c.id === provider);
 	const go = provider === 'opencode';
@@ -225,9 +257,10 @@ export function UnifiedChat({
 	const handoff = otherAgents.length > 0 && agent && !unavailable && !checking;
 	useLayoutEffect(() => {
 		const el = viewport.current;
-		if (el && following) el.scrollTop = el.scrollHeight;
-	}, [messages, following, busy]);
+		if (active && el && following) el.scrollTop = el.scrollHeight;
+	}, [messages, following, busy, active]);
 
+	if (!active) return null;
 	async function send(share: boolean) {
 		if (!canSend) return;
 		setFollowing(true);
@@ -245,13 +278,14 @@ export function UnifiedChat({
 			className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit] bg-card text-foreground text-sm"
 		>
 			<header className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-4">
-				<DialogTitle className="shrink-0 font-medium text-sm tracking-normal">
-					Unified chat
-				</DialogTitle>
-				<DialogDescription className="flex min-w-0 items-center gap-1.5 text-xs">
+				<h1 className="shrink-0 font-medium text-sm tracking-normal">
+					{delegate ? 'Subagent' : 'Unified chat'}
+				</h1>
+				<div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 					<Folder className="size-3.5 shrink-0" />
 					<span className="truncate">{projectName}</span>
-				</DialogDescription>
+				</div>
+				{checkout}
 				<div className="ml-auto flex items-center gap-2">
 					<PlanMeters
 						provider={provider}
@@ -268,12 +302,7 @@ export function UnifiedChat({
 							<Trash2 />
 						</IconButton>
 					)}
-					<IconButton
-						size="md"
-						aria-label="Close chat"
-						title={busy ? 'Stop and close chat' : 'Close chat'}
-						onClick={onClose}
-					>
+					<IconButton size="md" aria-label="Close chat" title="Hide chat" onClick={onClose}>
 						<X />
 					</IconButton>
 				</div>
@@ -289,11 +318,34 @@ export function UnifiedChat({
 				{messages.length === 0 && !busy ? (
 					<div className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-3 py-6 text-center">
 						<BrandIcon className="size-12" />
-						<h2 className="font-semibold">What would you like to explore?</h2>
+						<h2 className="font-semibold">
+							{delegate ? 'Assign a task' : 'What would you like to explore?'}
+						</h2>
 						<p className="text-muted-foreground leading-relaxed">
-							Ask about this project or plan a change. Each agent keeps its own context until you
-							choose to share it.
+							{delegate
+								? 'Choose an agent and write a brief. It works in this project with its own conversation. You decide which results to send back.'
+								: 'Ask about this project or plan a change. Each agent keeps its own context until you choose to share it.'}
 						</p>
+						{delegate && suggestedContext && (
+							<>
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={draft.includes('<main-context>')}
+									onClick={() => {
+										setDraft(draft.trim() ? `${draft}\n\n${suggestedContext}` : suggestedContext);
+										composer.current?.focus();
+									}}
+								>
+									<Share2 />
+									Include main context
+								</Button>
+								<p className="text-xs text-muted-foreground">
+									Review up to six recent messages in your draft before sending. Files and tool
+									output stay out.
+								</p>
+							</>
+						)}
 					</div>
 				) : (
 					<div
@@ -325,6 +377,15 @@ export function UnifiedChat({
 						<ArrowDown />
 						Latest message
 					</Button>
+				)}
+				{approval && onResolved && <ChatApprovals approval={approval} onResolved={onResolved} />}
+				{onInsert && !busy && (
+					<div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 px-3 py-2 text-muted-foreground text-xs">
+						<span>Review the latest text reply in your main draft before sending.</span>
+						<Button variant="outline" size="sm" onClick={onInsert}>
+							Insert result in main
+						</Button>
+					</div>
 				)}
 				{checking && (
 					<div role="status" className="mb-2 flex items-center gap-2 text-muted-foreground text-xs">
@@ -474,6 +535,9 @@ export function UnifiedChat({
 									onChange={(id) => onSelect({ ...selection, effort: id })}
 								/>
 							)}
+							{onMode && (
+								<ChatModePicker mode={mode} provider={provider} disabled={busy} onChange={onMode} />
+							)}
 						</div>
 						<ContextMeter usage={context} />
 						{busy ? (
@@ -501,13 +565,10 @@ export function UnifiedChat({
 					</div>
 				</div>
 				<p className="mt-2 text-center text-muted-foreground text-xs">
-					{provider === 'codex'
-						? 'Read-only sandbox.'
-						: provider === 'claude'
-							? 'Claude Code tools disabled.'
-							: 'ACP uses the agent’s local permissions.'}{' '}
-					Check your CLI billing settings. Recent messages are stored on this device. Attachments
-					are temporary.
+					Check your CLI billing settings.{' '}
+					{temporary
+						? 'This conversation is temporary.'
+						: 'Recent messages are stored on this device. Attachments are temporary.'}
 				</p>
 			</div>
 			<Dialog open={confirmClear} onOpenChange={setConfirmClear}>

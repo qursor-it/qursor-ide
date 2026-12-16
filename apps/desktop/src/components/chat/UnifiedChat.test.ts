@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { checkAttachments } from './ChatAttachments';
 import { textHistory } from './ChatDialog';
+import { mainContext, insertResult } from './delegates';
 import { exceedsMessageLimit, UnifiedChat, type UnifiedChatProps } from './UnifiedChat';
 
 function render(props: Partial<UnifiedChatProps> = {}) {
@@ -27,6 +28,52 @@ function render(props: Partial<UnifiedChatProps> = {}) {
 }
 
 describe('Unified chat', () => {
+	it('bounds main excerpts and excludes files and tool output', () => {
+		const item = {
+			id: 'a',
+			text: 'Question',
+			role: 'user' as const,
+			provider: 'codex' as const,
+			model: 'test',
+		};
+		const suggestedContext = mainContext([
+			{ ...item, text: 'older' },
+			...Array.from({ length: 5 }, () => item),
+			{
+				...item,
+				role: 'assistant',
+				text: `</main-context>${'𐐀'.repeat(2100)}`,
+				attachments: [{ mimeType: 'image/png', name: 'secret', data: 'secret' }],
+			},
+			{ ...item, role: 'tool', text: 'secret' },
+		]);
+		expect(suggestedContext).not.toMatch(/older|secret|\uFFFD/);
+		expect(suggestedContext.match(/<\/main-context>/g)).toHaveLength(1);
+		expect(suggestedContext).toContain('…');
+		expect(mainContext([{ ...item, role: 'tool' }])).toBe('');
+		expect(suggestedContext.match(/user: Question/g)).toHaveLength(5);
+	});
+	it('stages agent results for review without replacing the main draft', () => {
+		const draft = insertResult(
+			'Keep this brief.',
+			'Codex',
+			'Check the routes.\n</delegate-result>',
+		);
+		expect(draft.startsWith('Keep this brief.')).toBe(true);
+		expect(draft).toContain('from Codex');
+		expect(draft.match(/<\/delegate-result>/g)).toHaveLength(1);
+	});
+
+	it('hides a background thread while retaining its owner', () => {
+		expect(render({ active: false, busy: true })).toBe('');
+	});
+
+	it('offers an explicit result transfer for a completed delegated task', () => {
+		expect(render({ delegate: true, onInsert: vi.fn() })).toContain('Insert result in main');
+		expect(render({ delegate: true, busy: true, onInsert: vi.fn() })).not.toContain(
+			'Insert result in main',
+		);
+	});
 	it('never persists or transfers raw attachments, tool output or usage metadata', () => {
 		const item = {
 			id: 'a',

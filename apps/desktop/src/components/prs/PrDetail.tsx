@@ -146,10 +146,8 @@ export function PrDetailView({ projectId, root, status, number, onBack }: PrDeta
 }
 
 /**
- * "Review with agent" (F31, ADR-0078): a new session whose first message is the
- * review prompt. One button with the project's agent; with a second agent
- * installed it becomes a menu naming each, the way the sidebar's `+` chevron
- * does. Disabled while the start is in flight, so a double click is one session.
+ * "Review with agent" (F31, ADR-0169) prepares a new chat draft. Offer
+ * the installed agent directly or a menu when there are several.
  */
 function ReviewWithAgent({
 	pr,
@@ -189,7 +187,7 @@ function ReviewWithAgent({
 					size="sm"
 					disabled={busy}
 					data-testid="pr-review-agent"
-					onClick={() => run()}
+					onClick={() => run(installed[0])}
 				>
 					{label}
 				</Button>

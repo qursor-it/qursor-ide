@@ -1,3 +1,4 @@
+import { ChatRows, useProjectChats } from '@components/layout/ConversationHost';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { ProjectOverview } from '@components/project/ProjectOverview';
 import { IntelligenceView } from '@components/intelligence/IntelligenceView';
@@ -177,7 +178,8 @@ function ProjectView() {
 		[bySession, sessionsQ.data, id],
 	);
 
-	const isEmpty = sessionsQ.data?.length === 0 && pending.length === 0;
+	const chatRows = useProjectChats(id);
+	const isEmpty = !chatRows.length && sessionsQ.data?.length === 0 && pending.length === 0;
 	const showSessions = currentTab === 'sessions' && !intelligencePending;
 
 	return (
@@ -230,7 +232,7 @@ function ProjectView() {
 							disabled={!canStart}
 							onClick={() => void startSession(id)}
 						>
-							<Plus /> New session
+							<Plus /> New chat
 						</Button>
 					</span>
 				)}
@@ -260,6 +262,7 @@ function ProjectView() {
 			<div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
 				{currentTab === 'intelligence' && <IntelligenceView projectId={id} />}
 				{intelligencePending && <p className="text-muted-foreground text-sm">Loading…</p>}
+				{showSessions && <ChatRows projectId={id} />}
 				{showSessions && sessionsQ.isLoading && (
 					<p className="text-muted-foreground text-sm">Loading sessions…</p>
 				)}
@@ -269,8 +272,7 @@ function ProjectView() {
 						title="No sessions yet"
 						description={
 							<>
-								Start one with <b>New session</b>, and it appears here the moment its agent writes
-								its first message.
+								Start one with <b>New chat</b>, and it appears here when you send the first message.
 							</>
 						}
 					/>

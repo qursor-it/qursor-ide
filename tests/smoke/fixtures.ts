@@ -67,6 +67,16 @@ import { basename, extname, join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 export interface TestFixture {
+	chatPreview?: {
+		models: Record<string, { id: string; name: string; efforts: string[] }[]>;
+		reply: string;
+		failure?: string;
+		delayMs?: number;
+		usage?: { used: number; limit: number | null };
+		images?: { name: string; mimeType: string; data: string }[];
+		approval?: { title: string; detail: string };
+	};
+
 	projects?: Project[];
 	/** The sidebar's tree (F1, ADR-0025). **Optional, and usually omitted**: a
 	 *  fixture that declares only `projects` gets one top-level project row per

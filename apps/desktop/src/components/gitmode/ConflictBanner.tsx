@@ -4,6 +4,7 @@ import { resolveConflictsPrompt } from '@lib/gitPrompts';
 import { relativeToRoot } from '@lib/paths';
 import { queryKeys } from '@lib/queryKeys';
 import { cmd } from '@lib/tauri';
+import { useConversations } from '@store/conversations';
 import { isLooseRepo, useGitModeStore } from '@store/gitModeStore';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -36,8 +37,11 @@ export function ConflictBanner({ dir, projectId }: { dir: string; projectId: str
 	const navigate = useNavigate();
 	const preRebase = useGitModeStore((s) => s.preRebase[dir]);
 	const setPreRebase = useGitModeStore((s) => s.setPreRebase);
-	const sessionId = useGitModeStore(
-		(s) => Object.entries(s.origin).find(([, o]) => o?.dir === dir)?.[0],
+	const origins = useGitModeStore((s) => s.origin);
+	const chatId = useConversations((s) =>
+		Object.keys(origins)
+			.reverse()
+			.find((id) => origins[id]?.dir === dir && s.chats[id]?.projectId === projectId),
 	);
 	const stateQ = useQuery({
 		queryKey: queryKeys.gitRepoState(dir),
@@ -206,7 +210,7 @@ export function ConflictBanner({ dir, projectId }: { dir: string; projectId: str
 					{op === 'merge' ? 'Confirm merge commit' : `Continue ${name}`}
 				</Button>
 				{abort}
-				{sessionId && (
+				{chatId && (
 					<Button
 						variant="outline"
 						size="sm"
@@ -214,12 +218,12 @@ export function ConflictBanner({ dir, projectId }: { dir: string; projectId: str
 						onClick={() => {
 							useGitModeStore.getState().setMode('sessions');
 							void navigate({
-								to: '/projects/$projectId/sessions/$sessionId',
-								params: { projectId, sessionId },
+								to: '/projects/$projectId/chats/$chatId',
+								params: { projectId, chatId },
 							});
 						}}
 					>
-						Open the session
+						Open chat
 					</Button>
 				)}
 			</div>

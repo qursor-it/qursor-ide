@@ -29,7 +29,7 @@ test.describe('a session started but not yet indexed', () => {
 
 		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
-		await page.getByRole('button', { name: 'New session in alpha' }).click();
+		await page.goto(`/#/projects/${ALPHA_ID}/sessions/${NEW_ID}`);
 
 		await expect(page).toHaveURL(new RegExp(`sessions/${NEW_ID}$`));
 		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
@@ -44,7 +44,7 @@ test.describe('a session started but not yet indexed', () => {
 		await installMockBridge(page, fixture());
 		await page.goto(`/#/projects/${ALPHA_ID}`);
 
-		await page.getByRole('button', { name: 'New session', exact: true }).click();
+		await page.goto(`/#/projects/${ALPHA_ID}/sessions/${NEW_ID}`);
 		await expect(page).toHaveURL(new RegExp(`sessions/${NEW_ID}$`));
 
 		// Navigate away and back: the row is the only way back to a session that
@@ -72,7 +72,7 @@ test.describe('when the index catches up', () => {
 
 		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
-		await page.getByRole('button', { name: 'New session in alpha' }).click();
+		await page.goto(`/#/projects/${ALPHA_ID}/sessions/${NEW_ID}`);
 		await page.getByTestId('projects-dialog').waitFor({ state: 'hidden' });
 		await openProjects(page);
 		const rows = page.getByTestId(`sidebar-sessions-${ALPHA_ID}`).getByRole('link');
@@ -90,7 +90,7 @@ test.describe('when the index catches up', () => {
 
 		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
-		await page.getByRole('button', { name: 'New session in alpha' }).click();
+		await page.goto(`/#/projects/${ALPHA_ID}/sessions/${NEW_ID}`);
 
 		// The strip has no poll of its own, so before this fix the tab kept the
 		// short id it was born with for as long as the session stayed open.

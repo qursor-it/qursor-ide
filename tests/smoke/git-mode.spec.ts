@@ -443,20 +443,34 @@ test.describe('git-mode merge and conflicts', () => {
 		await expect(page.getByTestId('conflict-banner')).toContainText('a.ts');
 		await page.waitForTimeout(500);
 		expect(await callCount(page, 'start_session')).toBe(0);
+		expect(await callCount(page, 'chat_send')).toBe(0);
 	});
 
-	test('@smoke resolve with agent starts a session, shows the origin strip and goes back', async ({
+	test('@smoke resolve with agent drafts a chat, shows the origin strip and goes back', async ({
 		page,
 	}) => {
-		await installMockBridge(page, conflicted().fx);
+		const { root, fx } = conflicted();
+		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
 		await page.getByRole('tab', { name: /^Git/ }).click();
 		await page.getByRole('button', { name: /Resolve with agent/ }).click();
-		await expect.poll(() => callCount(page, 'start_session')).toBe(1);
+		await expect(page).toHaveURL(new RegExp(`/projects/${FOO_ID}/chats/[\\da-f-]+`));
+		const draft = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
+		await expect(draft).toHaveValue(/merge[\s\S]*a\.ts[\s\S]*Do NOT create the merge commit/);
+		expect(await callCount(page, 'chat_send')).toBe(0);
+		expect(await callCount(page, 'start_session')).toBe(0);
 		await expect(page.getByTestId('git-origin-strip')).toBeVisible();
 		await expect(page.getByTestId('git-mode-view')).toBeHidden();
+		const chatUrl = page.url();
+		await page.evaluate((dir) => {
+			const repo = window.__LOCUS_TEST__?.gitRepoStates?.[dir];
+			if (repo) repo.conflicted = [];
+		}, root);
 		await page.getByRole('button', { name: 'Back to Git' }).click();
 		await expect(page.getByTestId('git-mode-view')).toBeVisible();
+		await page.getByRole('button', { name: 'Open chat', exact: true }).click();
+		await expect(page).toHaveURL(chatUrl);
+		await expect(draft).toHaveValue(/Do NOT create the merge commit/);
 	});
 
 	test('@smoke merge asks first, and stash and continue stashes then merges', async ({ page }) => {
@@ -499,8 +513,13 @@ test.describe('git-mode quick agent actions', () => {
 		page,
 	}) => {
 		await undo(page, 'git reset --hard HEAD~1');
-		await expect(page.getByRole('button', { name: 'Open in a session' })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeHidden();
+		await page.getByRole('button', { name: 'Open in a session' }).click();
+		await expect(
+			page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' }),
+		).not.toHaveValue('');
+		expect(await callCount(page, 'chat_send')).toBe(0);
+		expect(await callCount(page, 'git_run_proposed')).toBe(0);
 	});
 
 	test('@smoke write message fills subject and body', async ({ page }) => {
