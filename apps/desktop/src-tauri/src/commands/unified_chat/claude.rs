@@ -1,7 +1,7 @@
 //! F54, ADR-0166. A user's unmodified local CLI owns its authentication.
 use super::{
-	agent_cli, agents, profiles, settings, Answer, Attachment, Chunk, Db, KillOnDrop, Model, Rpc,
-	Selection, Ticket,
+	agent_cli, agents, profiles, settings, Answer, Attachment, Chunk, Db, KillOnDrop, Mode, Model,
+	Rpc, Selection, Ticket,
 };
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
@@ -25,14 +25,31 @@ const TURN: &[&str] = &[
 	"stream-json",
 	"--include-partial-messages",
 	"--no-session-persistence",
-	"--tools=",
 	"--disallowedTools=mcp__*",
+];
+const ASK: &[&str] = &[
+	"--tools=",
 	"--permission-mode",
 	"dontAsk",
 	"--permission-prompts",
 	"none",
 	"--max-turns",
 	"1",
+];
+// ADR-0168. Ask rules precede allow rules. The CLI must consult the host for
+// each candidate, including reads it would ordinarily perform silently.
+const EDIT: &[&str] = &[
+	"--tools=Read,Edit",
+	"--permission-mode",
+	"default",
+	"--permission-prompts",
+	"host",
+	"--permission-prompt-tool",
+	"stdio",
+	"--settings",
+	r#"{"permissions":{"ask":["Read","Edit"]}}"#,
+	"--max-turns",
+	"12",
 ];
 
 fn catalog() -> Vec<Model> {
@@ -50,13 +67,14 @@ fn catalog() -> Vec<Model> {
 		.collect()
 }
 
-fn turn_args(selection: &Selection) -> Result<Vec<&str>> {
+fn turn_args(selection: &Selection, mode: Mode) -> Result<Vec<&str>> {
 	let id = if selection.model.is_empty() { "default" } else { selection.model.as_str() };
 	let model = catalog()
 		.into_iter()
 		.find(|m| m.id == id)
 		.context("Choose a supported Claude Code model.")?;
 	let mut args = TURN.to_vec();
+	args.extend_from_slice(if mode == Mode::Edit { EDIT } else { ASK });
 	if id != "default" {
 		args.extend(["--model", id]);
 	}
@@ -147,7 +165,7 @@ fn preflight(mut cmd: Command, ticket: &Ticket) -> Result<()> {
 			cmd.stdin(Stdio::null()).spawn().context("Could not start Claude Code.")?,
 		);
 		let pipe = guard.child.stdout.take().context("Claude Code status unavailable.")?;
-		slot.child = Some(guard);
+		*slot.child.lock() = Some(guard);
 		pipe
 	};
 	let (tx, rx) = mpsc::sync_channel(1);
@@ -164,14 +182,16 @@ fn preflight(mut cmd: Command, ticket: &Ticket) -> Result<()> {
 		let status = {
 			let mut slots = ticket.processes.0.lock();
 			let slot = slots.get_mut(&ticket.id).context("Chat cancelled.")?;
-			slot.child.as_mut().context("Chat cancelled.")?.child.try_wait()?
+			let mut child = slot.child.lock();
+			child.as_mut().context("Chat cancelled.")?.child.try_wait()?
 		};
 		if let Some(status) = status {
 			ensure!(
 				ok && status.success(),
 				"Sign in to your Claude plan using Claude Code in the terminal. Check claude auth status and update the CLI if necessary."
 			);
-			let child = ticket.processes.0.lock().get_mut(&ticket.id).and_then(|s| s.child.take());
+			let child =
+				ticket.processes.0.lock().get_mut(&ticket.id).and_then(|s| s.child.lock().take());
 			ensure!(child.is_some(), "Chat cancelled.");
 			drop(child);
 			return Ok(());
@@ -212,6 +232,98 @@ fn tokens(v: &Value) -> Option<(u64, Option<u64>)> {
 	(used > 0).then_some((used, limit))
 }
 
+// A hard link can change a file outside the selected workspace. ADR-0168
+// allows workspace edits only, so reject ambiguous files on both platforms.
+#[cfg(unix)]
+fn single_link(path: &Path) -> bool {
+	use std::os::unix::fs::MetadataExt;
+	path.symlink_metadata().is_ok_and(|meta| meta.nlink() == 1)
+}
+
+#[cfg(windows)]
+fn single_link(path: &Path) -> bool {
+	use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+	use windows_sys::Win32::Storage::FileSystem::{
+		GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_OPEN_REPARSE_POINT,
+	};
+	let Ok(file) = std::fs::OpenOptions::new()
+		.access_mode(0)
+		.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+		.open(path)
+	else {
+		return false;
+	};
+	let mut info = BY_HANDLE_FILE_INFORMATION::default();
+	// SAFETY: the live file owns the handle and info is writable for this call.
+	let success = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
+	success != 0 && info.nNumberOfLinks == 1
+}
+
+fn checked_tool<'a>(cwd: &Path, request: &'a Value) -> Option<(&'static str, &'a Value)> {
+	if request["subtype"] != "can_use_tool" {
+		return None;
+	}
+	let input = &request["input"];
+	let title = match request["tool_name"].as_str()? {
+		"Read" => "Allow Claude Code to read this file?",
+		"Edit" if !input["old_string"].as_str()?.is_empty() && input["new_string"].is_string() => {
+			"Allow Claude Code to edit this file?"
+		}
+		_ => return None,
+	};
+	let path = Path::new(input["file_path"].as_str()?);
+	#[cfg(windows)]
+	let (cwd, path) = (dunce::simplified(cwd), dunce::simplified(path));
+	let relative = path.strip_prefix(cwd).ok()?;
+	// Check the lexical boundary before any metadata lookup. Reject directory
+	// links as well as a symlink at the final path, then verify the real path.
+	let mut file = cwd.to_path_buf();
+	for component in relative.components() {
+		let std::path::Component::Normal(name) = component else { return None };
+		let label = name.to_str()?;
+		if label.contains(':') || label.eq_ignore_ascii_case(".git") {
+			return None;
+		}
+		file.push(name);
+		let meta = std::fs::symlink_metadata(&file).ok()?;
+		if meta.is_symlink() {
+			return None;
+		}
+		#[cfg(windows)]
+		{
+			use std::os::windows::fs::MetadataExt;
+			if meta.file_attributes() & 0x400 != 0 {
+				return None;
+			}
+		}
+	}
+	if !file.is_file()
+		|| !file.canonicalize().ok()?.starts_with(cwd.canonicalize().ok()?)
+		|| !single_link(&file)
+	{
+		return None;
+	}
+	Some((title, input))
+}
+
+fn permission(rpc: &mut Rpc, cwd: &Path, event: &Value) -> Result<()> {
+	let id = event["request_id"].as_str().context("Malformed Claude Code request.")?;
+	let request = &event["request"];
+	let mut response = json!({"behavior":"deny","message":"Not approved for this chat."});
+	if rpc.mode == Mode::Edit {
+		if let Some((title, input)) = checked_tool(cwd, request) {
+			let detail = serde_json::to_string_pretty(input)?;
+			if detail.len() <= 12_000
+				&& rpc.approve(title, &detail)?
+				&& checked_tool(cwd, request).is_some()
+			{
+				response = json!({"behavior":"allow","updatedInput":input});
+			}
+		}
+	}
+	rpc.write(json!({"type":"control_response","response":{"subtype":"success","request_id":id,"response":response}}))
+}
+
 pub(super) fn run(
 	db: &Db,
 	project: &str,
@@ -230,13 +342,17 @@ pub(super) fn run(
 	let home = profiles::config_dir_for_spawn(db, agents::CLAUDE, project, None)
 		.filter(|p| p.is_absolute())
 		.context("Choose a local Claude Code profile.")?;
-	let args = turn_args(selection)?;
+	let args = turn_args(selection, ticket.mode)?;
 	preflight(command(&bin, &home, cwd, &["auth", "status", "--json"])?, ticket)?;
 	let (Some(text), images) = input else { return Ok((catalog(), Answer::default())) };
 	let mut rpc = Rpc::start(command(&bin, &home, cwd, &args)?, ticket, stream)?;
 	rpc.write(request(text, images))?;
 	loop {
 		let event = rpc.next()?;
+		if event["type"] == "control_request" {
+			permission(&mut rpc, Path::new(cwd), &event)?;
+			continue;
+		}
 		if let Some(text) = delta(&event) {
 			rpc.emit("text", text)?;
 		}
@@ -321,14 +437,41 @@ mod tests {
 			model: "sonnet".into(),
 			effort: "high".into(),
 		};
-		let args = turn_args(&s).expect("allowed alias");
+		let args = turn_args(&s, Mode::Ask).expect("allowed alias");
 		assert!(args.contains(&"--tools=") && args.contains(&"--disallowedTools=mcp__*"));
 		assert!(args.contains(&"--no-session-persistence"));
+		let args = turn_args(&s, Mode::Edit).expect("allowed alias");
+		assert!(args.contains(&"--tools=Read,Edit") && args.contains(&"--disallowedTools=mcp__*"));
+		assert!(args.windows(2).any(|p| p == ["--permission-prompt-tool", "stdio"]));
+		assert!(args.contains(&r#"{"permissions":{"ask":["Read","Edit"]}}"#));
 		s.effort = "xhigh".into();
-		assert!(turn_args(&s).is_err());
+		assert!(turn_args(&s, Mode::Ask).is_err());
 		s.effort.clear();
 		s.model = "--dangerously-skip-permissions".into();
-		assert!(turn_args(&s).is_err());
+		assert!(turn_args(&s, Mode::Ask).is_err());
+	}
+
+	#[test]
+	fn edit_requires_an_existing_local_file_and_known_tool() {
+		let root = tempfile::tempdir().expect("project");
+		let path = root.path().join("note.txt");
+		let mut req = json!({"subtype":"can_use_tool","tool_name":"Edit","input":{"file_path":path,"old_string":"a","new_string":"b"}});
+		assert!(checked_tool(root.path(), &req).is_none());
+		std::fs::write(&path, "a").expect("file");
+		assert!(checked_tool(root.path(), &req).is_some());
+		req["tool_name"] = json!("Bash");
+		assert!(checked_tool(root.path(), &req).is_none());
+		req["tool_name"] = json!("Read");
+		assert!(checked_tool(root.path(), &req).is_some());
+		#[cfg(windows)]
+		assert!(checked_tool(&root.path().canonicalize().expect("real path"), &req).is_some());
+		std::fs::hard_link(&path, root.path().join("second.txt")).expect("link");
+		assert!(checked_tool(root.path(), &req).is_none());
+		req["input"]["file_path"] = json!(root.path().join("..").join("secret"));
+		assert!(checked_tool(root.path(), &req).is_none());
+		req["input"]["file_path"] = json!("relative.txt");
+		assert!(checked_tool(root.path(), &req).is_none());
+		assert_eq!(std::fs::read_to_string(path).expect("unchanged"), "a");
 	}
 
 	#[test]

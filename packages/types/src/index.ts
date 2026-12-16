@@ -2177,12 +2177,14 @@ export interface Tunnel {
 }
 
 export * from './core';
+export * from './chatApprovals';
 
 export type ChatProvider = 'codex' | 'opencode' | 'antigravity' | 'claude';
 /** Raw standard base64 for both UTF-8 documents and inline raster images. */
 export type ChatAttachment = { name: string; mimeType: string; data: string };
 export type ChatUsage = { used: number; limit: number | null };
 export type ChatChunk =
+	| { kind: 'approval'; approval: import('./chatApprovals').ChatApproval }
 	| { kind: 'text' | 'tool'; text: string }
 	| { kind: 'image'; attachment: ChatAttachment }
 	| { kind: 'usage'; usage: ChatUsage };

@@ -1877,8 +1877,8 @@ check whose only failure signal is a rejected promise in the webview.
 
 ### Unified chat (F54)
 
-- `chat_models(projectId, provider, requestId)` returns the CLI's selectable models and efforts.
-- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?}, stream)`
+- `chat_models(projectId, provider, requestId, folderPath?)` returns the CLI's selectable models and efforts.
+- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?, folderPath?, mode?}, stream)`
   starts a fresh local structured turn and emits text, tool notices, images
   and usage updates through a Tauri channel. On success it returns
   `[redacted prompt, redacted answer, output images, last usage or null]`.
@@ -1894,5 +1894,20 @@ check whose only failure signal is a rejected promise in the webview.
 - Usage carries `{used, limit}` in tokens. An unknown limit is null. Only
   provider-reported readings are emitted. Claude, Codex, OpenCode and
   Antigravity authentication stay under their respective CLI's control.
-- `chat_stop(requestId)` cancels a pending operation and its subprocess tree.
-  Commands are limited to registered local project paths, never arbitrary argv.
+- `mode` defaults to `ask`. In `edit`, a CLI may send an approval request
+  through the active channel. An approval carries `requestId`, `approvalId`,
+  `title` and `detail`. It belongs to exactly one live operation.
+- At most eight sends may share a project or a canonical workspace directory.
+  Only one can use Edit per directory, including turns from another agent or chat and
+  temporary aliases of the same workspace. Discovery does not claim a turn.
+- `chat_permission(requestId, approvalId, allow)` resolves the current request
+  once. A stale, duplicate or mismatched decision fails. No persistent grants.
+- `chat_stop(requestId)` cancels the pending decision and the subprocess tree.
+  For a registered project, `folderPath` must resolve to its registered
+  directory or a live checkout returned by `git::worktrees`. Omitting the
+  path uses the registered directory. Temporary identifiers beginning with
+  `folder-` require a selected absolute local directory as `folderPath`.
+  Commands never accept arbitrary argv.
+- `chat_list()` returns saved conversations. `chat_save(conversation)` stores
+  one conversation with opaque string data. Limit 16 MiB per conversation
+  and 64 MiB total. `chat_delete(id)` deletes one saved conversation.

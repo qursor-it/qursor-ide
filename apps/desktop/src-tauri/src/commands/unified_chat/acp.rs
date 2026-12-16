@@ -1,6 +1,6 @@
 //! ACP v1 for F54. Authentication stays with the CLI (ADR-0165).
 
-use super::{Model, Prompt, Provider, Rpc, Selection};
+use super::{Mode, Model, Prompt, Provider, Rpc, Selection};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 
@@ -114,6 +114,29 @@ pub(super) fn run(
 		.context("Missing ACP session ID.")?
 		.to_owned();
 	let model = selected_model(selection, &session)?.to_owned();
+	if let Some(mode) = option(&session, "mode") {
+		let requested = match selection.provider {
+			Provider::Opencode if rpc.mode == Mode::Edit => "build",
+			Provider::Opencode => "plan",
+			_ => "default",
+		};
+		if choices(mode).any(|(v, _)| v == requested) {
+			select(rpc, &mut session, &sid, "mode", requested)?;
+		} else {
+			ensure!(
+				!matches!(
+					mode["currentValue"].as_str(),
+					Some(
+						"auto"
+							| "acceptEdits" | "bypassPermissions"
+							| "yolo" | "auto-edit"
+							| "auto-approve"
+					)
+				),
+				"Disable automatic permissions in the agent settings first."
+			);
+		}
+	}
 	select(rpc, &mut session, &sid, "model", &model)?;
 	if !selection.effort.is_empty() {
 		select(rpc, &mut session, &sid, "thought_level", &selection.effort)?;

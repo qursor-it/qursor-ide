@@ -121,6 +121,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
 	("9011_session_handoffs", include_str!("migrations/9011_session_handoffs.sql")),
 	// How far a session has seen another, for a handoff back (F53, ADR-0152). Fork-only.
 	("9012_session_handoff_seen", include_str!("migrations/9012_session_handoff_seen.sql")),
+	("9013_unified_chats", include_str!("migrations/9013_unified_chats.sql")),
 ];
 
 /// Migrations that need the connection to themselves, with foreign keys off.

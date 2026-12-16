@@ -1,5 +1,5 @@
 //! Newline-delimited JSON-RPC transport for one guarded turn (F54).
-use super::{attachments, Answer, Chunk, KillOnDrop, Ticket, Usage};
+use super::{attachments, permissions, Answer, Chunk, KillOnDrop, Mode, Processes, Ticket, Usage};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -10,6 +10,10 @@ use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 
 pub(super) struct Rpc {
+	pub(super) mode: Mode,
+	processes: Processes,
+	request_id: String,
+	codex_scope: Option<(String, String)>,
 	input: SyncSender<Value>,
 	output: Receiver<Value>,
 	early: VecDeque<Value>,
@@ -60,7 +64,7 @@ impl Rpc {
 				guard.child.stdin.take().context("Missing CLI stdin")?,
 				guard.child.stdout.take().context("Missing CLI stdout")?,
 			);
-			slot.child = Some(guard);
+			*slot.child.lock() = Some(guard);
 			pipes
 		};
 		let (input, rx) = mpsc::sync_channel::<Value>(16);
@@ -89,6 +93,10 @@ impl Rpc {
 			}
 		})?;
 		Ok(Self {
+			mode: ticket.mode,
+			processes: ticket.processes.clone(),
+			request_id: ticket.id.clone(),
+			codex_scope: None,
 			input,
 			output,
 			early: VecDeque::new(),
@@ -98,6 +106,20 @@ impl Rpc {
 			answer: Answer::default(),
 			size: 0,
 		})
+	}
+	pub(super) fn approve(&mut self, title: &str, detail: &str) -> Result<bool> {
+		if self.mode != Mode::Edit
+			|| self.stream.is_none()
+			|| !permissions::displayable(title)
+			|| !permissions::displayable(detail)
+		{
+			return Ok(false);
+		}
+		let (approval, rx) = self.processes.register(&self.request_id, title, detail)?;
+		self.send(Chunk::Approval { approval })?;
+		let left =
+			self.deadline.checked_duration_since(Instant::now()).context("Approval expired.")?;
+		rx.recv_timeout(left).context("Approval expired or turn stopped.")
 	}
 	pub(super) fn write(&self, v: Value) -> Result<()> {
 		self.input.try_send(v).map_err(|_| anyhow::anyhow!("CLI input unavailable."))?;
@@ -152,11 +174,28 @@ impl Rpc {
 			if let Some(method) = v["method"].as_str() {
 				if let Some(id) = v.get("id") {
 					let mut reply = deny(method);
+					let mut allowed = false;
+					if self.mode == Mode::Edit {
+						if let Some(action) = permissions::proposal(
+							method,
+							&v["params"],
+							acp_session,
+							self.codex_scope.as_ref(),
+						) {
+							if self.approve(action.title, &action.detail)? {
+								reply = action.grant;
+								allowed = true;
+							}
+						}
+					}
 					reply["id"] = id.clone();
 					reply["jsonrpc"] = json!("2.0");
 					self.write(reply)?;
 					if method.contains("ermission") || method.contains("Approval") {
-						self.emit("tool", "Permission denied by chat preview.")?;
+						self.emit(
+							"tool",
+							if allowed { "Allowed once." } else { "Permission denied." },
+						)?;
 					}
 					continue;
 				}
@@ -225,6 +264,12 @@ impl Rpc {
 			if v.get("error").is_some() {
 				bail!("CLI refused {method}. Check your login, quota and model selection.")
 			}
+			if method == "turn/start" {
+				self.codex_scope = params["threadId"]
+					.as_str()
+					.zip(v["result"]["turn"]["id"].as_str())
+					.map(|(thread, turn)| (thread.into(), turn.into()));
+			}
 			return v.get("result").cloned().context("Missing CLI result.");
 		}
 	}
@@ -247,6 +292,10 @@ mod tests {
 		let (input, rx) = mpsc::sync_channel(1);
 		let (tx, output) = mpsc::sync_channel(4);
 		let rpc = Rpc {
+			mode: Mode::Ask,
+			processes: Processes::default(),
+			request_id: String::new(),
+			codex_scope: None,
 			input,
 			output,
 			early: VecDeque::new(),
@@ -273,10 +322,10 @@ mod tests {
 			tx.send(
 				json!({"method":"session/update","params":{"sessionId":session,"update":update}}),
 			)
-			.unwrap();
+			.expect("queue ACP event");
 		}
-		tx.send(json!({"id":1,"result":{"stopReason":"end_turn"}})).unwrap();
-		rpc.request("session/prompt", json!({"sessionId":"main"})).unwrap();
+		tx.send(json!({"id":1,"result":{"stopReason":"end_turn"}})).expect("queue prompt response");
+		rpc.request("session/prompt", json!({"sessionId":"main"})).expect("process mock prompt");
 		let usage = rpc.answer.usage.expect("provider-reported context");
 		assert_eq!((usage.used, usage.limit), (1234, Some(128000)));
 		assert_eq!(rpc.answer.images.len(), 1);
@@ -290,16 +339,64 @@ mod tests {
 		for (thread, method) in
 			[("other", "item/completed"), ("t", "item/agentMessage/delta"), ("t", "turn/completed")]
 		{
-			tx.send(json!({"method":method,"params":{"threadId":thread}})).unwrap();
+			tx.send(json!({"method":method,"params":{"threadId":thread}}))
+				.expect("queue notification");
 		}
-		tx.send(json!({"id":1,"result":{"turn":{"id":"a"}}})).unwrap();
-		rpc.request("turn/start", json!({"threadId":"t"})).unwrap();
-		assert_eq!(rpc.next().unwrap()["method"], "item/agentMessage/delta");
-		assert_eq!(rpc.next().unwrap()["method"], "turn/completed");
+		tx.send(json!({"id":1,"result":{"turn":{"id":"a"}}})).expect("queue start response");
+		rpc.request("turn/start", json!({"threadId":"t"})).expect("start mock turn");
+		assert_eq!(rpc.next().expect("early delta")["method"], "item/agentMessage/delta");
+		assert_eq!(rpc.next().expect("early completion")["method"], "turn/completed");
 		assert!(rpc.early.is_empty());
 	}
 	#[test]
-	fn permission_requests_are_never_granted() {
+	fn ask_rejects_all_interactive_requests() {
+		let (mut rpc, _rx, _tx) = test_rpc();
+		assert!(!rpc.approve("Approval", "detail").expect("Ask decision"));
+	}
+	#[test]
+	fn acp_approval_round_trip_respects_the_current_turn() {
+		let (mut rpc, replies, events) = test_rpc();
+		let pool = Processes::default();
+		let id = uuid::Uuid::new_v4().to_string();
+		let _turn = pool.reserve(id.clone()).expect("reserve turn");
+		rpc.mode = Mode::Edit;
+		rpc.request_id = id.clone();
+		rpc.processes = pool.clone();
+		rpc.stream = Some(Channel::new(move |body| {
+			let tauri::ipc::InvokeResponseBody::Json(body) = body else {
+				panic!("Expected JSON approval")
+			};
+			let chunk: Value = serde_json::from_str(&body).expect("JSON chunk");
+			if chunk["kind"] == "approval" {
+				let approval = &chunk["approval"];
+				assert_eq!(approval["requestId"], id);
+				assert!(approval["detail"]
+					.as_str()
+					.expect("approval details")
+					.contains("file.txt"));
+				pool.resolve(&id, approval["approvalId"].as_str().expect("approval ID"), true)
+					.expect("resolve pending request");
+			} else {
+				assert!(!body.contains("file.txt"));
+			}
+			Ok(())
+		}));
+		events.send(json!({
+			"id":"request-1","method":"session/request_permission","params":{
+				"sessionId":"a","toolCall":{"title":"Read file.txt","toolCallId":"read"},
+				"options":[{"optionId":"forever","kind":"allow_always"},{"optionId":"once","kind":"allow_once"}]
+			}
+		})).expect("queue approval");
+		events.send(json!({"id":1,"result":{}})).expect("queue response");
+		rpc.receive(Some("a")).expect("read response");
+		let reply = replies.recv().expect("permission reply");
+		assert_eq!(reply["id"], "request-1");
+		assert_eq!(reply["result"]["outcome"]["optionId"], "once");
+		assert!(rpc.answer.text.is_empty());
+	}
+
+	#[test]
+	fn unsupported_permission_requests_are_never_granted() {
 		assert_eq!(deny("session/request_permission")["result"]["outcome"]["outcome"], "cancelled");
 		assert_eq!(deny("item/commandExecution/requestApproval")["result"]["decision"], "decline");
 		assert_eq!(deny("item/permissions/requestApproval")["result"]["permissions"], json!({}));
