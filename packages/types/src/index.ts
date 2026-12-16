@@ -410,8 +410,6 @@ export type SettingKey =
 	| 'codexBinaryPath'
 	| 'openCodeBinaryPath'
 	| 'agentDefault'
-	| 'routinesCatchupHours'
-	| 'routinesMaxConcurrent'
 	| 'updateChannel'
 	| 'desktopNotifications'
 	| 'confirmAgentDelegations'
@@ -1140,85 +1138,6 @@ export type AppError =
 	 *  that no retry would change stays `Process`. */
 	| { kind: 'Disconnected'; message: string };
 
-/**
- * A project's scheduled prompt (F22, ADR-0026). Mirrors the Rust `Routine`.
- *
- * The three "last" fields answer three different questions and folding them
- * together loses one: `lastFireAt` is the occurrence the scheduler **consumed**
- * (run or skipped), `lastRunAt` is when a session actually started, and
- * `lastSkippedAt` is when a fire was dropped because the previous session was
- * still live.
- */
-export interface Routine {
-	id: string;
-	projectId: string;
-	name: string;
-	/** The 5-field expression. The preset picker and the `Custom…` field both
-	 *  write this, so a schedule has one representation. */
-	cron: string;
-	/** The session's first message. */
-	prompt: string;
-	enabled: boolean;
-	/** Null inherits the app-wide `routinesCatchupHours`; 0 never runs late. */
-	catchupHours: number | null;
-	lastFireAt: number | null;
-	/** Written when the session **starts**, so a run kill-on-quit took still
-	 *  counts as having happened (F22). */
-	lastRunAt: number | null;
-	lastSessionId: string | null;
-	lastSkippedAt: number | null;
-	lastError: string | null;
-	createdAt: number;
-	/** The session that created this routine over the IDE bridge (F22 slice 3,
-	 *  ADR-0028). **Null means a human wrote it** — meaningful rather than
-	 *  missing, since every row that predates the column came from the editor. */
-	createdBySessionId: string | null;
-	/** The session that last changed it, on the same terms. An agent may amend a
-	 *  routine a human wrote, and this is the only thing that says so. */
-	lastModifiedBySessionId: string | null;
-	/** Derived per query from `cron`, never stored — epoch ms. */
-	nextRunAt: number | null;
-}
-
-/** What `createRoutine` and `updateRoutine` accept. Run state is the runner's
- *  to write, so it is not part of this. */
-export interface RoutineInput {
-	projectId: string;
-	name: string;
-	cron: string;
-	prompt: string;
-	enabled: boolean;
-	catchupHours: number | null;
-}
-
-/** What `runRoutineNow` did, and — when it did nothing — why (F22).
- *
- *  A manual run obeys the scheduler's own rules (the overlap skip, the
- *  concurrency cap), so the two paths cannot drift. What it owes on top is an
- *  answer: somebody is watching the button. */
-export interface RunNowResult {
-	outcome: 'started' | 'skipped' | 'capped' | 'failed';
-	/** Set only when a session actually started. */
-	sessionId: string | null;
-	/** Why nothing started, in the words the row shows. */
-	message: string | null;
-}
-
-/** `routine:fire` — the runner telling the renderer to start a session (F22).
- *
- *  Every row is written before this is emitted, the same write-then-emit
- *  ordering `session:worktree` follows: an event ahead of its row is a fact the
- *  next reload disagrees with. */
-export interface RoutineFireEvent {
-	routineId: string;
-	routineName: string;
-	projectId: string;
-	sessionId: string;
-	prompt: string;
-	/** The project's folder, resolved by the runner. */
-	cwd: string;
-}
-
 /** `agent-session:start` — an agent asked for a new session in its own project
  *  (`startSession`). Project and folder come from the caller. */
 export interface AgentSessionStartEvent {
@@ -1285,21 +1204,6 @@ export interface HandoffOrigin {
 	fromSessionId: string;
 	fromAgent: AgentId;
 	createdAt: number;
-}
-
-/** `routines:changed` — a project's routine list is no longer what the renderer
- *  has (F22 slice 3, ADR-0028).
- *
- *  Every routine write emits it, whichever caller made it. For the editor's own
- *  mutations that is a belt on braces — they invalidate optimistically already.
- *  For a write that arrived over the IDE bridge it is the only thing that stops
- *  an open Routines tab showing a list that is no longer true.
- *
- *  It carries the project rather than the routine because every reader is a list
- *  keyed by project, and a client that has to refetch anyway gains nothing from
- *  knowing which row moved. */
-export interface RoutinesChangedEvent {
-	projectId: string;
 }
 
 /** One Claude identity, isolated by config directory (F25, ADR-0036). Mirrors

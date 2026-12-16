@@ -82,13 +82,6 @@ session needs you.
 A status bar shows your plan limits, when they reset and what each session has
 cost so far, for Claude and Codex alike.
 
-### Agents on a schedule
-
-A routine is a saved prompt on a cron, per project. It runs in the background
-without taking a tab, and catches up on runs missed while Locus was closed.
-
-![A project's Routines tab: a nightly triage, a weekly dependency bump and a disabled monthly job, each with its schedule and next run](assets/images/locus-routines.png)
-
 ### Review like a maintainer
 
 Changes, diffs and the commit graph sit beside the terminal and keep up with an

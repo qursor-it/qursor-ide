@@ -37,9 +37,6 @@ export const SETTINGS_SECTIONS = [
 	'sessions',
 	// After Sessions: plan limits and the status bar, set once like the rest.
 	'usage',
-	'routines',
-	// Pull requests (F31) are daily use like routines, so before the set-once
-	// Advanced.
 	'pulls',
 	// Project Intelligence (F33, ADR-0084): opt-in and used on demand, so after
 	// the sections about daily use. **It holds no value in `SettingsValues`**, like
@@ -84,12 +81,6 @@ export interface SettingsValues extends Prefs {
 	 *  variant per agent. */
 	codexBinary: string;
 	opencodeBinary: string;
-	/** Both are SQLite settings for the same reason the binary path is: **Rust**
-	 *  reads them — `RoutineRunner` does, on every tick (F22, ADR-0013). Held as
-	 *  the text of their fields, so a half-typed number is a draft rather than a
-	 *  parse failure, and normalised on the way out. */
-	routinesCatchupHours: string;
-	routinesMaxConcurrent: string;
 	/** Minutes before an idle finished session is suspended (the core reads it
 	 *  every tick); blank is the default, 15, and 0 is never. */
 	sessionSuspendMinutes: string;
@@ -186,8 +177,6 @@ export const SECTION_FOR: Record<keyof SettingsValues, SettingsSection> = {
 	sessionSuspendMinutes: 'sessions',
 	quitSessions: 'sessions',
 	desktopNotifications: 'sessions',
-	routinesCatchupHours: 'routines',
-	routinesMaxConcurrent: 'routines',
 	updateChannel: 'advanced',
 	clock24: 'appearance',
 	theme: 'appearance',
@@ -262,11 +251,6 @@ export function isDirty(saved: SettingsValues, draft: SettingsValues): boolean {
 	return dirtySections(saved, draft).length > 0;
 }
 
-/** The numeric settings' bounds, in one place because the modal writes them
- *  and this file compares them. Zero hours means "never run late"; one is the
- *  smallest cap that is still a cap; zero suspend minutes means "never suspend". */
-export const CATCHUP = (text: string) => numericSetting(text, 0, 168);
-export const CONCURRENT = (text: string) => numericSetting(text, 1, 16);
 export const SUSPEND_MINUTES = (text: string) => numericSetting(text, 0, 1440);
 
 function sameValue(
@@ -279,18 +263,11 @@ function sameValue(
 	}
 	// Normalised for the same reason: `6 ` and `6` are the same setting, and a
 	// cursor left in the wrong place must not enable Save.
-	if (key === 'routinesCatchupHours') {
-		return CATCHUP(saved.routinesCatchupHours) === CATCHUP(draft.routinesCatchupHours);
-	}
-	if (key === 'routinesMaxConcurrent') {
-		return CONCURRENT(saved.routinesMaxConcurrent) === CONCURRENT(draft.routinesMaxConcurrent);
-	}
 	if (key === 'sessionSuspendMinutes') {
 		return (
 			SUSPEND_MINUTES(saved.sessionSuspendMinutes) === SUSPEND_MINUTES(draft.sessionSuspendMinutes)
 		);
 	}
-	// Normalised like the routines' fields: `85 ` and `85` are one setting.
 	if (key === 'usageWarnPercent' || key === 'usageCriticalPercent') {
 		return thresholdSetting(saved[key]) === thresholdSetting(draft[key]);
 	}

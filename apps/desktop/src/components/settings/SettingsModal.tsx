@@ -29,7 +29,6 @@ import {
 	ShieldCheck,
 	PanelsTopLeft,
 	ChartNoAxesColumn,
-	History,
 	GitPullRequest,
 	Sparkles,
 	SlidersHorizontal,
@@ -59,8 +58,6 @@ import {
 	usageOffSetting,
 	usageOnByDefault,
 	SETTINGS_SECTIONS,
-	CATCHUP,
-	CONCURRENT,
 	SUSPEND_MINUTES,
 	type SettingsSection,
 	type SettingsValues,
@@ -103,7 +100,6 @@ const SECTION_LABELS: Record<SettingsSection, string> = {
 	confirmations: 'Confirmations',
 	sessions: 'Sessions',
 	usage: 'Usage',
-	routines: 'Routines',
 	pulls: 'Pull requests',
 	intelligence: 'Intelligence',
 	advanced: 'Advanced',
@@ -121,7 +117,6 @@ const navigation = {
 	confirmations: [1, ShieldCheck, 'ask closing tab delegated session'],
 	sessions: [1, PanelsTopLeft, 'restore tabs desktop notifications suspend idle quit'],
 	usage: [1, ChartNoAxesColumn, 'limits status bar taskbar thresholds'],
-	routines: [2, History, 'missed concurrent schedule'],
 	pulls: [2, GitPullRequest, 'pr review instructions'],
 	intelligence: [2, Sparkles, 'index memory'],
 	advanced: [3, SlidersHorizontal, 'update channel'],
@@ -168,8 +163,6 @@ export function SettingsModal({ section, onSection, onClose }: SettingsModalProp
 			claudeBinary: (await cmd.getSetting('claudeBinaryPath')) ?? '',
 			codexBinary: (await cmd.getSetting('codexBinaryPath')) ?? '',
 			opencodeBinary: (await cmd.getSetting('openCodeBinaryPath')) ?? '',
-			routinesCatchupHours: (await cmd.getSetting('routinesCatchupHours')) ?? '',
-			routinesMaxConcurrent: (await cmd.getSetting('routinesMaxConcurrent')) ?? '',
 			sessionSuspendMinutes: (await cmd.getSetting('sessionSuspendMinutes')) ?? '',
 			quitSessions: quitSessionsOf(await cmd.getSetting('quitSessions'), isWindows()),
 			updateChannel: channelOf(await cmd.getSetting('updateChannel')),
@@ -230,8 +223,6 @@ export function SettingsModal({ section, onSection, onClose }: SettingsModalProp
 								claudeBinary: '',
 								codexBinary: '',
 								opencodeBinary: '',
-								routinesCatchupHours: '',
-								routinesMaxConcurrent: '',
 								sessionSuspendMinutes: '',
 								quitSessions: 'ask',
 								updateChannel: 'stable',
@@ -262,8 +253,6 @@ interface SettingsFormProps {
 		| 'claudeBinary'
 		| 'codexBinary'
 		| 'opencodeBinary'
-		| 'routinesCatchupHours'
-		| 'routinesMaxConcurrent'
 		| 'sessionSuspendMinutes'
 		| 'quitSessions'
 		| 'updateChannel'
@@ -365,16 +354,6 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 					await queryClient.invalidateQueries({ queryKey: queryKeys.agentCli(id) });
 				}
 			}
-			// The two the routine runner reads (F22). Written the same way and in
-			// the same transaction-shaped order: SQLite first, preferences after.
-			const catchup = CATCHUP(draft.routinesCatchupHours);
-			if (catchup !== CATCHUP(saved.routinesCatchupHours)) {
-				await cmd.setSetting('routinesCatchupHours', catchup);
-			}
-			const concurrent = CONCURRENT(draft.routinesMaxConcurrent);
-			if (concurrent !== CONCURRENT(saved.routinesMaxConcurrent)) {
-				await cmd.setSetting('routinesMaxConcurrent', concurrent);
-			}
 			// Read by the core's suspend sweep every tick, so it needs no restart.
 			const suspend = SUSPEND_MINUTES(draft.sessionSuspendMinutes);
 			if (suspend !== SUSPEND_MINUTES(saved.sessionSuspendMinutes)) {
@@ -449,8 +428,6 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 				claudeBinary: paths.claude ?? '',
 				codexBinary: paths.codex ?? '',
 				opencodeBinary: paths.opencode ?? '',
-				routinesCatchupHours: catchup ?? '',
-				routinesMaxConcurrent: concurrent ?? '',
 				sessionSuspendMinutes: suspend ?? '',
 				quitSessions: draft.quitSessions,
 				updateChannel: draft.updateChannel,
@@ -873,48 +850,6 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 						/>
 					)}
 
-					{section === 'routines' && (
-						<div className="divide-y divide-border">
-							<SettingRow
-								label="Run missed routines for up to"
-								htmlFor="settings-routines-catchup"
-								description="How late a routine may still run when Locus was closed at its scheduled time. Missed runs coalesce into one. A routine can override this, and 0 means never run late."
-							>
-								<div className="flex items-center gap-1.5">
-									<Input
-										id="settings-routines-catchup"
-										data-testid="settings-routines-catchup"
-										className="w-16"
-										type="number"
-										min={0}
-										max={168}
-										placeholder="6"
-										value={draft.routinesCatchupHours}
-										onChange={(e) => set('routinesCatchupHours', e.target.value)}
-									/>
-									<span className="text-muted-foreground text-xs">hours</span>
-								</div>
-							</SettingRow>
-							<SettingRow
-								label="Routine sessions at once"
-								htmlFor="settings-routines-concurrent"
-								description="Ten projects with an hourly routine all come due at :00. The rest queue in due order and run late — they are not skipped."
-							>
-								<Input
-									id="settings-routines-concurrent"
-									data-testid="settings-routines-concurrent"
-									className="w-16"
-									type="number"
-									min={1}
-									max={16}
-									placeholder="2"
-									value={draft.routinesMaxConcurrent}
-									onChange={(e) => set('routinesMaxConcurrent', e.target.value)}
-								/>
-							</SettingRow>
-						</div>
-					)}
-
 					{section === 'pulls' && (
 						<div className="flex flex-col gap-1.5">
 							<Label htmlFor="settings-pr-review-instructions">Review instructions</Label>
@@ -1274,8 +1209,6 @@ function prefsOf(values: SettingsValues): Prefs {
 		claudeBinary: _binary,
 		codexBinary: _codex,
 		opencodeBinary: _opencode,
-		routinesCatchupHours: _catchup,
-		routinesMaxConcurrent: _concurrent,
 		sessionSuspendMinutes: _suspend,
 		quitSessions: _quitSessions,
 		updateChannel: _channel,

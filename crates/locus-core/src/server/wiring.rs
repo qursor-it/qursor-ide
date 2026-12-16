@@ -20,9 +20,7 @@ use crate::services::ssh::pool::Pool;
 use crate::services::ssh::sftp::RemoteFiles;
 use crate::services::ssh::tunnel::Tunnels;
 use crate::services::ssh::KnownHosts;
-use crate::services::terminal::{
-	CanvasStore, PolicyCb, RoutineStore, TerminalManager, WorktreeStore,
-};
+use crate::services::terminal::{CanvasStore, PolicyCb, TerminalManager, WorktreeStore};
 use crate::services::usage::mcp::{self, GoUsage};
 use crate::services::usage::store::UsageStore;
 use crate::services::vault::{self, Vault};
@@ -192,39 +190,6 @@ pub fn build_manager(
 				) {
 					warn!(error = %e, session_id, "could not record a session's worktree");
 				}
-			})
-		},
-	})
-	.with_routine_store(RoutineStore {
-		list: {
-			let db = db.clone();
-			Arc::new(move |project_id| {
-				db.with(|conn| routines::list(conn, project_id, crate::epoch_ms()))
-			})
-		},
-		create: {
-			let (db, sink) = (db.clone(), sink.clone());
-			Arc::new(move |input, author| {
-				routines::create_and_announce(
-					&db,
-					sink.as_ref(),
-					input,
-					Some(author),
-					crate::epoch_ms(),
-				)
-			})
-		},
-		update: {
-			let (db, sink) = (db.clone(), sink.clone());
-			Arc::new(move |id, patch, author| {
-				routines::update_and_announce(
-					&db,
-					sink.as_ref(),
-					id,
-					patch,
-					Some(author),
-					crate::epoch_ms(),
-				)
 			})
 		},
 	})

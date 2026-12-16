@@ -9,7 +9,7 @@ import { documentXtermTheme } from '@components/terminal/themes';
 import { activateFileLink, fileLinkContext } from '@components/terminal/fileLinkWiring';
 import { useFileLinks } from '@hooks/useFileLinks';
 import { isUpdating } from '@hooks/useUpdater';
-import type { AgentSessionStartEvent, RoutineFireEvent, TerminalExitEvent } from '@locus/types';
+import type { AgentSessionStartEvent, TerminalExitEvent } from '@locus/types';
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { coreClient } from '@lib/core/client';
 import {
@@ -1116,32 +1116,10 @@ function getRoutinePane(): HTMLDivElement {
 }
 
 /**
- * Start the session a routine came due for (F22, ADR-0026 § 2).
- *
- * The runner decided *when* and wrote every row before emitting; this only
- * spawns. It is the one spawn in the app that no route asked for, which is why
- * it lives beside the pool rather than in a component: there is no component.
- *
- * Idempotent — a fire for a session that already has a terminal does nothing,
- * so a re-emitted event cannot start a second `claude`.
- */
-export function startRoutineSession(fire: RoutineFireEvent): void {
-	if (useTerminalStore.getState().bySession[fire.sessionId]) return;
-	useTerminalStore
-		.getState()
-		.setRoutineOrigin(fire.sessionId, fire.routineId, fire.routineName, Date.now());
-	const entry = getOrCreateTerm(fire.sessionId, getRoutinePane(), () =>
-		agentTerminalId(fire.sessionId),
-	);
-	fitToHost(entry);
-	attachPty(entry, fire.sessionId, fire.projectId, fire.cwd, fire.prompt);
-}
-
-/**
  * Start the session an agent asked for with `startSession` (the headless spawn
  * of ADR-0026, fresh id as ADR-0078).
  *
- * Same headless spawn as {@link startRoutineSession}: the prompt rides in as
+ * The prompt rides in as
  * `initialPrompt`, so no tab opens and no focus moves. The caller's agent is
  * set first so `ensureTerminal` launches that one.
  */

@@ -46,8 +46,6 @@ import type {
 	Profile,
 	Project,
 	ProviderUsage,
-	Routine,
-	RoutineFireEvent,
 	SearchHit,
 	SessionPage,
 	SessionSummary,
@@ -80,9 +78,6 @@ export interface TestFixture {
 	 *  the index, so this is deliberately independent of `projects`. */
 	importCandidates?: ImportCandidate[];
 	sessionsByProject?: Record<string, SessionSummary[]>;
-	/** Routines per project id (F22). The create/update/delete mocks mutate it,
-	 *  so a spec can add one and see the list it lands in. */
-	routinesByProject?: Record<string, Routine[]>;
 	/** Canvas files per project id (F44). `create_canvas` appends to it, and
 	 *  `read_canvas` answers from `files` by path, so a spec sees what it made. */
 	canvasesByProject?: Record<string, CanvasEntry[]>;
@@ -90,11 +85,6 @@ export interface TestFixture {
 	 *  mocks, so a spec can drive the Profiles section and read back what it did.
 	 *  Absent means the one seeded default a fresh install has. */
 	profiles?: Profile[];
-	/** Fires the runner has decided on and nothing has started yet (F22,
-	 *  ADR-0030) — what `routine_pending_fires` answers on mount. The launch-time
-	 *  catch-up fire arrives this way and no other: a `routine:fire` event emitted
-	 *  from Rust's `setup()` has no listener yet. */
-	pendingRoutineFires?: RoutineFireEvent[];
 	sessionPages?: Record<string, SessionPage>;
 	terminalSpawnId?: TerminalId;
 	/** What `terminal_list` answers: terminals the core already runs, adopted at
@@ -432,33 +422,6 @@ function watchForRendererTrouble(page: Page): void {
 export const FOO_ID = 'p0000001-0000-4000-8000-000000000001';
 export const ZULU_ID = 'p0000002-0000-4000-8000-000000000002';
 export const ALPHA_ID = 'p0000003-0000-4000-8000-000000000003';
-
-/** One routine in `FOO`, with the fields a spec cares about overridable (F22).
- *
- *  A factory rather than a literal in the spec, so the spec needs no direct
- *  dependency on `@locus/types` — the root workspace does not carry one, and
- *  every other fixture reaches the shared types through this file. */
-export function routineFixture(over: Partial<Routine> = {}): Routine {
-	return {
-		id: 'routine-0000-4000-8000-000000000001',
-		projectId: FOO_ID,
-		name: 'Nightly triage',
-		cron: '0 2 * * *',
-		prompt: 'Triage anything that failed overnight.',
-		enabled: true,
-		catchupHours: null,
-		lastFireAt: null,
-		lastRunAt: null,
-		lastSessionId: null,
-		lastSkippedAt: null,
-		lastError: null,
-		createdAt: Date.now() - 86_400_000,
-		createdBySessionId: null,
-		lastModifiedBySessionId: null,
-		nextRunAt: null,
-		...over,
-	};
-}
 
 /** Small fixture factory for the common "one project, one session" shape. */
 export function fixtureOneProjectOneSession(): TestFixture {

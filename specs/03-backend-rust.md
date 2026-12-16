@@ -115,7 +115,6 @@ commands/
                       #   prepare_instruction_change, record_implementation,
                       #   record_verification, mark_retained, prepare_revert,
                       #   record_revert
-  routines.rs         # list/create/update/delete/set_enabled/run_now
                       #   (+ list_skills — slice 2, planned)
   memory.rs           # list_plans, read_plan — PLANNED, roadmap item 2 (#14).
                       #   read_claude_md/write_claude_md dropped: F26 makes
@@ -180,15 +179,13 @@ services/
   claude_cli.rs       # find_claude_binary + the version probe
   settings.rs         # the settings table, behind the commands
   git.rs              # repository status, blobs, graph (ADR-0009)
-  routines.rs         # the store, the scheduler, and RoutineRunner — the
-                      #   wall-clock tick, the cap, catch-up (F22, ADR-0026)
+  routines.rs         # historical session attribution (ADR-0164)
   skills.rs           # the read-only scan of .claude/skills — PLANNED, F22
   mcp_wire.rs         # JSON-RPC + the MCP envelope, shared by both servers
   agent_tools/        # locus's own MCP server — the tools the MODEL calls
     mod.rs            #   (F22 slice 3, ADR-0029)
     server.rs         # a streamable-HTTP endpoint per session
-    tools.rs          # listRoutines, createRoutine, updateRoutine,
-                      #   setRoutineEnabled, and the canvas tools canvasOutline,
+    tools.rs          # canvasOutline,
                       #   canvasRead, canvasFreeSpot, canvasPatch (F44, ADR-0104)
                       #   startSession, getDelegation, completeDelegation (F50, ADR-0119, ADR-0121)
                       #   and getUsageLimits (F34)
@@ -371,35 +368,6 @@ search_sessions(query: String, project_id: Option<String>, limit: usize) -> Vec<
 // a row can say which codebase a hit came from and draw the same name-hashed
 // icon the sidebar does.
 
-// routines (F22, ADR-0026, ADR-0028)
-// A project's scheduled prompts. `create` and `update` take the cron string —
-// the presets and the `Custom…` field both write that one representation — and
-// reject an expression `croner` cannot parse **or that projects no next run**,
-// so a routine that can never fire cannot be saved. Name and prompt are bounded,
-// and a project holds at most 20 routines; all of it is enforced in the service
-// so the IDE bridge's tool group answers identically (ADR-0028).
-//
-// Every write here goes through the announcing layer that emits
-// `routines:changed`, which is the same one the bridge's tools use.
-list_routines(project_id: String) -> Vec<Routine>
-create_routine(input: RoutineInput) -> Routine
-// Full replacement — the editor is a form and holds every field. It reaches the
-// shared patch path as a patch with nothing left out; the bridge sends a subset.
-update_routine(id: String, input: RoutineInput) -> Routine
-// Leaves a running session alone. The caller confirms first; this does not ask.
-delete_routine(id: String) -> ()
-// Stops (or resumes) future fires only — never touches a live session.
-set_routine_enabled(id: String, enabled: bool) -> ()
-// Fires now, through the same path the runner uses, including the overlap skip
-// and the concurrency cap. Returns the session id, or None when it was skipped.
-run_routine_now(id: String) -> Option<SessionId>
-// The fires the runner decided on that nothing has started yet (ADR-0030). The
-// renderer asks once on mount, because `routine:fire` reaches whoever is
-// listening at the instant it is emitted and the launch tick — the one that
-// catches up what was missed while the app was closed — runs before this window
-// has a single listener. Sweeps as it reads: a claim past its grace period or its
-// catch-up window is dropped, with the reason left on the routine's row.
-routine_pending_fires() -> Vec<FireEvent>
 // Name + description per skill, from `<project>/.claude/skills/` and
 // `~/.claude/skills/`. A read-only scan (ADR-0004); the editor's list beside the
 // prompt field is its only caller.
@@ -660,9 +628,7 @@ session_usage(session_id: String) -> Option<SessionUsage>
 | `terminal:exit`        | `{ id, code, killed, suspended }`    | TerminalManager     |
 | `session:adopted`      | `{ id, provisional, adopted, projectId }` | TerminalManager — a Codex session took its agent's id (F30, ADR-0062) |
 | `session:worktree`     | `{ sessionId, path, branch }`        | IDE bridge (F21)    |
-| `routine:fire`         | `{ routineId, routineName, projectId, sessionId, prompt, cwd }` | RoutineRunner (F22) |
 | `agent-session:start`  | `{ projectId, agent, prompt, cwd }`  | agent tool server (F50) |
-| `routines:changed`     | `{ projectId }`                      | routines service (F22 slice 3) |
 | `file:changed`         | `{ path }`                           | FileWatch (F7)      |
 | `canvas:changed`       | `{ path }`                           | the canvas FileWatch (F44) |
 | `intelligence:progress` | `{ runId, projectId, phase, sessionsDone, sessionsTotal, signals }` | IntelligenceService (F33) |
@@ -675,15 +641,7 @@ service, and it fires **after** the write to `session_worktrees`, never before:
 the renderer's job is to render a fact, and an event that arrives ahead of its
 row is a fact the next reload disagrees with (F21).
 
-**`routine:fire` is the one event that is not allowed to be the only copy of what
-it says** (ADR-0030). An emit reaches whoever is listening at that instant and
-nobody else, and this one is emitted from `setup()` on launch — before the webview
-has loaded the bundle. So it is a *reminder* of a `routine_claims` row: re-emitted
-every tick until the session starts, and readable on demand through
-`routine_pending_fires`. Any future event that asks the renderer to *do* something,
-rather than to render something, inherits the same requirement. The one exception
-is `agent-session:start` (F50, ADR-0114): only a live session can emit it, so the
-window is alive and there is nothing to drain.
+Agent-initiated sessions use the live agent-session:start event (F50, ADR-0114). Scheduled starts and their events were retired by ADR-0164.
 
 PTY output is base64-encoded bytes, not UTF-8 strings — Claude prints ANSI
 that contains invalid UTF-8 boundaries when chunked. The renderer decodes
@@ -1020,9 +978,7 @@ caller supplies the id, and `session_flag()` decides how it reaches the CLI by
 probing for `<claude_dir>/projects/<project_id>/<session_id>.jsonl`.
 
 **`initial_prompt` appends one positional argument** to whichever argv the probe
-chose, so a routine's prompt arrives as `claude --session-id <id> "<prompt>"` or
-`claude --resume <id> "<prompt>"` (F22, ADR-0026 § 4). It is `None` for every
-human-started session, which is every caller but the routine runner. Passing it
+chose when an initial message is supplied. Passing it
 as argv rather than writing it into the PTY is what makes the delivery atomic —
 a write races the CLI's own startup and lands in a trust dialog when it loses.
 
@@ -1181,87 +1137,6 @@ fn claude_dir() -> PathBuf {
 No settings override for the projects dir in MVP. Adding it later is a
 one-line change once the path is read in one place.
 
-### `RoutineRunner`
-
-**Planned — F22, [ADR-0026](adr/0026-a-routine-runs-without-a-tab.md).**
-The only service that starts agent work nobody asked for at that moment, which
-is why its rules are here rather than left to the caller.
-
-**One thread, one wall-clock tick, asking "what is due?"** — never a timer per
-routine and never a tick count. A suspended laptop counts no ticks, so due-ness
-is always `now` against `last_fire_at` and `croner`'s occurrence search.
-
-**A named `std::thread`, like the indexer's scan and the watcher, and not
-`tokio::spawn`.** Found by running it: `setup()` is called before Tauri's runtime
-exists, so a task spawned there panics with *"there is no reactor running"* on the
-main thread before the window appears. The loop blocks on a sleep and does no
-async work, so it wants no runtime at all.
-
-- **It mints the session id** and writes a `routine_claims` row *before* emitting
-  `routine:fire`, the same write-then-emit ordering `session:worktree` follows and
-  for the same reason: an event ahead of its row is a fact the next reload
-  disagrees with.
-- **A fire is claimed, then recorded — never both at once** (ADR-0030).
-  `last_run_at`, `last_session_id` and the `session_routines` row are written by
-  `Runner::mark_started`, which `terminal_spawn` calls: the one place in the app a
-  PTY comes into existence, and therefore the only honest answer to *did it
-  start*. Until then the occurrence is unconsumed and the claim holds it, so a
-  fire nobody picked up is retried rather than recorded as a run that happened.
-- **It does not spawn.** The renderer does, into a hidden pooled terminal with no
-  tab (ADR-0026 § 2). So a fire needs a live renderer, which is the same window
-  the schedule already needs open.
-- **A fire nobody started is re-emitted, then given up on.** Every tick re-emits
-  claims older than one tick, and the renderer drains all of them on mount — which
-  is what makes the launch-time catch-up fire arrive at a listener that exists at
-  all. A claim past `CLAIM_GRACE_MS` (five minutes) or past its routine's
-  catch-up window is dropped with the reason on the row: silence was the original
-  bug, and the row is the only surface that can explain it while you are away.
-- **Overlap skips.** A routine whose previous session is still live does not fire;
-  the skip is recorded so the list can say so.
-- **A cap with a queue**, `routines.max_concurrent` from `settings`. Ten projects
-  firing at `:00` start N and queue the rest in due order — queued, not skipped.
-- **Catch-up runs at startup**, inside each routine's window (its own
-  `catchup_hours`, else `routines.catchup_hours`), and **coalesces**: five missed
-  hourly fires are one run. It is not a separate mechanism — the first tick is
-  immediate, and a missed occurrence is simply one whose latest instance is in
-  the past.
-- **The database is reached by callback**, `Arc<dyn Fn…>`, the same shape
-  `TerminalManager`'s `user_binary` and `session_cwd` use — the runner needs
-  answers from a database it should not hold.
-
-#### The routine store, and its two callers
-
-`services/routines.rs` also holds the rows and the rules, separably from the
-runner: the **store** is plain SQL, the **scheduler** is `plan()` — a pure
-function from a set of routines plus a clock to a list of things to do — and the
-runner is the thread that drives them.
-
-Two callers reach the store, and **both go through one announcing layer**
-(`create_and_announce` / `update_and_announce` / `delete_and_announce`), which
-writes and then emits `routines:changed { projectId }`. The Tauri commands are
-one caller; the IDE bridge's tool group is the other (F22 slice 3, ADR-0028).
-One emitter rather than one per caller, for the reason `session:worktree` has
-one.
-
-- **`update_partial` is the only row-writing update.** The editor's command sends
-  a patch with every field set, which is full replacement; the bridge sends a
-  subset. `catchup_hours` is a double option, because `NULL` there means *inherit
-  the app-wide default* and the wire has to distinguish "leave it" from "clear
-  it".
-- **Only the fields a patch carries are validated.** A routine written under an
-  older `croner` must not become impossible to switch off.
-- **Validation is the store's, so neither caller can be laxer**: a cron must
-  parse *and* project a next run, name and prompt are bounded, and a project
-  holds at most `MAX_PER_PROJECT` (20) routines.
-- **Provenance is a parameter, not a field.** Both writes take the session that
-  asked, or `None` for a human at the editor. The bridge binds it per session in
-  `start_bridge`, which is the only layer that knows which session it is — the
-  same place the project scope is bound, and for the same reason.
-
-The tool server reaches all of this through a `RoutineStore` of closures on
-`TerminalManager`, exactly as `WorktreeStore` works and for the identical
-reason: the manager needs answers from a database it should not hold.
-
 ### Two MCP servers, and why
 
 **`services/ide/` is the CLI-facing one and `services/agent_tools/` is the
@@ -1299,11 +1174,7 @@ hold:
 | Eager loading | tool `_meta["anthropic/alwaysLoad"]` | `alwaysLoad: e.config.alwaysLoad === true \|\| M._meta?.[…] === true` |
 | Search matching | tool `_meta["anthropic/searchHint"]` | feeds ToolSearch when a tool is deferred |
 
-The per-tool `_meta` route is used rather than the server-config `alwaysLoad`
-flag, because the config flag is server-wide and only `createRoutine` has to be
-present unprompted. Standard MCP `annotations.readOnlyHint` is set on
-`listRoutines` alone, which the CLI reads for `isReadOnly()` and
-`isConcurrencySafe()`.
+Tool metadata includes search hints and read-only annotations where applicable.
 
 **`agent_tools` also serves `/hooks`** (ADR-0128): Claude Code `http` hooks
 (`Stop`, `UserPromptSubmit`, `PermissionRequest`, `PreToolUse` and
@@ -1793,8 +1664,6 @@ Keys, as of F11:
 | `SettingKey` | Row key | Read by | Notes |
 | --- | --- | --- | --- |
 | `claudeBinaryPath` | `claude.binary` | `find_claude_binary` | Absolute path. Unset → the three-tier probe |
-| `routinesCatchupHours` | `routines.catchup_hours` | `RoutineRunner` | App-wide catch-up default (F22); a routine may override it in its own row |
-| `routinesMaxConcurrent` | `routines.max_concurrent` | `RoutineRunner` | How many routine sessions may start at once; the rest queue |
 | `updateChannel` | `updates.channel` | `check_update` | `alpha`, or unset for stable (F14, ADR-0064). Anything else reads as stable |
 | `desktopNotifications` | `notifications.desktop` | `AttentionNotifier` (`TauriSink`) | `off`, or unset for on (F32, ADR-0081) |
 | `projectIntelligence` | `intelligence.enabled` | `IntelligenceService` | `on`, or **unset for off**; any other value is off (F33, ADR-0084). Writing anything but `on` cancels runs in flight |
@@ -1892,7 +1761,6 @@ struct AppState {
   claude_dir: PathBuf,
   data_dir: PathBuf,
   ui: Arc<UiState>,       // what the renderer has on screen, for the IDE bridge
-  routines: Arc<RoutineRunner>,
   watch: Arc<watcher::Control>,
   file_watch: Arc<FileWatch>,
   attention: Arc<AttentionNotifier>,  // F32: notifies when a session wants you

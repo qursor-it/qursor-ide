@@ -29,16 +29,7 @@ import { queryKeys } from '@lib/queryKeys';
 import { cmd, openExternally } from '@lib/tauri';
 import { useTerminalStore } from '@store/terminalStore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
-import {
-	AlertTriangle,
-	ChevronDown,
-	ClockFading,
-	FolderOpen,
-	IdCard,
-	Plus,
-	Trash2,
-} from 'lucide-react';
+import { AlertTriangle, ChevronDown, FolderOpen, IdCard, Plus, Trash2 } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 
 /**
@@ -62,7 +53,6 @@ import { Fragment, type ReactNode, useMemo, useState } from 'react';
  */
 export function ProjectMenu({ project, arrange }: { project: Project; arrange?: ReactNode }) {
 	const startSession = useStartSession();
-	const navigate = useNavigate();
 	const removeProject = useRemoveProject();
 	// Subscribe to `bySession` and derive: `liveSessionsIn` builds a new array
 	// each call, so selecting it directly would hand zustand a fresh reference
@@ -98,19 +88,6 @@ export function ProjectMenu({ project, arrange }: { project: Project; arrange?: 
 					New session
 				</ContextMenuItem>
 				<NewSessionWithSubmenu project={project} />
-				<ContextMenuItem
-					data-testid={`new-routine-${project.id}`}
-					onSelect={() =>
-						void navigate({
-							to: '/projects/$id',
-							params: { id: project.id },
-							search: { tab: 'routines', new: true },
-						})
-					}
-				>
-					<ClockFading />
-					New routine
-				</ContextMenuItem>
 				<ContextMenuSeparator />
 				{arrange}
 				<ProfileSubmenu project={project} />

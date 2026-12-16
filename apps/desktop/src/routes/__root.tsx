@@ -11,8 +11,6 @@ import { useNativeContextMenu } from '@hooks/useNativeContextMenu';
 import { useIntelligenceChanged } from '@hooks/useIntelligenceChanged';
 import { useIntelligenceSaveRecorder } from '@hooks/useIntelligenceSaveRecorder';
 import { AgentSessionStarts } from '@components/dialog/AgentSessionStarts';
-import { useRoutineFires } from '@hooks/useRoutineFires';
-import { useRoutinesChanged } from '@hooks/useRoutinesChanged';
 import { useSessionsSync } from '@hooks/useSessionsSync';
 import { useUsageSync } from '@hooks/useUsageSync';
 import { useWatchedOpenFile } from '@hooks/useWatchedOpenFile';
@@ -58,11 +56,6 @@ function RootLayout() {
 	// `usage:changed` → the status bar's plan limits. App-wide so the bar can be
 	// hidden and shown again without missing a reading.
 	useUsageSync();
-
-	// `routine:fire` → start the session a routine came due for (F22). Here for
-	// the same reason: a routine fires for a project no route is showing.
-	useRoutineFires();
-	useRoutinesChanged();
 
 	// Project Intelligence (F33): a run finished or a decision was recorded, and
 	// the viewer's Save of a proposed instruction is reported to the backend. Both

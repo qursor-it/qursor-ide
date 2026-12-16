@@ -56,17 +56,12 @@ import type {
 	TaskbarWidgetConfig,
 	QuitRequestedEvent,
 	ReviewSubmission,
-	Routine,
-	RoutineFireEvent,
 	AgentSessionStartEvent,
 	DelegationList,
 	HandoffOrigin,
 	HandoffResult,
 	GoKeySource,
 	GoKeyUpdate,
-	RoutinesChangedEvent,
-	RoutineInput,
-	RunNowResult,
 	SearchHit,
 	RunningSubagent,
 	SessionPage,
@@ -512,29 +507,6 @@ export const cmd = {
 	 *  A command because the answer starts at `$HOME`, which the renderer has no
 	 *  honest way to know. */
 	suggestProfileDir: (name: string) => invoke<string>('suggest_profile_dir', { name }),
-	/** A project's routines, oldest first (F22). */
-	listRoutines: (projectId: string) => invoke<Routine[]>('list_routines', { projectId }),
-	/** Create one. Rejects a cron expression that cannot be parsed, so a
-	 *  schedule that could never fire cannot be saved. */
-	createRoutine: (input: RoutineInput) => invoke<Routine>('create_routine', { input }),
-	updateRoutine: (id: string, input: RoutineInput) =>
-		invoke<Routine>('update_routine', { id, input }),
-	/** Delete one. **Leaves a running session alone** — killing an agent is
-	 *  never a side effect of editing a schedule. */
-	deleteRoutine: (id: string) => invoke<void>('delete_routine', { id }),
-	/** Stop, or resume, future fires. Never touches a live session. */
-	setRoutineEnabled: (id: string, enabled: boolean) =>
-		invoke<void>('set_routine_enabled', { id, enabled }),
-	/** Fire now, through the runner's own path — the overlap skip and the
-	 *  concurrency cap included. **Always answers**: `started` with the session
-	 *  id, or why nothing started. */
-	runRoutineNow: (id: string) => invoke<RunNowResult>('run_routine_now', { id }),
-	/** The fires the runner decided on that nothing has started yet (F22,
-	 *  ADR-0030). Asked for once on mount: `routine:fire` reaches whoever is
-	 *  listening when it is emitted, and the launch tick — which is what catches
-	 *  up a fire missed while the app was closed — runs before this window has
-	 *  registered a single listener. */
-	routinePendingFires: () => invoke<RoutineFireEvent[]>('routine_pending_fires'),
 	/** The session id to open for a "new session" in this project — a fresh
 	 *  uuid, or a live one that has never been messaged. See ADR-0008.
 	 *  `fresh` skips that reuse for a caller bringing a first message (ADR-0078). */
@@ -982,11 +954,6 @@ export const events = {
 	/** The agent is working in this checkout (F21) — either it said so through
 	 *  `setWorktree`, or it opened a file in one. */
 	onSessionWorktree: (cb: (p: SessionWorktreeEvent) => void) => onCore('sessionWorktree', cb),
-	/** A routine came due and the runner wants a session started (F22). Every
-	 *  row is already written when this arrives, so the renderer is rendering a
-	 *  fact rather than racing one. */
-	onRoutineFire: (cb: (p: RoutineFireEvent) => void) =>
-		listen<RoutineFireEvent>('routine:fire', cb),
 	/** An agent called `startSession` over MCP: open that session in the sidebar,
 	 *  headless. Only emitted from a live session, so there is nothing to drain. */
 	onAgentSessionStart: (cb: (p: AgentSessionStartEvent) => void) => onCore('agentSessionStart', cb),
@@ -1001,21 +968,6 @@ export const events = {
 	/** The open canvas changed on disk (F44). Path only; re-read it. */
 	onCanvasChanged: (cb: (p: CanvasChangedEvent) => void) =>
 		listen<CanvasChangedEvent>('canvas:changed', cb),
-	/** A project's routine list changed (F22 slice 3). Emitted by every write,
-	 *  which is what makes a schedule an agent wrote over the IDE bridge appear
-	 *  in a Routines tab that is already open. */
-	onRoutinesChanged: async (cb: (p: RoutinesChangedEvent) => void) => {
-		// Two writers: the app from its own commands, the core when an agent
-		// schedules one over the bridge the core hosts. The browser lane has one
-		// emitter, the mock, which both halves would hear.
-		const fromApp = await listen<RoutinesChangedEvent>('routines:changed', cb);
-		if (!isTauri()) return fromApp;
-		const fromCore = await onCore('routinesChanged', cb);
-		return () => {
-			fromApp();
-			fromCore();
-		};
-	},
 	/** The profile list changed (F25). Emitted by every write, and the reason
 	 *  Rust emits at all is its own listener: the indexer re-reads profiles off
 	 *  this. The renderer's own mutations invalidate optimistically already. */
@@ -1206,9 +1158,6 @@ interface TestFixture {
 	/** Path the folder picker returns for "Add project" (F1). Absent means the
 	 *  picker was cancelled — a native dialog can't be driven from a test. */
 	folderPick?: string;
-	/** Routines per project id (F22). Mutated by the create/update/delete mocks,
-	 *  so a test can add one and see the list it lands in. */
-	routinesByProject?: Record<string, Routine[]>;
 	/** Canvas files per project id (F44). `create_canvas` appends to it, and
 	 *  `read_canvas` answers from `files` by path, so a spec sees what it made. */
 	canvasesByProject?: Record<string, CanvasEntry[]>;
@@ -1218,8 +1167,6 @@ interface TestFixture {
 	 *  mocks, so a test can drive the section and read back what it did. Absent
 	 *  means the one seeded default, which is what a fresh install has. */
 	profiles?: Profile[];
-	/** Fires waiting to be started (F22, ADR-0030). */
-	pendingRoutineFires?: RoutineFireEvent[];
 	/** The `settings` table (F11). Mutated by `set_setting`, so a test can Save
 	 *  and then assert on what the next read returns. */
 	settings?: Partial<Record<SettingKey, string>>;
@@ -2380,87 +2327,6 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 				.replace(/^-|-$/g, '');
 			return `/home/mock/.locus/profiles/${slug}` as unknown as T;
 		}
-		case 'list_routines': {
-			const projectId = String(args?.projectId ?? '');
-			return (fx?.routinesByProject?.[projectId] ?? []) as unknown as T;
-		}
-		case 'create_routine': {
-			const input = args?.input as RoutineInput;
-			// The real command refuses an expression it cannot parse, and the
-			// editor's error path is the thing worth testing here.
-			if (!/^\S+( \S+){4}$/.test(input.cron.trim())) {
-				throw new Error(`not a cron expression: ${input.cron}`);
-			}
-			const routine: Routine = {
-				id: mockUuid(`routine:${input.projectId}:${input.name}`),
-				projectId: input.projectId,
-				name: input.name,
-				cron: input.cron,
-				prompt: input.prompt,
-				enabled: input.enabled,
-				catchupHours: input.catchupHours,
-				lastFireAt: null,
-				lastRunAt: null,
-				lastSessionId: null,
-				lastSkippedAt: null,
-				lastError: null,
-				createdAt: Date.now(),
-				// A routine the human wrote at the editor, which is the only kind
-				// the mock bridge can produce — the routine tools live on the IDE
-				// bridge, which browser-only mode has no socket for.
-				createdBySessionId: null,
-				lastModifiedBySessionId: null,
-				nextRunAt: null,
-			};
-			if (fx) {
-				fx.routinesByProject ??= {};
-				fx.routinesByProject[input.projectId] = [
-					...(fx.routinesByProject[input.projectId] ?? []),
-					routine,
-				];
-			}
-			return routine as unknown as T;
-		}
-		case 'update_routine': {
-			const id = String(args?.id ?? '');
-			const input = args?.input as RoutineInput;
-			const list = fx?.routinesByProject?.[input.projectId] ?? [];
-			const updated = list.map((r) => (r.id === id ? { ...r, ...input } : r));
-			if (fx?.routinesByProject) fx.routinesByProject[input.projectId] = updated;
-			return (updated.find((r) => r.id === id) ?? null) as unknown as T;
-		}
-		case 'delete_routine': {
-			const id = String(args?.id ?? '');
-			for (const [projectId, list] of Object.entries(fx?.routinesByProject ?? {})) {
-				if (fx?.routinesByProject) {
-					fx.routinesByProject[projectId] = list.filter((r) => r.id !== id);
-				}
-			}
-			return undefined as unknown as T;
-		}
-		case 'set_routine_enabled': {
-			const id = String(args?.id ?? '');
-			const enabled = args?.enabled === true;
-			for (const [projectId, list] of Object.entries(fx?.routinesByProject ?? {})) {
-				if (fx?.routinesByProject) {
-					fx.routinesByProject[projectId] = list.map((r) => (r.id === id ? { ...r, enabled } : r));
-				}
-			}
-			return undefined as unknown as T;
-		}
-		case 'routine_pending_fires':
-			// Nothing waits in browser-only mode unless a fixture says so — which is
-			// how a spec exercises the drain, since the event half of this path
-			// cannot be replayed to a listener that was not there.
-			return (fx?.pendingRoutineFires ?? []) as unknown as T;
-		case 'run_routine_now':
-			// Nothing spawns in browser-only mode, and there is no runner to ask —
-			// so the honest answer is the one a capped run gives.
-			return {
-				outcome: 'capped',
-				sessionId: null,
-				message: 'no runner in browser-only mode',
-			} as unknown as T;
 		case 'get_setting': {
 			const key = String(args?.key ?? '') as SettingKey;
 			// Absent is a real answer — it is what "no override, keep probing"

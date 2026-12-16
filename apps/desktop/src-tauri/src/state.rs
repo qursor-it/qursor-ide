@@ -7,7 +7,6 @@ use crate::db::Db;
 use crate::services::file_watch::FileWatch;
 use crate::services::indexer::Indexer;
 use crate::services::media_server::MediaServer;
-use crate::services::routines::Runner as RoutineRunner;
 use crate::services::webview_health::Health;
 
 /// Application state shared across Tauri commands. Constructed in
@@ -24,9 +23,6 @@ pub struct AppState {
 	pub window_focused: Arc<AtomicBool>,
 	pub claude_dir: PathBuf,
 	pub data_dir: PathBuf,
-	/// The routine scheduler (F22). Held so `run_routine_now` fires through the
-	/// same path the tick does, rather than growing a second one.
-	pub routines: Arc<RoutineRunner>,
 	/// The filesystem watcher's roots, one per profile (F25). Held so a profile
 	/// write can ask for a reconcile — a new profile's transcripts are noticed by
 	/// something watching its directory, and nothing else can arrange that.

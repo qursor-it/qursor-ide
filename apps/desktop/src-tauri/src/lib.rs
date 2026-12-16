@@ -3,7 +3,6 @@ pub mod core_link;
 pub mod platform;
 pub mod services;
 pub mod state;
-pub mod tauri_sink;
 
 pub use locus_core::{agents, db, error, models};
 pub(crate) use locus_core::{claude_dir, epoch_ms};
@@ -17,11 +16,9 @@ use tracing::{info, warn};
 
 use crate::core_link::{CoreCell, CoreLink};
 use crate::db::Db;
-use crate::services::event_sink::EventSink;
 use crate::services::indexer::{spawn_initial_scan, Indexer};
 use crate::services::watcher;
 use crate::state::AppState;
-use crate::tauri_sink::TauriSink;
 
 /// `locus --usage-statusline <sink dir>`: the status line a locus Claude
 /// session runs (`services::usage::statusline`). Returns whether this process
@@ -136,7 +133,6 @@ pub fn run() {
 			let statusline_dir = data_dir.join("usage").join("statusline");
 			let usage =
 				Arc::new(services::usage::store::UsageStore::load(data_dir.join("usage.json")));
-			let sink: Arc<dyn EventSink> = Arc::new(TauriSink::new(app.handle().clone()));
 
 			// Every terminal lives in locus-core (docs/superpowers/specs/
 			// 2026-11-26-local-core-design.md §1). Found or started off the main
@@ -190,18 +186,6 @@ pub fn run() {
 						});
 					})),
 			);
-
-			// The routine scheduler (F22, ADR-0026). It decides *when*; the
-			// renderer performs the spawn, so this only ever writes rows and
-			// emits `routine:fire`. `live` is asked for rather than held — the
-			// cap and the overlap skip need the live set, and owning the
-			// terminal manager would make the runner the wrong kind of object.
-			let routine_live = core.clone();
-			let routines = Arc::new(services::routines::Runner::new(
-				db.clone(),
-				sink.clone(),
-				Arc::new(move || routine_live.live_session_ids()),
-			));
 
 			// The watcher's roots are one per profile and the set changes while the
 			// app runs, so the control handle lives in `AppState`: a profile write
@@ -261,7 +245,6 @@ pub fn run() {
 				window_focused,
 				claude_dir: cd,
 				data_dir,
-				routines: routines.clone(),
 				watch: watch.clone(),
 				file_watch: Arc::new(services::file_watch::FileWatch::new()),
 				canvas_watch: Arc::new(services::file_watch::FileWatch::new()),
@@ -287,11 +270,6 @@ pub fn run() {
 			);
 			spawn_initial_scan(indexer.clone());
 			watcher::spawn(indexer, watch.clone());
-			// Ticking starts with the window, because a routine is scheduled work
-			// in a project you can see — and the first tick is what catches up
-			// what was missed while the app was closed.
-			routines.start();
-
 			// A dev build says so in its title, because that is the only part of
 			// it the window switcher, the dock and `wmctrl -l` can see — and the
 			// release locus runs beside it all day with live Claude sessions
@@ -396,13 +374,6 @@ pub fn run() {
 			commands::sidebar::create_group,
 			commands::sidebar::rename_group,
 			commands::sidebar::remove_group,
-			commands::routines::list_routines,
-			commands::routines::create_routine,
-			commands::routines::update_routine,
-			commands::routines::delete_routine,
-			commands::routines::set_routine_enabled,
-			commands::routines::run_routine_now,
-			commands::routines::routine_pending_fires,
 			commands::sessions::list_sessions,
 			commands::sessions::get_session_tail,
 			commands::sessions::session_transcript_path,

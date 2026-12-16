@@ -19,6 +19,5 @@ mod tools;
 pub(crate) use server::tokens_match;
 pub use server::AgentToolsServer;
 pub use tools::{
-	AgentTools, Canvases, CreateRoutine, DelegationTools, ListRoutines, ReadUsageLimits, Routines,
-	StartSession, UpdateRoutine, SERVER_NAME,
+	AgentTools, Canvases, DelegationTools, ProjectScope, ReadUsageLimits, StartSession, SERVER_NAME,
 };

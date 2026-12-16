@@ -67,8 +67,6 @@ const EVENTS: Record<CoreEvent['event'], string> = {
 	ideStatus: 'ide:status',
 	agentTerminalRun: 'agent-terminal:run',
 	agentTerminalConfirm: 'agent-terminal:confirm',
-	routinesChanged: 'routines:changed',
-	routineFire: 'routine:fire',
 	attention: 'attention',
 	phonePairRequest: 'phone:pair-request',
 	phonePaired: 'phone:paired',

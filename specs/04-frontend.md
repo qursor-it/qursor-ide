@@ -75,7 +75,7 @@ apps/desktop/src/
 | -------------------------- | --------------------- | ------------------------------------------- |
 | `/`                        | home                  | "Select a project", or the first-run hero   |
 | `/projects`                | ProjectsView          | grid of project cards                       |
-| `/projects/$id`            | ProjectView           | `Sessions \| Routines` tabs, plus `Intelligence` while its switch is on; `?tab=routines` / `?tab=intelligence` select (F22, F33)  |
+| `/projects/$id` | ProjectView | Sessions and optional Intelligence (F33). Retired routine links show Sessions (ADR-0164). |
 | `/projects/$id/sessions/$sessionId` | SessionView  | terminal-only (header + xterm)              |
 | `/projects/$projectId/prs/$number` | PullRequestView | one pull request in the main area, opened as a tab in the top strip (F31); `?change=<relPath>` selects the changed file shown; a bad number redirects to the project |
 | `/search?q=...`            | SearchView            | global FTS; a hit opens its session         |
@@ -222,8 +222,7 @@ type TerminalState = {
 click wants the next spawn to use: the launch agent, and — for a gesture that
 starts a session with something to say, such as "Review with agent" (F31) — a
 first message and a working directory. `Terminal`'s spawn takes them once
-(`takeLaunchAgent`, `takeLaunch`); a routine's prompt is not one of them, it is
-the explicit parameter that withholds the tab
+(`takeLaunchAgent`, `takeLaunch`)
 ([ADR-0078](adr/0078-a-human-gesture-can-start-a-session-with-its-first-message.md)).
 
 `tabs` is **what you have open**; `bySession` is **what is running**. A tab
@@ -232,12 +231,7 @@ it. Nine surfaces read `bySession` to mean "running" and go on meaning exactly
 that; F16 § "Where 'open' shows outside the strip" lists which of them moved to
 the derived open record and which did not.
 
-**`tabs` used to be a superset of `bySession`'s keys, and F22 ends that.** A
-routine's session runs with a hidden pooled xterm and **no tab** until a human
-opens one (ADR-0026), so the containment now runs only one way — every tab is a
-session, but not every running session is a tab. Anything that read `bySession`
-as "has a tab" is wrong as of that feature, and nothing in the types will say
-so.
+Sessions started by another agent may run without a tab until opened.
 
 Persisted as `locus.terminals` v1, `partialize`d down to `tabs` alone (pull request tabs are a separate store, `locus.prTabs`, below). A
 `terminalId` from a previous run names nothing, and a persisted status would be a
@@ -453,13 +447,7 @@ Keys, as shipped with F11:
 - `restoreTabs: boolean` — default `true`, and that default is settled by history
   rather than taste: F16's restore shipped unconditionally, so the switch must not
   change what people already have.
-- `clock24: boolean` — default `true` (2026-08-29). Every surface that prints a
-  clock reads it: a routine's schedule and next run, the graph's absolute
-  timestamps, and the routine editor's own time field. **A display rule, not a
-  locale** — the browser's locale decides how `toLocaleString` and a native
-  `<input type="time">` render, and those disagreed with the app's own 24-hour
-  text on the same screen, which is why that field is a hand-built control
-  (F22).
+- `clock24: boolean` controls the time format for timestamps. Defaults to true.
 - `theme: 'system' | 'light' | 'dark'` — default `system` (roadmap item 32,
   #28). Applied by `lib/theme.ts`; see § Theming.
 

@@ -741,41 +741,6 @@ pub fn kill_process_tree(root_pid: u32) -> std::io::Result<()> {
 	}
 }
 
-/// Reading and writing a project's routines, for the bridge's tool group
-/// (F22 slice 3, ADR-0028).
-///
-/// The same shape and the same reason as [`WorktreeStore`]: the manager needs
-/// answers from a database it should not hold. Absent in `with_callbacks`,
-/// where the tools are still advertised — they are advertised unconditionally —
-/// and answer that routines are unavailable, which is the state every test runs
-/// in.
-///
-/// **The author is a parameter, not a field.** Each closure takes the session
-/// making the write, because that is what the row records and the one thing the
-/// bridge knows that `lib.rs` does not.
-pub type RoutineList = Arc<dyn Fn(&str) -> AppResult<Vec<crate::models::Routine>> + Send + Sync>;
-pub type RoutineCreate = Arc<
-	dyn Fn(&crate::models::RoutineInput, &str) -> AppResult<crate::models::Routine> + Send + Sync,
->;
-pub type RoutineUpdate = Arc<
-	dyn Fn(
-			&str,
-			&crate::services::routines::RoutinePatch,
-			&str,
-		) -> AppResult<crate::models::Routine>
-		+ Send
-		+ Sync,
->;
-
-#[derive(Clone)]
-pub struct RoutineStore {
-	pub list: RoutineList,
-	/// `&str` is the session id to record as the author.
-	pub create: RoutineCreate,
-	/// Routine id, the change, and the session id to record as the last hand.
-	pub update: RoutineUpdate,
-}
-
 /// How the agent's canvas tools reach the app (F44, ADR-0104): a project's
 /// folder, and the canvas a session is linked to. Wired in `lib.rs`.
 pub type CanvasRoot = Arc<dyn Fn(&str) -> AppResult<PathBuf> + Send + Sync>;
@@ -1053,10 +1018,6 @@ pub struct TerminalManager {
 	/// Which checkout each session is working in (F21). `None` means a signal is
 	/// still emitted but not remembered.
 	worktree_store: Option<WorktreeStore>,
-	/// A project's routines, for the bridge's tool group (F22 slice 3).
-	/// `None` leaves the tools advertised but answering that they are
-	/// unavailable — see [`RoutineStore`].
-	routine_store: Option<RoutineStore>,
 	/// Where the agent's canvas tools read and write; `None` in tests.
 	canvas_store: Option<CanvasStore>,
 	/// Where a Claude session's status-line helper drops its rate limits.
@@ -1199,7 +1160,6 @@ impl TerminalManager {
 			session_key: None,
 			profile_dir: None,
 			worktree_store: None,
-			routine_store: None,
 			canvas_store: None,
 			usage_sink_dir: None,
 			opencode_signal_dir: None,
@@ -1299,13 +1259,6 @@ impl TerminalManager {
 	/// `session_worktrees` in `lib.rs`.
 	pub fn with_worktree_store(mut self, store: WorktreeStore) -> Self {
 		self.worktree_store = Some(store);
-		self
-	}
-
-	/// Where the bridge's routine tools read and write (F22 slice 3, ADR-0028).
-	/// Wired to the `routines` table in `lib.rs`.
-	pub fn with_routine_store(mut self, store: RoutineStore) -> Self {
-		self.routine_store = Some(store);
 		self
 	}
 
@@ -1871,31 +1824,12 @@ impl TerminalManager {
 		hook_target: Arc<OnceLock<(TerminalId, Weak<TerminalHandle>)>>,
 		at: Option<(u16, String)>,
 	) -> AppResult<AgentToolsServer> {
-		let store = self.routine_store.clone();
-		let author = session_id.to_string();
-		let unavailable =
-			|| AppError::InvalidInput("routines are not available for this session".to_string());
-		let list_store = store.clone();
-		let create_store = store.clone();
-		let update_author = author.clone();
-		let routines = agent_tools::Routines {
+		let scope = agent_tools::ProjectScope {
 			project_id: project_id.to_string(),
 			// The folder rather than the project's display name: it is what the
 			// session can check against its own `pwd`, and it cannot go stale
 			// against a name the human renamed in the sidebar.
 			project_path: cwd.to_string_lossy().into_owned(),
-			list: Arc::new(move |project_id| {
-				let s = list_store.as_ref().ok_or_else(unavailable)?;
-				(s.list)(project_id)
-			}),
-			create: Arc::new(move |input| {
-				let s = create_store.as_ref().ok_or_else(unavailable)?;
-				(s.create)(input, &author)
-			}),
-			update: Arc::new(move |id, patch| {
-				let s = store.as_ref().ok_or_else(unavailable)?;
-				(s.update)(id, patch, &update_author)
-			}),
 		};
 		let canvas_unavailable =
 			|| AppError::InvalidInput("canvases are not available for this session".to_string());
@@ -1984,7 +1918,7 @@ impl TerminalManager {
 			});
 			Ok(())
 		});
-		let tools = AgentTools::new(routines, canvases, start_session)
+		let tools = AgentTools::new(scope, canvases, start_session)
 			.with_terminals(Arc::new(self.session_terminals(session_id)))
 			.with_delegations(delegation_tools)
 			.with_usage_limits(self.usage_limits.clone());
@@ -4484,7 +4418,7 @@ mod tests {
 	#[cfg(unix)]
 	#[test]
 	fn the_terminal_tools_answer_over_mcp() {
-		use crate::services::agent_tools::{AgentTools, Routines};
+		use crate::services::agent_tools::{AgentTools, ProjectScope};
 		use crate::services::ssh::{self, test_sshd, Auth, KnownHosts, Target};
 		let d = test_sshd::start();
 		let t = Target {
@@ -4509,15 +4443,8 @@ mod tests {
 			mgr.attach_ssh("server-1", "ssh:tab".into(), "/tmp", master, child).expect("attach");
 		std::thread::sleep(Duration::from_millis(800));
 		mgr.link_agent(&id, "sess", LinkMode::Shared).expect("link");
-		let none = Arc::new(|_: &str| Ok(Vec::new()));
 		let tools = AgentTools::new(
-			Routines {
-				project_id: "p".into(),
-				project_path: "/local/p".into(),
-				list: none,
-				create: Arc::new(|_| Err(AppError::InvalidInput("no".into()))),
-				update: Arc::new(|_, _| Err(AppError::InvalidInput("no".into()))),
-			},
+			ProjectScope { project_id: "p".into(), project_path: "/local/p".into() },
 			crate::services::agent_tools::Canvases {
 				root: Arc::new(|| Err(AppError::InvalidInput("no canvases".into()))),
 				linked: Arc::new(|| Ok(None)),

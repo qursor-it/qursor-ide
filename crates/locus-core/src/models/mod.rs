@@ -942,14 +942,6 @@ pub enum SettingKey {
 	/// Which agent a project with no assigned profile runs (F30, ADR-0061):
 	/// `claude` or `codex`. Unset → `claude`.
 	AgentDefault,
-	/// How many hours late a routine may still run when locus was closed at
-	/// its scheduled time (F22). The app-wide default; a routine's own
-	/// `catchup_hours` overrides it, and `0` means "never run late".
-	RoutinesCatchupHours,
-	/// How many routine sessions may start at once (F22). The rest queue in due
-	/// order and run late — ten projects firing at `:00` must not become ten
-	/// `claude` processes.
-	RoutinesMaxConcurrent,
 	/// Which update channel the updater polls (F14, ADR-0064): `stable` or
 	/// `alpha`. Unset → `stable`. Rust reads it because the check runs there —
 	/// the plugin's JS `check()` cannot be given an endpoint.
@@ -999,8 +991,6 @@ impl SettingKey {
 			SettingKey::CodexBinaryPath => "codex.binary",
 			SettingKey::OpenCodeBinaryPath => "opencode.binary",
 			SettingKey::AgentDefault => "agent.default",
-			SettingKey::RoutinesCatchupHours => "routines.catchup_hours",
-			SettingKey::RoutinesMaxConcurrent => "routines.max_concurrent",
 			SettingKey::UpdateChannel => "updates.channel",
 			SettingKey::DesktopNotifications => "notifications.desktop",
 			SettingKey::ConfirmAgentDelegations => "agent.confirm_delegations",
@@ -1014,69 +1004,6 @@ impl SettingKey {
 			SettingKey::QuitSessions => "quit.sessions",
 		}
 	}
-}
-
-/// A project's scheduled prompt (F22, [ADR-0026]). Mirrors `@locus/types`
-/// `Routine`.
-///
-/// `next_run_at` is **derived**, not stored: it is what `cron` projects from
-/// now, computed per query so a row can never carry a stale one. `None` means
-/// the expression cannot fire again — which for a valid cron is only reachable
-/// by an impossible date, and for an invalid one is caught before it is saved.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Routine {
-	pub id: String,
-	pub project_id: String,
-	pub name: String,
-	/// The 5-field expression. The preset picker and the `Custom…` field both
-	/// write this, so there is one representation of a schedule.
-	pub cron: String,
-	/// The session's first message, passed as argv (ADR-0026 § 4).
-	pub prompt: String,
-	pub enabled: bool,
-	/// `None` inherits the app-wide `routines.catchup_hours`; `0` never runs
-	/// late.
-	pub catchup_hours: Option<i64>,
-	/// The last occurrence the scheduler consumed, run or skipped. The marker
-	/// due-ness is computed against.
-	pub last_fire_at: Option<i64>,
-	/// When a session last actually started — written at spawn, so a run
-	/// kill-on-quit took still counts (F22).
-	pub last_run_at: Option<i64>,
-	pub last_session_id: Option<String>,
-	/// When a fire was last dropped because the previous session was still
-	/// live. What lets the list say "skipped 10:00, still running".
-	pub last_skipped_at: Option<i64>,
-	pub last_error: Option<String>,
-	pub created_at: i64,
-	/// The session that created this routine over the IDE bridge, or `None` for
-	/// one a human wrote in the editor (F22 slice 3, ADR-0028).
-	///
-	/// **`None` means a human**, not "unknown": every row written before the
-	/// column existed came from the editor, and every bridge write since carries
-	/// an id. No foreign key — see migration `0014`.
-	pub created_by_session_id: Option<String>,
-	/// The session that last changed it, on the same terms. An agent may amend a
-	/// routine a human wrote, and this is the only thing that says so.
-	pub last_modified_by_session_id: Option<String>,
-	/// Derived per query from `cron`. Epoch ms.
-	pub next_run_at: Option<i64>,
-}
-
-/// What `create_routine` and `update_routine` accept.
-///
-/// Separate from [`Routine`] because the run state is the runner's to write:
-/// a client that could send `last_run_at` could rewrite whether something ran.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RoutineInput {
-	pub project_id: String,
-	pub name: String,
-	pub cron: String,
-	pub prompt: String,
-	pub enabled: bool,
-	pub catchup_hours: Option<i64>,
 }
 
 // ── Pull requests, read through the user's `gh` (F31, ADR-0077) ────────────

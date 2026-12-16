@@ -8,7 +8,6 @@ import type {
 	ConfirmEvent,
 	IdeOpenFileEvent,
 	IdeStatusEvent,
-	RoutineFireEvent,
 	SessionAdoptedEvent,
 	SessionWorktreeEvent,
 	TerminalExitEvent,
@@ -54,8 +53,6 @@ export type CoreEvent =
 	| { event: 'ideStatus'; payload: IdeStatusEvent }
 	| { event: 'agentTerminalRun'; payload: AgentRunEvent }
 	| { event: 'agentTerminalConfirm'; payload: ConfirmEvent }
-	| { event: 'routinesChanged'; payload: { projectId: string } }
-	| { event: 'routineFire'; payload: RoutineFireEvent }
 	| { event: 'attention'; payload: AttentionNotice }
 	| { event: 'phonePairRequest'; payload: PhonePairRequest }
 	| { event: 'phonePaired'; payload: PhonePaired }

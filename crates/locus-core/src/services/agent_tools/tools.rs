@@ -18,18 +18,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 use super::delegations::Delegations;
 use crate::error::AppResult;
-use crate::models::{Routine, RoutineInput};
 use crate::services::canvas::{self, WriteOutcome};
 use crate::services::canvas_tools::{self, Selector};
 use crate::services::ide::scope::resolve_within;
 use crate::services::mcp_wire::{
 	self, tool_error, tool_text, Failure, Incoming, INVALID_PARAMS, METHOD_NOT_FOUND,
 };
-use crate::services::routines::{next_occurrences, RoutinePatch};
 
 /// The name this server is registered under, and therefore the `mcp__<name>__`
 /// prefix every tool below reaches the model with.
@@ -38,40 +36,16 @@ use crate::services::routines::{next_occurrences, RoutinePatch};
 /// module comment.
 pub const SERVER_NAME: &str = "locus";
 
-/// One project's routines, by project id.
-pub type ListRoutines = Arc<dyn Fn(&str) -> AppResult<Vec<Routine>> + Send + Sync>;
-/// Write a new routine, recording the session that asked as its author.
-pub type CreateRoutine = Arc<dyn Fn(&RoutineInput) -> AppResult<Routine> + Send + Sync>;
-/// Change part of one, recording the session that asked as the last hand.
-pub type UpdateRoutine = Arc<dyn Fn(&str, &RoutinePatch) -> AppResult<Routine> + Send + Sync>;
-
-/// The routines this session may read and write (ADR-0028).
-///
-/// **The project is baked in, not taken as an argument.** It is resolved at
-/// spawn from the session's own `SpawnOpts`, so there is no `projectId` on any
-/// tool for an agent to point somewhere else — the database analogue of the path
-/// scope in ADR-0017 § 3, and the same reasoning: the token authenticates a
-/// process on this machine, which is a weaker claim than it looks, so the layer
-/// that actually holds is the one the client cannot address.
-///
-/// The author is baked in the same way. Every write records the session that
-/// made it, and the tool has no say in what that says.
-pub struct Routines {
+pub struct ProjectScope {
 	/// The project every tool in this group reads and writes.
 	pub project_id: String,
 	/// Its folder, for [`AgentTools::instructions`] — the one thing the session
 	/// can check for itself against `pwd`.
 	pub project_path: String,
-	pub list: ListRoutines,
-	pub create: CreateRoutine,
-	/// Partial by design — see [`RoutinePatch`]. An agent holds a subset of the
-	/// fields and would otherwise have to echo back the ones it did not
-	/// understand.
-	pub update: UpdateRoutine,
 }
 
 /// Where this session's canvases are (F44, ADR-0104). Project and session are
-/// baked into the closures, like [`Routines`]: no argument can name another.
+/// baked into the closures, like [`ProjectScope`]: no argument can name another.
 pub struct Canvases {
 	/// The project's folder; canvases live in its `canvas/`.
 	pub root: Arc<dyn Fn() -> AppResult<PathBuf> + Send + Sync>,
@@ -81,7 +55,7 @@ pub struct Canvases {
 
 /// Open a new session in this session's project, folder and agent, with the
 /// prompt as its first message. Project, agent and folder are baked into the
-/// closure, like [`Routines`]: the tool has no way to name another.
+/// closure, like [`ProjectScope`]: the tool has no way to name another.
 pub type StartSession = Arc<dyn Fn(&str) -> AppResult<()> + Send + Sync>;
 
 pub type ReadUsageLimits = Arc<dyn Fn(&str, Option<&str>) -> AppResult<Value> + Send + Sync>;
@@ -98,7 +72,7 @@ pub struct DelegationTools {
 
 /// One session's view of Locus's tools.
 pub struct AgentTools {
-	routines: Routines,
+	scope: ProjectScope,
 	canvases: Canvases,
 	start_session: StartSession,
 	delegations: Option<DelegationTools>,
@@ -108,9 +82,9 @@ pub struct AgentTools {
 }
 
 impl AgentTools {
-	pub fn new(routines: Routines, canvases: Canvases, start_session: StartSession) -> Self {
+	pub fn new(scope: ProjectScope, canvases: Canvases, start_session: StartSession) -> Self {
 		Self {
-			routines,
+			scope,
 			canvases,
 			start_session,
 			terminals: None,
@@ -135,35 +109,10 @@ impl AgentTools {
 	}
 
 	/// What this session needs to know that is not a tool.
-	///
-	/// **The fix for a real failure** (2026-08-30). Asked to "create a routine
-	/// that checks for reminders", a session went to Claude Code's built-in
-	/// `schedule` skill — which advertises "scheduled cloud agents (routines) that
-	/// execute on a cron schedule", the user's exact words — spent a turn
-	/// interviewing them, and failed with a 403 because the vault is a private
-	/// repository the cloud cannot read. Nothing had told the session it was
-	/// running inside Locus at all, so a local routine was not a thing it could
-	/// have chosen.
-	///
-	/// Claude Code injects this as `## Locus` followed by the text
-	/// (`mcp_instructions_delta`, observed 2.1.251). It is short on purpose: it is
-	/// paid for in context on every session Locus starts.
-	///
-	/// **The "only while Locus is open" line is a property of the tool, not a
-	/// hedge against the recommendation.** F22 insists that limit is stated as
-	/// behaviour rather than buried as a caveat, and a session that schedules
-	/// something without knowing it would be reporting work it cannot promise.
 	fn instructions(&self) -> String {
 		// `concat!` of whole lines rather than `\`-continuations: rustfmt joins
 		// continued lines and leaves the source indentation *inside* the literal,
 		// which put tabs in the middle of sentences. Caught by the test below.
-		const BODY: &str = concat!(
-			"To schedule recurring work in this project, use `createRoutine` from this server ",
-			"rather than a cloud routine. A Locus routine starts a new agent session in this ",
-			"same folder, on this machine, with your prompt as its first message — nothing has ",
-			"to be pushed to a remote and no repository access has to be granted to anyone. ",
-			"It runs only while Locus is open.",
-		);
 		const CANVAS: &str = concat!(
 			"Canvases (`canvas/*.canvas`, JSON Canvas) are edited with `canvasOutline`, ",
 			"`canvasRead`, `canvasFreeSpot` and `canvasPatch` rather than by reading or ",
@@ -180,14 +129,12 @@ impl AgentTools {
 		format!(
 			"This session is running inside Locus, in the project at {}.
 
-{BODY}
-
 {CANVAS}
 
 {handoff}
 
 {}",
-			self.routines.project_path,
+			self.scope.project_path,
 			super::terminals::INSTRUCTIONS
 		)
 	}
@@ -236,10 +183,6 @@ impl AgentTools {
 		let args = params.get("arguments").cloned().unwrap_or(Value::Null);
 
 		match name {
-			"listRoutines" => Ok(self.list_routines()),
-			"createRoutine" => Ok(self.create_routine(&args)),
-			"updateRoutine" => Ok(self.update_routine(&args)),
-			"setRoutineEnabled" => Ok(self.set_routine_enabled(&args)),
 			"canvasOutline" => Ok(self.canvas_outline(&args)),
 			"canvasRead" => Ok(self.canvas_read(&args)),
 			"canvasFreeSpot" => Ok(self.canvas_free_spot(&args)),
@@ -255,130 +198,6 @@ impl AgentTools {
 		}
 	}
 
-	/// This project's schedules, run state included.
-	///
-	/// The run state is here rather than held back because "did the routine I
-	/// wrote yesterday actually work" is the question an agent comes back with,
-	/// and `lastError` is the only thing that answers it.
-	fn list_routines(&self) -> Value {
-		match (self.routines.list)(&self.routines.project_id) {
-			Ok(routines) => {
-				let rows: Vec<Value> = routines.iter().map(describe_routine).collect();
-				tool_text(
-					&json!({
-						"routines": rows,
-						"note": "These are the routines of the project this session is running \
-								 in. A routine starts a new agent session with its prompt as the \
-								 first message, and only while Locus is open.",
-					})
-					.to_string(),
-				)
-			}
-			Err(e) => tool_error(&format!("could not read this project's routines: {e}")),
-		}
-	}
-
-	/// Schedule new work in this session's project.
-	fn create_routine(&self, args: &Value) -> Value {
-		let (Some(name), Some(cron), Some(prompt)) = (
-			args.get("name").and_then(Value::as_str),
-			args.get("cron").and_then(Value::as_str),
-			args.get("prompt").and_then(Value::as_str),
-		) else {
-			return tool_error("createRoutine needs a name, a cron and a prompt");
-		};
-		let input = RoutineInput {
-			project_id: self.routines.project_id.clone(),
-			name: name.to_string(),
-			cron: cron.to_string(),
-			prompt: prompt.to_string(),
-			// Absent means yes: an agent asked to schedule something has asked
-			// for it to run, and a schedule that waits for a human to arm it is
-			// a draft the agent will nonetheless report as scheduled.
-			enabled: args.get("enabled").and_then(Value::as_bool).unwrap_or(true),
-			catchup_hours: args.get("catchupHours").and_then(Value::as_i64),
-		};
-		match (self.routines.create)(&input) {
-			Ok(routine) => {
-				info!(routine = %routine.name, "an agent created a routine");
-				tool_text(&format!(
-					"Created the routine \"{}\" ({}).\n{}",
-					routine.name,
-					routine.id,
-					schedule_answer(&routine)
-				))
-			}
-			Err(e) => tool_error(&format!("{e}")),
-		}
-	}
-
-	/// Change part of a routine in this session's project.
-	fn update_routine(&self, args: &Value) -> Value {
-		let Some(id) = args.get("id").and_then(Value::as_str) else {
-			return tool_error("updateRoutine needs an id — call listRoutines for them");
-		};
-		let patch = RoutinePatch {
-			name: args.get("name").and_then(Value::as_str).map(str::to_string),
-			cron: args.get("cron").and_then(Value::as_str).map(str::to_string),
-			prompt: args.get("prompt").and_then(Value::as_str).map(str::to_string),
-			enabled: args.get("enabled").and_then(Value::as_bool),
-			// Three states, and the wire has all three: the key is absent (leave
-			// it), the key is `null` (put it back on the app-wide default), or the
-			// key is a number. Collapsing the first two would make every partial
-			// update silently reset the window.
-			catchup_hours: args.get("catchupHours").map(|v| v.as_i64()),
-		};
-		self.write_routine(id, &patch, "Updated")
-	}
-
-	/// Stop, or resume, a routine's future fires. Never touches a session it has
-	/// already started — that is not what a switch means (F22).
-	fn set_routine_enabled(&self, args: &Value) -> Value {
-		let Some(id) = args.get("id").and_then(Value::as_str) else {
-			return tool_error("setRoutineEnabled needs an id — call listRoutines for them");
-		};
-		let Some(enabled) = args.get("enabled").and_then(Value::as_bool) else {
-			return tool_error("setRoutineEnabled needs enabled: true or false");
-		};
-		let verb = if enabled { "Enabled" } else { "Disabled" };
-		self.write_routine(id, &RoutinePatch::just_enabled(enabled), verb)
-	}
-
-	/// The half `updateRoutine` and `setRoutineEnabled` share: refuse a routine
-	/// that is not this project's, write, and answer with the schedule.
-	///
-	/// **The scope check is here rather than in the store**, because it is this
-	/// server's rule and not the database's: the editor may edit any routine of
-	/// the project it is showing, and this is the caller that has to be held to
-	/// one project. Checked by reading the row through the project-scoped list,
-	/// so an id from another project is indistinguishable from one that does not
-	/// exist — which is the right answer to both.
-	fn write_routine(&self, id: &str, patch: &RoutinePatch, verb: &str) -> Value {
-		match (self.routines.list)(&self.routines.project_id) {
-			Ok(routines) if routines.iter().any(|r| r.id == id) => {}
-			Ok(_) => {
-				warn!(id, "agent tool server refused a routine outside the session's project");
-				return tool_error(&format!(
-					"no routine {id} in this session's project — call listRoutines to see them"
-				));
-			}
-			Err(e) => return tool_error(&format!("could not read this project's routines: {e}")),
-		}
-		match (self.routines.update)(id, patch) {
-			Ok(routine) => {
-				info!(routine = %routine.name, verb, "an agent changed a routine");
-				tool_text(&format!(
-					"{} the routine \"{}\" ({}).\n{}",
-					verb,
-					routine.name,
-					routine.id,
-					schedule_answer(&routine)
-				))
-			}
-			Err(e) => tool_error(&format!("{e}")),
-		}
-	}
-
 	fn get_usage_limits(&self, args: &Value) -> Value {
 		let Some(read) = &self.usage_limits else {
 			return tool_error("usage limits are unavailable");
@@ -388,7 +207,7 @@ impl AgentTools {
 			Some(Value::String(agent)) => Some(agent.as_str()),
 			Some(_) => return tool_error("agent must be an id"),
 		};
-		match read(&self.routines.project_id, agent) {
+		match read(&self.scope.project_id, agent) {
 			Ok(value) => tool_text(&value.to_string()),
 			Err(e) => tool_error(&e.to_string()),
 		}
@@ -564,103 +383,8 @@ impl AgentTools {
 	}
 }
 
-/// One routine, as the agent sees it.
-fn describe_routine(routine: &Routine) -> Value {
-	json!({
-		"id": routine.id,
-		"name": routine.name,
-		"cron": routine.cron,
-		"prompt": routine.prompt,
-		"enabled": routine.enabled,
-		"catchupHours": routine.catchup_hours,
-		"nextRun": routine.next_run_at.map(stamp),
-		"lastRun": routine.last_run_at.map(stamp),
-		"lastError": routine.last_error,
-		// Which of the two wrote it, in a word, because "is this mine to change"
-		// is the only thing an agent does with a session id it cannot resolve.
-		"createdBy": author(routine.created_by_session_id.as_deref()),
-		"lastChangedBy": author(routine.last_modified_by_session_id.as_deref()),
-	})
-}
-
-/// `None` means a human wrote it — see migration `0014`, where the absence is
-/// meaningful rather than merely missing.
-fn author(session_id: Option<&str>) -> Value {
-	match session_id {
-		Some(id) => json!({ "who": "agent", "sessionId": id }),
-		None => json!({ "who": "human" }),
-	}
-}
-
-/// When a schedule next fires, spelled out.
-///
-/// **The next few times, not just the next one** (F22): the line under the
-/// editor's schedule control is what stops a human saving an expression that
-/// never fires, and an agent writing one unattended has strictly less to go on.
-/// A cron that cannot fire again is refused before it is stored, so an empty
-/// list here means only that the projection ran out.
-fn schedule_answer(routine: &Routine) -> String {
-	if !routine.enabled {
-		return format!(
-			"Schedule: {} — but it is disabled, so it will not run until it is enabled.",
-			routine.cron
-		);
-	}
-	let next = next_occurrences(&routine.cron, crate::epoch_ms(), 3);
-	if next.is_empty() {
-		return format!("Schedule: {} — no upcoming runs.", routine.cron);
-	}
-	format!(
-		"Schedule: {} — next runs {}. It runs only while Locus is open.",
-		routine.cron,
-		next.iter().map(|at| stamp(*at)).collect::<Vec<_>>().join(", ")
-	)
-}
-
-/// Epoch ms as local wall-clock time, with the offset spelled out.
-///
-/// **24-hour with an explicit offset, whatever the app's clock setting says.**
-/// That setting is a renderer preference (ADR-0013) which this server cannot
-/// read, and the reader here is a model rather than a person — for which an
-/// unambiguous stamp beats a familiar one. Local rather than UTC because a cron
-/// expression means local time (Q25), and a projection in another zone would
-/// not match what the routines list shows.
-fn stamp(ms: i64) -> String {
-	use chrono::{Local, TimeZone};
-	Local
-		.timestamp_millis_opt(ms)
-		.single()
-		.map(|dt| dt.format("%Y-%m-%d %H:%M (%:z)").to_string())
-		.unwrap_or_else(|| format!("{ms}"))
-}
-
-/// The four we offer.
-///
-/// There is deliberately no `deleteRoutine`, and its absence is a decision
-/// rather than an omission (ADR-0028). The editor's delete asks first; a tool
-/// call has nobody to ask, and disable is the reversible form of the same act.
-/// No `projectId` argument anywhere either — the project is the session's own,
-/// resolved at spawn.
-///
-/// **Three things here are not decoration**, and each was earned by watching a
-/// real session fail to find these tools at all (2026-08-30):
-///
-/// * `_meta["anthropic/alwaysLoad"]` on **`createRoutine` alone**. The CLI reads
-///   it as `M._meta?.["anthropic/alwaysLoad"] === true` and keeps that tool out
-///   of the deferred set, so it is present at the moment somebody says "create a
-///   routine" rather than something a model must first think to search for. Only
-///   the one: it is the tool that has to be there unprompted, and the other
-///   three are reachable by search once the server is known. The server-config
-///   `alwaysLoad` flag would load all four and is deliberately not used.
-/// * `_meta["anthropic/searchHint"]` on all four, so the deferred path still
-///   matches the words people actually use — routine, schedule, cron, recurring,
-///   daily.
-/// * `annotations.readOnlyHint`, which is simply true of `listRoutines` and
-///   false of the rest. The CLI reads it for `isReadOnly()` and
-///   `isConcurrencySafe()`. Nothing here sets `destructiveHint`, because nothing
-///   here destroys anything — that is what leaving `deleteRoutine` out bought.
 fn tools_list(delegations: Option<&DelegationTools>, usage_limits: bool) -> Value {
-	let mut v = routine_tools();
+	let mut v = base_tools();
 	if let Some(list) = v.get_mut("tools").and_then(Value::as_array_mut) {
 		list.extend(super::terminals::definitions());
 		if usage_limits {
@@ -709,128 +433,9 @@ fn tools_list(delegations: Option<&DelegationTools>, usage_limits: bool) -> Valu
 	v
 }
 
-fn routine_tools() -> Value {
+fn base_tools() -> Value {
 	json!({
 		"tools": [
-			{
-				"name": "listRoutines",
-				"description": "The scheduled routines of the project this session is running \
-								in. A routine starts a new agent session on a cron schedule \
-								with its prompt as the first message. Call this before \
-								updating one, for its id and its current schedule.",
-				"inputSchema": { "type": "object", "properties": {} },
-				"annotations": { "title": "List Locus routines", "readOnlyHint": true },
-				"_meta": {
-					"anthropic/searchHint": "list existing routines, schedules, cron jobs or \
-											 recurring tasks configured for this project in \
-											 Locus",
-				},
-			},
-			{
-				"name": "createRoutine",
-				"description": "Schedule recurring work in this project — use this rather \
-								than a cloud routine when the session is running in Locus. \
-								Locus starts a new agent session in this same folder, on \
-								this machine, on the schedule you give, with `prompt` as its \
-								first message. Nothing has to be pushed to a remote and no \
-								repository access has to be granted. Write the prompt for an \
-								agent starting cold, with no memory of this conversation. \
-								Routines run only while Locus is open; one due while it is \
-								closed runs when it next opens, if it is still inside its \
-								catch-up window. Say what you scheduled and when it will run.",
-				"inputSchema": {
-					"type": "object",
-					"properties": {
-						"name": {
-							"type": "string",
-							"description": "Short label for the list, e.g. \"Nightly triage\".",
-						},
-						"cron": {
-							"type": "string",
-							"description": "Five-field cron expression in local time — \
-											minute hour day-of-month month day-of-week. \
-											`0 2 * * *` is every day at 02:00.",
-						},
-						"prompt": {
-							"type": "string",
-							"description": "The session's first message. Self-contained: the \
-											agent that receives it starts with no context.",
-						},
-						"enabled": {
-							"type": "boolean",
-							"description": "Defaults to true. False creates it switched off.",
-						},
-						"catchupHours": {
-							"type": "number",
-							"description": "How late a missed run may still start, in hours. \
-											Omit to inherit the app-wide default; 0 never \
-											runs late.",
-						},
-					},
-					"required": ["name", "cron", "prompt"],
-				},
-				"annotations": { "title": "Create a Locus routine", "readOnlyHint": false },
-				// The one tool that has to exist before anyone thinks to look for
-				// it — see this function's own comment.
-				"_meta": {
-					"anthropic/alwaysLoad": true,
-					"anthropic/searchHint": "schedule a recurring task, routine, cron job, \
-											 daily or weekly agent run for this project in \
-											 Locus, running locally on this machine",
-				},
-			},
-			{
-				"name": "updateRoutine",
-				"description": "Change a routine in this session's project. Send only the \
-								fields you are changing; everything else is left alone. \
-								Call listRoutines first for the id.",
-				"inputSchema": {
-					"type": "object",
-					"properties": {
-						"id": { "type": "string", "description": "From listRoutines." },
-						"name": { "type": "string" },
-						"cron": {
-							"type": "string",
-							"description": "Five-field cron expression in local time.",
-						},
-						"prompt": { "type": "string" },
-						"enabled": { "type": "boolean" },
-						"catchupHours": {
-							"type": "number",
-							"description": "Null puts it back on the app-wide default.",
-						},
-					},
-					"required": ["id"],
-				},
-				"annotations": { "title": "Change a Locus routine", "readOnlyHint": false },
-				"_meta": {
-					"anthropic/searchHint": "change or edit an existing Locus routine's \
-											 schedule, cron, prompt or catch-up window",
-				},
-			},
-			{
-				"name": "setRoutineEnabled",
-				"description": "Stop or resume a routine's future runs. It never touches a \
-								session the routine has already started. There is no way to \
-								delete a routine from here — disabling is the reversible \
-								form, and deleting one is the human's to do.",
-				"inputSchema": {
-					"type": "object",
-					"properties": {
-						"id": { "type": "string", "description": "From listRoutines." },
-						"enabled": { "type": "boolean" },
-					},
-					"required": ["id", "enabled"],
-				},
-				"annotations": {
-					"title": "Enable or disable a Locus routine",
-					"readOnlyHint": false,
-				},
-				"_meta": {
-					"anthropic/searchHint": "stop, pause, resume, enable or disable a \
-											 Locus routine without deleting it",
-				},
-			},
 			{
 				"name": "canvasOutline",
 				"description": "Map of a canvas without reading it all: title, node and \
@@ -997,13 +602,8 @@ mod tests {
 
 	use super::*;
 
-	/// The routine table this session's tools write to, and every project id the
-	/// tools asked it about. The scope claim is that the second is only ever the
-	/// session's own, whatever an argument says.
 	struct Fixture {
 		tools: AgentTools,
-		routines: Arc<Mutex<Vec<Routine>>>,
-		asked_for: Arc<Mutex<Vec<String>>>,
 		/// The project folder the canvas tools work in.
 		dir: tempfile::TempDir,
 		/// The canvas this session is linked to.
@@ -1015,92 +615,7 @@ mod tests {
 	/// The project every fixture's session runs in.
 	const PROJECT: &str = "p-session";
 
-	fn a_routine(id: &str, project_id: &str, name: &str) -> Routine {
-		Routine {
-			id: id.into(),
-			project_id: project_id.into(),
-			name: name.into(),
-			cron: "0 2 * * *".into(),
-			prompt: "Triage the inbox".into(),
-			enabled: true,
-			catchup_hours: None,
-			last_fire_at: None,
-			last_run_at: None,
-			last_session_id: None,
-			last_skipped_at: None,
-			last_error: None,
-			created_at: 0,
-			created_by_session_id: None,
-			last_modified_by_session_id: None,
-			next_run_at: None,
-		}
-	}
-
-	/// A routine store standing in for the `routines` table, with the author
-	/// baked in the way `start_bridge` bakes it — so a test can assert what got
-	/// recorded without a database.
-	fn routine_store(
-		rows: Arc<Mutex<Vec<Routine>>>,
-		asked_for: Arc<Mutex<Vec<String>>>,
-	) -> Routines {
-		let list_rows = rows.clone();
-		let create_rows = rows.clone();
-		Routines {
-			project_id: PROJECT.to_string(),
-			project_path: "/p/session".to_string(),
-			list: Arc::new(move |project_id| {
-				asked_for.lock().push(project_id.to_string());
-				Ok(list_rows
-					.lock()
-					.iter()
-					.filter(|r| r.project_id == project_id)
-					.cloned()
-					.collect())
-			}),
-			create: Arc::new(move |input| {
-				if input.cron == "not a cron" {
-					return Err(crate::error::AppError::InvalidInput(
-						"not a cron expression: not a cron".into(),
-					));
-				}
-				let mut routine = a_routine("r-new", &input.project_id, &input.name);
-				routine.cron = input.cron.clone();
-				routine.prompt = input.prompt.clone();
-				routine.enabled = input.enabled;
-				routine.catchup_hours = input.catchup_hours;
-				routine.created_by_session_id = Some("s-agent".into());
-				create_rows.lock().push(routine.clone());
-				Ok(routine)
-			}),
-			update: Arc::new(move |id, patch| {
-				let mut rows = rows.lock();
-				let Some(row) = rows.iter_mut().find(|r| r.id == id) else {
-					return Err(crate::error::AppError::NotFound(format!("no routine {id}")));
-				};
-				if let Some(name) = &patch.name {
-					row.name = name.clone();
-				}
-				if let Some(cron) = &patch.cron {
-					row.cron = cron.clone();
-				}
-				if let Some(prompt) = &patch.prompt {
-					row.prompt = prompt.clone();
-				}
-				if let Some(enabled) = patch.enabled {
-					row.enabled = enabled;
-				}
-				if let Some(hours) = patch.catchup_hours {
-					row.catchup_hours = hours;
-				}
-				row.last_modified_by_session_id = Some("s-agent".into());
-				Ok(row.clone())
-			}),
-		}
-	}
-
 	fn fixture() -> Fixture {
-		let routines: Arc<Mutex<Vec<Routine>>> = Arc::new(Mutex::new(Vec::new()));
-		let asked_for: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
 		let dir = tempfile::tempdir().unwrap();
 		std::fs::create_dir(dir.path().join("canvas")).unwrap();
 		let linked: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
@@ -1116,11 +631,11 @@ mod tests {
 			Ok(())
 		});
 		let tools = AgentTools::new(
-			routine_store(routines.clone(), asked_for.clone()),
+			ProjectScope { project_id: PROJECT.into(), project_path: "/p/session".into() },
 			canvases,
 			start_session,
 		);
-		Fixture { tools, routines, asked_for, dir, linked, started }
+		Fixture { tools, dir, linked, started }
 	}
 
 	fn call(tools: &AgentTools, method: &str, params: Value) -> Value {
@@ -1157,10 +672,6 @@ mod tests {
 		assert_eq!(
 			names,
 			[
-				"listRoutines",
-				"createRoutine",
-				"updateRoutine",
-				"setRoutineEnabled",
 				"canvasOutline",
 				"canvasRead",
 				"canvasFreeSpot",
@@ -1177,31 +688,20 @@ mod tests {
 				"file_write",
 			]
 		);
-		// The one that is absent on purpose (ADR-0028): the editor's delete asks
-		// first, and a tool call has nobody to ask.
-		assert!(!names.contains(&"deleteRoutine"));
+		assert!(!names.iter().any(|name| name.contains("Routine")));
 	}
 
 	#[test]
 	fn initialize_tells_the_session_where_it_is_running() {
-		// **The fix for a real failure.** Asked to "create a routine", a session
-		// reached for Claude Code's built-in `schedule` skill — cloud agents,
-		// whose description carries the same words — interviewed the user, and
-		// died on a 403 against a private repo. Nothing had told it that it was
-		// running inside Locus, so a local routine was never a candidate.
 		let f = fixture();
 		let reply = call(&f.tools, "initialize", json!({ "protocolVersion": "2025-11-25" }));
 		let instructions = reply["result"]["instructions"].as_str().expect("instructions");
 
 		assert!(instructions.contains("Locus"), "{instructions}");
 		assert!(instructions.contains("/p/session"), "it names the project folder");
-		assert!(instructions.contains("createRoutine"), "it names the tool to reach for");
-		assert!(instructions.contains("cloud routine"), "it names what it is preferred over");
+		assert!(!instructions.contains("createRoutine"));
 		assert!(instructions.contains("canvasPatch"), "it names the canvas tools");
 		assert!(instructions.contains("startSession"), "it names the hand-off tool");
-		// The limit is stated rather than buried, which F22 requires of every
-		// surface that mentions a routine at all.
-		assert!(instructions.contains("only while Locus is open"), "{instructions}");
 		// No stray indentation inside the sentences: rustfmt joins `\`-continued
 		// lines and leaves the source's tabs in the literal, which is how this
 		// text first shipped reading "It runs only while\t\t\tLocus is open".
@@ -1237,11 +737,7 @@ mod tests {
 	}
 
 	#[test]
-	fn createroutine_is_always_loaded_and_the_others_are_searchable() {
-		// A tool nobody can see is a tool nobody calls. `anthropic/alwaysLoad`
-		// keeps `createRoutine` out of the deferred set so it exists at the moment
-		// somebody says "create a routine"; the rest carry search hints for the
-		// path where a model has to go looking.
+	fn tools_are_searchable_without_always_loaded_schedules() {
 		let f = fixture();
 		let reply = call(&f.tools, "tools/list", Value::Null);
 		let tools = reply["result"]["tools"].as_array().unwrap();
@@ -1251,7 +747,7 @@ mod tests {
 			.filter(|t| t["_meta"]["anthropic/alwaysLoad"] == json!(true))
 			.map(|t| t["name"].as_str().unwrap())
 			.collect();
-		assert_eq!(always, ["createRoutine"], "only the one that must be there unprompted");
+		assert!(always.is_empty());
 
 		for t in tools {
 			let hint = t["_meta"]["anthropic/searchHint"].as_str().unwrap_or_default();
@@ -1265,7 +761,7 @@ mod tests {
 			} else if n == "startSession" {
 				"session"
 			} else {
-				"routine"
+				panic!("unexpected tool {n}")
 			};
 			assert!(hint.contains(topic), "{} has no usable search hint", t["name"]);
 			assert!(hint.contains("Locus"), "{} does not name the app", t["name"]);
@@ -1325,7 +821,6 @@ mod tests {
 			let name = t["name"].as_str().unwrap();
 			let read_only = t["annotations"]["readOnlyHint"] == json!(true);
 			let reads = [
-				"listRoutines",
 				"canvasOutline",
 				"canvasRead",
 				"canvasFreeSpot",
@@ -1335,8 +830,6 @@ mod tests {
 			];
 			assert_eq!(read_only, reads.contains(&name), "{name}");
 			assert!(t["annotations"]["title"].is_string(), "{name} has no title");
-			// No routine tool destroys anything — which is what leaving
-			// `deleteRoutine` out bought (ADR-0028). A remote command may, and says so.
 			let destructive = t["annotations"]["destructiveHint"] == json!(true);
 			assert_eq!(
 				destructive,
@@ -1373,230 +866,13 @@ mod tests {
 	}
 
 	#[test]
-	fn createroutine_schedules_in_this_sessions_project_and_says_when() {
+	fn retired_schedule_calls_are_rejected() {
 		let f = fixture();
-		let reply = call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "createRoutine", "arguments": {
-				"name": "Nightly triage",
-				"cron": "0 2 * * *",
-				"prompt": "Triage the inbox",
-			}}),
-		);
-
-		let (text, failed) = tool_result(&reply);
-		assert!(!failed, "{text}");
-		let rows = f.routines.lock();
-		assert_eq!(rows.len(), 1);
-		assert_eq!(rows[0].project_id, PROJECT);
-		// Absent `enabled` means yes: an agent that scheduled something asked for
-		// it to run, and it will report it as scheduled either way.
-		assert!(rows[0].enabled);
-		// The next-fire line is what stops a schedule that silently never runs —
-		// the editor shows it to a human, and this is the agent's copy of it.
-		assert!(text.contains("next runs"), "{text}");
-		assert!(text.contains("only while Locus is open"), "{text}");
-	}
-
-	#[test]
-	fn no_routine_tool_can_name_another_project() {
-		// The scope claim, and the cheapest possible statement of it: `projectId`
-		// is not a parameter, so an agent that sends one is ignored rather than
-		// obeyed. The database analogue of the path scope in ADR-0017 § 3.
-		let f = fixture();
-		call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "createRoutine", "arguments": {
-				"name": "Elsewhere",
-				"cron": "0 2 * * *",
-				"prompt": "do a thing",
-				"projectId": "p-somebody-elses",
-			}}),
-		);
-		call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "listRoutines",
-			"arguments": { "projectId": "p-somebody-elses" } }),
-		);
-
-		assert_eq!(f.routines.lock()[0].project_id, PROJECT);
-		assert!(
-			f.asked_for.lock().iter().all(|p| p == PROJECT),
-			"the store was asked about {:?}",
-			f.asked_for.lock()
-		);
-	}
-
-	#[test]
-	fn updateroutine_refuses_a_routine_that_is_not_this_projects() {
-		let f = fixture();
-		f.routines.lock().push(a_routine("r-other", "p-somebody-elses", "Theirs"));
-
-		let reply = call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "updateRoutine",
-				"arguments": { "id": "r-other", "cron": "0 5 * * *" } }),
-		);
-
-		let (text, failed) = tool_result(&reply);
-		assert!(failed, "{text}");
-		assert!(text.contains("no routine r-other"), "{text}");
-		// Untouched, which is the half that matters.
-		assert_eq!(f.routines.lock()[0].cron, "0 2 * * *");
-	}
-
-	#[test]
-	fn updateroutine_changes_only_the_fields_it_was_sent() {
-		// The partial merge. An agent holds a subset and would otherwise have to
-		// echo back everything it did not understand — `catchupHours` being the
-		// field a round trip loses, since absent there means *inherit the
-		// app-wide default* rather than *no value*.
-		let f = fixture();
-		let mut existing = a_routine("r1", PROJECT, "Nightly triage");
-		existing.catchup_hours = Some(4);
-		f.routines.lock().push(existing);
-
-		let reply = call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "updateRoutine",
-				"arguments": { "id": "r1", "cron": "0 5 * * *" } }),
-		);
-
-		assert!(!tool_result(&reply).1);
-		let rows = f.routines.lock();
-		assert_eq!(rows[0].cron, "0 5 * * *");
-		assert_eq!(rows[0].name, "Nightly triage", "an unsent field is left alone");
-		assert_eq!(rows[0].prompt, "Triage the inbox");
-		assert_eq!(rows[0].catchup_hours, Some(4), "an unsent window is not reset");
-	}
-
-	#[test]
-	fn a_null_catchup_puts_a_routine_back_on_the_app_default() {
-		// The other half of the three states the wire carries: absent leaves it,
-		// `null` clears it, a number pins it. Collapsing the first two would make
-		// every partial update silently reset the window.
-		let f = fixture();
-		let mut existing = a_routine("r1", PROJECT, "Nightly triage");
-		existing.catchup_hours = Some(4);
-		f.routines.lock().push(existing);
-
-		call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "updateRoutine",
-				"arguments": { "id": "r1", "catchupHours": Value::Null } }),
-		);
-
-		assert_eq!(f.routines.lock()[0].catchup_hours, None);
-	}
-
-	#[test]
-	fn setroutineenabled_switches_it_off_and_says_it_will_not_run() {
-		let f = fixture();
-		f.routines.lock().push(a_routine("r1", PROJECT, "Nightly triage"));
-
-		let reply = call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "setRoutineEnabled",
-				"arguments": { "id": "r1", "enabled": false } }),
-		);
-
-		let (text, failed) = tool_result(&reply);
-		assert!(!failed, "{text}");
-		assert!(!f.routines.lock()[0].enabled);
-		// A disabled routine gets no next-fire list, because it has none — saying
-		// "next runs 02:00" about something switched off is the confident
-		// falsehood `getDiagnostics` is kept out of the list to avoid.
-		assert!(text.contains("it is disabled"), "{text}");
-		assert!(!text.contains("next runs"), "{text}");
-	}
-
-	#[test]
-	fn a_write_records_the_session_that_made_it() {
-		// The provenance F22 originally recorded as absent, and asked to revisit
-		// before this slice was built (ADR-0028). The author is bound at the
-		// bridge, so no tool argument can claim to be somebody else.
-		let f = fixture();
-		f.routines.lock().push(a_routine("r1", PROJECT, "Written by a human"));
-
-		call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "createRoutine", "arguments": {
-				"name": "Written by an agent", "cron": "0 2 * * *", "prompt": "go" }}),
-		);
-		call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "setRoutineEnabled",
-				"arguments": { "id": "r1", "enabled": false } }),
-		);
-
-		let rows = f.routines.lock();
-		// An agent amending a human's routine is the case one column cannot
-		// record: the row would still read as untouched.
-		assert_eq!(rows[0].created_by_session_id, None);
-		assert_eq!(rows[0].last_modified_by_session_id.as_deref(), Some("s-agent"));
-		assert_eq!(rows[1].created_by_session_id.as_deref(), Some("s-agent"));
-	}
-
-	#[test]
-	fn listroutines_says_which_of_the_two_wrote_each_one() {
-		let f = fixture();
-		f.routines.lock().push(a_routine("r1", PROJECT, "Theirs"));
-		let mut mine = a_routine("r2", PROJECT, "Mine");
-		mine.created_by_session_id = Some("s-agent".into());
-		f.routines.lock().push(mine);
-
-		let reply = call(&f.tools, "tools/call", json!({ "name": "listRoutines" }));
-		let body: Value = serde_json::from_str(&tool_result(&reply).0).unwrap();
-
-		assert_eq!(body["routines"][0]["createdBy"]["who"], "human");
-		assert_eq!(body["routines"][1]["createdBy"]["who"], "agent");
-		assert_eq!(body["routines"][1]["createdBy"]["sessionId"], "s-agent");
-	}
-
-	#[test]
-	fn a_schedule_the_store_refuses_comes_back_as_a_tool_error() {
-		// A refusal is a tool error, not a transport error: the call was
-		// well-formed and the answer is no, which is the distinction that lets a
-		// model read the failure and fix its own expression.
-		let f = fixture();
-		let reply = call(
-			&f.tools,
-			"tools/call",
-			json!({ "name": "createRoutine", "arguments": {
-				"name": "Broken", "cron": "not a cron", "prompt": "go" }}),
-		);
-
-		let (text, failed) = tool_result(&reply);
-		assert!(failed, "{text}");
-		assert!(text.contains("not a cron expression"), "{text}");
-		assert!(reply["error"].is_null(), "a refusal is not a JSON-RPC error");
-		assert!(f.routines.lock().is_empty());
-	}
-
-	#[test]
-	fn a_routine_tool_missing_its_arguments_says_which() {
-		let f = fixture();
-		for (name, args, wanted) in [
-			("createRoutine", json!({ "name": "x" }), "needs a name, a cron and a prompt"),
-			("updateRoutine", json!({ "cron": "0 2 * * *" }), "needs an id"),
-			("setRoutineEnabled", json!({ "id": "r1" }), "needs enabled"),
-		] {
-			let reply = call(&f.tools, "tools/call", json!({ "name": name, "arguments": args }));
-			let (text, failed) = tool_result(&reply);
-			assert!(failed, "{name}: {text}");
-			assert!(text.contains(wanted), "{name}: {text}");
+		for name in ["listRoutines", "createRoutine", "updateRoutine", "setRoutineEnabled"] {
+			let reply = call(&f.tools, "tools/call", json!({"name":name}));
+			assert!(reply.get("error").is_some(), "{reply}");
 		}
 	}
-
 	const BOARD: &str = include_str!(
 		"../../../../../apps/desktop/src/components/canvas/__fixtures__/containment.canvas"
 	);

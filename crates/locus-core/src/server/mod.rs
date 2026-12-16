@@ -36,7 +36,6 @@ use crate::services::agent_policy::Answer;
 use crate::services::event_sink::{CoreEvent, EventSink};
 use crate::services::ide::protocol::Mention;
 use crate::services::ide::ui_state::UiSnapshot;
-use crate::services::routines::Runner;
 use crate::services::terminal::{LinkMode, ShellSpawnOpts, SpawnOpts};
 use crate::services::{servers, ssh};
 
@@ -133,8 +132,6 @@ pub(crate) struct Shared {
 	idle_exit: Duration,
 	/// A service stays up with no client and no terminal.
 	service: bool,
-	/// Records a routine's fire when its session's PTY exists (ADR-0026 § 7).
-	routines: Arc<Runner>,
 	stop: watch::Sender<bool>,
 	exited: Mutex<Option<oneshot::Sender<()>>>,
 	/// Set before `kill_all`; written and read under the `clients` lock, so a
@@ -226,9 +223,6 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 	let sink: Arc<dyn EventSink> =
 		Arc::new(WsSink { clients: clients.clone(), pty_exited: pty_exited.clone() });
 	let core = wiring::build_manager(&config.data_dir, config.service.as_ref(), sink.clone())?;
-	let live = core.terminals.clone();
-	let routines =
-		Arc::new(Runner::new(core.db.clone(), sink, Arc::new(move || live.live_session_ids())));
 	let listener =
 		TcpListener::bind(("127.0.0.1", config.service.as_ref().map_or(0, |s| s.port))).await?;
 	let port = listener.local_addr()?.port();
@@ -241,7 +235,6 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 		grace: config.grace,
 		idle_exit: config.idle_exit,
 		service: config.service.is_some(),
-		routines,
 		stop: watch::channel(false).0,
 		exited: Mutex::new(Some(exited_tx)),
 		stopping: AtomicBool::new(false),
@@ -376,7 +369,7 @@ async fn reap_ssh(shared: Arc<Shared>) {
 #[cfg(windows)]
 async fn suspend_idle(shared: Arc<Shared>) {
 	use crate::models::SettingKey;
-	use crate::services::routines::numeric_setting;
+	use crate::services::settings::numeric_setting;
 	const TICK: Duration = Duration::from_secs(30);
 	let mut stop = shared.stop.subscribe();
 	let mut tick = tokio::time::interval(TICK);
@@ -645,7 +638,7 @@ impl Shared {
 		match method {
 			"terminal.spawn" => {
 				let opts: SpawnOpts = parse(params)?;
-				let (terminals, routines) = (terminals.clone(), self.routines.clone());
+				let terminals = terminals.clone();
 				let (db, pending_seen) = (self.core.db.clone(), self.core.pending_seen.clone());
 				let (id, agent) = blocking(move || {
 					let session_id = opts.session_id.clone();
@@ -668,8 +661,6 @@ impl Shared {
 						}
 					}
 					let agent = terminals.agent_of_terminal(&id);
-					// The PTY exists: this is where a routine's fire becomes a run.
-					routines.mark_started(&session_id, crate::epoch_ms());
 					Ok((id, agent))
 				})
 				.await?;
@@ -861,7 +852,7 @@ impl Shared {
 					let (id, live_cwd, resumed, delivered) = match earlier {
 						Some((id, found)) => {
 							use crate::models::SettingKey;
-							use crate::services::routines::numeric_setting;
+							use crate::services::settings::numeric_setting;
 							// The suspend rule's idle time (ADR-0128); with suspend
 							// off, its default still guards a draft.
 							let minutes = db.read(|c| {

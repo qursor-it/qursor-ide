@@ -4,7 +4,6 @@ import { IntelligenceView } from '@components/intelligence/IntelligenceView';
 import { EmptyHero } from '@components/layout/EmptyHero';
 import { StatusDot } from '@components/layout/StatusDot';
 import { RoutineOrigin } from '@components/routines/RoutineOrigin';
-import { RoutinesView } from '@components/routines/RoutinesView';
 import { Button, IconButton } from '@locus/ui';
 import type { SessionSummary } from '@locus/types';
 import { useIntelligenceStatus } from '@hooks/useIntelligenceStatus';
@@ -18,7 +17,7 @@ import { cmd } from '@lib/tauri';
 import { usePrefsStore } from '@store/prefsStore';
 import { useTerminalStore } from '@store/terminalStore';
 import { useQuery } from '@tanstack/react-query';
-import { Link, createRoute, useNavigate } from '@tanstack/react-router';
+import { Link, createRoute } from '@tanstack/react-router';
 import { Bot, ChevronRight, MessagesSquare, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
@@ -113,15 +112,11 @@ function SectionLabel({ children }: { children: ReactNode }) {
 	);
 }
 
-/** The lists a project has (F22), and Intelligence once its switch is on (F33).
- *  In the URL rather than component state so the context menu's `New routine` —
- *  and later the MCP tool — can land you on the right one. */
-type ProjectTab = 'sessions' | 'routines' | 'intelligence';
+type ProjectTab = 'sessions' | 'intelligence';
 
 function ProjectView() {
 	const { id } = projectRoute.useParams();
-	const { tab, new: startCreating } = projectRoute.useSearch();
-	const navigate = useNavigate();
+	const { tab } = projectRoute.useSearch();
 	const sessionsQ = useQuery({
 		queryKey: queryKeys.sessions(id),
 		queryFn: () => cmd.listSessions(id),
@@ -225,23 +220,7 @@ function ProjectView() {
 				    follows the tab rather than moving to the list below it.
 				    See Sidebar for why the title sits on a wrapper rather than the
 				    Button itself. */}
-				{currentTab === 'intelligence' ? null : currentTab === 'routines' ? (
-					<Button
-						size="sm"
-						className="gap-1.5"
-						data-testid="new-routine"
-						onClick={() =>
-							void navigate({
-								to: '/projects/$id',
-								params: { id },
-								search: { tab: 'routines', new: true },
-								replace: true,
-							})
-						}
-					>
-						<Plus /> New routine
-					</Button>
-				) : (
+				{currentTab === 'intelligence' ? null : (
 					<span
 						title={canStart ? undefined : 'No project folder on disk — cannot start a session here'}
 					>
@@ -268,7 +247,6 @@ function ProjectView() {
 				aria-label="Project"
 			>
 				<ProjectTabButton tab="sessions" label="Sessions" current={currentTab} projectId={id} />
-				<ProjectTabButton tab="routines" label="Routines" current={currentTab} projectId={id} />
 				{intelligenceOn && (
 					<ProjectTabButton
 						tab="intelligence"
@@ -282,21 +260,6 @@ function ProjectView() {
 			<div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
 				{currentTab === 'intelligence' && <IntelligenceView projectId={id} />}
 				{intelligencePending && <p className="text-muted-foreground text-sm">Loading…</p>}
-				{currentTab === 'routines' && (
-					<RoutinesView
-						projectId={id}
-						canRun={canStart}
-						startCreating={startCreating === true}
-						onCreatingOpened={() =>
-							void navigate({
-								to: '/projects/$id',
-								params: { id },
-								search: { tab: 'routines' },
-								replace: true,
-							})
-						}
-					/>
-				)}
 				{showSessions && sessionsQ.isLoading && (
 					<p className="text-muted-foreground text-sm">Loading sessions…</p>
 				)}
@@ -560,21 +523,8 @@ function ProjectTabButton({
 export const projectRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: '/projects/$id',
-	// `?tab=routines` selects the Routines list and `?tab=intelligence` the
-	// Intelligence tab (F33; shown only while its switch is on). Anything else —
-	// including a hand-edited URL — is the sessions list, which is the one a
-	// project is mostly about.
-	// **Optional**, so the sidebar's and the tab strip's plain `to="/projects/$id"`
-	// links stay plain: absent means the sessions list, which is what a project
-	// is mostly about. Anything unrecognised — including a hand-edited URL —
-	// falls back to the same place rather than rendering nothing.
-	// `new` is the context menu's `New routine`: it lands on the tab *and* opens
-	// the editor, because the menu item promised a routine rather than a list.
-	// The route clears it as soon as the editor is open, so a reload or a
-	// browser-back does not reopen an editor you cancelled.
-	validateSearch: (search: Record<string, unknown>): { tab?: ProjectTab; new?: true } => ({
-		tab: search.tab === 'routines' || search.tab === 'intelligence' ? search.tab : undefined,
-		new: search.new === true || search.new === 'true' ? true : undefined,
+	validateSearch: (search: Record<string, unknown>): { tab?: ProjectTab } => ({
+		tab: search.tab === 'intelligence' ? search.tab : undefined,
 	}),
 	component: ProjectView,
 });

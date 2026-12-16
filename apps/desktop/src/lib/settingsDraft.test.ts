@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_TASKBAR_WIDGET } from './taskbarWidget';
 import {
 	binaryOverride,
-	CATCHUP,
 	channelOf,
 	channelSetting,
-	CONCURRENT,
 	dirtySections,
 	isDirty,
 	isSettingsSection,
@@ -26,8 +24,6 @@ const SAVED: SettingsValues = {
 	claudeBinary: '',
 	codexBinary: '',
 	opencodeBinary: '',
-	routinesCatchupHours: '',
-	routinesMaxConcurrent: '',
 	updateChannel: 'stable',
 	clock24: true,
 	theme: 'system',
@@ -158,8 +154,6 @@ describe('dirtySections', () => {
 			if (key === 'claudeBinary') draft.claudeBinary = '/usr/local/bin/claude';
 			else if (key === 'codexBinary') draft.codexBinary = '/usr/local/bin/codex';
 			else if (key === 'opencodeBinary') draft.opencodeBinary = '/usr/local/bin/opencode';
-			else if (key === 'routinesCatchupHours') draft.routinesCatchupHours = '12';
-			else if (key === 'routinesMaxConcurrent') draft.routinesMaxConcurrent = '4';
 			else if (key === 'sessionSuspendMinutes') draft.sessionSuspendMinutes = '30';
 			else if (key === 'keymapOverrides') draft.keymapOverrides = { openSettings: null };
 			else if (key === 'prReviewInstructions') draft.prReviewInstructions = 'Focus on tests.';
@@ -218,35 +212,6 @@ describe('dirtySections', () => {
 	it('sees clearing an override as a change', () => {
 		const saved: SettingsValues = { ...SAVED, claudeBinary: '/usr/local/bin/claude' };
 		expect(dirtySections(saved, { ...saved, claudeBinary: '' })).toEqual(['agents']);
-	});
-});
-
-describe('the routine settings', () => {
-	it('is null for an empty field, which is what deletes the row', () => {
-		expect(CATCHUP('')).toBeNull();
-		expect(CONCURRENT('  ')).toBeNull();
-	});
-
-	it('refuses anything that is not a whole number in range', () => {
-		// A stray keystroke must not reach the runner as a cap of NaN.
-		expect(CONCURRENT('lots')).toBeNull();
-		expect(CONCURRENT('0')).toBeNull();
-		expect(CONCURRENT('2.5')).toBeNull();
-		expect(CATCHUP('-1')).toBeNull();
-		expect(CATCHUP('999')).toBeNull();
-	});
-
-	it('keeps zero hours, which is a real answer', () => {
-		// "Never run late" is a setting, not an absence of one.
-		expect(CATCHUP('0')).toBe('0');
-		expect(CATCHUP(' 6 ')).toBe('6');
-		expect(CONCURRENT('4')).toBe('4');
-	});
-
-	it('does not call whitespace a change', () => {
-		const saved: SettingsValues = { ...SAVED, routinesMaxConcurrent: '3' };
-		expect(isDirty(saved, { ...saved, routinesMaxConcurrent: ' 3 ' })).toBe(false);
-		expect(isDirty(saved, { ...saved, routinesMaxConcurrent: '4' })).toBe(true);
 	});
 });
 
