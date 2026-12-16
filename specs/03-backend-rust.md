@@ -611,6 +611,8 @@ check_update() -> UpdateCheck { channel: "stable" | "alpha", update: Option<Upda
 // already shown as reset; `usage:changed` pushes the same list on every change.
 get_usage() -> Vec<ProviderUsage>
 refresh_usage() -> bool  # queued a poll, updates via usage:changed
+// Windows Orbit includes an in-memory antigravityCli reading in get_usage
+// and usage:changed when the CLI reports percentage quotas.
 // Tokens and estimated list-price cost of one session, from its transcript, off
 // the main thread. None for an unknown session or a transcript that is gone.
 session_usage(session_id: String) -> Option<SessionUsage>
@@ -1872,3 +1874,12 @@ pass as paths — the plugin's docs warn about exactly that.
 pins this: it parses the real `tauri.conf.json` and asserts what the scope
 accepts and rejects, because this is a config value with no compile-time
 check whose only failure signal is a rejected promise in the webview.
+
+### Unified chat (F54)
+
+- `chat_models(projectId, provider, requestId)` returns the CLI's selectable models and efforts.
+- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId}, stream)`
+  starts a fresh local structured turn, emitting text and tool notices through
+  a Tauri channel. On success it returns [redacted prompt, redacted answer]. The server filters and bounds history before writing stdin.
+- `chat_stop(requestId)` cancels a pending operation and its subprocess tree.
+  Commands are limited to registered local project paths, never arbitrary argv.

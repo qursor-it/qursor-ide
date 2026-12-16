@@ -10,7 +10,7 @@ use std::sync::mpsc::{sync_channel, SyncSender};
 use tauri::{AppHandle, Manager};
 
 pub struct Refresh {
-	senders: [SyncSender<()>; 2],
+	senders: Vec<SyncSender<()>>,
 	last: parking_lot::Mutex<Option<Instant>>,
 }
 impl Refresh {
@@ -65,7 +65,22 @@ pub fn spawn(
 ) {
 	let (tx, rx) = sync_channel(1);
 	let (codex_tx, codex_rx) = sync_channel(1);
-	app.manage(Refresh { senders: [tx, codex_tx], last: parking_lot::Mutex::new(None) });
+	let senders = vec![tx, codex_tx];
+	#[cfg(windows)]
+	let senders = {
+		let mut senders = senders;
+		let (agy_tx, agy_rx) = sync_channel(1);
+		let widget = app.state::<crate::state::AppState>().taskbar_widget.clone();
+		let agy_store = store.clone();
+		match std::thread::Builder::new().name("usage-antigravity".into()).spawn(move || {
+			antigravity_loop(&widget, &agy_store, agy_rx);
+		}) {
+			Ok(_) => senders.push(agy_tx),
+			Err(e) => tracing::warn!("Antigravity usage poller did not start: {e}"),
+		}
+		senders
+	};
+	app.manage(Refresh { senders, last: parking_lot::Mutex::new(None) });
 	let (poll_store, poll_db) = (store.clone(), db.clone());
 	let spawned = std::thread::Builder::new().name("usage-poller".into()).spawn(move || {
 		// Epoch: the first tick reads every sink file; the store drops what is
@@ -108,6 +123,42 @@ pub fn spawn(
 		});
 	if let Err(e) = spawned {
 		tracing::warn!("codex app-server poller did not start: {e}");
+	}
+}
+
+#[cfg(windows)]
+fn antigravity_loop(
+	widget: &crate::platform::taskbar_widget::TaskbarWidget,
+	store: &UsageStore,
+	rx: std::sync::mpsc::Receiver<()>,
+) {
+	use super::antigravity;
+	use std::sync::mpsc::RecvTimeoutError;
+	const EVERY: Duration = Duration::from_secs(300);
+	let mut next = Instant::now();
+	let mut last = None;
+	loop {
+		guarded("Antigravity CLI", || {
+			if !widget.wants_antigravity() {
+				last = None;
+				next = Instant::now();
+			} else if Instant::now() >= next {
+				next = Instant::now() + EVERY;
+				if let Some(bin) = antigravity::binary() {
+					if let Some(reading) = antigravity::quota::read(&bin) {
+						last = Some(reading);
+					}
+				} else {
+					last = None;
+				}
+			}
+			store.put_antigravity(last.as_ref().map(|r| r.summary(now_ms())));
+		});
+		match rx.recv_timeout(TICK) {
+			Ok(()) => next = Instant::now(),
+			Err(RecvTimeoutError::Disconnected) => break,
+			Err(RecvTimeoutError::Timeout) => {}
+		}
 	}
 }
 
@@ -327,12 +378,16 @@ fn codex_app_server_step(store: &UsageStore, db: &Db, state: &mut AppServerState
 #[cfg(test)]
 mod tests {
 	#[test]
-	fn manual_refresh_wakes_both_pollers_once() {
+	fn manual_refresh_wakes_all_pollers_once() {
 		let (a, rx) = super::sync_channel(1);
 		let (b, codex) = super::sync_channel(1);
-		let refresh = super::Refresh { senders: [a, b], last: parking_lot::Mutex::new(None) };
+		let (c, antigravity) = super::sync_channel(1);
+		let refresh =
+			super::Refresh { senders: vec![a, b, c], last: parking_lot::Mutex::new(None) };
 		assert!(refresh.request());
-		assert!(rx.try_recv().is_ok() && codex.try_recv().is_ok());
+		assert!(
+			rx.try_recv().is_ok() && codex.try_recv().is_ok() && antigravity.try_recv().is_ok()
+		);
 		assert!(!refresh.request());
 	}
 	use serde_json::json;

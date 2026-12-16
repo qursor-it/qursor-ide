@@ -1280,7 +1280,13 @@ export interface GoKeyUpdate {
 	status: GoQuotaStatus;
 }
 
-export type UsageSource = 'statusLine' | 'codexLog' | 'codexAppServer' | 'claudeApi' | 'openCodeGo';
+export type UsageSource =
+	| 'statusLine'
+	| 'codexLog'
+	| 'codexAppServer'
+	| 'claudeApi'
+	| 'openCodeGo'
+	| 'antigravityCli';
 
 /** The latest known limits for one profile. `usage:changed` carries the whole
  *  list, and `get_usage` returns the same. */
@@ -2171,3 +2177,19 @@ export interface Tunnel {
 }
 
 export * from './core';
+
+export type ChatProvider = 'codex' | 'opencode' | 'antigravity';
+export type ChatChoice = {
+	id: ChatProvider;
+	name: string;
+	models: { id: string; name: string; efforts: string[] }[];
+	unavailable: string | null;
+};
+export type ChatMessage = {
+	id: string;
+	role: 'user' | 'assistant' | 'tool';
+	provider: ChatProvider;
+	model: string;
+	text: string;
+};
+export type ChatSelection = { provider: ChatProvider; model: string; effort: string };

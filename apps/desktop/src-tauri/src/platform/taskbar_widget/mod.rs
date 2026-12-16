@@ -193,6 +193,12 @@ impl TaskbarWidget {
 		self.store.get()
 	}
 
+	#[cfg(windows)]
+	pub(crate) fn wants_antigravity(&self) -> bool {
+		self.handle.lock().is_some()
+			&& self.config().visible_agents().any(|s| s.agent == config::Agent::Antigravity)
+	}
+
 	/// Keep and save the config, and redraw the running widget with it.
 	pub fn set_config(&self, config: WidgetConfig) {
 		let config = self.store.set(config);

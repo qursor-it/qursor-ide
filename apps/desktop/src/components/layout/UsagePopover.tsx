@@ -137,6 +137,19 @@ export function UsagePopover({
 					</section>
 				);
 			})}
+			{usage
+				.filter((u) => u.source === 'antigravityCli')
+				.map((u) => (
+					<section key={u.profileId} className="flex flex-col gap-2">
+						<h3 className="font-medium text-muted-foreground uppercase tracking-wider">
+							Antigravity
+						</h3>
+						<ProfileBlock usage={u} now={now} clock24={clock24} />
+						<p className="text-muted-foreground">
+							Highest usage across model groups for each window.
+						</p>
+					</section>
+				))}
 			{session && <SessionBlock session={session} />}
 		</div>
 	);

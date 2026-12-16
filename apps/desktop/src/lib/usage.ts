@@ -121,6 +121,8 @@ export function sourceLabel(source: UsageSource): string {
 			return 'Codex app-server';
 		case 'openCodeGo':
 			return 'OpenCode Go usage endpoint';
+		case 'antigravityCli':
+			return 'Antigravity CLI';
 		case 'codexLog':
 			return 'Codex session log';
 	}

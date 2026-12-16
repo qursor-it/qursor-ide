@@ -16,6 +16,37 @@ test.describe('taskbar widget settings', () => {
 			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML) Chrome/130.0 Safari/537.36',
 	});
 
+	test('@smoke Orbit previews the Antigravity account only with CLI data', async ({ page }) => {
+		const fixture = fixtureWithUsage();
+		fixture.usage = [
+			...(fixture.usage ?? []),
+			{
+				agent: 'antigravity',
+				profileId: 'antigravity:cli',
+				profileName: 'CLI account',
+				isDefault: true,
+				fiveHour: { usedPercent: 43, resetsAt: null },
+				weekly: { usedPercent: 27, resetsAt: null },
+				perModel: [],
+				source: 'antigravityCli',
+				updatedAt: Date.now(),
+			},
+		];
+		await installMockBridge(page, fixture);
+		await page.goto('/?settings=usage');
+		await page.getByTestId('settings-widget-density').click();
+		await page.getByTestId('settings-widget-density-extended').click();
+		const preview = page.getByTestId('orbit-preview');
+		await expect(page.getByTestId('settings-widget-agent-antigravity')).toContainText(
+			'CLI account',
+		);
+		await expect(preview).toContainText('Antigravity');
+		await expect(preview).toContainText('43%');
+		await expect(preview).toContainText('27%');
+		await page.getByTestId('settings-widget-agent-antigravity-visible').click();
+		await expect(preview).not.toContainText('Antigravity');
+	});
+
 	test('@smoke saving a widget option and the thresholds writes both', async ({ page }) => {
 		await installMockBridge(page, fixtureWithUsage());
 		await page.goto('/?settings=usage');

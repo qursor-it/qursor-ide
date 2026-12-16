@@ -1,6 +1,7 @@
 //! Rate-limit windows per profile, fed by the usage sources and read by the
 //! status bar and the taskbar widget.
 
+pub mod antigravity;
 pub mod claude_api;
 pub mod codex_app_server;
 pub mod codex_log;

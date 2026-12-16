@@ -8070,6 +8070,7 @@ in a widget beside the system tray. Colour is the only alert: neutral below
 | Claude | `GET api.anthropic.com/api/oauth/usage` | every ≥ 5 min per profile, opt-in | reads `.credentials.json` read-only, never refreshes; honours `Retry-After` |
 | Codex | the newest `token_count` with limits in the rollouts | every poll | classified by window length, not by slot |
 | Codex | `codex app-server`, `account/rateLimits/read` | at startup, then every 5 min, if `codex` is found | per profile `CODEX_HOME`, read-only, 15 s timeout |
+| Antigravity | `agy usage --json` on Windows with CLI 1.5.22+ | every 5 min and on manual refresh while enabled in Orbit | in memory only, most consumed model group for each window and that group's reset |
 
 Snapshots are kept per `(agent, profile)` in `<data_dir>/usage.json` and survive
 a restart. A value older than 15 minutes is shown stale; a window whose reset
@@ -8099,8 +8100,8 @@ resets and weekly readings. Below 540 it uses Compact (short names and primary
 resets), below 280 Mini (initials, rings and percentages), below 150 Micro
 (initials inside rings). Manual presets cap detail, with a narrower fallback
 when the font or layout needs more room. Rows use two lines at most. Inline
-uses one. Claude, Codex and OpenCode Go appear only with readings. The renderer
-also accepts Antigravity readings when a source becomes available.
+uses one. Claude, Codex, OpenCode Go and Antigravity appear only with readings.
+Antigravity uses the CLI account. See [the quota contract](../docs/research/antigravity-usage.md).
 The classic bars remain selectable. Hover shows readings and reset times.
 Right-click the taskbar widget, fallback icon or status bar, or use Refresh
 in the usage popover to wake the existing pollers,
@@ -9401,3 +9402,23 @@ or `null`. The renderer starts the target with `prompt` as `initialPrompt`
 (ADR-0078). Stored in `session_handoffs` (migration 9011) and
 `session_handoff_seen` (migration 9012).
 
+## F54 — Unified chat preview
+
+New chat in a registered local project also offers a structured conversation.
+A single local history per project stays separate from F53 and native terminal
+sessions. The launcher retains all native agents, including Claude Code.
+The preview sends each turn to one explicitly chosen CLI. Each turn starts a
+new protocol session with bounded recent text. Only same-provider history is
+included by default. A separate, explicit action can include recent redacted
+text from other providers on that turn. Never transfer tool output as history.
+Keep up to 100 recent messages per project, capped at 512 KiB for local storage.
+Only completed turns enter history, after secret-pattern redaction. Stopping or
+failing restores the draft. Clear requires confirmation and only deletes the
+local conversation.
+Show provider, model, effort when available, stream responses and support Stop.
+Unavailable runtimes explain why. No automatic provider or API-key fallback.
+Discovery reads local account and model metadata, never sends a user prompt.
+Codex requires ChatGPT auth and a read-only sandbox. OpenCode and Antigravity
+use ACP, with client permission requests denied. Local agent rules still apply.
+Close cancels pending work. Project files, terminal transcripts and OAuth
+secrets are not a chat history source. See ADR-0165.

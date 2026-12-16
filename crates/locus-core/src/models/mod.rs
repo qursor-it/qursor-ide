@@ -1404,6 +1404,7 @@ pub enum UsageSource {
 	CodexAppServer,
 	ClaudeApi,
 	OpenCodeGo,
+	AntigravityCli,
 }
 
 /// The latest known limits for one profile. Mirrors `@locus/types`

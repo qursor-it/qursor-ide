@@ -87,14 +87,23 @@ impl UsageStore {
 	/// The core's Go reading, as the app's store holds it: replaces whatever Go
 	/// entry is here (design §5a — the key lives in the core's vault).
 	pub fn put_go(&self, usage: Option<ProviderUsage>) {
+		self.replace_source(UsageSource::OpenCodeGo, usage);
+	}
+
+	/// The desktop CLI chooses the account. Its quotas have no Locus profile.
+	pub fn put_antigravity(&self, usage: Option<ProviderUsage>) {
+		self.replace_source(UsageSource::AntigravityCli, usage);
+	}
+
+	fn replace_source(&self, source: UsageSource, usage: Option<ProviderUsage>) {
 		let changed = {
 			let mut map = self.entries.lock();
 			let before: Vec<ProviderUsage> =
-				map.values().filter(|u| u.source == UsageSource::OpenCodeGo).cloned().collect();
+				map.values().filter(|u| u.source == source).cloned().collect();
 			if before.as_slice() == usage.as_slice() {
 				false
 			} else {
-				map.retain(|_, u| u.source != UsageSource::OpenCodeGo);
+				map.retain(|_, u| u.source != source);
 				if let Some(u) = usage {
 					map.insert(key(&u), u);
 				}
@@ -133,9 +142,14 @@ impl UsageStore {
 		let changed = {
 			let mut map = self.entries.lock();
 			let before = map.len();
-			map.retain(|(_, id), _| profiles.iter().any(|p| &p.id == id));
+			map.retain(|(_, id), u| {
+				u.source == UsageSource::AntigravityCli || profiles.iter().any(|p| &p.id == id)
+			});
 			let mut changed = map.len() != before;
 			for u in map.values_mut() {
+				if u.source == UsageSource::AntigravityCli {
+					continue;
+				}
 				let Some(p) = profiles.iter().find(|p| p.id == u.profile_id) else { continue };
 				if u.profile_name != p.name || u.is_default != p.is_default {
 					u.profile_name = p.name.clone();
@@ -189,7 +203,12 @@ impl UsageStore {
 		}
 		let tmp = self.path.with_extension("json.tmp");
 		let result = serde_json::to_vec(
-			&list.iter().filter(|u| u.source != UsageSource::OpenCodeGo).collect::<Vec<_>>(),
+			&list
+				.iter()
+				.filter(|u| {
+					!matches!(u.source, UsageSource::OpenCodeGo | UsageSource::AntigravityCli)
+				})
+				.collect::<Vec<_>>(),
 		)
 		.map_err(std::io::Error::other)
 		.and_then(|b| std::fs::write(&tmp, b))
@@ -279,6 +298,28 @@ mod tests {
 		let path = dir.path().join("usage.json");
 		let s = UsageStore::load(path.clone());
 		(dir, path, s)
+	}
+
+	#[test]
+	fn antigravity_survives_profile_sync_but_only_in_memory() {
+		let (_dir, path, s) = store();
+		let usage = ProviderUsage {
+			agent: "antigravity".into(),
+			profile_id: "antigravity:cli".into(),
+			profile_name: "CLI account".into(),
+			is_default: true,
+			five_hour: Some(win(40., None)),
+			weekly: None,
+			per_model: vec![],
+			source: UsageSource::AntigravityCli,
+			updated_at: 120,
+		};
+		s.put_antigravity(Some(usage.clone()));
+		assert!(!s.sync_profiles(&[profile()]));
+		assert_eq!(s.snapshot(1_000), vec![usage]);
+		assert!(UsageStore::load(path).snapshot(1_000).is_empty());
+		s.put_antigravity(None);
+		assert!(s.snapshot(1_000).is_empty());
 	}
 
 	#[test]

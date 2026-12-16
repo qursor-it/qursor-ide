@@ -57,6 +57,7 @@ const DEFAULT_PROFILE = '__default__';
  * only offers to put them back.
  */
 export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettingsProps) {
+	const hasAntigravity = useUsageStore((s) => s.usage.some((u) => u.source === 'antigravityCli'));
 	const [initialWidth] = useState(value.width);
 	const profiles = useQuery({
 		queryKey: queryKeys.profiles(),
@@ -151,7 +152,12 @@ export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettings
 									/>
 									<span className="w-20 shrink-0">{name}</span>
 									{slot.agent === 'antigravity' ? (
-										<span className="w-44 text-muted-foreground">No usage source</span>
+										<span
+											className="w-44 text-muted-foreground"
+											title="Uses the signed-in CLI account and the most consumed group for each window. Requires agy 1.5.22 or later. Run agy usage --json to check."
+										>
+											{hasAntigravity ? 'CLI account' : 'CLI · No reading yet'}
+										</span>
 									) : (
 										<Select
 											value={picked}
@@ -460,7 +466,7 @@ function OrbitPreview({ value }: { value: TaskbarWidgetConfig }) {
 					{rows.map((u) => {
 						const primary = windowAt(u.fiveHour, now);
 						const week = windowAt(u.weekly, now);
-						const letter = { claude: 'C', codex: 'X', opencode: 'O' }[u.agent];
+						const letter = { claude: 'C', codex: 'X', opencode: 'O', antigravity: 'A' }[u.agent];
 						const pct = primary?.usedPercent ?? (micro ? week?.usedPercent : undefined);
 						const color = (p: number) =>
 							({
@@ -511,7 +517,12 @@ function OrbitPreview({ value }: { value: TaskbarWidgetConfig }) {
 									<span>
 										{mode === 'Mini'
 											? letter
-											: { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' }[u.agent]}
+											: {
+													claude: 'Claude',
+													codex: 'Codex',
+													opencode: 'OpenCode',
+													antigravity: mode === 'Compact' ? 'Antigrav' : 'Antigravity',
+												}[u.agent]}
 									</span>
 								)}
 								{(micro || value.show.fiveHourBar) && ring(pct)}
