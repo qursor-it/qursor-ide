@@ -1321,7 +1321,8 @@ export interface TaskbarWidgetConfig {
 		weeklyReset: boolean;
 	};
 	/** In draw order. `profileId: null` is the agent's default profile. */
-	agents: { agent: AgentId; visible: boolean; profileId: string | null }[];
+	density: 'auto' | 'extended' | 'compact' | 'mini' | 'micro' | 'classic';
+	agents: { agent: AgentId | 'antigravity'; visible: boolean; profileId: string | null }[];
 	layout: 'rows' | 'inline';
 	labels: 'letter' | 'name';
 	fontPx: number;

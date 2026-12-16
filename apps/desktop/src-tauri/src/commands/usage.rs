@@ -17,6 +17,11 @@ use crate::services::usage::mcp::{GoKeyUpdate, GoReport};
 use crate::services::usage::session_cost;
 use crate::state::AppState;
 
+#[tauri::command]
+pub fn refresh_usage(refresh: State<'_, crate::services::usage::poller::Refresh>) -> bool {
+	refresh.request()
+}
+
 /// The latest known limits per profile, with any window that has passed its
 /// reset already shown as reset.
 #[tauri::command]

@@ -21,6 +21,11 @@ test.describe('taskbar widget settings', () => {
 		await page.goto('/?settings=usage');
 
 		await expect(page.getByTestId('settings-widget')).toBeVisible();
+		await page.getByTestId('settings-widget-density').click();
+		await page.getByTestId('settings-widget-density-micro').click();
+		await expect(page.getByTestId('orbit-preview')).toContainText('Micro');
+		await page.getByTestId('settings-widget-density').click();
+		await page.getByTestId('settings-widget-density-auto').click();
 		await page.getByTestId('settings-widget-layout').click();
 		await page.getByTestId('settings-widget-layout-inline').click();
 		await page.getByTestId('settings-widget-show-weeklyBar').click();
@@ -64,6 +69,7 @@ test.describe('taskbar widget settings', () => {
 	}) => {
 		const fixture = fixtureWithUsage();
 		fixture.taskbarWidget = {
+			density: 'auto',
 			gap: 40,
 			width: 320,
 			show: {

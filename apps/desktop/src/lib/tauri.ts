@@ -468,6 +468,7 @@ export const cmd = {
 	validateAgentBinary: (agent: AgentId, path: string) =>
 		invoke<ClaudeCliStatus>('validate_agent_binary', { agent, path }),
 	/** The latest known rate-limit windows per profile. */
+	refreshUsage: () => invoke<boolean>('refresh_usage'),
 	getUsage: () => invoke<ProviderUsage[]>('get_usage'),
 	openCodeGoKeySource: () => invoke<GoKeyUpdate>('open_code_go_key_source'),
 	setOpenCodeGoKey: (key: string | null) => invoke<GoKeyUpdate>('set_open_code_go_key', { key }),
@@ -2205,6 +2206,8 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 		}
 		case 'resolve_project_path':
 			return null as unknown as T;
+		case 'refresh_usage':
+			return true as T;
 		case 'get_usage':
 			return (fx?.usage ?? []) as unknown as T;
 		case 'get_taskbar_widget_config':

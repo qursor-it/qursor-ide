@@ -1,3 +1,7 @@
+import { Button } from '@locus/ui';
+import { RefreshCw } from 'lucide-react';
+import type { UseMutationResult } from '@tanstack/react-query';
+
 import type {
 	AgentId,
 	ProviderUsage,
@@ -66,6 +70,7 @@ export function UsageMeter({
 }
 
 interface UsagePopoverProps {
+	refresh: UseMutationResult<boolean, Error, void>;
 	usage: readonly ProviderUsage[];
 	installed: readonly AgentId[];
 	session: SessionUsage | null | undefined;
@@ -79,9 +84,36 @@ interface UsagePopoverProps {
  * reading came from and how old it is — then the session in front, broken
  * down.
  */
-export function UsagePopover({ usage, installed, session, clock24, now }: UsagePopoverProps) {
+export function UsagePopover({
+	usage,
+	installed,
+	session,
+	clock24,
+	now,
+	refresh,
+}: UsagePopoverProps) {
 	return (
 		<div data-testid="usage-popover" className="flex flex-col gap-3 text-xs">
+			<div className="flex items-center justify-between gap-2">
+				<span role="status" className="text-muted-foreground">
+					{refresh.isError
+						? 'Refresh failed'
+						: refresh.isSuccess
+							? refresh.data
+								? 'Refresh requested'
+								: 'Recently requested'
+							: 'Plan limits'}
+				</span>
+				<Button
+					variant="ghost"
+					size="sm"
+					disabled={refresh.isPending}
+					onClick={() => refresh.mutate()}
+				>
+					<RefreshCw size={13} />
+					Refresh
+				</Button>
+			</div>
 			{installed.map((agent) => {
 				const profiles = usage
 					.filter((u) => u.agent === agent)

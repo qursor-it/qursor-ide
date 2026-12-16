@@ -8094,17 +8094,21 @@ shows no countdown. The widget and the tray tooltip use the same format.
 
 ### Taskbar widget (Windows)
 
-By default two rows, `C ▮▮▮▯ 62% 2h 14m  w 31% 3d 4h` and
-`X ▮▯▯▯ 18% 45m  w 16% 6d 23h`, 244×36 logical px at 100%, transparent, white
-or black text following `SystemUsesLightTheme` (re-read every 60 s), 8 px left of
-the notification area on the primary taskbar, re-rendered at the taskbar's DPI.
-
-**Moving and sizing (ADR-0113).** Drag it to move it along the taskbar (never
-out of it); it stays vertically centred and keeps its distance from the
-notification area. Drag its left or right edge (the cursor turns to ↔) to change
-its width: narrower drops the weekly countdown, then the 5h countdown, the
-weekly bar, the weekly percentage and the 5h bar; wider lengthens the bars. A
-press that does not pass the system drag distance is a click.
+Orbit defaults to Auto. At 540 logical px it shows names, rings, percentages,
+resets and weekly readings. Below 540 it uses Compact (short names and primary
+resets), below 280 Mini (initials, rings and percentages), below 150 Micro
+(initials inside rings). Manual presets cap detail, with a narrower fallback
+when the font or layout needs more room. Rows use two lines at most. Inline
+uses one. Claude, Codex and OpenCode Go appear only with readings. The renderer
+also accepts Antigravity readings when a source becomes available.
+The classic bars remain selectable. Hover shows readings and reset times.
+Right-click the taskbar widget, fallback icon or status bar, or use Refresh
+in the usage popover to wake the existing pollers,
+respecting provider backoff and coalescing repeated requests.
+The initial width is 244 logical px, with an 8 px gap before the notification
+area. Drag the surface to move or either edge to resize. In Classic, narrowing
+drops weekly reset, primary reset, weekly bar, weekly percentage and primary bar
+in that order. A press below the system drag distance is a click.
 
 **Configuration** lives in `<data_dir>/taskbar_widget.json` (`TaskbarWidgetConfig`,
 commands `get_taskbar_widget_config` / `set_taskbar_widget_config`), every field

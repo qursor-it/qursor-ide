@@ -1,3 +1,7 @@
+import { useMinuteClock } from '@hooks/useMinuteClock';
+import { useState } from 'react';
+import { useUsageStore } from '@store/usageStore';
+import { formatPercent, formatCountdown, levelOf, windowAt } from '@lib/usage';
 import type { TaskbarWidgetConfig } from '@locus/types';
 import {
 	Button,
@@ -53,6 +57,7 @@ const DEFAULT_PROFILE = '__default__';
  * only offers to put them back.
  */
 export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettingsProps) {
+	const [initialWidth] = useState(value.width);
 	const profiles = useQuery({
 		queryKey: queryKeys.profiles(),
 		queryFn: () => cmd.listProfiles(),
@@ -71,9 +76,38 @@ export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettings
 			</h3>
 			<div className="divide-y divide-border">
 				<SettingRow
+					label="Orbit display"
+					stacked
+					description="Auto adjusts as you drag the edges. Hover for details or right-click to refresh."
+				>
+					<ChoiceRow
+						id="density"
+						label="Detail"
+						value={value.density}
+						options={[
+							['auto', 'Auto'],
+							['extended', 'Extended'],
+							['compact', 'Compact'],
+							['mini', 'Mini'],
+							['micro', 'Micro'],
+							['classic', 'Classic bars'],
+						]}
+						onChange={(density) =>
+							patch({
+								density,
+								width:
+									density === 'auto' || density === 'classic'
+										? initialWidth
+										: { extended: 560, compact: 300, mini: 180, micro: 112 }[density],
+							})
+						}
+					/>
+					{value.density !== 'classic' && <OrbitPreview value={value} />}
+				</SettingRow>
+				<SettingRow
 					label="Show"
 					stacked
-					description="What each agent's line shows. When the widget is too narrow, the weekly countdown goes first, then the 5-hour one, the weekly bar, the weekly percentage and the 5-hour bar."
+					description="Orbit uses rings for bars. Smaller layouts hide secondary details. Micro always shows the primary ring."
 				>
 					<div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
 						{SHOW_SWITCHES.map(({ key, label }) => (
@@ -96,7 +130,9 @@ export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettings
 				>
 					<div className="space-y-1.5">
 						{value.agents.map((slot, index) => {
-							const options = profilesFor(profiles.data ?? [], slot.agent);
+							const name = slot.agent === 'antigravity' ? 'Antigravity' : agentName(slot.agent);
+							const options =
+								slot.agent === 'antigravity' ? [] : profilesFor(profiles.data ?? [], slot.agent);
 							// A profile that is gone shows as the default, as the widget draws it.
 							const picked = options.some((p) => p.id === slot.profileId)
 								? (slot.profileId ?? DEFAULT_PROFILE)
@@ -108,37 +144,41 @@ export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettings
 									className="flex items-center gap-2 text-xs"
 								>
 									<Switch
-										aria-label={`Show ${agentName(slot.agent)}`}
+										aria-label={`Show ${name}`}
 										data-testid={`settings-widget-agent-${slot.agent}-visible`}
 										checked={slot.visible}
 										onCheckedChange={(v) => setAgent(index, { visible: v })}
 									/>
-									<span className="w-20 shrink-0">{agentName(slot.agent)}</span>
-									<Select
-										value={picked}
-										onValueChange={(v) =>
-											setAgent(index, { profileId: v === DEFAULT_PROFILE ? null : v })
-										}
-									>
-										<SelectTrigger
-											aria-label={`${agentName(slot.agent)} profile`}
-											data-testid={`settings-widget-agent-${slot.agent}-profile`}
-											className="w-44"
+									<span className="w-20 shrink-0">{name}</span>
+									{slot.agent === 'antigravity' ? (
+										<span className="w-44 text-muted-foreground">No usage source</span>
+									) : (
+										<Select
+											value={picked}
+											onValueChange={(v) =>
+												setAgent(index, { profileId: v === DEFAULT_PROFILE ? null : v })
+											}
 										>
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value={DEFAULT_PROFILE}>Default profile</SelectItem>
-											{options.map((p) => (
-												<SelectItem key={p.id} value={p.id}>
-													{p.name}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
+											<SelectTrigger
+												aria-label={`${name} profile`}
+												data-testid={`settings-widget-agent-${slot.agent}-profile`}
+												className="w-44"
+											>
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value={DEFAULT_PROFILE}>Default profile</SelectItem>
+												{options.map((p) => (
+													<SelectItem key={p.id} value={p.id}>
+														{p.name}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+									)}
 									<IconButton
 										size="md"
-										aria-label={`Move ${agentName(slot.agent)} up`}
+										aria-label={`Move ${name} up`}
 										title="Move up"
 										disabled={index === 0}
 										onClick={() => patch({ agents: moveAgent(value.agents, index, -1) })}
@@ -147,7 +187,7 @@ export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettings
 									</IconButton>
 									<IconButton
 										size="md"
-										aria-label={`Move ${agentName(slot.agent)} down`}
+										aria-label={`Move ${name} down`}
 										title="Move down"
 										disabled={index === value.agents.length - 1}
 										onClick={() => patch({ agents: moveAgent(value.agents, index, 1) })}
@@ -163,7 +203,7 @@ export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettings
 				<ChoiceRow
 					id="layout"
 					label="Layout"
-					description="One row per agent, or every agent on one row."
+					description="Orbit groups agents in pairs or puts them on one line."
 					value={value.layout}
 					options={[
 						['rows', 'Rows'],
@@ -171,16 +211,18 @@ export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettings
 					]}
 					onChange={(layout) => patch({ layout })}
 				/>
-				<ChoiceRow
-					id="labels"
-					label="Agent labels"
-					value={value.labels}
-					options={[
-						['letter', 'C / X'],
-						['name', 'Claude / Codex'],
-					]}
-					onChange={(labels) => patch({ labels })}
-				/>
+				{value.density === 'classic' && (
+					<ChoiceRow
+						id="labels"
+						label="Agent labels"
+						value={value.labels}
+						options={[
+							['letter', 'Initials'],
+							['name', 'Full names'],
+						]}
+						onChange={(labels) => patch({ labels })}
+					/>
+				)}
 				<SettingRow
 					label="Font size"
 					htmlFor="settings-widget-font"
@@ -374,5 +416,136 @@ function ColorField({
 				onChange={(e) => onChange(e.target.value.toUpperCase())}
 			/>
 		</label>
+	);
+}
+
+function OrbitPreview({ value }: { value: TaskbarWidgetConfig }) {
+	const usage = useUsageStore((s) => s.usage);
+	const thresholds = useUsageStore((s) => s.thresholds);
+	const now = useMinuteClock();
+	const rows = value.agents
+		.filter((a) => a.visible)
+		.flatMap((a) => {
+			const readings = usage.filter((u) => u.agent === a.agent);
+			const u =
+				readings.find((u) => u.profileId === a.profileId) ?? readings.find((u) => u.isDefault);
+			return u ? [u] : [];
+		});
+	const room = (value.width * 11) / value.fontPx;
+	const cell = room / Math.max(1, Math.ceil(rows.length / (value.layout === 'inline' ? 1 : 2)));
+	const mode =
+		value.density === 'micro' || room < 150 || cell < 72
+			? 'Micro'
+			: value.density === 'mini' || room < 280 || cell < 140
+				? 'Mini'
+				: value.density === 'compact' || room < 540 || cell < 270
+					? 'Compact'
+					: 'Extended';
+	const micro = mode === 'Micro';
+	return (
+		<div
+			data-testid="orbit-preview"
+			className="mt-2 rounded-xl border border-border bg-muted/40 p-3"
+		>
+			<div className="mb-2 flex justify-between text-muted-foreground text-xs">
+				<span>Preview · {mode}</span>
+				<span>{Math.round(value.width)} px</span>
+			</div>
+			<div className="overflow-x-auto">
+				<div
+					className={`grid w-max grid-flow-col gap-x-4 gap-y-1.5 tabular-nums ${!micro && value.layout === 'rows' && rows.length > 1 ? 'grid-rows-2' : ''}`}
+					style={{ fontSize: value.fontPx }}
+				>
+					{!rows.length && <span>No readings yet</span>}
+					{rows.map((u) => {
+						const primary = windowAt(u.fiveHour, now);
+						const week = windowAt(u.weekly, now);
+						const letter = { claude: 'C', codex: 'X', opencode: 'O' }[u.agent];
+						const pct = primary?.usedPercent ?? (micro ? week?.usedPercent : undefined);
+						const color = (p: number) =>
+							({
+								ok: value.colors.normal ?? 'currentColor',
+								warn: value.colors.warn,
+								critical: value.colors.critical,
+							})[levelOf(p, thresholds)];
+						const ring = (p: number | undefined) => (
+							<svg
+								width={micro ? 28 : 16}
+								height={micro ? 28 : 16}
+								viewBox="0 0 32 32"
+								aria-hidden="true"
+							>
+								<circle
+									cx="16"
+									cy="16"
+									r="13"
+									fill="none"
+									stroke="currentColor"
+									opacity=".2"
+									strokeWidth="4"
+								/>
+								{p !== undefined && p > 0 && (
+									<circle
+										cx="16"
+										cy="16"
+										r="13"
+										fill="none"
+										stroke={color(p)}
+										strokeWidth="4"
+										pathLength="100"
+										strokeDasharray={`${Math.min(p, 100)} 100`}
+										transform="rotate(-90 16 16)"
+										strokeLinecap="round"
+									/>
+								)}
+								{micro && (
+									<text x="16" y="20" fontSize="12" textAnchor="middle" fill="currentColor">
+										{letter}
+									</text>
+								)}
+							</svg>
+						);
+						return (
+							<div key={u.agent} className="flex items-center gap-1.5">
+								{!micro && (
+									<span>
+										{mode === 'Mini'
+											? letter
+											: { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode' }[u.agent]}
+									</span>
+								)}
+								{(micro || value.show.fiveHourBar) && ring(pct)}
+								{!micro &&
+									value.show.fiveHourPercent &&
+									(pct === undefined ? '--' : formatPercent(pct))}
+								{(mode === 'Extended' || mode === 'Compact') &&
+									value.show.fiveHourReset &&
+									primary?.resetsAt && (
+										<span className="text-muted-foreground">
+											{formatCountdown(primary.resetsAt, now)
+												.split(' ')
+												.slice(0, mode === 'Compact' ? 1 : 2)
+												.join(' ')}
+										</span>
+									)}
+								{mode === 'Extended' && (
+									<>
+										{value.show.weeklyBar && ring(week?.usedPercent)}
+										{value.show.weeklyPercent && (
+											<span>7d {week ? formatPercent(week.usedPercent) : '--'}</span>
+										)}
+										{value.show.weeklyReset && week?.resetsAt && (
+											<span className="text-muted-foreground">
+												{formatCountdown(week.resetsAt, now)}
+											</span>
+										)}
+									</>
+								)}
+							</div>
+						);
+					})}
+				</div>
+			</div>
+		</div>
 	);
 }

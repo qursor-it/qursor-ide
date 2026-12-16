@@ -23,7 +23,10 @@ export const DEFAULT_TASKBAR_WIDGET: TaskbarWidgetConfig = {
 	agents: [
 		{ agent: 'claude', visible: true, profileId: null },
 		{ agent: 'codex', visible: true, profileId: null },
+		{ agent: 'opencode', visible: true, profileId: null },
+		{ agent: 'antigravity', visible: true, profileId: null },
 	],
+	density: 'auto',
 	layout: 'rows',
 	labels: 'letter',
 	fontPx: 11,

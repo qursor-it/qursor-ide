@@ -7,7 +7,11 @@
 use fontdue::Font;
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Rect, Transform};
 
-use super::config::{parse_hex, Agent, AgentSlot, Layout, Look, Show, Theme, WidgetConfig};
+#[path = "orbit.rs"]
+mod orbit;
+use super::config::{
+	parse_hex, Agent, AgentSlot, Density, Layout, Look, Show, Theme, WidgetConfig,
+};
 use super::geometry::MAX_WIDTH;
 use crate::models::{ProviderUsage, UsageWindow};
 use crate::services::usage::{Thresholds, STALE_MS};
@@ -283,6 +287,9 @@ pub(crate) fn fitted_px(cfg: &WidgetConfig, max_h: f32) -> f32 {
 /// The least width that still shows the label and the 5h percentage (when it
 /// is on), logical px.
 pub fn min_width(font: &Font, cfg: &WidgetConfig) -> f32 {
+	if cfg.density != Density::Classic {
+		return 24.0 * cfg.visible_agents().count().max(1) as f32;
+	}
 	let m = Metrics::new(font, cfg, cfg.font_px);
 	let mut least = vec![Item::Label];
 	if cfg.show.five_hour_percent {
@@ -330,6 +337,24 @@ pub fn render(
 ) -> Pixmap {
 	let cfg = &look.config;
 	let scale = if scale.is_finite() { scale.clamp(0.5, MAX_SCALE) } else { 1.0 };
+	if cfg.density != Density::Classic {
+		return orbit::draw(rows, font, scale, &Ink::new(look, light_taskbar), cfg, max_h);
+	}
+	// Fit only populated rows. Inline keeps stable column positions as readings arrive.
+	let active;
+	let cfg = if cfg.layout == Layout::Rows && cfg.visible_agents().count() > rows.len() {
+		active = WidgetConfig {
+			agents: cfg
+				.visible_agents()
+				.filter(|slot| rows.iter().any(|r| r.agent == slot.agent))
+				.cloned()
+				.collect(),
+			..cfg.clone()
+		};
+		&active
+	} else {
+		cfg
+	};
 	let px = fitted_px(cfg, max_h);
 	let width = effective_width(font, cfg);
 	let n = lines(cfg);
@@ -629,6 +654,39 @@ mod tests {
 		Font::from_bytes(std::fs::read(p).unwrap(), FontSettings::default()).unwrap()
 	}
 
+	#[test]
+	fn orbit_all_sizes_and_agents() {
+		let mut rows = sample();
+		rows.push(row(Agent::Opencode, Some(38.0), Some(24.0)));
+		rows.push(row(Agent::Antigravity, Some(78.0), Some(53.0)));
+		let font = font();
+		for width in [112, 180, 300, 560] {
+			for scale in [1.0, 1.5] {
+				let mut look = Look::default();
+				look.config.width = width as f32;
+				let pm = render(&rows, &font, scale, false, &look, 48.);
+				assert!(pm.height() as f32 <= 48. * scale);
+				let cols = if width < 150 { 4 } else { 2 };
+				for i in 0..cols {
+					assert!(ink_in(&pm, i * pm.width() / cols, (i + 1) * pm.width() / cols));
+				}
+				if let Some(dir) = std::env::var_os("LOCUS_ORBIT_PREVIEW") {
+					pm.save_png(
+						std::path::Path::new(&dir).join(format!("orbit-{width}-{scale}.png")),
+					)
+					.unwrap();
+				}
+			}
+		}
+	}
+	fn classic_config() -> WidgetConfig {
+		let mut cfg = WidgetConfig { density: Density::Classic, ..WidgetConfig::default() };
+		cfg.agents.truncate(2);
+		cfg
+	}
+	fn classic() -> Look {
+		Look { config: classic_config(), ..Look::default() }
+	}
 	const NO_LIMIT: f32 = f32::INFINITY;
 
 	fn draw_with(rows: &[WidgetRow], scale: f32, light: bool, look: &Look) -> Pixmap {
@@ -637,11 +695,11 @@ mod tests {
 
 	/// The widget as it was before it was configurable.
 	fn draw(rows: &[WidgetRow], scale: f32, light: bool) -> Pixmap {
-		draw_with(rows, scale, light, &Look::default())
+		draw_with(rows, scale, light, &classic())
 	}
 
 	fn look_with(edit: impl FnOnce(&mut WidgetConfig)) -> Look {
-		let mut look = Look::default();
+		let mut look = classic();
 		edit(&mut look.config);
 		look
 	}
@@ -697,7 +755,7 @@ mod tests {
 	}
 
 	fn slots() -> Vec<AgentSlot> {
-		WidgetConfig::default().agents
+		classic_config().agents
 	}
 
 	#[test]
@@ -825,7 +883,7 @@ mod tests {
 	}
 
 	fn bar_px(pct: f64, stale: bool, light: bool) -> [u8; 4] {
-		bar_pixel(&Look::default(), Item::FiveBar, pct, 0.0, stale, light)
+		bar_pixel(&classic(), Item::FiveBar, pct, 0.0, stale, light)
 	}
 
 	fn near(a: [u8; 4], b: [u8; 4]) -> bool {
@@ -868,8 +926,7 @@ mod tests {
 
 	#[test]
 	fn custom_thresholds_move_the_bands() {
-		let look =
-			Look { thresholds: Thresholds { warn: 50.0, critical: 80.0 }, ..Look::default() };
+		let look = Look { thresholds: Thresholds { warn: 50.0, critical: 80.0 }, ..classic() };
 		let at = |pct| bar_pixel(&look, Item::FiveBar, pct, 0.0, false, false);
 		assert!(near(at(49.0), [179, 179, 179, 179]));
 		assert_eq!(at(50.0), [0xE8, 0xA3, 0x3D, 255]);
@@ -944,7 +1001,7 @@ mod tests {
 
 	#[test]
 	fn defaults_reproduce_the_original_columns() {
-		let cfg = WidgetConfig::default();
+		let cfg = classic_config();
 		let p = plan_for(&cfg);
 		assert_eq!(
 			items(&p),
@@ -990,7 +1047,7 @@ mod tests {
 
 	#[test]
 	fn bars_share_the_leftover_between_24_and_120() {
-		let mut cfg = WidgetConfig::default();
+		let mut cfg = classic_config();
 		let bar_at = |cfg: &WidgetConfig, w: f32| plan(&font(), cfg, 11.0, w).bar_w;
 		assert!(bar_at(&cfg, 300.0) > bar_at(&cfg, 244.0));
 		assert_eq!(bar_at(&cfg, 600.0), 120.0);
@@ -1003,12 +1060,12 @@ mod tests {
 		}
 		// Two bars split what one had.
 		cfg.show.weekly_bar = true;
-		assert!(bar_at(&cfg, 400.0) < bar_at(&WidgetConfig::default(), 400.0));
+		assert!(bar_at(&cfg, 400.0) < bar_at(&classic_config(), 400.0));
 	}
 
 	#[test]
 	fn without_bars_the_row_is_left_aligned_whatever_the_width() {
-		let mut cfg = WidgetConfig::default();
+		let mut cfg = classic_config();
 		cfg.show.five_hour_bar = false;
 		let narrow = plan(&font(), &cfg, 11.0, 244.0);
 		let wide = plan(&font(), &cfg, 11.0, 500.0);
@@ -1034,11 +1091,11 @@ mod tests {
 
 	#[test]
 	fn names_replace_letters_and_widen_the_label() {
-		let letters = Metrics::new(&font(), &WidgetConfig::default(), 11.0).label;
-		let cfg = WidgetConfig { labels: Labels::Name, ..WidgetConfig::default() };
+		let letters = Metrics::new(&font(), &classic_config(), 11.0).label;
+		let cfg = WidgetConfig { labels: Labels::Name, ..classic_config() };
 		let names = Metrics::new(&font(), &cfg, 11.0).label;
 		assert!(names > letters * 3.0, "{letters} -> {names}");
-		assert!(min_width(&font(), &cfg) > min_width(&font(), &WidgetConfig::default()));
+		assert!(min_width(&font(), &cfg) > min_width(&font(), &classic_config()));
 	}
 
 	#[test]
@@ -1063,12 +1120,12 @@ mod tests {
 
 	#[test]
 	fn font_is_clamped_so_the_lines_fit_the_taskbar() {
-		let cfg = WidgetConfig::default();
+		let cfg = classic_config();
 		assert_eq!(fitted_px(&cfg, 48.0), 11.0);
 		assert_eq!(fitted_px(&cfg, NO_LIMIT), 11.0);
 		let px = fitted_px(&cfg, 30.0);
 		assert!(px < 11.0 && 2.0 * row_height(px) <= 30.0 + 0.01, "{px}");
-		let pm = render(&sample(), &font(), 1.0, false, &Look::default(), 30.0);
+		let pm = render(&sample(), &font(), 1.0, false, &classic(), 30.0);
 		assert!(pm.height() <= 30, "{}", pm.height());
 		// Bigger text means taller rows, within the room.
 		let big = look_with(|c| c.font_px = 16.0);
@@ -1080,7 +1137,7 @@ mod tests {
 
 	#[test]
 	fn width_never_goes_under_the_label_and_percentage() {
-		let mut cfg = WidgetConfig::default();
+		let mut cfg = classic_config();
 		let min = min_width(&font(), &cfg);
 		assert!(min > 2.0 * MARGIN);
 		cfg.width = 10.0;
@@ -1088,7 +1145,7 @@ mod tests {
 		assert_eq!(items(&plan_for(&cfg)), [Item::Label, Item::FivePct]);
 		cfg.width = 5000.0;
 		assert_eq!(effective_width(&font(), &cfg), MAX_WIDTH);
-		let pm = draw_with(&sample(), 1.0, false, &Look { config: cfg, ..Look::default() });
+		let pm = draw_with(&sample(), 1.0, false, &Look { config: cfg, ..classic() });
 		assert_eq!(pm.width(), 600);
 	}
 
@@ -1111,7 +1168,7 @@ mod tests {
 	#[test]
 	fn the_widest_row_is_neither_clipped_nor_overlapping_at_any_scale() {
 		let cfg = all_on();
-		let look = Look { config: WidgetConfig { width: 420.0, ..cfg.clone() }, ..Look::default() };
+		let look = Look { config: WidgetConfig { width: 420.0, ..cfg.clone() }, ..classic() };
 		let texts = [
 			(Item::Label, "C"),
 			(Item::FivePct, "100%"),
@@ -1141,7 +1198,7 @@ mod tests {
 
 	#[test]
 	fn countdowns_are_drawn_at_70_percent_of_the_row_alpha() {
-		let look = Look::default();
+		let look = classic();
 		let p = plan_for(&look.config);
 		let reset = p.placed.iter().find(|b| b.item == Item::FiveReset).unwrap();
 		let (x0, x1) = ((MARGIN + reset.x).round() as u32, (MARGIN + reset.x + reset.w) as u32);
@@ -1163,7 +1220,7 @@ mod tests {
 
 	#[test]
 	fn rows_without_a_reset_draw_no_countdown() {
-		let look = Look::default();
+		let look = classic();
 		let p = plan_for(&look.config);
 		let pm = draw(&[row(Agent::Claude, Some(62.0), Some(31.0))], 1.0, false);
 		for b in p.placed.iter().filter(|b| matches!(b.item, Item::FiveReset | Item::WeekReset)) {

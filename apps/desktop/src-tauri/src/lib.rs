@@ -455,6 +455,7 @@ pub fn run() {
 			commands::terminal::app_quit_keep,
 			commands::webview::webview_crash_notice,
 			commands::usage::get_usage,
+			commands::usage::refresh_usage,
 			commands::usage::open_code_go_key_source,
 			commands::usage::set_open_code_go_key,
 			commands::usage::get_taskbar_widget_config,

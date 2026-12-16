@@ -15,6 +15,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use fontdue::Font;
+use tauri::Manager;
 use tiny_skia::{Pixmap, PremultipliedColorU8};
 use tracing::warn;
 use windows_sys::w;
@@ -30,6 +31,11 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+use windows_sys::Win32::UI::Controls::{
+	InitCommonControlsEx, ICC_WIN95_CLASSES, INITCOMMONCONTROLSEX, TTF_IDISHWND, TTF_SUBCLASS,
+	TTM_ADDTOOLW, TTM_POPUP, TTM_SETMAXTIPWIDTH, TTM_UPDATETIPTEXTW, TTS_ALWAYSTIP, TTS_NOPREFIX,
+	TTTOOLINFOW,
+};
 use windows_sys::Win32::UI::HiDpi::{
 	GetDpiForWindow, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
@@ -47,6 +53,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 	WM_TIMER, WM_USER, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS, WS_EX_LAYERED, WS_EX_NOACTIVATE,
 	WS_EX_NOPARENTNOTIFY, WS_EX_TOOLWINDOW, WS_POPUP,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_RBUTTONUP, WS_EX_TOPMOST};
 
 use super::config::Look;
 use super::geometry::{self, Bounds, Geo, Mode as Gesture, EDGE_PX};
@@ -65,6 +72,7 @@ const REPOSITION_TIMER: usize = 2;
 const REPOSITION_MS: u32 = 50;
 /// The check that the widget really is under the taskbar and visible.
 const VERIFY_TIMER: usize = 3;
+const FEEDBACK_TIMER: usize = 4;
 const VERIFY_MS: u32 = 2_000;
 /// Set (to anything) to skip embedding and go straight to the tray icon: the
 /// way to see the fallback on a machine where embedding works.
@@ -160,6 +168,8 @@ struct Widget {
 	listener: HWND,
 	/// The layered child, or null while Explorer is restarting.
 	surface: HWND,
+	tip: HWND,
+	tip_text: Vec<u16>,
 	taskbar: HWND,
 	hook: HWINEVENTHOOK,
 	/// What is on screen, so a tick that changes nothing pushes nothing.
@@ -230,6 +240,8 @@ fn run(
 		mode: Mode::Embedded,
 		listener,
 		surface: null_mut(),
+		tip: null_mut(),
+		tip_text: Vec::new(),
 		taskbar: null_mut(),
 		hook: null_mut(),
 		drawn: None,
@@ -351,6 +363,24 @@ impl Widget {
 			SetWindowLongPtrW(surface, GWL_EXSTYLE, ex);
 
 			self.surface = surface;
+			InitCommonControlsEx(&INITCOMMONCONTROLSEX {
+				dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
+				dwICC: ICC_WIN95_CLASSES,
+			});
+			self.tip = CreateWindowExW(
+				WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+				w!("tooltips_class32"),
+				null(),
+				WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+				0,
+				0,
+				0,
+				0,
+				surface,
+				null_mut(),
+				GetModuleHandleW(null()),
+				null(),
+			);
 			self.taskbar = taskbar;
 			self.drawn = None;
 			self.shared.surface.store(surface as isize, Ordering::Release);
@@ -383,9 +413,15 @@ impl Widget {
 		// SAFETY: our own hook, timer and window; null handles are skipped.
 		unsafe {
 			KillTimer(self.listener, VERIFY_TIMER);
+			KillTimer(self.listener, FEEDBACK_TIMER);
 			KillTimer(self.listener, REPOSITION_TIMER);
 			if !self.hook.is_null() {
 				UnhookWinEvent(self.hook);
+			}
+			if !self.tip.is_null() {
+				DestroyWindow(self.tip);
+				self.tip = null_mut();
+				self.tip_text.clear();
 			}
 			if !self.surface.is_null() {
 				DestroyWindow(self.surface);
@@ -417,6 +453,34 @@ impl Widget {
 		light_taskbar(self.look.config.theme, self.light)
 	}
 
+	fn update_tip(&mut self, rows: &[WidgetRow], hint: &str) {
+		if !self.tip.is_null() {
+			let add = self.tip_text.is_empty();
+			let mut text: Vec<u16> = format!("{}\n{hint}", super::tray::tooltip(rows))
+				.encode_utf16()
+				.chain([0])
+				.collect();
+			let info = TTTOOLINFOW {
+				cbSize: std::mem::size_of::<TTTOOLINFOW>() as u32,
+				hwnd: self.surface,
+				uId: self.surface as usize,
+				uFlags: TTF_SUBCLASS | TTF_IDISHWND,
+				lpszText: text.as_mut_ptr(),
+				..Default::default()
+			};
+			// SAFETY: both windows belong to this thread. Keep the UTF-16 buffer alive until the next update.
+			unsafe {
+				SendMessageW(self.tip, TTM_SETMAXTIPWIDTH, 0, (480 * self.dpi / 96) as isize);
+				SendMessageW(
+					self.tip,
+					if add { TTM_ADDTOOLW } else { TTM_UPDATETIPTEXTW },
+					0,
+					&info as *const _ as isize,
+				);
+			}
+			self.tip_text = text;
+		}
+	}
 	/// Re-render if anything visible changed, then place the surface.
 	fn refresh(&mut self) {
 		let rows = self.rows();
@@ -455,6 +519,7 @@ impl Widget {
 					let pm = render(&key.0, font, dpi as f32 / 96.0, light, &look, max_h);
 					// SAFETY: our own layered window.
 					if unsafe { push(self.surface, &pm) } {
+						self.update_tip(&key.0, "Right-click to refresh");
 						self.size = (pm.width() as i32, pm.height() as i32);
 						self.drawn = Some(key);
 					}
@@ -585,6 +650,13 @@ impl Widget {
 
 	fn on_timer(&mut self, id: usize) {
 		match id {
+			FEEDBACK_TIMER => {
+				// SAFETY: the timer belongs to the listener.
+				unsafe {
+					KillTimer(self.listener, FEEDBACK_TIMER);
+				}
+				self.update_tip(&self.rows(), "Right-click to refresh");
+			}
 			TICK_TIMER => {
 				// A wake-up lost to a race still lands within a minute.
 				if !self.drain() {
@@ -723,6 +795,32 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 	match msg {
 		WM_TIMER => {
 			with_widget(|w| w.on_timer(wp));
+			return 0;
+		}
+		WM_RBUTTONUP => {
+			with_widget(|w| {
+				if hwnd == w.surface && w.drag.is_none() {
+					if let Some(refresh) = w
+						.host
+						.app
+						.as_ref()
+						.and_then(|a| a.try_state::<crate::services::usage::poller::Refresh>())
+					{
+						let queued = refresh.request();
+						w.update_tip(
+							&w.rows(),
+							if queued { "Refresh requested" } else { "Refresh already requested" },
+						);
+						if !w.tip.is_null() {
+							// SAFETY: both windows are owned by this thread.
+							unsafe {
+								SendMessageW(w.tip, TTM_POPUP, 0, 0);
+								SetTimer(w.listener, FEEDBACK_TIMER, 2500, None);
+							}
+						}
+					}
+				}
+			});
 			return 0;
 		}
 		WM_LBUTTONDOWN => {

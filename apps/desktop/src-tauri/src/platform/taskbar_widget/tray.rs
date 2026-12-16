@@ -8,7 +8,7 @@
 use fontdue::Font;
 use tauri::image::Image;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tracing::warn;
 
 use super::render::{countdown, sane, whole_pct};
@@ -30,12 +30,21 @@ impl TrayFallback {
 				.tooltip(tooltip(&[]))
 				.on_tray_icon_event(|tray, event| {
 					if let TrayIconEvent::Click {
-						button: MouseButton::Left,
-						button_state: MouseButtonState::Up,
-						..
+						button, button_state: MouseButtonState::Up, ..
 					} = event
 					{
-						focus_main(tray.app_handle());
+						match button {
+							MouseButton::Left => focus_main(tray.app_handle()),
+							MouseButton::Right => {
+								if let Some(refresh) =
+									tray.app_handle()
+										.try_state::<crate::services::usage::poller::Refresh>()
+								{
+									refresh.request();
+								}
+							}
+							_ => {}
+						}
 					}
 				});
 			if let Some(icon) = handle.default_window_icon() {

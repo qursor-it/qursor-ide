@@ -12,7 +12,7 @@ import {
 } from './taskbarWidget';
 
 describe('moveAgent', () => {
-	const agents = DEFAULT_TASKBAR_WIDGET.agents;
+	const agents = DEFAULT_TASKBAR_WIDGET.agents.slice(0, 2);
 
 	it('swaps neighbours', () => {
 		expect(moveAgent(agents, 0, 1).map((a) => a.agent)).toEqual(['codex', 'claude']);

@@ -6,7 +6,29 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-use tauri::AppHandle;
+use std::sync::mpsc::{sync_channel, SyncSender};
+use tauri::{AppHandle, Manager};
+
+pub struct Refresh {
+	senders: [SyncSender<()>; 2],
+	last: parking_lot::Mutex<Option<Instant>>,
+}
+impl Refresh {
+	pub fn request(&self) -> bool {
+		let mut last = self.last.lock();
+		if last.is_some_and(|t| t.elapsed() < Duration::from_secs(10)) {
+			return false;
+		}
+		let mut queued = false;
+		for sender in &self.senders {
+			queued |= sender.try_send(()).is_ok();
+		}
+		if queued {
+			*last = Some(Instant::now());
+		}
+		queued
+	}
+}
 
 use super::claude_api::{self, Backoff, TokenState};
 use super::mcp::GoReport;
@@ -41,7 +63,9 @@ pub fn spawn(
 	statusline_dir: PathBuf,
 	core: Arc<crate::core_link::CoreCell>,
 ) {
-	let _ = app;
+	let (tx, rx) = sync_channel(1);
+	let (codex_tx, codex_rx) = sync_channel(1);
+	app.manage(Refresh { senders: [tx, codex_tx], last: parking_lot::Mutex::new(None) });
 	let (poll_store, poll_db) = (store.clone(), db.clone());
 	let spawned = std::thread::Builder::new().name("usage-poller".into()).spawn(move || {
 		// Epoch: the first tick reads every sink file; the store drops what is
@@ -59,7 +83,10 @@ pub fn spawn(
 				&mut backoff,
 			);
 			guarded("OpenCode Go", || go_step(&poll_store, &core));
-			std::thread::sleep(TICK);
+			if matches!(rx.recv_timeout(TICK), Err(std::sync::mpsc::RecvTimeoutError::Disconnected))
+			{
+				break;
+			}
 		}
 	});
 	if let Err(e) = spawned {
@@ -72,7 +99,11 @@ pub fn spawn(
 			let mut state = AppServerState::default();
 			loop {
 				guarded("codex app-server", || codex_app_server_step(&store, &db, &mut state));
-				std::thread::sleep(TICK);
+				match codex_rx.recv_timeout(TICK) {
+					Ok(()) => state.last.clear(),
+					Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+					Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+				}
 			}
 		});
 	if let Err(e) = spawned {
@@ -295,6 +326,15 @@ fn codex_app_server_step(store: &UsageStore, db: &Db, state: &mut AppServerState
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn manual_refresh_wakes_both_pollers_once() {
+		let (a, rx) = super::sync_channel(1);
+		let (b, codex) = super::sync_channel(1);
+		let refresh = super::Refresh { senders: [a, b], last: parking_lot::Mutex::new(None) };
+		assert!(refresh.request());
+		assert!(rx.try_recv().is_ok() && codex.try_recv().is_ok());
+		assert!(!refresh.request());
+	}
 	use serde_json::json;
 
 	use super::*;

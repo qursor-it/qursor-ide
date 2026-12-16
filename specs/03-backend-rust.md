@@ -610,6 +610,7 @@ check_update() -> UpdateCheck { channel: "stable" | "alpha", update: Option<Upda
 // usage (F34, ADR-0086). Every profile's latest limits, a window past its reset
 // already shown as reset; `usage:changed` pushes the same list on every change.
 get_usage() -> Vec<ProviderUsage>
+refresh_usage() -> bool  # queued a poll, updates via usage:changed
 // Tokens and estimated list-price cost of one session, from its transcript, off
 // the main thread. None for an unknown session or a transcript that is gone.
 session_usage(session_id: String) -> Option<SessionUsage>

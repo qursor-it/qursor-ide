@@ -39,9 +39,17 @@ test.describe('usage status bar', () => {
 		// The session in front, on the right.
 		await expect(page.getByTestId('status-bar-session')).toHaveText('1.8M tok · ~$4.12');
 
+		await bar.click({ button: 'right' });
+		await expect(page.getByTestId('usage-popover').getByRole('status')).toHaveText(
+			'Refresh requested',
+		);
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('usage-popover')).toHaveCount(0);
 		await bar.click();
 		const popover = page.getByTestId('usage-popover');
 		await expect(popover).toBeVisible();
+		await popover.getByRole('button', { name: 'Refresh' }).click();
+		await expect(popover.getByRole('status')).toHaveText('Refresh requested');
 		await expect(popover.getByText('Weekly').first()).toBeVisible();
 		// Every profile, not only the default the bar shows.
 		await expect(popover.getByText('Work')).toBeVisible();

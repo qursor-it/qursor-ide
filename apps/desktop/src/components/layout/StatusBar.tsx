@@ -1,7 +1,7 @@
 import type { UsageWindow } from '@locus/types';
 import { Popover, PopoverContent, PopoverTrigger } from '@locus/ui';
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMinuteClock } from '@hooks/useMinuteClock';
 import { useInstalledAgents } from '@hooks/useInstalledAgents';
 import { agentName } from '@lib/agents';
 import { formatClock } from '@lib/cron';
@@ -33,17 +33,6 @@ export function StatusBar() {
 	return show ? <StatusBarRow /> : null;
 }
 
-/** Re-render once a minute: staleness and a window's reset are both about the
- *  clock, and no event arrives when only time has passed. */
-function useMinuteClock(): number {
-	const [now, setNow] = useState(() => Date.now());
-	useEffect(() => {
-		const id = window.setInterval(() => setNow(Date.now()), 60_000);
-		return () => window.clearInterval(id);
-	}, []);
-	return now;
-}
-
 function StatusBarRow() {
 	const usage = useUsageStore((s) => s.usage);
 	const open = useUsageStore((s) => s.detailsOpen);
@@ -57,6 +46,7 @@ function StatusBarRow() {
 	const clock24 = usePrefsStore((s) => s.clock24);
 	const now = useMinuteClock();
 
+	const refresh = useMutation({ mutationFn: cmd.refreshUsage });
 	const session = useQuery({
 		queryKey: queryKeys.sessionUsage(sessionId ?? ''),
 		queryFn: () => cmd.sessionUsage(sessionId ?? ''),
@@ -68,10 +58,21 @@ function StatusBarRow() {
 	const rows = barRows(usage, visibleAgents);
 
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		<Popover
+			open={open}
+			onOpenChange={(next) => {
+				if (!next) refresh.reset();
+				setOpen(next);
+			}}
+		>
 			<PopoverTrigger
 				data-testid="status-bar"
-				title="Plan limits and session usage"
+				title="Plan limits and session usage · Right-click to refresh"
+				onContextMenu={(event) => {
+					event.preventDefault();
+					refresh.mutate();
+					setOpen(true);
+				}}
 				className="grid h-6 w-full min-w-0 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 overflow-hidden bg-chrome px-3 text-left text-muted-foreground text-xs outline-none hover:text-secondary-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
 			>
 				{/* Equal side columns keep the groups centred on the window whatever
@@ -102,6 +103,7 @@ function StatusBarRow() {
 				className="max-h-(--radix-popover-content-available-height) w-[28rem] overflow-y-auto"
 			>
 				<UsagePopover
+					refresh={refresh}
 					usage={usage}
 					installed={visibleAgents}
 					session={sessionUsage}

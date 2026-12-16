@@ -14,7 +14,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
-use crate::agents::{CLAUDE, CODEX};
+use crate::agents::{CLAUDE, CODEX, OPENCODE};
 use crate::services::usage::Thresholds;
 
 pub const DEFAULT_WARN_COLOR: &str = "#E8A33D";
@@ -25,6 +25,8 @@ pub const DEFAULT_CRITICAL_COLOR: &str = "#E5484D";
 pub enum Agent {
 	Claude,
 	Codex,
+	Opencode,
+	Antigravity,
 }
 
 impl Agent {
@@ -33,6 +35,8 @@ impl Agent {
 		match self {
 			Agent::Claude => CLAUDE,
 			Agent::Codex => CODEX,
+			Agent::Opencode => OPENCODE,
+			Agent::Antigravity => "antigravity",
 		}
 	}
 
@@ -40,6 +44,8 @@ impl Agent {
 		match self {
 			Agent::Claude => 'C',
 			Agent::Codex => 'X',
+			Agent::Opencode => 'O',
+			Agent::Antigravity => 'A',
 		}
 	}
 
@@ -47,6 +53,8 @@ impl Agent {
 		match self {
 			Agent::Claude => "Claude",
 			Agent::Codex => "Codex",
+			Agent::Opencode => "OpenCode",
+			Agent::Antigravity => "Antigravity",
 		}
 	}
 }
@@ -121,6 +129,18 @@ impl Labels {
 	}
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Density {
+	#[default]
+	Auto,
+	Extended,
+	Compact,
+	Mini,
+	Micro,
+	Classic,
+}
+
 /// Which taskbar the text is drawn for; `auto` reads the system theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -172,6 +192,7 @@ pub struct WidgetConfig {
 	pub width: f32,
 	pub show: Show,
 	pub agents: Vec<AgentSlot>,
+	pub density: Density,
 	pub layout: Layout,
 	pub labels: Labels,
 	pub font_px: f32,
@@ -189,7 +210,13 @@ impl Default for WidgetConfig {
 			gap: 8.0,
 			width: 244.0,
 			show: Show::default(),
-			agents: vec![slot(Agent::Claude), slot(Agent::Codex)],
+			agents: vec![
+				slot(Agent::Claude),
+				slot(Agent::Codex),
+				slot(Agent::Opencode),
+				slot(Agent::Antigravity),
+			],
+			density: Density::Auto,
 			layout: Layout::default(),
 			labels: Labels::default(),
 			font_px: 11.0,
@@ -211,6 +238,19 @@ impl WidgetConfig {
 	pub fn sanitized(mut self) -> Self {
 		let d = Self::default();
 		let num = |v: f32, default: f32| if v.is_finite() { v } else { default };
+		let mut seen = Vec::new();
+		self.agents.retain(|a| {
+			if seen.contains(&a.agent) {
+				return false;
+			}
+			seen.push(a.agent);
+			true
+		});
+		for slot in d.agents {
+			if !seen.contains(&slot.agent) {
+				self.agents.push(slot);
+			}
+		}
 		self.gap = num(self.gap, d.gap).max(0.0);
 		self.width = num(self.width, d.width).max(1.0);
 		self.font_px = num(self.font_px, d.font_px).clamp(MIN_FONT_PX, MAX_FONT_PX);
