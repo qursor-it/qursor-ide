@@ -52,7 +52,7 @@ export function AppShell({ children }: AppShellProps) {
 	// is what "on launch, then every 6 hours" always described.
 	useUpdaterRuntime();
 
-	const panelOpen = usePanelStore((s) => s.open);
+	const panelRequested = usePanelStore((s) => s.open);
 	const mode = useGitModeStore((s) => s.mode);
 	useServerEvents();
 	const gitMode = mode === 'git';
@@ -72,6 +72,8 @@ export function AppShell({ children }: AppShellProps) {
 	// rather than from the panel because the panel can be closed, and a file
 	// opened from a terminal link with no panel showing still belongs to a tree.
 	const { projectId, root } = useActiveCheckout();
+	const panelAvailable = Boolean(projectId);
+	const panelOpen = panelAvailable && panelRequested;
 	const { sessionId } = useParams({ strict: false }) as { sessionId?: string };
 	const scope = root && sessionId ? JSON.stringify([root, sessionId]) : root;
 	useEffect(() => {
@@ -219,7 +221,7 @@ export function AppShell({ children }: AppShellProps) {
 				isMacOS() ? 'rounded-b-xl' : ''
 			}`}
 		>
-			<TopBar actions={setActions} />
+			<TopBar actions={setActions} panelAvailable={panelAvailable} />
 			<ProjectsDialog />
 			<div className="relative flex min-h-0 flex-1 px-2">
 				<ModeActionHost value={actions}>
@@ -271,7 +273,7 @@ export function AppShell({ children }: AppShellProps) {
 								</>
 							)}
 							{/* Renders nothing when collapsed; follows the route's project. */}
-							<FileTreePanel />
+							{panelAvailable && <FileTreePanel />}
 						</div>
 						{gitMode && <GitModeView />}
 						{canvasMode && <CanvasModeView />}

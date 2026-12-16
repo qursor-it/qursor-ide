@@ -17,7 +17,13 @@ import { useGitModeStore } from '@store/gitModeStore';
 import { usePanelStore } from '@store/panelStore';
 import { PanelRight, Search } from 'lucide-react';
 
-export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
+export function TopBar({
+	actions,
+	panelAvailable,
+}: {
+	panelAvailable: boolean;
+	actions: React.Ref<HTMLDivElement>;
+}) {
 	const open = usePanelStore((s) => s.open);
 	const toggle = usePanelStore((s) => s.toggle);
 	const overview = useLocation({ select: (l) => /^\/projects\/[^/]+\/?$/.test(l.pathname) });
@@ -82,7 +88,7 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 				{mode === 'git' && <GitTabs />}
 				{mode === 'canvas' && <CanvasTabs />}
 				{mode === 'servers' && <ServerTabs />}
-				{mode === 'sessions' && (
+				{mode === 'sessions' && panelAvailable && (
 					<IconButton
 						size="md"
 						className="mr-1 size-9"

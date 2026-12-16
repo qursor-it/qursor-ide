@@ -47,7 +47,9 @@ export function useGlobalShortcuts(): void {
 			// The other half of this action lives in `ViewerPane`: with the editor
 			// focused the chord is find, and it never reaches here.
 			findOrSearch: focusSessionsSearch,
-			toggleFilePanel: togglePanel,
+			toggleFilePanel: () => {
+				if (projectId && useGitModeStore.getState().mode === 'sessions') togglePanel();
+			},
 			// Q24: opens and focuses, and does nothing when settings is already
 			// open. `open()` on an open section is exactly that — it writes the
 			// same `?settings=` it already has.

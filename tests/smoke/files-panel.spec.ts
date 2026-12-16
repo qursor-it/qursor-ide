@@ -107,15 +107,30 @@ test.describe('file tree panel', () => {
 		).toBeVisible();
 	});
 
-	test('@smoke a route with no project explains itself instead of erroring', async ({ page }) => {
+	test('@smoke home hides the file panel and preserves its project state', async ({ page }) => {
 		await installMockBridge(page, fixtureWithFileTree());
 		await page.goto('/');
-		// Toggle from the root route, which carries no project id.
-		await page.getByRole('button', { name: 'Toggle file tree' }).click();
-
+		const toggle = page.getByRole('button', { name: 'Toggle file tree' });
 		const panel = page.getByTestId('file-tree-panel');
-		await expect(panel.getByText(/Select a project/i)).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Browse projects' })).toBeVisible();
+		await expect(toggle).toHaveCount(0);
+		await page.keyboard.press('Control+Shift+E');
+		await expect(panel).toHaveCount(0);
 		expect(await listedPaths(page)).toEqual([]);
+		await openPanelOnProject(page);
+		await expect(panel).toBeVisible();
+		await page.goBack();
+		await expect(page.getByRole('button', { name: 'Browse projects' })).toBeVisible();
+		await expect(toggle).toHaveCount(0);
+		await expect(panel).toHaveCount(0);
+		await page.keyboard.press('Control+Shift+E');
+		await page.goForward();
+		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+		await expect(panel).toBeVisible();
+		await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+		await expect(page.getByTestId('unified-chat')).toBeVisible();
+		await expect(toggle).toBeVisible();
+		await expect(panel).toBeVisible();
 	});
 
 	test('@smoke refresh spins while it refetches, then settles on its own', async ({ page }) => {

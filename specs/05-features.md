@@ -6,7 +6,7 @@ Open folder once uses a fresh session id and a window-scoped folder identity wit
 
 At a given window width, search, settings and the start of the tab strip stay in place across modes, open tabs and sidebar changes.
 
-The horizontal mode bar supersedes earlier placement rules. The first row reserves the same space before Settings for New chat, Open repository, New canvas and Add server. The file panel toggle ends the second row in Sessions. Sessions never reserves a project column, including on first run, project pages and search. Projects opens a temporary grouped directory with filtering, history and management. Selecting a destination, Escape or dismissing it restores the unchanged workspace width. Library belongs only to Canvas. New chat searches projects, adds a folder and picks an installed agent. The group plus preselects the project. Chat-local tabs keep Main chat, live delegates and file views together. SSH sharing, review, branch menus, agent policies, SFTP and tunnels retain their command paths.
+The horizontal mode bar supersedes earlier placement rules. The first row reserves the same space before Settings for New chat, Open repository, New canvas and Add server. The file panel toggle ends the second row in Sessions only within a project or chat. Sessions never reserves a project column, including on first run, project pages and search. Projects opens a temporary grouped directory with filtering, history and management. Selecting a destination, Escape or dismissing it restores the unchanged workspace width. Library belongs only to Canvas. New chat searches projects, adds a folder and picks an installed agent. The group plus preselects the project. Chat-local tabs keep Main chat, live delegates and file views together. SSH sharing, review, branch menus, agent policies, SFTP and tunnels retain their command paths.
 
 For each feature: behavior, UI, backend touchpoints, edge cases.
 
@@ -2509,9 +2509,9 @@ panel. One level loads at a time, when you expand it.
 **UI.** `FileTreePanel` lives in the **app shell**, not a route: it stays
 open when you go from a project's session list into a session, which is
 where a file tree earns its keep — next to a running terminal. Which
-project it shows follows the route (`/projects/$id` or
-`/projects/$projectId/sessions/$sessionId`); a route with neither says
-"Select a project to browse its files."
+project it shows follows the active project, session or chat route. Outside
+a project, hide the toggle and panel, reserve no width and ignore the shortcut.
+Restore the previous open state when returning to a project.
 
 - Toggled from the `PanelRight` button at the right of the app top bar.
   Open state and width persist (see below). No keyboard shortcut yet:
