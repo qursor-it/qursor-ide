@@ -30,3 +30,4 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 
 - Playwright · Nel passaggio generale con tre worker, 593 test riusciti al primo tentativo, 6 al secondo e 1 timeout. Il controllo successivo in serie ha superato 22 test su 22, inclusi i sette casi instabili, le due prove della chat, il launcher, Orbit e la barra di stato. Screenshot locali della vista integrata con dati di prova in `unified-chat-populated.png` e `unified-chat-switch.png`.
 - Verifiche statiche · Superati lint, typecheck, test JavaScript, formattazione frontend, controlli delle dipendenze, nomi, byte e Clippy. Rustfmt globale segnala ancora differenze già presenti in `services/gh/checkout.rs` e `services/jsonl.rs`.
+- Verifica finale Rust · Il secondo passaggio completo di cargo test --workspace -j 2 con tre thread di test si è concluso con successo. Rimangono da verificare le quote su un account Antigravity reale e le risposte dei provider con richieste effettive.
