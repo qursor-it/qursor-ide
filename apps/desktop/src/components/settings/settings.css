@@ -1,0 +1,54 @@
+.settings-rail {
+	width: clamp(10rem, 24vw, 15rem);
+	background: #192134;
+	color: #e0e6f4;
+}
+[data-theme="light"] .settings-rail {
+	background: #eff2f9;
+	color: #29344e;
+}
+.theme-sample {
+	display: block;
+	height: clamp(3rem, 11vh, 5.5rem);
+	padding: 10px 7% 0;
+	border-radius: 6px;
+	background: #eae7e2;
+}
+.theme-sample > span {
+	display: block;
+	height: 100%;
+	border-radius: 6px 6px 0 0;
+	background: white;
+	padding: 10px;
+	box-shadow: 0 1px 5px #0002;
+	overflow: hidden;
+}
+.theme-sample > span::before,
+.theme-sample > span::after {
+	content: "";
+	display: block;
+	height: 5px;
+	border-radius: 4px;
+	background: #5274cd;
+	width: 25%;
+	margin-bottom: 14px;
+}
+.theme-sample > span::after {
+	width: 70%;
+	background: #9299a666;
+	box-shadow:
+		0 12px #9299a666,
+		0 24px #9299a666;
+}
+.theme-sample[data-preview="dark"] {
+	background: #292d37;
+}
+.theme-sample[data-preview="dark"] > span {
+	background: #191c24;
+}
+.theme-sample[data-preview="system"] {
+	background: linear-gradient(110deg, #eae7e2 50%, #292d37 50%);
+}
+.theme-sample[data-preview="system"] > span {
+	background: linear-gradient(110deg, white 50%, #191c24 50%);
+}

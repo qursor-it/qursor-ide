@@ -19,9 +19,9 @@ export type ThemePref = 'system' | 'light' | 'dark';
 export type Theme = 'light' | 'dark';
 
 export const THEME_PREFS: readonly { id: ThemePref; label: string }[] = [
-	{ id: 'system', label: 'System' },
 	{ id: 'light', label: 'Light' },
 	{ id: 'dark', label: 'Dark' },
+	{ id: 'system', label: 'System' },
 ];
 
 /** A stored or selected value narrowed to a preference. Anything unknown is

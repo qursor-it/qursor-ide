@@ -2256,6 +2256,14 @@ were the only real arguments for a route.
 needs the room. Three short sections in a full-window sheet is settings floating
 in empty space.
 
+The full-height sidebar groups sections under Interface, Workspace, Automation
+and Application. Search filters section names and setting keywords. Slash focuses
+search outside text entry and shortcut recording. Enter opens the first match.
+Selecting a section clears the filter and keeps the draft. The sidebar and
+section scroll independently, with Save and Cancel fixed below the section.
+Appearance offers Light, Dark and System preview buttons. Selection is staged
+until Save. The sidebar follows the applied palette.
+
 **Nav in a left column**, so Appearance and Advanced drop in later without
 reflowing a horizontal strip. Not `Tabs`: the panel's strip is three peers you
 switch between constantly, this is a table of contents.

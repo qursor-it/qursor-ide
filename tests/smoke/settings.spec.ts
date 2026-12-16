@@ -12,6 +12,23 @@ import { chooseProject, fixtureOneProjectOneSession, installMockBridge } from '.
  * unit-tested in `settingsDraft.test.ts`, where it belongs.
  */
 test.describe('settings', () => {
+	test('@smoke settings search preserves the draft across sections', async ({ page }) => {
+		await installMockBridge(page, fixtureOneProjectOneSession());
+		await page.goto('/?settings=appearance');
+		await page.getByTestId('settings-theme-dark').click();
+		await page.keyboard.press('/');
+		const search = page.getByRole('searchbox', { name: 'Search settings' });
+		await expect(search).toBeFocused();
+		await search.fill('missing-setting');
+		await expect(page.getByText('No matching settings')).toBeVisible();
+		await search.fill('notifications');
+		await search.press('Enter');
+		await expect(page.getByTestId('settings-nav-sessions')).toHaveAttribute('aria-current', 'page');
+		await expect(search).toHaveValue('');
+		await expect(page.getByTestId('settings-dirty-appearance')).toBeVisible();
+		await page.getByTestId('settings-nav-appearance').click();
+		await expect(page.getByTestId('settings-theme-dark')).toHaveAttribute('aria-pressed', 'true');
+	});
 	test('@smoke the gear opens it and ?settings= deep-links a section', async ({ page }) => {
 		await installMockBridge(page, {
 			...fixtureOneProjectOneSession(),
@@ -168,7 +185,6 @@ test.describe('settings', () => {
 
 		// System moves with the OS appearance without a reload.
 		await page.goto('/?settings=appearance');
-		await page.getByTestId('settings-theme').click();
 		await page.getByTestId('settings-theme-system').click();
 		await page.getByTestId('settings-save').click();
 		await expect(html).toHaveAttribute('data-theme', 'dark');
@@ -177,7 +193,6 @@ test.describe('settings', () => {
 
 		// A choice holds against the OS, and survives a reload.
 		await page.goto('/?settings=appearance');
-		await page.getByTestId('settings-theme').click();
 		await page.getByTestId('settings-theme-dark').click();
 		await page.getByTestId('settings-save').click();
 		await expect(html).toHaveAttribute('data-theme', 'dark');

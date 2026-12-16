@@ -16,7 +16,26 @@ import {
 	Textarea,
 } from '@locus/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { useRecordingStore } from '@store/recordingStore';
+import {
+	Check,
+	Search,
+	Monitor,
+	SquareTerminal,
+	Keyboard,
+	Bot,
+	UserRound,
+	CodeXml,
+	ShieldCheck,
+	PanelsTopLeft,
+	ChartNoAxesColumn,
+	History,
+	GitPullRequest,
+	Sparkles,
+	SlidersHorizontal,
+	Info,
+	X,
+} from 'lucide-react';
 import { type RefObject, useRef, useState } from 'react';
 import { AboutSection } from '@components/settings/AboutSection';
 import { AgentsSection, BINARY_KEY, type BinaryProbe } from '@components/settings/AgentsSection';
@@ -65,7 +84,8 @@ import {
 import { parseThresholds } from '@lib/usage';
 import { useUsageStore } from '@store/usageStore';
 import { MOTION_PREFS, motionPrefOf } from '@lib/motion';
-import { THEME_PREFS, themePrefOf } from '@lib/theme';
+import { THEME_PREFS } from '@lib/theme';
+import './settings.css';
 import { currentPrefs, type Prefs, usePrefsStore } from '@store/prefsStore';
 import { useUpdater } from '@hooks/useUpdater';
 import type { AgentId, QuitSessions, UpdateChannel } from '@locus/types';
@@ -89,6 +109,24 @@ const SECTION_LABELS: Record<SettingsSection, string> = {
 	advanced: 'Advanced',
 	about: 'About',
 };
+
+const groups = ['Interface', 'Workspace', 'Automation', 'Application'] as const;
+const navigation = {
+	appearance: [0, Monitor, 'theme light dark system animations motion clock time'],
+	terminal: [0, SquareTerminal, 'font size line height cursor'],
+	keyboard: [0, Keyboard, 'shortcuts bindings hotkeys'],
+	agents: [1, Bot, 'claude codex opencode binary path api key'],
+	profiles: [1, UserRound, 'environment variables secrets vault'],
+	editor: [1, CodeXml, 'diff inline markdown frontmatter'],
+	confirmations: [1, ShieldCheck, 'ask closing tab delegated session'],
+	sessions: [1, PanelsTopLeft, 'restore tabs desktop notifications suspend idle quit'],
+	usage: [1, ChartNoAxesColumn, 'limits status bar taskbar thresholds'],
+	routines: [2, History, 'missed concurrent schedule'],
+	pulls: [2, GitPullRequest, 'pr review instructions'],
+	intelligence: [2, Sparkles, 'index memory'],
+	advanced: [3, SlidersHorizontal, 'update channel'],
+	about: [3, Info, 'version restart'],
+} as const satisfies Record<SettingsSection, readonly [number, typeof Monitor, string]>;
 
 interface SettingsModalProps {
 	/** Which section is showing, or null for closed. Driven by `?settings=`. */
@@ -161,7 +199,8 @@ export function SettingsModal({ section, onSection, onClose }: SettingsModalProp
 			<DialogContent
 				data-testid="settings-modal"
 				hideClose
-				className="flex h-[32rem] max-h-[88vh] w-[52rem] max-w-[92vw] flex-col gap-0 overflow-hidden p-0"
+				aria-describedby={undefined}
+				className="flex h-[41.75rem] max-h-[92vh] w-[58.75rem] max-w-[94vw] flex-col gap-0 overflow-hidden p-0"
 				// **Click-outside does nothing while dirty.** It is the one dismissal
 				// you trigger by accident, reaching for the terminal behind the modal —
 				// unlike Esc and Cancel, which are deliberate and discard in silence.
@@ -175,12 +214,7 @@ export function SettingsModal({ section, onSection, onClose }: SettingsModalProp
 					if (dirtyRef.current) e.preventDefault();
 				}}
 			>
-				<header className="flex shrink-0 items-center gap-1 border-b border-border px-4 py-2.5">
-					<DialogTitle className="flex-1 font-medium text-sm">Settings</DialogTitle>
-					<IconButton size="md" aria-label="Close settings" title="Close" onClick={onClose}>
-						<X />
-					</IconButton>
-				</header>
+				<DialogTitle className="sr-only">Settings</DialogTitle>
 
 				{sqlite.isPending ? (
 					<p className="flex flex-1 items-center justify-center text-muted-foreground text-sm">
@@ -263,6 +297,21 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 	const queryClient = useQueryClient();
 	const { checkNow } = useUpdater();
 
+	const search = useRef<HTMLInputElement>(null);
+	const [query, setQuery] = useState('');
+	const matches = SETTINGS_SECTIONS.filter((id) => {
+		const [group, , keywords] = navigation[id];
+		const text = [groups[group], SECTION_LABELS[id], keywords].join(' ').toLowerCase();
+		return query
+			.trim()
+			.toLowerCase()
+			.split(/\s+/)
+			.every((word) => text.includes(word));
+	});
+	function navigate(id: SettingsSection) {
+		setQuery('');
+		onSection(id);
+	}
 	const dirty = dirtySections(saved, draft);
 	dirtyRef.current = dirty.length > 0;
 
@@ -425,41 +474,105 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 	}
 
 	return (
-		<>
-			<div className="flex min-h-0 flex-1">
-				<nav
-					aria-label="Settings sections"
-					className="w-40 shrink-0 space-y-0.5 border-r border-border p-2"
-				>
-					{SETTINGS_SECTIONS.map((s) => (
-						<button
-							key={s}
-							type="button"
-							aria-current={s === section ? 'page' : undefined}
-							data-testid={`settings-nav-${s}`}
-							className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
-								s === section
-									? 'bg-secondary text-foreground'
-									: 'text-muted-foreground hover:text-foreground'
-							}`}
-							onClick={() => onSection(s)}
-						>
-							<span className="min-w-0 flex-1 truncate">{SECTION_LABELS[s]}</span>
-							{/* Which section holds the edit, not merely that one does: with
-							    four sections and one Save button, "something is unsaved"
-							    without "where" makes you click through the nav to find it. */}
-							{dirty.includes(s) && (
-								<span
-									data-testid={`settings-dirty-${s}`}
-									aria-label="unsaved changes"
-									className="size-1.5 shrink-0 rounded-full bg-primary"
-								/>
-							)}
-						</button>
-					))}
-				</nav>
-
-				<div className="min-w-0 flex-1 overflow-y-auto px-5 py-3">
+		<div
+			className="flex min-h-0 flex-1"
+			onKeyDown={(event) => {
+				if (
+					event.key !== '/' ||
+					event.defaultPrevented ||
+					event.ctrlKey ||
+					event.metaKey ||
+					event.altKey ||
+					useRecordingStore.getState().active ||
+					(event.target instanceof HTMLElement &&
+						event.target.closest('input,textarea,select,[contenteditable=true],[role=combobox]'))
+				)
+					return;
+				event.preventDefault();
+				search.current?.focus();
+			}}
+		>
+			<nav
+				aria-label="Settings sections"
+				className="settings-rail flex min-h-0 shrink-0 flex-col px-3 pt-5"
+			>
+				<div className="px-3 text-lg font-semibold">Settings</div>
+				<div className="relative mx-1 mt-3 mb-1">
+					<Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
+					<Input
+						ref={search}
+						type="search"
+						className="h-10 pl-9 pr-7"
+						placeholder="Search settings"
+						aria-label="Search settings"
+						aria-keyshortcuts="/"
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key === 'Enter' && !event.nativeEvent.isComposing && matches[0])
+								navigate(matches[0]);
+						}}
+					/>
+					{!query && (
+						<kbd className="pointer-events-none absolute right-2 top-2 rounded border border-border px-1.5 text-sm text-muted-foreground">
+							/
+						</kbd>
+					)}
+				</div>
+				<div className="min-h-0 overflow-y-auto pb-3">
+					{!matches.length && (
+						<p role="status" className="p-3 text-sm">
+							No matching settings
+						</p>
+					)}
+					{groups.map((group, index) => {
+						const items = matches.filter((id) => navigation[id][0] === index);
+						return (
+							items.length > 0 && (
+								<div key={group}>
+									<h3 className="px-3 pt-3 pb-1 text-[10px] leading-3 font-semibold uppercase tracking-widest opacity-75">
+										{group}
+									</h3>
+									{items.map((id) => {
+										const Icon = navigation[id][1];
+										return (
+											<Button
+												key={id}
+												type="button"
+												variant={id === section ? 'default' : 'ghost'}
+												aria-current={id === section ? 'page' : undefined}
+												data-testid={`settings-nav-${id}`}
+												className="flex h-[30px] w-full justify-start gap-3 px-3 font-normal aria-current:font-semibold"
+												onClick={() => navigate(id)}
+											>
+												<Icon />
+												<span className="min-w-0 flex-1 truncate text-left">
+													{SECTION_LABELS[id]}
+												</span>
+												{dirty.includes(id) && (
+													<span
+														data-testid={`settings-dirty-${id}`}
+														aria-label="unsaved changes"
+														className={`size-1.5 shrink-0 rounded-full ${id === section ? 'bg-current' : 'bg-primary'}`}
+													/>
+												)}
+											</Button>
+										);
+									})}
+								</div>
+							)
+						);
+					})}
+				</div>
+			</nav>
+			<div className="flex min-w-0 flex-1 flex-col">
+				<header className="flex shrink-0 items-center justify-between px-6 py-4">
+					<h2 className="text-xl font-semibold tracking-tight">{SECTION_LABELS[section]}</h2>
+					<IconButton size="md" aria-label="Close settings" title="Close" onClick={onClose}>
+						<X />
+					</IconButton>
+				</header>
+				<div key={section} className="min-h-0 flex-1 overflow-y-auto px-6 pb-3">
 					{section === 'agents' && (
 						<AgentsSection
 							values={{
@@ -563,28 +676,37 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 
 					{section === 'appearance' && (
 						<div className="divide-y divide-border">
-							<SettingRow
-								label="Theme"
-								htmlFor="settings-theme"
-								description="System follows your OS appearance and switches with it."
-							>
-								<Select value={draft.theme} onValueChange={(v) => set('theme', themePrefOf(v))}>
-									<SelectTrigger id="settings-theme" data-testid="settings-theme" className="w-32">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{THEME_PREFS.map(({ id, label }) => (
-											<SelectItem key={id} value={id} data-testid={`settings-theme-${id}`}>
+							<fieldset className="min-w-0 pb-5">
+								<legend className="text-sm font-medium">Theme</legend>
+								<p className="text-xs text-muted-foreground">
+									System follows the current OS theme.
+								</p>
+								<div className="mt-3 grid grid-cols-3 gap-3">
+									{THEME_PREFS.map(({ id, label }) => (
+										<Button
+											key={id}
+											variant="outline"
+											type="button"
+											aria-pressed={draft.theme === id}
+											data-testid={`settings-theme-${id}`}
+											className="h-auto min-w-0 flex-col items-stretch p-1.5 aria-pressed:border-primary aria-pressed:text-primary aria-pressed:ring-1 aria-pressed:ring-primary"
+											onClick={() => set('theme', id)}
+										>
+											<span aria-hidden="true" className="theme-sample" data-preview={id}>
+												<span />
+											</span>
+											<span className="flex items-center justify-between px-1 capitalize">
 												{label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</SettingRow>
+												{draft.theme === id && <Check />}
+											</span>
+										</Button>
+									))}
+								</div>
+							</fieldset>
 							<SettingRow
 								label="Animations"
 								htmlFor="settings-motion"
-								description="System follows your OS's animation setting. Off keeps spinners turning, since they show progress."
+								description="System follows your device. Progress indicators always animate."
 							>
 								<Select
 									value={motionPrefOf(draft.motion)}
@@ -609,7 +731,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 							<SettingRow
 								label="24-hour clock"
 								htmlFor="settings-clock24"
-								description="Off shows AM/PM. Applies wherever the app prints a time — a routine's schedule, its next run, and the editor's own time field."
+								description="Show 14:30 instead of 2:30 PM throughout Locus."
 							>
 								<Switch
 									id="settings-clock24"
@@ -1039,29 +1161,33 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 						</div>
 					)}
 				</div>
-			</div>
-
-			<footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-4 py-2.5">
-				{failure && (
-					<p data-testid="settings-error" className="mr-auto text-destructive text-xs">
-						{failure}
-					</p>
-				)}
-				<Button variant="outline" size="sm" onClick={onClose}>
-					Cancel
-				</Button>
-				{/* Save is the unsaved-changes indicator: disabled until something
+				<footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-4 py-2.5">
+					{!failure && dirty.length > 0 && (
+						<p className="mr-auto truncate text-xs text-primary">
+							Unsaved changes in {dirty.map((id) => SECTION_LABELS[id]).join(', ')}
+						</p>
+					)}{' '}
+					{failure && (
+						<p data-testid="settings-error" className="mr-auto text-destructive text-xs">
+							{failure}
+						</p>
+					)}
+					<Button variant="outline" size="sm" onClick={onClose}>
+						Cancel
+					</Button>
+					{/* Save is the unsaved-changes indicator: disabled until something
 				    differs from what is stored. */}
-				<Button
-					size="sm"
-					data-testid="settings-save"
-					disabled={!canSave}
-					onClick={() => void save()}
-				>
-					{saving ? 'Saving…' : 'Save'}
-				</Button>
-			</footer>
-		</>
+					<Button
+						size="sm"
+						data-testid="settings-save"
+						disabled={!canSave}
+						onClick={() => void save()}
+					>
+						{saving ? 'Saving…' : 'Save'}
+					</Button>
+				</footer>
+			</div>
+		</div>
 	);
 }
 
