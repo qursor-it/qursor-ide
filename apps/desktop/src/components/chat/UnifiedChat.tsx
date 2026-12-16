@@ -77,6 +77,7 @@ export interface UnifiedChatProps {
 	onClose: () => void;
 	onClear: () => void;
 	activity?: Activity | null;
+	inspector?: (include: boolean, attached: boolean) => ReactNode;
 	queuePanel?: ReactNode;
 	onQueue?: (text: string, share: boolean) => void;
 	onSteer?: (text: string) => Promise<void>;
@@ -222,6 +223,7 @@ export function UnifiedChat({
 	onClose,
 	onClear,
 	onRollback,
+	inspector,
 	queuePanel,
 	onQueue,
 	onSteer,
@@ -371,6 +373,7 @@ export function UnifiedChat({
 						provider={provider}
 						profileId={provider === 'claude' ? claudeProfileId : null}
 					/>
+					{inspector?.(includeHistory, attachments.files.length > 0)}
 					{canRollback && (
 						<IconButton
 							title="Edit last message"

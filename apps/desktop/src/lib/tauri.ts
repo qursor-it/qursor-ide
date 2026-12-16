@@ -1560,7 +1560,13 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			const { images = [], usage = null } = fx.chatPreview;
 			for (const attachment of images) stream.onmessage({ kind: 'image', attachment });
 			if (usage) stream.onmessage({ kind: 'usage', usage });
-			return [(args.turn as { text: string }).text, fx.chatPreview.reply, images, usage] as T;
+			return [
+				(args.turn as { text: string }).text,
+				fx.chatPreview.reply,
+				images,
+				usage,
+				(args.turn as { native?: boolean }).native ? 'fixture-session' : null,
+			] as T;
 		}
 		case 'chat_steer':
 			return undefined as T;

@@ -9464,3 +9464,14 @@ reordering. Drain sequentially on success only, pause on interruption or error.
 Keep queued text in memory. Never automatically redirect it to a new provider,
 model, mode or checkout. Explicit Codex steering targets only the live turn.
 A rejected steer leaves text available for editing. No automatic retry.
+
+### F54.2 — Native memory
+
+Each thread can opt into native persistence in Context. Explain provider
+retention first. Remember confirmed session identifiers and message cursors
+per checkout, profile, provider, mode and model. Resume sends only subsequent
+eligible text. Excluding mixed-provider history forces a fresh isolated turn.
+Rollback, clearing and disconnecting forget the links. A failed or interrupted
+resume invalidates its link. A missing cursor starts a fresh session. Temporary
+folders and attachment turns use bounded text and never request native resume.
+Never silently retry a rejected session. The provider can retain its own logs.

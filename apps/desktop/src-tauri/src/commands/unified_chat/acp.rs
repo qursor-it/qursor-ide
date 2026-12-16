@@ -91,6 +91,41 @@ fn selected_model<'a>(selection: &'a Selection, session: &'a Value) -> Result<&'
 	Ok(id)
 }
 
+// F54.2 needs a silent resume. ACP's separate loadSession capability replays history.
+fn session_request(
+	init: &Value,
+	cwd: &str,
+	prompt: Option<&Prompt>,
+) -> Result<(&'static str, Value, bool)> {
+	let resumable = prompt.is_some_and(|p| p.native)
+		&& init["agentCapabilities"]["sessionCapabilities"]["resume"].is_object();
+	let mut params = json!({"cwd":cwd,"mcpServers":[]});
+	if let Some(id) = prompt.and_then(|p| p.resume.as_deref()) {
+		ensure!(resumable, "This ACP agent cannot resume the saved session.");
+		ensure!(!id.trim().is_empty(), "Missing ACP session ID.");
+		params["sessionId"] = json!(id);
+		Ok(("session/resume", params, true))
+	} else {
+		Ok(("session/new", params, resumable))
+	}
+}
+
+fn session_id(session: &Value, resume: Option<&str>) -> Result<String> {
+	if let Some(id) = resume {
+		// ACP v1 allows the resume response to omit the session ID.
+		ensure!(
+			session.get("sessionId").is_none() || session["sessionId"] == id,
+			"The CLI resumed a different session."
+		);
+		return Ok(id.to_owned());
+	}
+	session["sessionId"]
+		.as_str()
+		.filter(|v| !v.trim().is_empty())
+		.map(str::to_owned)
+		.context("Missing ACP session ID.")
+}
+
 pub(super) fn run(
 	rpc: &mut Rpc,
 	cwd: &str,
@@ -99,7 +134,8 @@ pub(super) fn run(
 ) -> Result<Vec<Model>> {
 	let init = rpc.request("initialize", json!({"protocolVersion":1,"clientCapabilities":{}}))?;
 	ensure!(init["protocolVersion"] == 1, "Unsupported ACP protocol version.");
-	let mut session = rpc.request("session/new", json!({"cwd":cwd,"mcpServers":[]}))?;
+	let (method, params, resumable) = session_request(&init, cwd, prompt)?;
+	let mut session = rpc.request(method, params)?;
 	let Some(prompt) = prompt else {
 		return models(&session, selection.provider);
 	};
@@ -108,11 +144,7 @@ pub(super) fn run(
 			|| init["agentCapabilities"]["promptCapabilities"]["image"] == true,
 		"This ACP agent does not accept images."
 	);
-	let sid = session["sessionId"]
-		.as_str()
-		.filter(|v| !v.is_empty())
-		.context("Missing ACP session ID.")?
-		.to_owned();
+	let sid = session_id(&session, prompt.resume.as_deref())?;
 	let model = selected_model(selection, &session)?.to_owned();
 	if let Some(mode) = option(&session, "mode") {
 		let requested = match selection.provider {
@@ -155,7 +187,10 @@ pub(super) fn run(
 	);
 	let result = rpc.request("session/prompt", json!({"sessionId":sid,"prompt":content}))?;
 	match result["stopReason"].as_str() {
-		Some("end_turn") => Ok(Vec::new()),
+		Some("end_turn") => {
+			rpc.answer.session_id = resumable.then_some(sid);
+			Ok(Vec::new())
+		}
 		Some("cancelled") => bail!("Turn cancelled."),
 		Some("refusal") => bail!("The agent declined this request."),
 		Some("max_tokens" | "max_turn_requests") => bail!("The agent reached its turn limit."),
@@ -166,6 +201,55 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn native_sessions_require_opt_in_and_the_resume_capability() -> Result<()> {
+		let init = json!({"agentCapabilities":{"sessionCapabilities":{"resume":{}}}});
+		let mut prompt =
+			Prompt { text: "follow-up".into(), images: vec![], native: false, resume: None };
+		let fresh = ("session/new", json!({"cwd":"/repo","mcpServers":[]}), false);
+		assert_eq!(session_request(&init, "/repo", None)?, fresh);
+		assert_eq!(session_request(&init, "/repo", Some(&prompt))?, fresh);
+		prompt.native = true;
+		assert_eq!(
+			session_request(&init, "/repo", Some(&prompt))?,
+			("session/new", fresh.1.clone(), true)
+		);
+		for unsupported in [
+			json!({"agentCapabilities":{"loadSession":true}}),
+			json!({"agentCapabilities":{"sessionCapabilities":{"resume":false}}}),
+		] {
+			assert_eq!(session_request(&unsupported, "/repo", Some(&prompt))?, fresh);
+			prompt.resume = Some("saved".into());
+			assert!(session_request(&unsupported, "/repo", Some(&prompt)).is_err());
+			prompt.resume = None;
+		}
+		prompt.resume = Some("saved".into());
+		assert_eq!(
+			session_request(&init, "/repo", Some(&prompt))?,
+			("session/resume", json!({"cwd":"/repo","mcpServers":[],"sessionId":"saved"}), true)
+		);
+		prompt.native = false;
+		assert!(session_request(&init, "/repo", Some(&prompt)).is_err());
+		Ok(())
+	}
+
+	#[test]
+	fn resume_keeps_the_requested_id_and_requires_model_options() -> Result<()> {
+		let session = json!({"sessionId":"saved"});
+		assert_eq!(session_id(&session, None)?, "saved");
+		assert_eq!(session_id(&session, Some("saved"))?, "saved");
+		assert!(session_id(&session, Some("other")).is_err());
+		assert!(session_id(&json!({}), None).is_err());
+		assert_eq!(session_id(&json!({}), Some("saved"))?, "saved");
+		let selection = Selection {
+			provider: Provider::Opencode,
+			model: "opencode-go/a".into(),
+			effort: String::new(),
+		};
+		assert!(selected_model(&selection, &json!({})).is_err());
+		Ok(())
+	}
 
 	#[test]
 	fn go_requires_an_explicit_advertised_subscription_model() {

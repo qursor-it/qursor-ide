@@ -1,6 +1,7 @@
+import type { NativeMemory } from './nativeMemory';
 import type { ChatMessage, ChatSelection } from '@locus/types';
 
-export interface ChatDelegate {
+export interface ChatDelegate extends NativeMemory {
 	id: string;
 	selection: ChatSelection;
 	messages: ChatMessage[];

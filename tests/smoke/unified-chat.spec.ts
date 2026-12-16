@@ -588,3 +588,49 @@ test('@smoke queue reorders follow-ups and steers only the current Codex turn', 
 	).toEqual(['Start', 'Second', 'First']);
 	expect(calls.find((c) => c.name === 'chat_steer')?.args?.text).toBe('Correct course');
 });
+
+test('@smoke native memory resumes after reload and sends only the other provider delta', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = {
+		models: { codex: [], claude: [{ id: 'default', name: 'Claude', efforts: [] }] },
+		reply: 'Received',
+	};
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	const memory = chat.getByRole('button', { name: 'Context and memory' });
+	await memory.click();
+	await page.getByRole('button', { name: 'Enable native memory' }).click();
+	await page.keyboard.press('Escape');
+	const send = async (text: string, count: number) => {
+		const input = chat.getByRole('textbox', { name: 'Message' });
+		await input.fill(text);
+		await input.press('Enter');
+		await expect(chat.getByText('Received', { exact: true })).toHaveCount(count);
+	};
+	await send('Original', 1);
+	await page.reload();
+	await expect(chat.getByText('Received')).toBeVisible();
+	for (const [i, name] of ['Claude Code', 'Codex'].entries()) {
+		await chat.getByRole('combobox', { name: 'Agent' }).click();
+		await page.getByRole('option', { name, exact: true }).click();
+		if (name === 'Codex') {
+			await memory.click();
+			await expect(page.getByText(/Resuming a native session/)).toBeVisible();
+			if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'unified-chat-memory.png' });
+			await page.keyboard.press('Escape');
+		}
+		await send(name + ' question', i + 2);
+	}
+	const turns = await page.evaluate(() =>
+		window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'chat_send').map((c) => c.args?.turn),
+	);
+	expect(turns?.at(-1)).toMatchObject({
+		native: true,
+		resume: 'fixture-session',
+		history: [{ text: 'Claude Code question' }, { text: 'Received' }],
+	});
+});

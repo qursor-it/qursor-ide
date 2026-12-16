@@ -97,3 +97,9 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Confrontati [QueuedRunsControl di T3](https://github.com/pingdotgg/t3code/blob/c64bfec2e82f403d2f53247860929a6504e31d0b/apps/web/src/components/chat/QueuedRunsControl.tsx) e [recupero di Orca](https://github.com/stablyai/orca/blob/6bd5ebf1cf4a86824cd727f60c333411260d30d0/src/renderer/src/components/native-chat-recovery/failures/native-chat-resume-failure-guidance.ts).
 - Coda di testo in memoria per thread attivo. Si sospende su errore, modifica in corso o cambio del destinatario. Retry esplicito, nessun invio automatico dopo un errore. Steer solo su Codex con conferma del turno nativo.
 - 35 test Rust della chat e 17 casi Playwright superati. Nessun prompt a pagamento. [Schermata con dati simulati](queue.png).
+
+## Fase 2 — Memoria nativa facoltativa
+
+- Ripreso il criterio del delta di [T3 Code](https://github.com/pingdotgg/t3code/blob/c64bfec2e82f403d2f53247860929a6504e31d0b/apps/server/src/orchestration-v2/ContextHandoffService.ts) con un cursore per sessione e configurazione. Il cursore avanza solo alla conferma.
+- Codex e Claude Code possono riprendere la sessione. ACP richiede supporto esplicito per session/resume e opzioni verificabili. Le cartelle temporanee, gli allegati e l’esclusione di cronologia mista non usano la ripresa.
+- [Context and memory](memory.png) mostra il testo candidato prima del filtro. Verificata la ripresa dopo reload tramite bridge simulato. Nessun turno reale a pagamento.

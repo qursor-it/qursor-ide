@@ -1,7 +1,50 @@
 //! Codex app-server subscription turns. Never switch to a key or another backend.
 use super::{attachments, Mode, Model, Prompt, Rpc, Selection};
 use anyhow::{ensure, Context, Result};
+use locus_core::services::hash::sha256_hex;
 use serde_json::{json, Value};
+
+const RESUME_ERROR: &str = "Cannot resume this Codex thread. Restore the original ChatGPT account, folder, model and mode or start a new chat.";
+
+fn resume_id(native: bool, resume: Option<&str>) -> Result<Option<&str>> {
+	let Some(value) = resume else { return Ok(None) };
+	let (id, fingerprint) = value.rsplit_once('-').context(RESUME_ERROR)?;
+	ensure!(
+		native
+			&& uuid::Uuid::parse_str(id).is_ok()
+			&& fingerprint.len() == 64
+			&& fingerprint.bytes().all(|b| b.is_ascii_hexdigit()),
+		RESUME_ERROR
+	);
+	Ok(Some(id))
+}
+
+// F54: thread/read has no owner field. Bind the reference to the CLI's ChatGPT
+// identity and effective settings without persisting an email or workspace name.
+fn session_id(
+	thread: &Value,
+	account: &Value,
+	cwd: &str,
+	model: &str,
+	mode: Mode,
+) -> Result<String> {
+	let id = thread["id"].as_str().context(RESUME_ERROR)?;
+	let active = thread["model"].as_str().filter(|s| !s.is_empty()).context(RESUME_ERROR)?;
+	let email = account["account"]["email"].as_str().filter(|s| !s.trim().is_empty()).context(
+		"Codex could not confirm the ChatGPT account. Sign in again or disable native sessions.",
+	)?;
+	ensure!(
+		uuid::Uuid::parse_str(id).is_ok()
+			&& thread["ephemeral"] == false
+			&& thread["cwd"] == cwd
+			&& thread["modelProvider"] == "openai"
+			&& (model.is_empty() || active == model),
+		RESUME_ERROR
+	);
+	let identity =
+		(id, email, &account["account"]["workspaceName"], cwd, active, mode.codex_flags());
+	Ok(format!("{id}-{}", sha256_hex(&serde_json::to_vec(&identity)?)))
+}
 
 fn check_account(account: &Value) -> Result<()> {
 	ensure!(
@@ -108,7 +151,8 @@ pub(super) fn run(
 		json!({"clientInfo":{"name":"locus","version":env!("CARGO_PKG_VERSION")}}),
 	)?;
 	rpc.write(json!({"jsonrpc":"2.0","method":"initialized"}))?;
-	check_account(&rpc.request("account/read", json!({"refreshToken":false}))?)?;
+	let account = rpc.request("account/read", json!({"refreshToken":false}))?;
+	check_account(&account)?;
 	let mut list = rpc.request("model/list", json!({"limit":100,"modelProvider":"openai"}))?;
 	let mut seen = std::collections::HashSet::new();
 	while let Some(cursor) = list["nextCursor"].as_str().filter(|v| !v.is_empty()) {
@@ -140,7 +184,6 @@ pub(super) fn run(
 		"approvalPolicy": approval,
 		"approvalsReviewer": "user",
 		"sandbox": sandbox,
-		"ephemeral": true,
 		"config": {
 			"web_search": "disabled",
 			"mcp_servers": {},
@@ -156,8 +199,38 @@ pub(super) fn run(
 	if !s.model.is_empty() {
 		options["model"] = json!(s.model);
 	}
-	let start = rpc.request("thread/start", options)?;
+	let resume = prompt.resume.as_deref();
+	let start = if let Some(id) = resume_id(prompt.native, resume)? {
+		// Check the saved metadata before applying any overrides to a resumed thread.
+		let saved = rpc
+			.request("thread/read", json!({"threadId": id, "includeTurns": false}))
+			.context(RESUME_ERROR)?;
+		let reference = session_id(&saved["thread"], &account, cwd, &s.model, rpc.mode)?;
+		ensure!(resume == Some(reference.as_str()), RESUME_ERROR);
+		options["model"] = saved["thread"]["model"].clone();
+		options["threadId"] = json!(id);
+		options["excludeTurns"] = json!(true);
+		rpc.request("thread/resume", options).context(RESUME_ERROR)?
+	} else {
+		options["ephemeral"] = json!(!prompt.native);
+		rpc.request("thread/start", options)?
+	};
 	check_thread(&start, &s.model, rpc.mode)?;
+	let session = if prompt.native {
+		let policy = &start["sandbox"];
+		ensure!(
+			start["cwd"] == cwd && policy["networkAccess"] == false
+				&& (rpc.mode == Mode::Plan
+					|| (policy["excludeSlashTmp"] == true && policy["excludeTmpdirEnvVar"] == true)),
+			"Codex could not confirm the requested folder and sandbox. Check the profile or use Plan."
+		);
+		let effective = start["model"].as_str().context(RESUME_ERROR)?;
+		let reference = session_id(&start["thread"], &account, cwd, effective, rpc.mode)?;
+		ensure!(resume.is_none() || resume == Some(reference.as_str()), RESUME_ERROR);
+		Some(reference)
+	} else {
+		None
+	};
 	let active = models
 		.iter()
 		.find(|m| start["model"] == m.id)
@@ -262,12 +335,48 @@ pub(super) fn run(
 			_ => {}
 		}
 	}
+	rpc.answer.session_id = session;
 	Ok(Vec::new())
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn native_references_bind_the_account_workspace_and_execution_settings() -> Result<()> {
+		let id = "01a27f6d-85a2-7ad1-bf4b-eb088af3059f";
+		let thread =
+			json!({"id":id,"cwd":"/repo","ephemeral":false,"modelProvider":"openai","model":"a"});
+		let mut account =
+			json!({"account":{"type":"chatgpt","email":"a@example.test","workspaceName":"one"}});
+		let token = session_id(&thread, &account, "/repo", "a", Mode::Plan)?;
+		assert_eq!(resume_id(true, Some(&token))?, Some(id));
+		assert!(!token.contains("example"));
+		assert!(resume_id(false, Some(&token)).is_err());
+		assert!(resume_id(true, Some(id)).is_err());
+		assert_eq!(resume_id(false, None)?, None);
+		assert_eq!(resume_id(true, None)?, None);
+		assert_eq!(token, session_id(&thread, &account, "/repo", "", Mode::Plan)?);
+		assert_ne!(token, session_id(&thread, &account, "/repo", "a", Mode::Auto)?);
+		assert!(session_id(&thread, &account, "/other", "a", Mode::Plan).is_err());
+		assert!(session_id(&thread, &account, "/repo", "b", Mode::Plan).is_err());
+		for (key, value) in
+			[("ephemeral", json!(true)), ("modelProvider", json!("other")), ("model", Value::Null)]
+		{
+			let mut changed = thread.clone();
+			changed[key] = value;
+			assert!(session_id(&changed, &account, "/repo", "", Mode::Plan).is_err());
+		}
+		account["account"]["workspaceName"] = json!("two");
+		assert_ne!(token, session_id(&thread, &account, "/repo", "a", Mode::Plan)?);
+		account["account"]["workspaceName"] = json!("one");
+		account["account"]["email"] = json!("b@example.test");
+		assert_ne!(token, session_id(&thread, &account, "/repo", "a", Mode::Plan)?);
+		account["account"]["email"] = Value::Null;
+		assert!(session_id(&thread, &account, "/repo", "a", Mode::Plan).is_err());
+		Ok(())
+	}
+
 	#[test]
 	fn subscription_and_explicit_thread_settings_are_required() {
 		assert!(check_account(&json!({"account":{"type":"chatgpt"}})).is_ok());

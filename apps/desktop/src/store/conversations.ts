@@ -1,3 +1,4 @@
+import type { NativeMemory } from '@components/chat/nativeMemory';
 import { usePrefsStore } from '@store/prefsStore';
 import { create } from 'zustand';
 import type { ChatMessage, ChatSelection, Project } from '@locus/types';
@@ -5,7 +6,7 @@ import type { ChatDelegate } from '@components/chat/delegates';
 import { invoke } from '@lib/tauri';
 import { formatError } from '@lib/errors';
 
-export type Conversation = {
+export type Conversation = NativeMemory & {
 	id: string;
 	projectId: string;
 	updatedAt: number;
@@ -47,6 +48,8 @@ export function serializeConversation(c: Conversation): Row {
 		id: d.id,
 		selection: d.selection,
 		checkoutPath: d.checkoutPath,
+		native: d.native,
+		links: d.links,
 		messages: history(d.messages),
 	}));
 	return {
@@ -56,6 +59,8 @@ export function serializeConversation(c: Conversation): Row {
 		updatedAt,
 		data: JSON.stringify({
 			checkoutPath: c.checkoutPath,
+			native: c.native,
+			links: c.links,
 			selection,
 			messages: history(c.messages),
 			delegates,
@@ -71,11 +76,15 @@ function restore(row: Row): Conversation {
 		...meta,
 		selection: parsed.selection,
 		checkoutPath: parsed.checkoutPath,
+		native: parsed.native,
+		links: parsed.links,
 		messages: history(parsed.messages),
 		delegates: parsed.delegates?.map((d) => ({
 			id: d.id,
 			selection: d.selection,
 			checkoutPath: d.checkoutPath,
+			native: d.native,
+			links: d.links,
 			messages: history(d.messages),
 		})),
 	};
@@ -183,6 +192,8 @@ export const useConversations = create<State>((set, get) => ({
 		if (!before) return;
 		const c = { ...before, ...patch };
 		const changed =
+			c.native !== before.native ||
+			c.links !== before.links ||
 			c.checkoutPath !== before.checkoutPath ||
 			c.messages !== before.messages ||
 			c.selection !== before.selection ||
@@ -191,6 +202,8 @@ export const useConversations = create<State>((set, get) => ({
 				const prev = before.delegates?.[i];
 				return (
 					d.id !== prev?.id ||
+					d.native !== prev.native ||
+					d.links !== prev.links ||
 					d.checkoutPath !== prev.checkoutPath ||
 					d.messages !== prev.messages ||
 					d.selection !== prev.selection

@@ -1,7 +1,7 @@
 //! F54, ADR-0166. A user's unmodified local CLI owns its authentication.
 use super::{
 	agent_cli, agents, profiles, settings, Answer, Attachment, Chunk, Db, KillOnDrop, Mode, Model,
-	Rpc, Selection, Ticket,
+	Prompt, Rpc, Selection, Ticket,
 };
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
@@ -24,7 +24,6 @@ const TURN: &[&str] = &[
 	"--output-format",
 	"stream-json",
 	"--include-partial-messages",
-	"--no-session-persistence",
 	"--disallowedTools=mcp__*",
 ];
 const ASK: &[&str] = &[
@@ -87,10 +86,27 @@ fn catalog(event: &Value) -> Result<Vec<Model>> {
 	Ok(models)
 }
 
-fn turn_args(selection: &Selection, mode: Mode) -> Result<Vec<&str>> {
+// ADR-0172 requires an exact session. --resume also accepts names and search terms.
+fn valid_session_id(id: &str) -> bool {
+	id.len() == 36 && uuid::Uuid::parse_str(id).is_ok()
+}
+
+fn turn_args<'a>(
+	selection: &'a Selection,
+	mode: Mode,
+	prompt: Option<&'a Prompt>,
+) -> Result<Vec<&'a str>> {
 	let id = if selection.model.is_empty() { "default" } else { selection.model.as_str() };
 	ensure!(valid_model(id), "Choose a supported Claude Code model.");
 	let mut args = TURN.to_vec();
+	if let Some(prompt) = prompt.filter(|p| p.native) {
+		if let Some(session) = prompt.resume.as_deref() {
+			ensure!(valid_session_id(session), "Invalid Claude Code session ID.");
+			args.extend(["--resume", session]);
+		}
+	} else {
+		args.push("--no-session-persistence");
+	}
 	args.extend_from_slice(if mode == Mode::Auto { EDIT } else { ASK });
 	if id != "default" {
 		args.extend(["--model", id]);
@@ -226,6 +242,21 @@ fn request(text: &str, images: &[Attachment]) -> Value {
 	json!({"type":"user","message":{"role":"user","content":content},"parent_tool_use_id":null,"session_id":""})
 }
 
+fn result_session(prompt: &Prompt, event: &Value) -> Result<Option<String>> {
+	if !prompt.native {
+		return Ok(None);
+	}
+	let id = event["session_id"]
+		.as_str()
+		.filter(|id| valid_session_id(id))
+		.context("Claude Code returned no valid session ID.")?;
+	ensure!(
+		prompt.resume.as_deref().is_none_or(|expected| id == expected),
+		"Claude Code did not resume the requested session."
+	);
+	Ok(Some(id.to_owned()))
+}
+
 fn delta(v: &Value) -> Option<&str> {
 	let event = &v["event"];
 	(v["type"] == "stream_event"
@@ -347,7 +378,7 @@ pub(super) fn run(
 	cwd: &str,
 	ticket: &Ticket,
 	selection: &Selection,
-	input: (Option<&str>, &[Attachment]),
+	prompt: Option<&Prompt>,
 	stream: Option<Channel<Chunk>>,
 ) -> Result<(Vec<Model>, Answer)> {
 	let desc = agents::descriptor(agents::CLAUDE).context("Claude Code unavailable.")?;
@@ -359,7 +390,7 @@ pub(super) fn run(
 	let home = profiles::config_dir_for_spawn(db, agents::CLAUDE, project, None)
 		.filter(|p| p.is_absolute())
 		.context("Choose a local Claude Code profile.")?;
-	let args = turn_args(selection, ticket.mode)?;
+	let args = turn_args(selection, ticket.mode, prompt)?;
 	if let Some(channel) = &stream {
 		channel
 			.send(Chunk::Status { text: "Checking sign-in".into() })
@@ -367,7 +398,7 @@ pub(super) fn run(
 	}
 	preflight(command(&bin, &home, cwd, &["auth", "status", "--json"])?, ticket)?;
 	let mut rpc = Rpc::start(command(&bin, &home, cwd, &args)?, ticket, stream)?;
-	let (Some(text), images) = input else {
+	let Some(prompt) = prompt else {
 		rpc.write(
 			json!({"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}),
 		)?;
@@ -378,12 +409,17 @@ pub(super) fn run(
 			}
 		}
 	};
-	rpc.write(request(text, images))?;
+	rpc.write(request(&prompt.text, &prompt.images))?;
 	rpc.emit("status", "Waiting for a response")?;
 	loop {
 		let event = rpc.next()?;
 		match (event["type"].as_str(), event["subtype"].as_str()) {
-			(Some("system"), Some("init")) => rpc.emit("status", "Session ready")?,
+			(Some("system"), Some("init")) => {
+				if prompt.native && prompt.resume.is_some() && event.get("session_id").is_some() {
+					result_session(prompt, &event)?;
+				}
+				rpc.emit("status", "Session ready")?;
+			}
 			(Some("system"), Some("api_retry")) => {
 				rpc.emit("status", "Retrying provider request")?
 			}
@@ -418,6 +454,7 @@ pub(super) fn run(
 			if event["subtype"] != "success" || event["is_error"] != false {
 				bail!("Claude Code could not complete this turn. Check the CLI version, model and plan limits.");
 			}
+			rpc.answer.session_id = result_session(prompt, &event)?;
 			if rpc.answer.text.is_empty() {
 				if let Some(text) = event["result"].as_str() {
 					rpc.emit("text", text)?;
@@ -503,7 +540,7 @@ mod tests {
 			model: "haiku".into(),
 			effort: "medium".into(),
 		};
-		let args = turn_args(&selection, Mode::Auto).expect("Haiku with medium effort");
+		let args = turn_args(&selection, Mode::Auto, None).expect("Haiku with medium effort");
 		assert!(args.windows(2).any(|p| p == ["--model", "haiku"]));
 		assert!(args.windows(2).any(|p| p == ["--effort", "medium"]));
 	}
@@ -515,18 +552,61 @@ mod tests {
 			model: "sonnet".into(),
 			effort: "high".into(),
 		};
-		let args = turn_args(&s, Mode::Plan).expect("allowed alias");
+		let args = turn_args(&s, Mode::Plan, None).expect("allowed alias");
 		assert!(args.contains(&"--tools=") && args.contains(&"--disallowedTools=mcp__*"));
 		assert!(args.contains(&"--no-session-persistence"));
-		let args = turn_args(&s, Mode::Auto).expect("allowed alias");
+		let args = turn_args(&s, Mode::Auto, None).expect("allowed alias");
 		assert!(args.contains(&"--tools=Read,Edit") && args.contains(&"--disallowedTools=mcp__*"));
 		assert!(args.windows(2).any(|p| p == ["--permission-prompt-tool", "stdio"]));
 		assert!(args.contains(&r#"{"permissions":{"ask":["Read","Edit"]}}"#));
 		s.effort = "xhigh".into();
-		assert!(turn_args(&s, Mode::Plan).is_err());
+		assert!(turn_args(&s, Mode::Plan, None).is_err());
 		s.effort.clear();
 		s.model = "--dangerously-skip-permissions".into();
-		assert!(turn_args(&s, Mode::Plan).is_err());
+		assert!(turn_args(&s, Mode::Plan, None).is_err());
+	}
+
+	#[test]
+	fn persistence_requires_an_explicit_native_turn() {
+		let selection = Selection {
+			provider: super::super::Provider::Claude,
+			model: "sonnet".into(),
+			effort: "high".into(),
+		};
+		let id = uuid::Uuid::new_v4().to_string();
+		let mut prompt = Prompt {
+			text: "private".into(),
+			images: vec![],
+			native: false,
+			resume: Some(id.clone()),
+		};
+		let event = json!({"session_id": id});
+		let args = turn_args(&selection, Mode::Auto, Some(&prompt)).expect("ephemeral");
+		assert!(args.contains(&"--no-session-persistence"));
+		assert!(!args.contains(&"--resume"));
+		assert_eq!(result_session(&prompt, &event).expect("ephemeral"), None);
+
+		prompt.native = true;
+		prompt.resume = None;
+		let args = turn_args(&selection, Mode::Plan, Some(&prompt)).expect("new session");
+		assert!(!args.contains(&"--no-session-persistence") && !args.contains(&"--resume"));
+		assert!(args.contains(&"--tools="));
+		prompt.resume = result_session(&prompt, &event).expect("new ID");
+		assert_eq!(prompt.resume.as_deref(), Some(id.as_str()));
+
+		let args = turn_args(&selection, Mode::Auto, Some(&prompt)).expect("resume");
+		assert!(args.windows(2).any(|p| p == ["--resume", id.as_str()]));
+		assert!(!args.contains(&"--no-session-persistence") && !args.contains(&"private"));
+		assert!(args.windows(2).any(|p| p == ["--permission-prompt-tool", "stdio"]));
+		assert_eq!(result_session(&prompt, &event).expect("resumed ID"), prompt.resume);
+		assert!(result_session(&prompt, &json!({})).is_err());
+		assert!(result_session(&prompt, &json!({"session_id":uuid::Uuid::new_v4().to_string()}))
+			.is_err());
+		for bad in ["", "session name", "--continue"] {
+			prompt.resume = Some(bad.into());
+			assert!(turn_args(&selection, Mode::Plan, Some(&prompt)).is_err());
+			assert!(result_session(&prompt, &json!({"session_id":bad})).is_err());
+		}
 	}
 
 	#[test]

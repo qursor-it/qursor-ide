@@ -1879,10 +1879,10 @@ check whose only failure signal is a rejected promise in the webview.
 
 - `chat_steer(requestId, text)` sends a correction to the matching active Codex turn. Append only confirmed input to the redacted prompt.
 - `chat_models(projectId, provider, requestId, folderPath?)` returns the CLI's selectable models and efforts.
-- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?, folderPath?, mode?}, stream)`
-  starts a fresh local structured turn and emits text, tool notices, temporary status labels, images
+- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?, folderPath?, mode?, native?, resume?}, stream)`
+  starts a local structured turn, optionally resuming the selected native session and emits text, tool notices, temporary status labels, images
   and usage updates through a Tauri channel. On success it returns
-  `[redacted prompt, redacted answer, output images, last usage or null]`.
+  `[redacted prompt, redacted answer, output images, last usage or null, confirmed native session ID or null]`.
   Status events carry `{kind: "status", text}` with a safe activity label. Never include raw payloads or reasoning. The server filters and bounds history before writing stdin. Only text is
   carried over to a later turn. Attachment contents are excluded from history.
 - Attachments carry `{name, mimeType, data}` with standard base64 data.

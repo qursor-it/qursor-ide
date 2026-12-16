@@ -40,7 +40,8 @@ Le percentuali nell’intestazione indicano il consumo del piano quando disponib
 
 - **Send** e **Invio** includono il testo recente della stessa conversazione, anche cambiando provider. Il cambio da solo non invia nulla.
 - Sopra il prompt puoi vedere quali provider hanno contribuito al contesto. **Exclude** limita la cronologia al provider selezionato. **Include all** ripristina la condivisione. I subagenti mantengono conversazioni separate.
-- Ogni turno parte da una nuova sessione della CLI. L'estratto precedente ha un limite di 32 KB e può consumare nuovamente quota. Non conserva lo stato interno degli strumenti.
+- Di default la CLI riceve fino a 32 KB di contesto recente. **Context and memory** mostra i messaggi prima del filtro e consente di attivare la memoria nativa sul thread. Una CLI compatibile può conservare la propria cronologia. Disconnettere la memoria o cancellare la chat non elimina i registri del provider.
+- Durante un turno **Queue** accoda testo e **Steer** corregge un turno Codex già avviato. La coda è temporanea e attende che il thread sia attivo. Gli errori la sospendono. Nessun tentativo automatico dopo un errore.
 - **Stop**, **Esc** o **Ctrl+C** interrompono il turno attivo e recuperano subito la bozza. Ctrl+C conserva la funzione di copia se hai selezionato testo.
 - Espandi la riga sopra il prompt per vedere le ultime otto attività. Dopo 15 secondi di silenzio compare un avviso. Dopo 90 secondi senza aggiornamenti la chat richiede lo stop. Le approvazioni sospendono questo conteggio. Resta il limite totale di dieci minuti.
 - Con la bozza vuota usa **Edit last message** e conferma con **Restore draft**. Locus rimuove dalla chat l’ultima coppia di messaggi e recupera il prompt con gli allegati ancora in memoria. I file modificati e i dati già inviati ai provider restano invariati.

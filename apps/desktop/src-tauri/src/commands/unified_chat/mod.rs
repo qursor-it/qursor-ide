@@ -87,6 +87,7 @@ pub enum Chunk {
 
 #[derive(Default)]
 struct Answer {
+	session_id: Option<String>,
 	steers: String,
 	text: String,
 	images: Vec<Attachment>,
@@ -94,6 +95,8 @@ struct Answer {
 }
 
 struct Prompt {
+	native: bool,
+	resume: Option<String>,
 	text: String,
 	images: Vec<Attachment>,
 }
@@ -348,10 +351,7 @@ fn run(
 		ticket.claim_workspace(&cwd, &project)?;
 	}
 	if selection.provider == Provider::Claude {
-		let input = prompt
-			.as_ref()
-			.map_or((None, &[][..]), |p| (Some(p.text.as_str()), p.images.as_slice()));
-		return claude::run(&db, &project, &cwd, &ticket, &selection, input, stream);
+		return claude::run(&db, &project, &cwd, &ticket, &selection, prompt.as_ref(), stream);
 	}
 	if let Some(channel) = &stream {
 		channel
@@ -417,6 +417,9 @@ pub async fn chat_models(
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
 	#[serde(default)]
+	native: bool,
+	resume: Option<String>,
+	#[serde(default)]
 	mode: Mode,
 	folder_path: Option<String>,
 	project_id: String,
@@ -429,7 +432,7 @@ pub struct Turn {
 	attachments: Vec<Attachment>,
 }
 
-type TurnResult = (String, String, Vec<Attachment>, Option<Usage>);
+type TurnResult = (String, String, Vec<Attachment>, Option<Usage>, Option<String>);
 
 #[tauri::command]
 pub async fn chat_send(
@@ -453,11 +456,15 @@ pub async fn chat_send(
 		} else {
 			text
 		};
-		let prompt = attachments::prepare(text, turn.attachments)?;
+		let native=turn.native && turn.attachments.is_empty() && !turn.project_id.starts_with("folder-");
+if turn.resume.is_some() && !native {return Err(AppError::Conflict("Resuming requires native memory without attachments.".into()));}
+let mut prompt = attachments::prepare(text, turn.attachments)?;
+prompt.native=native;
+prompt.resume=turn.resume;
 		let (_, answer) =
 			run(db, turn.project_id, ticket, turn.selection, Some(prompt), Some(stream))?;
 		let question = format!("{question}{}", answer.steers);
-		Ok((redact(&question), redact(&answer.text), answer.images, answer.usage))
+		Ok((redact(&question), redact(&answer.text), answer.images, answer.usage,answer.session_id))
 	})
 	.await
 }

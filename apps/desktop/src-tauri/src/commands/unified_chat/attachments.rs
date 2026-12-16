@@ -72,7 +72,7 @@ pub(super) fn prepare(mut text: String, attachments: Vec<Attachment>) -> Result<
 			images.push(file);
 		}
 	}
-	Ok(Prompt { text, images })
+	Ok(Prompt { text, images, native: false, resume: None })
 }
 
 pub(super) fn output(

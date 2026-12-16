@@ -1,3 +1,5 @@
+import { ContextInspector } from './ContextInspector';
+import { nativeContext } from './nativeMemory';
 import { usePrefsStore } from '@store/prefsStore';
 import { Button, IconButton, cn } from '@locus/ui';
 import { Square, GitFork, LoaderCircle, CircleAlert, X } from 'lucide-react';
@@ -108,6 +110,8 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 		{
 			id: main,
 			messages: chat.messages,
+			native: chat.native,
+			links: chat.links,
 			checkoutPath: chat.checkoutPath,
 			selection: chat.selection,
 			draft: chat.draft,
@@ -257,6 +261,14 @@ function Thread({
 		mode,
 		folderPath,
 	]);
+	const memoryScope = JSON.stringify([
+		project.id,
+		project.profileId,
+		selection.provider,
+		selection.model,
+		mode,
+		folderPath ?? project.realPath,
+	]);
 	const nextQueued = queue[0];
 	const canResume = nextQueued?.scope === scope;
 	const setError = (error: string | null) => patch({ error });
@@ -354,7 +366,14 @@ function Thread({
 			model,
 			text: body,
 		});
-		const history = textHistory(messages.filter((m) => shareHistory || m.provider === provider));
+		const eligible =
+			!projectId.startsWith('folder-') &&
+			!attachments.length &&
+			(shareHistory || !messages.some((m) => m.provider !== provider));
+		const { native, resume, recent } = nativeContext(thread, messages, memoryScope, eligible);
+		const otherLinks = thread.links?.filter((l) => l.scope !== memoryScope) ?? [];
+		if (resume) patch({ links: otherLinks });
+		const history = textHistory(recent.filter((m) => shareHistory || m.provider === provider));
 		let next: ChatMessage[] = [...messages, { ...message('user', text), attachments }];
 		let usage: ChatUsage | undefined;
 		const images: ChatAttachment[] = [];
@@ -429,10 +448,12 @@ function Thread({
 		};
 		const stream = isTauri() ? new Channel<ChatChunk>(onmessage) : { onmessage };
 		try {
-			const [question, answer, received, finalUsage] = await Promise.race([
+			const [question, answer, received, finalUsage, sessionId] = await Promise.race([
 				control.interrupted,
 				invoke<ChatTurnResult>('chat_send', {
 					turn: {
+						native,
+						resume,
 						requestId,
 						projectId,
 						folderPath,
@@ -457,7 +478,12 @@ function Thread({
 				},
 			].slice(-100);
 
-			patch({ messages: completed, ...(queued ? {} : { draft: '' }) });
+			const cursor = completed.at(-1)?.id;
+			const links =
+				native && sessionId && cursor
+					? [...otherLinks.slice(-15), { id: sessionId, scope: memoryScope, cursor }]
+					: otherLinks;
+			patch({ links, messages: completed, ...(queued ? {} : { draft: '' }) });
 			return true;
 		} catch (e) {
 			if (pending.current === requestId) {
@@ -514,6 +540,19 @@ function Thread({
 			busy={busy}
 			error={error ?? null}
 			onSend={send}
+			inspector={(include, attached) => (
+				<ContextInspector
+					include={include}
+					attached={attached}
+					temporary={projectId.startsWith('folder-')}
+					memory={thread}
+					messages={messages}
+					scope={memoryScope}
+					provider={provider}
+					busy={busy}
+					onChange={(v) => patch({ native: v, links: [] })}
+				/>
+			)}
 			queuePanel={
 				<FollowUps
 					hold={() => pause(true)}
@@ -544,10 +583,13 @@ function Thread({
 			onRollback={() => {
 				const last = messages.at(-2);
 				if (!pending.current && last?.role === 'user' && messages.at(-1)?.role === 'assistant')
-					patch({ messages: messages.slice(0, -2), draft: last.text, error: null });
+					patch({ messages: messages.slice(0, -2), links: [], draft: last.text, error: null });
 			}}
 			onClose={() => useConversations.getState().close(chatId)}
-			onClear={() => patch({ messages: [], error: null })}
+			onClear={() => {
+				setQueue([]);
+				patch({ messages: [], links: [], error: null });
+			}}
 		/>
 	);
 }
