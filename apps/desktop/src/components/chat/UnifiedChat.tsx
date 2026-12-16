@@ -409,10 +409,6 @@ export function UnifiedChat({
 				</div>
 				{checkout}
 				<div className="ml-auto flex items-center gap-2">
-					<PlanMeters
-						provider={provider}
-						profileId={provider === 'claude' ? claudeProfileId : null}
-					/>
 					{inspector?.(includeHistory, attachments.files.length > 0)}
 					{canRollback && (
 						<IconButton
@@ -787,7 +783,7 @@ export function UnifiedChat({
 								<ChatModePicker mode={mode} provider={provider} disabled={busy} onChange={onMode} />
 							)}
 						</div>
-						<ContextMeter usage={context} />
+						{context && <ContextMeter usage={context} />}
 						{busy && onQueue && (
 							<>
 								<Button
@@ -845,12 +841,18 @@ export function UnifiedChat({
 						)}
 					</div>
 				</div>
-				<p className="mt-1.5 px-1 text-muted-foreground text-xs">
-					Check your CLI billing settings.{' '}
-					{temporary
-						? 'This conversation is temporary.'
-						: 'Recent messages are stored on this device. Attachments are temporary.'}
-				</p>
+				<div className="mt-1.5 flex flex-wrap-reverse items-center justify-between gap-x-3 px-1 text-muted-foreground text-xs">
+					<p className="min-w-0 flex-1 basis-64">
+						Check your CLI billing settings.{' '}
+						{temporary
+							? 'This conversation is temporary.'
+							: 'Recent messages are stored on this device. Attachments are temporary.'}
+					</p>
+					<PlanMeters
+						provider={provider}
+						profileId={provider === 'claude' ? claudeProfileId : null}
+					/>
+				</div>
 			</div>
 			<Dialog open={rollback} onOpenChange={setRollback}>
 				<DialogContent>

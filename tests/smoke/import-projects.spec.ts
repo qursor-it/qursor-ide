@@ -12,6 +12,8 @@ test.describe('import from Claude Code', () => {
 	async function openDialog(page: import('@playwright/test').Page) {
 		await openProjects(page);
 		await page.getByTestId('add-project-menu').click();
+		if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'project-actions.png' });
+		await page.getByTestId('import-sources').hover();
 		await page.getByTestId('open-import').click();
 		await expect(page.getByTestId('import-projects')).toBeVisible();
 	}
@@ -138,6 +140,7 @@ test.describe('import from Claude Code', () => {
 		await page.goto('/');
 		await openProjects(page);
 		await page.getByTestId('add-project-menu').click();
+		await page.getByTestId('import-sources').hover();
 		await page.getByTestId('open-import-codex').click();
 
 		const dialog = page.getByTestId('import-projects');
@@ -157,6 +160,7 @@ test.describe('import from Claude Code', () => {
 		await page.goto('/');
 		await openProjects(page);
 		await page.getByTestId('add-project-menu').click();
+		await page.getByTestId('import-sources').hover();
 		const codex = page.getByTestId('open-import-codex');
 		await expect(codex).toContainText('not installed');
 		await expect(codex).toBeEnabled();
@@ -180,6 +184,7 @@ test('@smoke importing OpenCode history opens its folder in the workspace', asyn
 	await page.goto('/');
 	await openProjects(page);
 	await page.getByTestId('add-project-menu').click();
+	await page.getByTestId('import-sources').hover();
 	await page.getByTestId('open-import-opencode').click();
 	const dialog = page.getByTestId('import-projects');
 	await expect(dialog.getByRole('heading', { name: 'Import from OpenCode' })).toBeVisible();

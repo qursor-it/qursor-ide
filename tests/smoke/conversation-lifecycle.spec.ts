@@ -19,6 +19,8 @@ test('@smoke project opens chat directly, keeps approvals through tab changes an
 		},
 	});
 	await page.goto(`/#/projects/${FOO_ID}`);
+	await expect(page.getByRole('button', { name: 'New chat', exact: true })).toHaveCount(1);
+	if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'project-overview.png' });
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	await expect(page).toHaveURL(/\/chats\//);
 	const chat = page.getByTestId('unified-chat');

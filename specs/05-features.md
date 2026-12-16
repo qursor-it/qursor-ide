@@ -331,10 +331,7 @@ client-side) or **Name**, plus **Expand all** / **Collapse all**. Sort and
 expansion persist in `sidebarStore` — unlike the file tree's expanded *paths*,
 which go stale when a directory is deleted, a project id stays valid.
 
-**Adding a folder — two doors, one action.** The `FolderPlus` in the section
-header is a **menu**: **Add Project…** opens the native directory picker, and
-**Import from Claude Code…** / **Import from Codex…** / **Import from OpenCode…** open the dialog below on
-that agent's store. All of them call `add_project` with a path; there is one
+**Adding a folder — two doors, one action.** The Add menu offers Open folder for the native directory picker, Import projects for a submenu of local history sources, and New group. Selecting a source opens its import dialog. All of them call `add_project` with a path; there is one
 concept in the data model and nothing special about an agent-derived project
 once it is in. Every agent Locus knows has its item whether or not it is
 installed — an item that appears when a probe answers moves the menu under the
@@ -7107,7 +7104,7 @@ server through OpenCode's inline configuration and scopes it to the running
 session and project. Locus reads OpenCode's SQLite session metadata for
 workspace projects, including sessions already stored on disk. An OpenCode
 folder with no exact project or checkout match attaches to its closest open
-project or checkout ancestor. Use **Import from OpenCode…** to add other folders.
+project or checkout ancestor. Use **Import projects → OpenCode** to add other folders.
 The sidebar
 shows the persisted title and opens the same OpenCode session and profile
 after a restart. Fresh terminals adopt the ID reported by their own OpenCode
@@ -9511,3 +9508,11 @@ delegated sends. Keep main chat independent. Smart routing is opt-in. Only
 when enabled may /team propose models and levels from available catalogs.
 Always require review before launch. Never transmit account details or paths
 as routing metadata.
+
+### F54.6 — Project and chat actions
+
+On a project overview show one New chat action in the project header. Keep the
+global launcher elsewhere in Sessions. Show the selected profile’s plan usage
+beside the composer before a prompt, using the startup snapshot and polling
+events. Offer manual refresh and a link to Usage settings when unavailable.
+Only show context consumption after a report. Respect existing endpoint opt-ins.

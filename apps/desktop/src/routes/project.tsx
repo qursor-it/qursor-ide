@@ -226,12 +226,7 @@ function ProjectView() {
 					<span
 						title={canStart ? undefined : 'No project folder on disk — cannot start a session here'}
 					>
-						<Button
-							size="sm"
-							className="gap-1.5"
-							disabled={!canStart}
-							onClick={() => void startSession(id)}
-						>
+						<Button className="gap-1.5" disabled={!canStart} onClick={() => void startSession(id)}>
 							<Plus /> New chat
 						</Button>
 					</span>

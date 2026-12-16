@@ -1,3 +1,9 @@
+import { useSettingsModal } from '@hooks/useSettingsModal';
+import { Button, IconButton } from '@locus/ui';
+import { useMutation } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { cmd } from '@lib/tauri';
 import { useMinuteClock } from '@hooks/useMinuteClock';
 import {
 	formatCountdown,
@@ -59,6 +65,7 @@ export function ContextMeter({ usage }: { usage?: ChatUsage }) {
 			title={label}
 			className="inline-flex h-8 shrink-0 items-center gap-1.5 text-muted-foreground text-xs tabular-nums"
 		>
+			<span className="hidden lg:inline">Context</span>
 			<Ring percent={percent} />
 			{percent !== null ? formatPercent(percent) : usage ? formatTokens(usage.used) : '—'}
 		</span>
@@ -79,35 +86,70 @@ export function PlanMeters({
 				item.agent === provider && (profileId ? item.profileId === profileId : item.isDefault),
 		),
 	);
-	if (!usage) return null;
-	const stale = isStale(usage.updatedAt, now);
+	const settings = useSettingsModal();
+	const refresh = useMutation({ mutationFn: cmd.refreshUsage });
+	const { reset, isSuccess, isError } = refresh;
+	useEffect(() => {
+		if (!isSuccess && !isError) return;
+		const timer = window.setTimeout(reset, 3000);
+		return () => window.clearTimeout(timer);
+	}, [isSuccess, isError, reset]);
+	const stale = usage && isStale(usage.updatedAt, now);
 	return (
 		<div
-			className="flex items-center gap-3 text-muted-foreground text-xs tabular-nums"
+			className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs tabular-nums"
 			aria-label="Plan usage"
 		>
-			{(
-				[
-					['5h', usage.fiveHour],
-					['7d', usage.weekly],
-				] as const
-			).map(([label, raw]) => {
-				const period = windowAt(raw, now);
-				if (!period) return null;
-				const reset = period.resetsAt
-					? ` · Resets in ${formatCountdown(period.resetsAt, now)}`
-					: '';
-				return (
-					<span
-						key={label}
-						className={`inline-flex items-center gap-1 ${stale ? 'opacity-60' : ''}`}
-						title={`${usage.profileName} · ${label} used${reset}${stale ? ' · Stale' : ''}`}
-					>
-						<Ring percent={period.usedPercent} />
-						{label} {formatPercent(period.usedPercent)}
-					</span>
-				);
-			})}
+			{!usage || (!usage.fiveHour && !usage.weekly) ? (
+				<Button
+					size="sm"
+					variant="ghost"
+					className="h-6 px-1 text-xs"
+					title="No plan data for this profile. Open Usage settings."
+					onClick={() => settings.open('usage')}
+				>
+					Limits unavailable · Settings
+				</Button>
+			) : (
+				<>
+					<span>{stale ? 'Plan used (stale)' : 'Plan used'}</span>
+					{(
+						[
+							['5h', usage.fiveHour],
+							['7d', usage.weekly],
+						] as const
+					).map(([label, raw]) => {
+						const period = windowAt(raw, now);
+						if (!period) return null;
+						const reset = period.resetsAt
+							? ` · Resets in ${formatCountdown(period.resetsAt, now)}`
+							: '';
+						return (
+							<span
+								key={label}
+								className={`inline-flex items-center gap-1 ${stale ? 'opacity-60' : ''}`}
+								title={`${usage.profileName} · ${label} used${reset}${stale ? ' · Stale' : ''}`}
+							>
+								<Ring percent={period.usedPercent} />
+								{label} {formatPercent(period.usedPercent)}
+							</span>
+						);
+					})}
+				</>
+			)}
+			{(isSuccess || isError) && (
+				<span role="status">
+					{isError ? 'Refresh failed' : refresh.data ? 'Refresh requested' : 'Recently requested'}
+				</span>
+			)}
+			<IconButton
+				aria-label="Refresh plan limits"
+				title="Refresh plan limits"
+				disabled={refresh.isPending}
+				onClick={() => refresh.mutate()}
+			>
+				<RefreshCw className="size-3.5" />
+			</IconButton>
 		</div>
 	);
 }

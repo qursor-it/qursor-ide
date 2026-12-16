@@ -122,3 +122,9 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 
 - Aggiunte [preferenze per provider](routing.png), override nelle menzioni e Smart routing facoltativo per /team. Riutilizzato il catalogo della chat.
 - Controlli sui livelli supportati in revisione e prima dell’invio. Test con modello simulato, default low, massimo medium e proposta high.
+
+## Fase 6 — Progetti e quote prima del primo messaggio
+
+- [Menu Add](project-actions.png) con apertura cartella, importazione raggruppata e nuovo gruppo. Le fonti locali restano accessibili anche con CLI disinstallate.
+- [Panoramica del progetto](project-overview.png) con un solo pulsante New chat. Nella conversazione resta disponibile quello globale.
+- [Quote nel compositore](chat-plan-limits.png) dal profilo selezionato, con aggiornamento manuale. Screenshot da un progetto di prova con dati simulati. La lettura delle quote parte già all’avvio. Il contesto appare dopo il primo dato del provider. Per Claude, senza dati salvati o di stato, la lettura anticipata dall’endpoint Anthropic richiede l’attivazione esplicita in Settings → Usage.

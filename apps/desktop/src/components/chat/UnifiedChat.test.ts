@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Dialog } from '@locus/ui';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -7,6 +8,7 @@ import { textHistory } from './ChatDialog';
 import { mainContext, insertResult } from './delegates';
 import { exceedsMessageLimit, UnifiedChat, type UnifiedChatProps } from './UnifiedChat';
 
+vi.mock('@hooks/useSettingsModal', () => ({ useSettingsModal: () => ({ open: vi.fn() }) }));
 function render(props: Partial<UnifiedChatProps> = {}) {
 	const input: UnifiedChatProps = {
 		projectName: 'Demo',
@@ -23,11 +25,21 @@ function render(props: Partial<UnifiedChatProps> = {}) {
 		...props,
 	};
 	return renderToStaticMarkup(
-		createElement(Dialog, { open: true }, createElement(UnifiedChat, input)),
+		createElement(
+			QueryClientProvider,
+			{ client: new QueryClient() },
+			createElement(Dialog, { open: true }, createElement(UnifiedChat, input)),
+		),
 	);
 }
 
 describe('Unified chat', () => {
+	it('offers a refresh and settings without inventing a context percentage before a report', () => {
+		const html = render();
+		expect(html).toContain('Limits unavailable');
+		expect(html).toContain('Refresh plan limits');
+		expect(html).not.toContain('Context usage unavailable');
+	});
 	it('bounds main excerpts and excludes files and tool output', () => {
 		const item = {
 			id: 'a',

@@ -127,6 +127,14 @@ test('@smoke Claude chat previews pasted images, renders code and sends attachme
 	await chat.getByRole('combobox', { name: 'Reasoning' }).click();
 	await page.getByRole('option', { name: 'high' }).click();
 	await expect(chat.getByLabel('Plan usage')).toContainText('62%');
+	await expect(chat.getByLabel('Context usage unavailable')).toHaveCount(0);
+	await chat.getByRole('button', { name: 'Refresh plan limits' }).click();
+	await expect
+		.poll(() =>
+			page.evaluate(() => window.__LOCUS_TEST_CALLS__?.some((c) => c.name === 'refresh_usage')),
+		)
+		.toBe(true);
+	if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'chat-plan-limits.png' });
 	const input = chat.getByRole('textbox', { name: 'Message' });
 	await input.fill('How can I make this search panel feel faster?');
 	const png = await input.evaluate(async (el) => {

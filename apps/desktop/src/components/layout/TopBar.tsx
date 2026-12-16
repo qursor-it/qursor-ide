@@ -1,3 +1,4 @@
+import { useLocation } from '@tanstack/react-router';
 import { ChatLauncher } from './ChatLauncher';
 import { useChatLaunch } from '@store/chatLaunch';
 import { Plus } from 'lucide-react';
@@ -19,6 +20,7 @@ import { PanelRight, Search } from 'lucide-react';
 export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 	const open = usePanelStore((s) => s.open);
 	const toggle = usePanelStore((s) => s.toggle);
+	const overview = useLocation({ select: (l) => /^\/projects\/[^/]+\/?$/.test(l.pathname) });
 	const mode = useGitModeStore((s) => s.mode);
 	// The chord rides on the tooltip these buttons already had (F28).
 	const panelTitle = useChordTitle('Toggle file tree', 'toggleFilePanel');
@@ -56,7 +58,7 @@ export function TopBar({ actions }: { actions: React.Ref<HTMLDivElement> }) {
 						data-testid="mode-action"
 						className="flex w-40 shrink-0 items-center [&>button]:w-full [&>button]:justify-start [&>button]:pl-4"
 					>
-						{mode === 'sessions' && (
+						{mode === 'sessions' && !overview && (
 							<Button onClick={() => useChatLaunch.getState().show()}>
 								<Plus />
 								New chat

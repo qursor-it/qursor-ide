@@ -39,6 +39,9 @@ import {
 	DropdownMenuRadioItem,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	IconButton,
 	InlineEdit,
 } from '@locus/ui';
@@ -72,7 +75,15 @@ import { useAddProjectStore } from '@store/addProjectStore';
 import { type ProjectSort, useSidebarStore } from '@store/sidebarStore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { AlertTriangle, ArrowUpDown, FolderPlus } from 'lucide-react';
+import {
+	AlertTriangle,
+	ArrowUpDown,
+	FolderPlus,
+	FolderOpen,
+	FolderTree,
+	Import,
+	ChevronDown,
+} from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /** A group row, narrowed once so the dialog and the handlers can name it. */
@@ -573,8 +584,7 @@ export const Sidebar = memo(function Sidebar() {
 									data-testid="add-project-menu"
 									disabled={adding}
 								>
-									<FolderPlus />
-									Add folder
+									<FolderPlus /> Add <ChevronDown className="size-3" />
 								</Button>
 							</DropdownMenuTrigger>
 							{/* **`onCloseAutoFocus` prevented, and it is load-bearing.** Radix
@@ -585,19 +595,26 @@ export const Sidebar = memo(function Sidebar() {
 					    opens a dialog, a picker, or an editor that focuses itself. */}
 							<DropdownMenuContent
 								align="end"
-								className="w-52"
+								className="w-56 p-1.5"
 								onCloseAutoFocus={(e) => e.preventDefault()}
 							>
 								<DropdownMenuItem data-testid="add-project" onSelect={() => void addProject()}>
-									Add Project…
+									<FolderOpen /> Open folder…
 								</DropdownMenuItem>
-								<ImportMenuItems label={(name) => `Import from ${name}…`} />
+								<DropdownMenuSub>
+									<DropdownMenuSubTrigger data-testid="import-sources">
+										<Import /> Import projects
+									</DropdownMenuSubTrigger>
+									<DropdownMenuSubContent className="min-w-60">
+										<ImportMenuItems label={(name) => name} />
+									</DropdownMenuSubContent>
+								</DropdownMenuSub>
 								{/* Below the separator: the two Add doors above it are one action
 						    with two sources (ADR-0011), and making a group is a different
 						    kind of act rather than a third door onto the same one. */}
 								<DropdownMenuSeparator />
 								<DropdownMenuItem data-testid="new-group" onSelect={() => void createGroup()}>
-									New Group…
+									<FolderTree /> New group…
 								</DropdownMenuItem>
 							</DropdownMenuContent>
 						</DropdownMenu>

@@ -13,9 +13,7 @@ import { useAddProjectStore } from '@store/addProjectStore';
  * on disk, not its binary, and history outlives an uninstall or a CLI that is
  * simply not on this `PATH`.
  *
- * `label` is the item's text for an agent: the header menu names the act
- * ("Import from Codex…"), the hero's menu hangs under a button that already
- * does ("Codex").
+ * Both menus show the source name under a single import action.
  */
 export function ImportMenuItems({ label }: { label: (name: string) => string }) {
 	const installed = useInstalledAgents();
