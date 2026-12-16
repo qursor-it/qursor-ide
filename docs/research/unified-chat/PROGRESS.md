@@ -47,3 +47,7 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 
 - Esito finale · Playwright completato con 599 test al primo tentativo e tre al secondo (file viewer, sessioni fissate e worktree). Il quarto scenario della chat, aggiunto durante il passaggio generale, è passato nella suite mirata. Superati tutti i controlli pnpm, Clippy e cargo test --workspace. Rustfmt globale rileva differenze precedenti in services/gh/checkout.rs e services/jsonl.rs, lasciate invariate.
 - Limiti della verifica · Interfaccia provata con renderer Chromium e bridge simulato. Il trascinamento nativo Tauri e le risposte vere dei provider con allegati restano da verificare. Nessuna inferenza inviata.
+
+## Studio delle deleghe tra provider
+
+- Confrontati T3 Code, Zed, OpenCode, Pi, Vibe Kanban e OpenAI Agents SDK con F50 e F54. [Analisi e primo esperimento proposto](orchestration.md). Nessuna modifica applicativa.
