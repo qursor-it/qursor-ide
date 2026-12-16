@@ -1,3 +1,5 @@
+import { EditorChoices, SettingChoices, StepControls } from './SettingChoices';
+import { formatClock } from '@lib/cron';
 import {
 	Button,
 	Dialog,
@@ -26,6 +28,9 @@ import {
 	Bot,
 	UserRound,
 	CodeXml,
+	Minus,
+	Plus,
+	FlaskConical,
 	ShieldCheck,
 	PanelsTopLeft,
 	ChartNoAxesColumn,
@@ -80,7 +85,7 @@ import {
 } from '@lib/taskbarWidget';
 import { parseThresholds } from '@lib/usage';
 import { useUsageStore } from '@store/usageStore';
-import { MOTION_PREFS, motionPrefOf } from '@lib/motion';
+import { MOTION_PREFS } from '@lib/motion';
 import { THEME_PREFS } from '@lib/theme';
 import './settings.css';
 import { currentPrefs, type Prefs, usePrefsStore } from '@store/prefsStore';
@@ -277,6 +282,15 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 	// next time it opens rather than moving under an open draft.
 	const [saved] = useState<SettingsValues>(() => ({ ...currentPrefs(), ...savedSqlite }));
 	const [draft, setDraft] = useState<SettingsValues>(saved);
+	const [customReview, setCustomReview] = useState(!!saved.prReviewInstructions.trim());
+	const [reviewBackup, setReviewBackup] = useState(saved.prReviewInstructions);
+	const thresholds = parseThresholds(draft.usageWarnPercent, draft.usageCriticalPercent);
+	const suspension = Number(SUSPEND_MINUTES(draft.sessionSuspendMinutes) ?? 15);
+	const exampleStart = formatClock(14, 30, draft.clock24);
+	const end = 14 * 60 + 30 + suspension;
+	const suspendTime =
+		formatClock(Math.floor(end / 60) % 24, end % 60, draft.clock24) +
+		(end >= 1440 ? ' the next day' : '');
 	// One probe per agent (F30): a bad Codex path must not block Save because
 	// of a Claude answer, and vice versa.
 	const [probes, setProbes] = useState<Partial<Record<AgentId, BinaryProbe | null>>>({});
@@ -569,7 +583,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 
 					{/* The other section with no draft — this one writes nothing at all
 					    (F29). */}
-					{section === 'about' && <AboutSection />}
+					{section === 'about' && <AboutSection onAdvanced={() => navigate('advanced')} />}
 
 					{/* A switch that writes as you click, for the reason the section
 						    gives (F33): turning it off cancels runs, and a draft cannot
@@ -577,36 +591,17 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 					{section === 'intelligence' && <IntelligenceSection />}
 
 					{section === 'editor' && (
-						<div className="divide-y divide-border">
-							<SettingRow
-								label="Show diffs inline"
-								htmlFor="settings-diff-inline"
-								description="Unified rather than side by side. The diff viewer's own toggle sets this too."
-							>
-								<Switch
-									id="settings-diff-inline"
-									data-testid="settings-diff-inline"
-									checked={draft.diffInline}
-									onCheckedChange={(v) => set('diffInline', v)}
-								/>
-							</SettingRow>
-							<SettingRow
-								label="Open frontmatter in markdown"
-								htmlFor="settings-frontmatter-open"
-								description="The fields at the top of a document start expanded. The panel's own chevron still collapses it for that document."
-							>
-								<Switch
-									id="settings-frontmatter-open"
-									data-testid="settings-frontmatter-open"
-									checked={draft.frontmatterOpen}
-									onCheckedChange={(v) => set('frontmatterOpen', v)}
-								/>
-							</SettingRow>
-						</div>
+						<EditorChoices
+							inline={draft.diffInline}
+							expanded={draft.frontmatterOpen}
+							onInline={(v) => set('diffInline', v)}
+							onExpanded={(v) => set('frontmatterOpen', v)}
+						/>
 					)}
 
 					{section === 'confirmations' && (
 						<div className="divide-y divide-border">
+							<h3 className="settings-caption">Closing sessions</h3>
 							<SettingRow
 								label="Ask before closing a running session"
 								htmlFor="settings-confirm-close"
@@ -622,7 +617,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 							<SettingRow
 								label="Ask when a middle-click closes a tab"
 								htmlFor="settings-confirm-middle-click"
-								description="Its own switch because a wheel-click has no aim to it."
+								description="Protect against accidental clicks on the mouse wheel."
 							>
 								<Switch
 									id="settings-confirm-middle-click"
@@ -631,6 +626,13 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									onCheckedChange={(v) => set('confirmCloseMiddleClick', v)}
 								/>
 							</SettingRow>
+							<div className="settings-note my-3">
+								<h3 className="text-sm font-medium">Example prompt</h3>
+								<p className="text-xs text-muted-foreground">
+									A session is still working. Close it and stop the agent?
+								</p>
+							</div>
+							<h3 className="settings-caption">Delegation</h3>
 							<SettingRow
 								label="Ask before starting a delegated session"
 								htmlFor="settings-confirm-delegation"
@@ -642,12 +644,18 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									onCheckedChange={(v) => set('confirmAgentDelegations', v)}
 								/>
 							</SettingRow>
-							{/* What the quit dialog does (ADR-0130): it asks while an agent session
-							    is open; the answer can be given ahead of time under Sessions. */}
-							<p className="pt-2.5 text-muted-foreground text-xs" data-testid="settings-quit-note">
-								Quitting asks first whenever an agent session is open, because it would otherwise
-								end with the app. Choose the answer ahead of time under Sessions.
-							</p>
+							<SettingRow
+								label="Closing the application"
+								description={
+									<span data-testid="settings-quit-note">
+										By default, quitting asks first whenever an agent session is open.
+									</span>
+								}
+							>
+								<Button variant="outline" size="sm" onClick={() => navigate('sessions')}>
+									Sessions &rarr;
+								</Button>
+							</SettingRow>
 						</div>
 					)}
 
@@ -680,49 +688,40 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									))}
 								</div>
 							</fieldset>
-							<SettingRow
-								label="Animations"
-								htmlFor="settings-motion"
-								description="System follows your device. Progress indicators always animate."
-							>
-								<Select
-									value={motionPrefOf(draft.motion)}
-									onValueChange={(v) => set('motion', motionPrefOf(v))}
-								>
-									<SelectTrigger
-										id="settings-motion"
-										data-testid="settings-motion"
-										className="w-32"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{MOTION_PREFS.map(({ id, label }) => (
-											<SelectItem key={id} value={id} data-testid={`settings-motion-${id}`}>
-												{label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</SettingRow>
-							<SettingRow
-								label="24-hour clock"
-								htmlFor="settings-clock24"
-								description="Show 14:30 instead of 2:30 PM throughout Locus."
-							>
-								<Switch
-									id="settings-clock24"
-									data-testid="settings-clock24"
-									checked={draft.clock24}
-									onCheckedChange={(v) => set('clock24', v)}
+							<div className="pt-4">
+								<SettingChoices
+									title="Animations"
+									hint="Progress indicators stay visible in every mode."
+									testId="settings-motion"
+									value={draft.motion}
+									onChange={(v) => set('motion', v)}
+									options={MOTION_PREFS.map((o) => ({
+										...o,
+										description: {
+											system: 'Follow device settings',
+											on: 'Animate transitions',
+											off: 'Skip transitions',
+										}[o.id],
+									}))}
 								/>
-							</SettingRow>
+								<SettingChoices
+									title="Time format"
+									testId="settings-clock24"
+									value={draft.clock24}
+									onChange={(v) => set('clock24', v)}
+									options={[
+										{ id: true, label: '24-hour', preview: '14:30' },
+										{ id: false, label: '12-hour', preview: '2:30 PM' },
+									]}
+								/>
+							</div>
 						</div>
 					)}
 
 					{section === 'terminal' && (
 						<div className="divide-y divide-border">
 							<TerminalPreview
+								cursor={draft.terminalCursor}
 								font={draft.terminalFont}
 								size={draft.terminalFontSize}
 								lineHeight={draft.terminalLineHeight}
@@ -757,89 +756,91 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 								htmlFor="settings-terminal-size"
 								description="In pixels. Open terminals refit to the new size when you save."
 							>
-								<Select
-									value={String(draft.terminalFontSize)}
-									onValueChange={(v) => set('terminalFontSize', Number(v))}
+								<StepControls
+									label="font size"
+									values={FONT_SIZES}
+									value={draft.terminalFontSize}
+									onChange={(v) => set('terminalFontSize', v)}
 								>
-									<SelectTrigger
-										id="settings-terminal-size"
-										data-testid="settings-terminal-size"
-										className="w-24"
+									{' '}
+									<Select
+										value={String(draft.terminalFontSize)}
+										onValueChange={(v) => set('terminalFontSize', Number(v))}
 									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{FONT_SIZES.map((size) => (
-											<SelectItem
-												key={size}
-												value={String(size)}
-												data-testid={`settings-terminal-size-${size}`}
-											>
-												{size}px
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
+										<SelectTrigger
+											id="settings-terminal-size"
+											data-testid="settings-terminal-size"
+											className="w-24"
+										>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											{FONT_SIZES.map((size) => (
+												<SelectItem
+													key={size}
+													value={String(size)}
+													data-testid={`settings-terminal-size-${size}`}
+												>
+													{size}px
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</StepControls>
 							</SettingRow>
 							<SettingRow
 								label="Line height"
 								htmlFor="settings-terminal-line-height"
 								description="Above 1.00 the lines of the agent's input box show gaps between rows, which is why 1.00 is the default. The preview above shows it."
 							>
-								<Select
-									value={draft.terminalLineHeight.toFixed(2)}
-									onValueChange={(v) => set('terminalLineHeight', Number(v))}
+								<StepControls
+									label="line height"
+									values={LINE_HEIGHTS}
+									value={draft.terminalLineHeight}
+									onChange={(v) => set('terminalLineHeight', v)}
 								>
-									<SelectTrigger
-										id="settings-terminal-line-height"
-										data-testid="settings-terminal-line-height"
-										className="w-24"
+									<Select
+										value={draft.terminalLineHeight.toFixed(2)}
+										onValueChange={(v) => set('terminalLineHeight', Number(v))}
 									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{LINE_HEIGHTS.map((lh) => (
-											<SelectItem
-												key={lh}
-												value={lh.toFixed(2)}
-												data-testid={`settings-terminal-line-height-${lh.toFixed(2)}`}
-											>
-												{lh.toFixed(2)}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
+										<SelectTrigger
+											id="settings-terminal-line-height"
+											data-testid="settings-terminal-line-height"
+											className="w-24"
+										>
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											{LINE_HEIGHTS.map((lh) => (
+												<SelectItem
+													key={lh}
+													value={lh.toFixed(2)}
+													data-testid={`settings-terminal-line-height-${lh.toFixed(2)}`}
+												>
+													{lh.toFixed(2)}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</StepControls>
 							</SettingRow>
-							<SettingRow
-								label="Cursor"
-								htmlFor="settings-terminal-cursor"
-								description="An unfocused terminal shows the same shape as an outline."
-							>
-								<Select
+							<div className="pt-4">
+								<SettingChoices
+									title="Cursor"
+									testId="settings-terminal-cursor"
 									value={draft.terminalCursor}
-									onValueChange={(v) => set('terminalCursor', v as TerminalCursor)}
-								>
-									<SelectTrigger
-										id="settings-terminal-cursor"
-										data-testid="settings-terminal-cursor"
-										className="w-32"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{TERMINAL_CURSORS.map((id) => (
-											<SelectItem
-												key={id}
-												value={id}
-												data-testid={`settings-terminal-cursor-${id}`}
-											>
-												{id[0]?.toUpperCase()}
-												{id.slice(1)}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</SettingRow>
+									onChange={(v) => set('terminalCursor', v)}
+									options={TERMINAL_CURSORS.map((id) => ({
+										id,
+										label: id[0].toUpperCase() + id.slice(1),
+										preview: (
+											<span>
+												$ git <span data-cursor={id} className="settings-cursor" />
+											</span>
+										),
+									}))}
+								/>
+							</div>
 						</div>
 					)}
 
@@ -852,71 +853,116 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 
 					{section === 'pulls' && (
 						<div className="flex flex-col gap-1.5">
-							<Label htmlFor="settings-pr-review-instructions">Review instructions</Label>
+							<SettingChoices
+								title="Review instructions"
+								hint="Choose what the agent checks and how it reports findings."
+								testId="review-mode"
+								value={customReview}
+								onChange={(custom) => {
+									if (custom === customReview) return;
+									if (!custom) setReviewBackup(draft.prReviewInstructions);
+									setCustomReview(custom);
+									set('prReviewInstructions', custom ? reviewBackup : '');
+								}}
+								options={[
+									{ id: false, label: 'Default', description: 'Use built-in instructions.' },
+									{ id: true, label: 'Custom', description: 'Write your own review criteria.' },
+								]}
+							/>
+							<Label htmlFor="settings-pr-review-instructions">
+								{customReview ? 'Custom instructions' : 'Default instructions'}
+							</Label>
 							<Textarea
 								id="settings-pr-review-instructions"
 								data-testid="settings-pr-review-instructions"
 								rows={6}
-								value={draft.prReviewInstructions}
-								placeholder={DEFAULT_PR_REVIEW_INSTRUCTIONS}
+								readOnly={!customReview}
+								value={customReview ? draft.prReviewInstructions : DEFAULT_PR_REVIEW_INSTRUCTIONS}
+								placeholder="Leave empty to use the default."
 								onChange={(e) => set('prReviewInstructions', e.target.value)}
 							/>
-							<p className="text-muted-foreground text-xs">
-								What the agent looks for and how it reports. Leave empty for the default. The pull
-								request, how to read it, and the rules against writing to GitHub are always added
-								before it. Sent as one line: line breaks, double quotes and percent signs are
-								removed.
-							</p>
-							<div>
+							<SettingRow
+								label="Sent as one line"
+								description="Line breaks, double quotes and percent signs are removed."
+							>
 								<Button
 									variant="outline"
 									size="sm"
 									data-testid="settings-pr-review-reset"
-									disabled={draft.prReviewInstructions === ''}
-									onClick={() => set('prReviewInstructions', '')}
+									disabled={!customReview}
+									onClick={() => {
+										setReviewBackup('');
+										setCustomReview(false);
+										set('prReviewInstructions', '');
+									}}
 								>
 									Reset to default
 								</Button>
+							</SettingRow>
+							<div className="settings-note">
+								<h3 className="text-sm font-medium">Always included</h3>
+								<p className="text-xs text-muted-foreground">
+									Locus supplies the pull request context and instructions to avoid writing to
+									GitHub.
+								</p>
 							</div>
 						</div>
 					)}
 
 					{section === 'advanced' && (
-						<div className="divide-y divide-border">
-							<SettingRow
-								label="Update channel"
-								htmlFor="settings-update-channel"
-								description={
-									draft.updateChannel === 'alpha'
-										? 'Alpha builds from every commit that passes the checks on main, often several a day. Expect rough edges.'
-										: 'Stable is promoted from an alpha by hand. Leaving alpha never downgrades: you move to stable with the next stable release.'
-								}
-							>
-								<Select
-									value={draft.updateChannel}
-									onValueChange={(v) => set('updateChannel', channelOf(v))}
-								>
-									<SelectTrigger
-										id="settings-update-channel"
-										data-testid="settings-update-channel"
-										className="w-32"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{CHANNELS.map(({ id, label }) => (
-											<SelectItem key={id} value={id} data-testid={`settings-update-channel-${id}`}>
-												{label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
+						<div>
+							<SettingChoices
+								title="Update channel"
+								hint="Choose which releases Locus offers you."
+								testId="settings-update-channel"
+								value={draft.updateChannel}
+								onChange={(v) => set('updateChannel', v)}
+								options={CHANNELS.map((o) => ({
+									...o,
+									preview:
+										o.id === 'stable' ? (
+											<ShieldCheck className="size-8!" />
+										) : (
+											<FlaskConical className="size-8!" />
+										),
+									description:
+										o.id === 'stable'
+											? 'Releases selected for everyday use.'
+											: 'Early builds with experimental changes.',
+								}))}
+							/>
+							<div className="settings-note">
+								<h3 className="text-sm font-medium">Switching back to Stable</h3>
+								<p className="text-xs text-muted-foreground">
+									Your installed version stays in place until the next eligible stable release.
+									Locus never downgrades automatically.
+								</p>
+							</div>
+							<SettingRow label="Installed version" description="View build and release details.">
+								<Button variant="outline" size="sm" onClick={() => navigate('about')}>
+									About &rarr;
+								</Button>
 							</SettingRow>
 						</div>
 					)}
 
 					{section === 'sessions' && (
 						<div className="divide-y divide-border">
+							<SettingChoices
+								title="When quitting with open sessions"
+								value={draft.quitSessions}
+								onChange={(v) => set('quitSessions', v)}
+								testId="settings-quit-sessions"
+								options={QUIT_CHOICES.filter(({ id }) => id !== 'keep' || isWindows()).map((o) => ({
+									...o,
+									description: {
+										ask: 'Decide each time.',
+										keep: 'Keep sessions running in the background.',
+										stop: 'End every session on quit.',
+									}[o.id],
+								}))}
+							/>
+							<h3 className="settings-caption">Startup and alerts</h3>
 							<SettingRow
 								label="Restore open tabs on launch"
 								htmlFor="settings-restore-tabs"
@@ -942,57 +988,51 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 								/>
 							</SettingRow>
 							{/* The suspend tick runs only on Windows. */}
+							{isWindows() && <h3 className="settings-caption">Inactivity</h3>}
 							{isWindows() && (
 								<SettingRow
 									label="Suspend idle sessions after (minutes)"
 									htmlFor="settings-session-suspend"
 									description="A session that has finished is closed and restarts when you return to its tab. Sessions waiting for your answer stay running. 0 = never."
 								>
-									<Input
-										id="settings-session-suspend"
-										data-testid="settings-session-suspend"
-										className="w-16"
-										type="number"
-										min={0}
-										max={1440}
-										placeholder="15"
-										value={draft.sessionSuspendMinutes}
-										onChange={(e) => set('sessionSuspendMinutes', e.target.value)}
-									/>
+									<div className="flex items-center gap-1">
+										<IconButton
+											aria-label="Decrease idle minutes"
+											disabled={suspension <= 0}
+											onClick={() => set('sessionSuspendMinutes', String(suspension - 1))}
+										>
+											<Minus />
+										</IconButton>
+										<Input
+											id="settings-session-suspend"
+											data-testid="settings-session-suspend"
+											className="w-16"
+											type="number"
+											min={0}
+											max={1440}
+											placeholder="15"
+											value={draft.sessionSuspendMinutes}
+											onChange={(e) => set('sessionSuspendMinutes', e.target.value)}
+										/>
+										<IconButton
+											aria-label="Increase idle minutes"
+											disabled={suspension >= 1440}
+											onClick={() => set('sessionSuspendMinutes', String(suspension + 1))}
+										>
+											<Plus />
+										</IconButton>
+									</div>
 								</SettingRow>
 							)}
-							<SettingRow
-								label="When quitting with open sessions"
-								htmlFor="settings-quit-sessions"
-								description="What closing the window does while agent sessions are open."
-							>
-								<Select
-									value={draft.quitSessions}
-									onValueChange={(v) => set('quitSessions', quitSessionsOf(v, isWindows()))}
-								>
-									<SelectTrigger
-										id="settings-quit-sessions"
-										data-testid="settings-quit-sessions"
-										className="w-44"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{/* Only Windows lets the core outlive the app. */}
-										{QUIT_CHOICES.filter(({ id }) => id !== 'keep' || isWindows()).map(
-											({ id, label }) => (
-												<SelectItem
-													key={id}
-													value={id}
-													data-testid={`settings-quit-sessions-${id}`}
-												>
-													{label}
-												</SelectItem>
-											),
-										)}
-									</SelectContent>
-								</Select>
-							</SettingRow>
+							{isWindows() && (
+								<p className="settings-note text-sm">
+									{suspension === 0
+										? 'Finished sessions stay open.'
+										: `A session that finishes at ${exampleStart} closes at ${
+												suspendTime
+											}. Return to its tab to restart it.`}
+								</p>
+							)}
 						</div>
 					)}
 
@@ -1010,6 +1050,63 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									onCheckedChange={(v) => set('showStatusBar', v)}
 								/>
 							</SettingRow>
+							{!thresholdProblem && (
+								<div className="settings-note my-3">
+									<h3 className="settings-caption">Threshold preview</h3>
+									<div className="my-3 flex h-2.5 overflow-hidden rounded-full bg-red-500">
+										<span className="bg-emerald-600" style={{ width: `${thresholds.warn}%` }} />
+										<span
+											className="bg-amber-500"
+											style={{ width: `${thresholds.critical - thresholds.warn}%` }}
+										/>
+									</div>
+									<div className="flex justify-between text-xs">
+										<span>Warning at {thresholds.warn}%</span>
+										<span>Critical at {thresholds.critical}%</span>
+									</div>
+								</div>
+							)}
+							{(['warn', 'critical'] as const).map((kind) => {
+								const warning = kind === 'warn';
+								const key = warning ? 'usageWarnPercent' : 'usageCriticalPercent';
+								return (
+									<SettingRow
+										key={kind}
+										label={warning ? 'Warning' : 'Critical'}
+										htmlFor={key}
+										description={
+											warning
+												? 'Switch to amber at this level. Leave blank for 70%.'
+												: 'Switch to red at this level. Leave blank for 90%.'
+										}
+									>
+										<div className="flex items-center gap-2">
+											<Input
+												id={key}
+												aria-label={warning ? 'Warning threshold' : 'Critical threshold'}
+												data-testid={warning ? 'settings-usage-warn' : 'settings-usage-critical'}
+												className="w-16"
+												type="number"
+												min={1}
+												max={100}
+												placeholder={warning ? '70' : '90'}
+												value={draft[key]}
+												onChange={(e) => set(key, e.target.value)}
+											/>
+											<span className="text-muted-foreground text-xs">%</span>
+										</div>
+									</SettingRow>
+								);
+							})}
+							{thresholdProblem && (
+								<p
+									data-testid="settings-usage-thresholds-error"
+									className="py-2 text-destructive text-xs"
+								>
+									{thresholdProblem}
+								</p>
+							)}
+							<h3 className="settings-caption">Data sources</h3>
 							<OpenCodeGoKey />
 							<SettingRow
 								label="Forward Claude limits through the status line"
@@ -1043,44 +1140,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 									onChange={(v) => set('taskbarWidget', v)}
 								/>
 							)}
-							<SettingRow
-								label="Colour thresholds"
-								description="Percent used from which a bar turns amber, and then red, in the status bar and the taskbar widget. Leave blank for 70 and 90."
-							>
-								<div className="flex items-center gap-1.5">
-									<Input
-										aria-label="Warning threshold"
-										data-testid="settings-usage-warn"
-										className="w-16"
-										type="number"
-										min={1}
-										max={100}
-										placeholder="70"
-										value={draft.usageWarnPercent}
-										onChange={(e) => set('usageWarnPercent', e.target.value)}
-									/>
-									<Input
-										aria-label="Critical threshold"
-										data-testid="settings-usage-critical"
-										className="w-16"
-										type="number"
-										min={1}
-										max={100}
-										placeholder="90"
-										value={draft.usageCriticalPercent}
-										onChange={(e) => set('usageCriticalPercent', e.target.value)}
-									/>
-									<span className="text-muted-foreground text-xs">%</span>
-								</div>
-							</SettingRow>
-							{thresholdProblem && (
-								<p
-									data-testid="settings-usage-thresholds-error"
-									className="py-2 text-destructive text-xs"
-								>
-									{thresholdProblem}
-								</p>
-							)}
+
 							<SettingRow
 								label="Read Claude limits from Anthropic's usage endpoint"
 								htmlFor="settings-usage-endpoint"
@@ -1162,10 +1222,12 @@ const LINE_HEIGHTS = Array.from(
  * shows first — a gap in the vertical strokes (ADR-0082).
  */
 function TerminalPreview({
+	cursor,
 	font,
 	size,
 	lineHeight,
 }: {
+	cursor: TerminalCursor;
 	font: TerminalFontId;
 	size: number;
 	lineHeight: number;
@@ -1178,29 +1240,25 @@ function TerminalPreview({
 		terminalFont: font,
 		terminalFontSize: size,
 		terminalLineHeight: lineHeight,
-		terminalCursor: 'bar',
+		terminalCursor: cursor,
 	});
 	return (
 		<div className="py-3">
 			<div
 				data-testid="settings-terminal-preview"
 				aria-hidden="true"
-				className="overflow-hidden rounded bg-terminal px-4 py-3 text-terminal-foreground whitespace-pre"
+				className="overflow-x-auto rounded-xl bg-[#1b2233] px-4 py-4 text-[#e3e9f9] whitespace-pre"
 				style={{ fontFamily, fontSize, lineHeight: lh }}
 			>
-				{PREVIEW_LINES.join('\n')}
+				<span className="text-[#97b7ff]">~/workspace </span>git status --short{'\n'}
+				<span className="text-[#eac18e]"> M </span>src/App.tsx{'\n'}
+				{'╭───────────────╮\n│ > hello'}
+				<span data-cursor={cursor} className="settings-cursor" />
+				{'      │\n╰───────────────╯'}
 			</div>
 		</div>
 	);
 }
-
-const PREVIEW_LINES = [
-	'$ git status --short',
-	' M src/App.tsx',
-	'╭───────────────╮',
-	'│ > hello       │',
-	'╰───────────────╯',
-];
 
 /** The draft minus the values that aren't renderer preferences — the ones
  *  that live in SQLite because Rust reads them. */

@@ -1,4 +1,4 @@
-import { Button, IconButton, SettingRow } from '@locus/ui';
+import { Button, IconButton, Input, SettingRow } from '@locus/ui';
 import { formatForDisplay, useHotkeyRecorder } from '@tanstack/react-hotkeys';
 import { RotateCcw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -32,6 +32,7 @@ interface KeyboardSectionProps {
  * `Cmd+Q` and the webview never sees the key.
  */
 export function KeyboardSection({ value, onChange }: KeyboardSectionProps) {
+	const [query, setQuery] = useState('');
 	const platform = isMacOS() ? 'mac' : 'linux';
 	const keymap = mergeKeymap(value);
 	const [recordingFor, setRecordingFor] = useState<ShortcutAction | null>(null);
@@ -66,60 +67,126 @@ export function KeyboardSection({ value, onChange }: KeyboardSectionProps) {
 		recorder.startRecording();
 	}
 
+	const groups: Record<ShortcutAction, string> = {
+		openPalette: 'Navigation',
+		focusSidebarSearch: 'Navigation',
+		findOrSearch: 'Navigation',
+		toggleFilePanel: 'Navigation',
+		newSession: 'Sessions',
+		closeFocusedTab: 'Sessions',
+		nextTab: 'Sessions',
+		previousTab: 'Sessions',
+		openSettings: 'Application',
+		quit: 'Application',
+	};
+	const matches = specsFor(platform).filter((spec) => {
+		const chord = keymap[spec.action];
+		const text = `${groups[spec.action]} ${spec.label} ${
+			chord ? formatForDisplay(chord, { platform }) : 'Unbound'
+		}`;
+		return text.toLowerCase().replaceAll(' ', '').includes(query.toLowerCase().replaceAll(' ', ''));
+	});
 	return (
-		<div className="divide-y divide-border">
-			{specsFor(platform).map((spec) => {
-				const hotkey = keymap[spec.action];
-				const recording = recordingFor === spec.action && recorder.isRecording;
-				return (
-					<SettingRow key={spec.action} label={spec.label}>
-						<div className="flex items-center gap-1">
-							{/* The chord is the button: clicking it starts the capture,
+		<div>
+			<Input
+				type="search"
+				aria-label="Search shortcuts"
+				placeholder="Search actions or shortcuts"
+				value={query}
+				onChange={(e) => setQuery(e.target.value)}
+				onKeyDown={(e) => {
+					if (
+						(e.ctrlKey || e.metaKey || e.altKey) &&
+						!['Control', 'Meta', 'Shift', 'Alt', 'AltGraph'].includes(e.key) &&
+						!['a', 'c', 'x', 'v'].includes(e.key.toLowerCase())
+					) {
+						e.preventDefault();
+						e.stopPropagation();
+						setQuery(
+							[
+								e.ctrlKey ? 'Ctrl' : '',
+								e.metaKey ? 'Meta' : '',
+								e.altKey ? 'Alt' : '',
+								e.shiftKey ? 'Shift' : '',
+								e.key,
+							]
+								.filter(Boolean)
+								.join('+'),
+						);
+					}
+				}}
+			/>
+			{matches.length === 0 && (
+				<p role="status" className="py-4 text-sm">
+					No matching shortcuts
+				</p>
+			)}
+			{Array.from(new Set(Object.values(groups)))
+				.filter((group) => matches.some((spec) => groups[spec.action] === group))
+				.map((group) => (
+					<section key={group}>
+						<h3 className="settings-caption">{group}</h3>
+						<div className="divide-y divide-border">
+							{matches
+								.filter((spec) => groups[spec.action] === group)
+								.map((spec) => {
+									const hotkey = keymap[spec.action];
+									const recording = recordingFor === spec.action && recorder.isRecording;
+									return (
+										<SettingRow key={spec.action} label={spec.label}>
+											<div className="flex items-center gap-1">
+												{/* The chord is the button: clicking it starts the capture,
 							    which is one control rather than a label beside an Edit. */}
-							<Button
-								variant={recording ? 'default' : 'secondary'}
-								size="sm"
-								data-testid={`shortcut-${spec.action}`}
-								className="min-w-24 font-mono text-xs"
-								onClick={() => record(spec.action)}
-							>
-								{recording
-									? 'Press keys…'
-									: hotkey
-										? formatForDisplay(hotkey, { platform })
-										: 'Unbound'}
-							</Button>
-							{/* Only while there is something to reset *to*: a link on a row
+												<Button
+													aria-pressed={recording}
+													variant={recording ? 'default' : 'secondary'}
+													size="sm"
+													data-testid={`shortcut-${spec.action}`}
+													className="min-w-24 bg-primary/10 text-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground font-mono text-xs"
+													onClick={() => record(spec.action)}
+												>
+													{recording
+														? 'Press keys…'
+														: hotkey
+															? formatForDisplay(hotkey, { platform })
+															: 'Unbound'}
+												</Button>
+												{/* Only while there is something to reset *to*: a link on a row
 							    that already shows the shipped chord is a control that does
 							    nothing. */}
-							{isOverridden(keymap, spec.action) && (
-								<IconButton
-									size="sm"
-									aria-label={`Reset ${spec.label} to its default`}
-									title="Reset to default"
-									onClick={() => {
-										const next = { ...value };
-										delete next[spec.action];
-										onChange(next);
-									}}
-								>
-									<RotateCcw />
-								</IconButton>
-							)}
-							{hotkey && (
-								<IconButton
-									size="sm"
-									aria-label={`Unbind ${spec.label}`}
-									title="Unbind"
-									onClick={() => onChange(overridesFrom(clearHotkey(keymap, spec.action)))}
-								>
-									<X />
-								</IconButton>
-							)}
+												{isOverridden(keymap, spec.action) && (
+													<IconButton
+														size="sm"
+														aria-label={`Reset ${spec.label} to its default`}
+														title="Reset to default"
+														onClick={() => {
+															const next = { ...value };
+															delete next[spec.action];
+															onChange(next);
+														}}
+													>
+														<RotateCcw />
+													</IconButton>
+												)}
+												{hotkey && (
+													<IconButton
+														size="sm"
+														aria-label={`Unbind ${spec.label}`}
+														title="Unbind"
+														onClick={() =>
+															onChange(overridesFrom(clearHotkey(keymap, spec.action)))
+														}
+													>
+														<X />
+													</IconButton>
+												)}
+											</div>
+										</SettingRow>
+									);
+								})}
 						</div>
-					</SettingRow>
-				);
-			})}
+					</section>
+				))}
 
 			<div className="flex items-center justify-between gap-3 py-3">
 				<p className="text-muted-foreground text-xs">

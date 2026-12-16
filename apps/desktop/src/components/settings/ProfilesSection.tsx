@@ -42,7 +42,8 @@ import { cmd, pickFolder } from '@lib/tauri';
  */
 export function ProfilesSection() {
 	const queryClient = useQueryClient();
-	const [creating, setCreating] = useState(false);
+	const [creating, setCreating] = useState<AgentId | null>(null);
+	const installedAgents = useInstalledAgents();
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 	const [assigning, setAssigning] = useState<string | null>(null);
@@ -106,14 +107,23 @@ export function ProfilesSection() {
 	const rows = profiles.data ?? [];
 	// How many agents have a profile here: the per-agent labels and the star
 	// appear only once there are two (F30).
-	const agentsWithProfiles = new Set(rows.map((p) => p.agent)).size;
+
 	// Registry order, agents with no profile omitted.
+	const agentsWithProfiles = new Set(rows.map((p) => p.agent)).size;
 	const groups = AGENTS.map((a) => [a.id, rows.filter((p) => p.agent === a.id)] as const).filter(
-		([, list]) => list.length > 0,
+		([id, list]) => list.length > 0 || installedAgents.includes(id),
 	);
 
 	return (
 		<div className="space-y-4">
+			<div className="settings-note">
+				<h3 className="text-sm font-medium">Profile changes</h3>
+				<p className="pt-1 text-muted-foreground text-xs">
+					Changes here apply immediately, and to <em>new</em> sessions — a running session keeps the
+					profile it started under. Deleting a profile leaves its directory, its login and its
+					transcripts on disk.
+				</p>
+			</div>
 			<div className="flex items-baseline justify-between gap-2">
 				<p className="text-muted-foreground text-xs">
 					Each profile is a separate login for one agent, kept apart by its own config directory.
@@ -123,23 +133,25 @@ export function ProfilesSection() {
 					size="sm"
 					variant="outline"
 					className="shrink-0"
+					disabled={creating !== null}
 					data-testid="profiles-new"
 					onClick={() => {
 						setFailure(null);
-						setCreating(true);
+						setCreating(installedAgents[0] ?? 'claude');
 					}}
 				>
-					<Plus />
-					New
+					<Plus /> New profile
 				</Button>
 			</div>
 
 			{creating && (
 				<CreateProfile
+					key={creating}
+					initialAgent={creating}
 					existing={rows}
-					onCancel={() => setCreating(false)}
+					onCancel={() => setCreating(null)}
 					onCreated={() => {
-						setCreating(false);
+						setCreating(null);
 						void refresh();
 					}}
 					onFailure={setFailure}
@@ -152,16 +164,28 @@ export function ProfilesSection() {
 				<div className="space-y-4" data-testid="profiles-list">
 					{groups.map(([agent, list]) => (
 						<section key={agent} data-testid={`profiles-group-${agent}`}>
-							{/* One group per agent (F30), headed by the agent's mark and name, so
-					    a row's badge can say plainly "Default". With one agent the header
-					    is dropped and the list is what it always was. */}
-							{agentsWithProfiles > 1 && (
-								<h3 className="mb-1 flex items-center gap-1.5 text-muted-foreground text-xs uppercase tracking-wide">
-									<AgentMark agent={agent} className="size-3" aria-hidden />
-									{agentName(agent)}
-								</h3>
-							)}
-							<ul className="divide-y divide-border">
+							<h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
+								<AgentMark agent={agent} className="size-4" aria-hidden />
+								{agentName(agent)}{' '}
+								<span className="text-xs text-muted-foreground">
+									{list.length} {list.length === 1 ? 'profile' : 'profiles'}
+								</span>
+								{installedAgents.length > 1 && installedAgents.includes(agent) && !creating && (
+									<Button
+										size="sm"
+										className="ml-auto"
+										variant="outline"
+										aria-label={`New ${agentName(agent)} profile`}
+										onClick={() => {
+											setFailure(null);
+											setCreating(agent);
+										}}
+									>
+										<Plus /> New profile
+									</Button>
+								)}
+							</h3>
+							<ul className="divide-y divide-border rounded-xl border border-border px-4 empty:hidden">
 								{list.map((profile) => (
 									<li key={profile.id} data-testid={`profile-row-${profile.id}`} className="py-2">
 										<div className="flex items-center gap-2">
@@ -352,12 +376,6 @@ export function ProfilesSection() {
 					{failure}
 				</p>
 			)}
-
-			<p className="pt-1 text-muted-foreground text-xs">
-				Changes here apply immediately, and to <em>new</em> sessions — a running session keeps the
-				profile it started under. Deleting a profile leaves its directory, its login and its
-				transcripts on disk.
-			</p>
 		</div>
 	);
 }
@@ -427,6 +445,7 @@ function ProjectPicker({ profile, projects, pending, onToggle }: ProjectPickerPr
 }
 
 interface CreateProfileProps {
+	initialAgent: AgentId;
 	/** For the directory suggestion's uniqueness, so the form does not offer a
 	 *  path the command is about to refuse. */
 	existing: Profile[];
@@ -444,7 +463,13 @@ interface CreateProfileProps {
  * name as soon as it is edited by hand — a suggestion that overwrites what you
  * typed is not a suggestion.
  */
-function CreateProfile({ existing, onCancel, onCreated, onFailure }: CreateProfileProps) {
+function CreateProfile({
+	initialAgent,
+	existing,
+	onCancel,
+	onCreated,
+	onFailure,
+}: CreateProfileProps) {
 	const [name, setName] = useState('');
 	const [dir, setDir] = useState('');
 	const [dirEdited, setDirEdited] = useState(false);
@@ -454,7 +479,7 @@ function CreateProfile({ existing, onCancel, onCreated, onFailure }: CreateProfi
 	// later "change agent"; the picker is absent while only one agent is
 	// installed, when the choice would be a label wearing a control.
 	const installed = useInstalledAgents();
-	const [agent, setAgent] = useState<AgentId>('claude');
+	const [agent, setAgent] = useState<AgentId>(initialAgent);
 	const chosen: AgentId = installed.includes(agent) ? agent : (installed[0] ?? 'claude');
 
 	// Asked of Rust rather than built here: the answer starts at `$HOME`, which

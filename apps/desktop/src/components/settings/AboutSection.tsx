@@ -1,4 +1,4 @@
-import { SettingRow } from '@locus/ui';
+import { Button, SettingRow } from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
@@ -49,7 +49,7 @@ function coreLabel({ state, url }: CoreStatus): string {
  * talks to the network, and a machine with no network shows the same pane as one
  * with.
  */
-export function AboutSection() {
+export function AboutSection({ onAdvanced }: { onAdvanced: () => void }) {
 	const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
 	const [showContributors, setShowContributors] = useState(false);
 	const { state, checkNow } = useUpdater();
@@ -102,40 +102,36 @@ export function AboutSection() {
 	}
 
 	return (
-		<div className="pb-2">
-			{/* The centred block is Empty Hero's shape and its `text-lg` step, which
-			    `DESIGN.md` documents as the exception to the two type sizes — no
-			    third size is invented here. The mark is the full-colour one because
-			    this is where somebody looks to see the icon their dock shows
-			    (`09-branding.md` B8). */}
-			<div className="flex flex-col items-center gap-2 px-4 pt-2 pb-5 text-center">
+		<div className="pb-1">
+			<div className="settings-note flex items-center gap-5">
 				<BrandIcon />
-				<BrandWordmark className="text-lg" />
-				{/* The README's hook, then B10's tagline under it. Both, in that
-				    order, and this is the one surface where both appear: the hook is
-				    for a human reading a panel, the tagline is the sentence that says
-				    plainly what the program is. */}
-				<p className="text-sm">IDE is dead. Long live the ADE.</p>
-				<p className="text-muted-foreground text-xs">
-					Agentic Development Environment (ADE) for the AI era
-				</p>
+				<div>
+					<BrandWordmark className="text-xl" />
+					<p className="text-sm">IDE is dead. Long live the ADE.</p>
+					<p className="text-xs text-muted-foreground">
+						Agentic Development Environment (ADE) for the AI era
+					</p>
+				</div>
 			</div>
-
+			<h3 className="settings-caption">Installation</h3>
 			<div className="divide-y divide-border border-border border-t">
 				<SettingRow label="Version" description="Click to copy the build line for a bug report.">
-					<button
+					<Button
+						variant="outline"
+						size="sm"
 						type="button"
 						data-testid="settings-about-version"
 						className="flex items-center gap-2 text-sm transition-colors hover:text-foreground"
 						onClick={copyBuildLine}
 					>
 						<span>{pending ? '…' : version}</span>
+						{!copied && <span className="text-primary text-xs">Copy build info</span>}
 						{copied && (
 							<span className="text-primary text-xs">
 								{copied === 'yes' ? 'Copied' : 'Copy failed'}
 							</span>
 						)}
-					</button>
+					</Button>
 				</SettingRow>
 
 				<SettingRow
@@ -146,9 +142,12 @@ export function AboutSection() {
 							: 'Which releases this install updates to. Change it under Advanced.'
 					}
 				>
-					<span data-testid="settings-about-channel" className="text-sm">
-						{channel.data === 'alpha' ? 'Alpha' : channel.data === 'stable' ? 'Stable' : '…'}
-					</span>
+					<Button size="sm" variant="outline" onClick={onAdvanced}>
+						<span data-testid="settings-about-channel" className="text-sm">
+							{channel.data === 'alpha' ? 'Alpha' : channel.data === 'stable' ? 'Stable' : '…'}
+						</span>{' '}
+						Advanced &rarr;
+					</Button>
 				</SettingRow>
 
 				<SettingRow

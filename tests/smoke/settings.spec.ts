@@ -12,6 +12,63 @@ import { chooseProject, fixtureOneProjectOneSession, installMockBridge } from '.
  * unit-tested in `settingsDraft.test.ts`, where it belongs.
  */
 test.describe('settings', () => {
+	test('@smoke visual preferences retain the selected values on save', async ({ page }) => {
+		await installMockBridge(page, fixtureOneProjectOneSession());
+		await page.goto('/?settings=appearance');
+		await page.getByTestId('settings-clock24-false').click();
+		await page.getByTestId('settings-nav-editor').click();
+		await page.getByTestId('settings-diff-inline-true').click();
+		await page.getByTestId('settings-frontmatter-open-true').click();
+		await page.getByTestId('settings-save').click();
+		await expect(page.getByTestId('settings-modal')).toHaveCount(0);
+		await page.getByTestId('open-settings').click();
+		await page.getByTestId('settings-nav-appearance').click();
+		await expect(page.getByTestId('settings-clock24-false')).toHaveAttribute(
+			'aria-pressed',
+			'true',
+		);
+		await page.getByTestId('settings-nav-editor').click();
+		for (const id of ['settings-diff-inline-true', 'settings-frontmatter-open-true'])
+			await expect(page.getByTestId(id)).toHaveAttribute('aria-pressed', 'true');
+	});
+	test('@smoke keyboard search and review instruction choices keep local edits', async ({
+		page,
+	}) => {
+		await installMockBridge(page, fixtureOneProjectOneSession());
+		await page.goto('/?settings=keyboard');
+		const input = page.getByRole('searchbox', { name: 'Search shortcuts' });
+		await input.fill('Ctrl+K');
+		await expect(page.getByTestId('shortcut-openPalette')).toBeVisible();
+		await expect(page.getByTestId('shortcut-nextTab')).toHaveCount(0);
+		await page.getByTestId('settings-nav-pulls').click();
+		const text = page.getByTestId('settings-pr-review-instructions');
+		await page.getByTestId('review-mode-true').click();
+		await text.fill('Check regressions');
+		await page.getByTestId('review-mode-true').click();
+		await page.getByTestId('review-mode-false').click();
+		await expect(text).not.toBeEditable();
+		await page.getByTestId('review-mode-true').click();
+		await expect(text).toHaveValue('Check regressions');
+		await page.getByTestId('settings-pr-review-reset').click();
+		await expect(page.getByTestId('settings-save')).toBeDisabled();
+	});
+	test('@smoke agent cards, live thresholds and links between sections', async ({ page }) => {
+		await installMockBridge(page, fixtureOneProjectOneSession());
+		await page.goto('/?settings=agents');
+		await page.getByTestId('settings-agent-codex-toggle').click();
+		await expect(page.getByTestId('settings-codex-binary')).toBeVisible();
+		await page.getByTestId('settings-nav-usage').click();
+		await page.getByTestId('settings-usage-warn').fill('65');
+		await expect(page.getByText('Warning at 65%')).toBeVisible();
+		await page.getByTestId('settings-nav-confirmations').click();
+		await page.getByRole('button', { name: /Sessions .*→/ }).click();
+		await page.getByTestId('settings-quit-sessions-stop').click();
+		await expect(page.getByTestId('settings-dirty-sessions')).toBeVisible();
+		await page.getByTestId('settings-nav-advanced').click();
+		await page.getByRole('button', { name: /About .*→/ }).click();
+		await expect(page.getByTestId('settings-about-version')).toBeVisible();
+	});
+
 	test('@smoke settings search preserves the draft across sections', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/?settings=appearance');
@@ -41,8 +98,7 @@ test.describe('settings', () => {
 
 		const modal = page.getByTestId('settings-modal');
 		await expect(modal).toBeVisible();
-		// Opens on Agents, whose Claude card is collapsed to its badge and version
-		// and, expanded, reports the detected binary (F11, F30).
+		// Agents exposes detection status and the selected executable.
 		await expect(modal.getByTestId('settings-agent-claude-badge')).toHaveText(/active/i);
 		await modal.getByTestId('settings-agent-claude-toggle').click();
 		await expect(modal.getByText('/opt/homebrew/bin/claude')).toBeVisible();
@@ -80,7 +136,10 @@ test.describe('settings', () => {
 		await page.getByTestId('settings-nav-advanced').click();
 		const channel = page.getByTestId('settings-update-channel');
 		await expect(channel).toHaveText(/Stable/);
-		await channel.click();
+		await expect(page.getByTestId('settings-update-channel-stable')).toHaveAttribute(
+			'aria-pressed',
+			'true',
+		);
 		await page.getByTestId('settings-update-channel-alpha').click();
 		await expect(page.getByTestId('settings-dirty-advanced')).toBeVisible();
 		await page.getByTestId('settings-save').click();
@@ -231,7 +290,7 @@ test.describe('terminal settings', () => {
 		await page.getByTestId('settings-nav-terminal').click();
 		await page.getByTestId('settings-terminal-size').click();
 		await page.getByTestId('settings-terminal-size-16').click();
-		await page.getByTestId('settings-terminal-cursor').click();
+
 		await page.getByTestId('settings-terminal-cursor-block').click();
 		await expect(page.getByTestId('settings-dirty-terminal')).toBeVisible();
 		await page.getByTestId('settings-save').click();
@@ -247,7 +306,10 @@ test.describe('terminal settings', () => {
 		// is read back where it is set.
 		await page.getByTestId('open-settings').click();
 		await page.getByTestId('settings-nav-terminal').click();
-		await expect(page.getByTestId('settings-terminal-cursor')).toHaveText(/Block/);
+		await expect(page.getByTestId('settings-terminal-cursor-block')).toHaveAttribute(
+			'aria-pressed',
+			'true',
+		);
 	});
 });
 

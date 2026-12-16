@@ -56,11 +56,21 @@ export function IntelligenceSection() {
 
 	return (
 		<div className="space-y-3">
+			{status.data && (
+				<div className="settings-note">
+					<h3 className="text-sm font-medium">Project Intelligence is {enabled ? 'on' : 'off'}</h3>
+					<p className="text-xs text-muted-foreground">
+						{enabled
+							? 'Run an analysis from a project when you need it.'
+							: 'No session data is read for analysis while disabled.'}
+					</p>
+				</div>
+			)}
 			<div className="divide-y divide-border">
 				<SettingRow
 					label="Project Intelligence"
 					htmlFor="settings-intelligence"
-					description="Look back over a project’s recent sessions, on demand, and get at most five suggestions for what to change: an instruction, a test, a script idea, something to look at yourself, or nothing. Off by default. While it is off nothing is read and nothing runs."
+					description="Changes apply immediately. Turning this off cancels an active analysis."
 				>
 					<Switch
 						id="settings-intelligence"
@@ -96,6 +106,23 @@ export function IntelligenceSection() {
 				</p>
 			)}
 
+			<h3 className="settings-caption">How it works</h3>
+			<ol className="divide-y divide-border">
+				{[
+					['Review recent sessions', 'On demand'],
+					['Generate suggestions', 'Up to 5'],
+					['Choose which changes to apply', 'Your choice'],
+				].map(([label, detail], i) => (
+					<li className="flex items-center gap-3 py-3 text-sm" key={label}>
+						<span className="font-mono text-primary">0{i + 1}</span>
+						{label}
+						<span className="ml-auto rounded bg-primary/10 px-2 py-1 text-xs text-primary">
+							{detail}
+						</span>
+					</li>
+				))}
+			</ol>
+			<h3 className="settings-caption">Privacy and consent</h3>
 			<ul
 				data-testid="settings-intelligence-privacy"
 				className="list-disc space-y-1 pl-4 text-muted-foreground text-xs"

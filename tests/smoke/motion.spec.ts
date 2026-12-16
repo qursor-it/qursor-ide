@@ -9,7 +9,7 @@ import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 test.describe('motion setting', () => {
 	async function choose(page: import('@playwright/test').Page, id: 'system' | 'on' | 'off') {
 		await page.goto('/?settings=appearance');
-		await page.getByTestId('settings-motion').click();
+
 		await page.getByTestId(`settings-motion-${id}`).click();
 		await page.getByTestId('settings-save').click();
 	}

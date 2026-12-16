@@ -52,3 +52,32 @@
 .theme-sample[data-preview="system"] > span {
 	background: linear-gradient(110deg, white 50%, #191c24 50%);
 }
+
+.settings-note {
+	background: color-mix(in oklab, var(--primary) 7%, var(--background));
+	border-radius: 12px;
+	padding: 16px;
+}
+.settings-caption {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--muted-foreground);
+	padding: 12px 0 6px;
+}
+.settings-cursor {
+	display: inline-block;
+	width: 1ch;
+	height: 1em;
+	vertical-align: text-bottom;
+}
+.settings-cursor[data-cursor="bar"] {
+	border-left: 2px solid currentColor;
+}
+.settings-cursor[data-cursor="block"] {
+	background: currentColor;
+}
+.settings-cursor[data-cursor="underline"] {
+	border-bottom: 2px solid currentColor;
+}

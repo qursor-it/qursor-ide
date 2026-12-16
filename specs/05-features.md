@@ -2261,6 +2261,16 @@ and Application. Search filters section names and setting keywords. Slash focuse
 search outside text entry and shortcut recording. Enter opens the first match.
 Selecting a section clears the filter and keeps the draft. The sidebar and
 section scroll independently, with Save and Cancel fixed below the section.
+Visual choices use labelled buttons with a pressed state. Appearance previews time formats,
+Editor previews diffs and frontmatter, and Terminal previews the cursor and provides
+step controls alongside exact values. Keyboard filters grouped actions by name or chord.
+Agent cards open a shared detail area for detection and binary overrides. Profiles
+group by agent and identify immediate changes. Confirmations links to Sessions,
+which explains each quit policy and illustrates idle suspension on Windows.
+Usage previews valid thresholds. Pull requests switches between built-in and custom
+instructions. Intelligence explains analysis before opt-in. Advanced previews channels
+and links to About, which keeps the animated mark and build information.
+
 Appearance offers Light, Dark and System preview buttons. Selection is staged
 until Save. The sidebar follows the applied palette.
 
@@ -2385,7 +2395,7 @@ without a reload; a choice holds against the OS. Like every row it applies on
 Save. `prefsStore`, because only the renderer reads it; see
 [`04-frontend.md`](./04-frontend.md) § Theming for how it is applied.
 
-Below Theme: **Animations**, a `Select` of System, On and Off, `system` by
+Below Theme: **Animations**, a choice of System, On and Off, `system` by
 default ([ADR-0160](adr/0160-the-mark-moves-in-two-places-and-motion-is-a-setting.md)).
 System follows the OS's reduced-motion preference and switches with it. Off
 ends every animation and transition at once (menus open without their fade,
@@ -2394,7 +2404,7 @@ lives in `prefsStore` and reaches the page as `data-motion` on the document
 element (`lib/motion.ts`).
 
 **Terminal.** Added 2026-10-15 by ADR-0082, directly after Appearance: four
-`Select`s over the terminal's look, all in `prefsStore` because only the
+controls over the terminal's look, all in `prefsStore` because only the
 renderer reads them — **Font** (`terminalFont`, a preset id: JetBrains Mono
 (bundled, the default), Cascadia Code, Fira Code, SF Mono / Menlo, Consolas,
 system monospace), **Size** (`terminalFontSize`, 10–20px, default 13), **Line
@@ -2428,7 +2438,7 @@ status (F33). It is the second section, with Profiles, that **writes as you
 click** and holds nothing in the draft, so it is never dirty.
 
 **Advanced.** Added 2026-09-23, directly above About, with one row: the **update
-channel**, a `Select` of Stable and Alpha (F14, ADR-0064). A SQLite setting,
+channel**, a choice of Stable and Alpha (F14, ADR-0064). A SQLite setting,
 because the update check that reads it runs in Rust; stable is written as *no row*,
 so switching back leaves the table as it was. Its description changes with the
 choice — alpha says it builds from every green commit on `main`, stable says
@@ -6981,16 +6991,12 @@ All in migration 0022, `0022_agents.sql`.
 Replaces § F11's Claude section; `?settings=claude` keeps working as an alias
 for `?settings=agents` so existing links do not fall back to the first section.
 
-- **One card per agent in the registry**, in registry order, **collapsed by
-  default**: the header carries the agent's mark and name, the version and an
-  `ACTIVE` / `NOT DETECTED` badge, which is the answer you opened the section
-  for. Expanded (click, or Enter on the focused header; open by default when an
-  override is set) it shows *Detected: `<path>` — `<version>`*, or *Not found*,
-  or *Found, but it reported no version*; the override field with the detected
-  path as placeholder (never prefilled — F11's trap, unchanged); the F11
-  blur/Save rules verbatim, parameterised on the agent. `check_agent_cli(agent)`
-  and `validate_agent_binary(agent, path)` replace the two Claude-named
-  commands; the Claude names stay as thin aliases for one release.
+- **One card per agent in registry order** shows its name, mark and status.
+  Select a card to inspect the detected path and version. The first override
+  is selected initially, otherwise the first agent. The executable picker,
+  manual path field and Check again action use the same validation as F11.
+  A detected path stays a placeholder until the user explicitly sets an override.
+  Checking a path leaves running sessions untouched.
 - **An agent that is not found** keeps its card, greyed, with the override
   field live — pointing Locus at a binary the probe missed is the reason the
   field exists. Its profiles stay listed in Profiles with *agent not found*
