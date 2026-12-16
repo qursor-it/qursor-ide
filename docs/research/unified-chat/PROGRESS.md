@@ -68,3 +68,4 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Playwright ha superato 604 casi su 607 in parallelo. I tre timeout (app rail, Canvas e video) sono passati in sequenza. Verificato anche il caso aggiuntivo di ripristino del worktree di una delega Claude Code.
 - Superati test unitari, controlli TypeScript, lint, dipendenze, nomi, formattazione frontend e Clippy. Per la chat Rust sono passati 29 test e due test con account reale sono rimasti esclusi.
 - Il controllo globale rustfmt segnala differenze preesistenti in checkout.rs e jsonl.rs.
+- L’intera suite Rust è passata in sequenza dopo un errore intermittente nel riavvio di un terminale. Ricompilato locus-core, verificati entrambi i processi Windows e aperto il selettore di progetto nella finestra nativa.
