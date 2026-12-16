@@ -91,3 +91,15 @@ Controlla fino a otto incarichi, scegli modello, modalità e cartella per ciascu
 La ricerca modelli include i preferiti. Usa @ per cercare un percorso, le frecce su e giù per richiamare i messaggi e / per i comandi. /compact richiede un riepilogo.
 
 Nei progetti registrati, dopo che il backend ha accettato il testo e il salvataggio locale è riuscito, la riapertura di un turno interrotto recupera il testo filtrato in bozza. Verifica eventuali modifiche ai file prima di riprovare. Non vengono ripristinati allegati, bozze non inviate o coda in memoria. Nessuna richiesta viene ritentata automaticamente.
+
+## Modelli e limiti dei subagenti
+
+In [Settings → Agents](routing.png) scegli modello, reasoning e massimo per ogni provider. Salva con Save. Le preferenze sono locali e non cambiano la chat principale.
+
+    @codex Analizza i test
+    @codex(high) Proponi una correzione
+    @claude(sonnet, medium) Controlla la UI
+
+Usa gli identificatori del catalogo del provider. Senza preferenze si applica il default della CLI dove disponibile. Se specifichi solo il livello senza modello, scegli un modello compatibile in Review team. Un limite richiede un livello esplicito supportato. Le proposte oltre il massimo vengono ridotte al livello più alto consentito e l'invio è bloccato se non ci sono livelli compatibili.
+
+Smart routing è facoltativo e inizialmente disattivato. Attivandolo, /team include nella richiesta al pianificatore gli identificatori dei modelli disponibili e i livelli consentiti anche degli altri provider. La scelta resta una proposta da verificare prima di Run team. Il massimo limita il reasoning dei subagenti, non il consumo totale della subscription.

@@ -1,3 +1,4 @@
+import { route, problem, allowed, type Brief, type Routing } from '@lib/routing';
 import { useState } from 'react';
 import { useWorktrees } from '@hooks/useWorktrees';
 import {
@@ -16,7 +17,7 @@ import {
 } from '@locus/ui';
 import type { ChatChoice, Project, ChatProvider } from '@locus/types';
 import type { TeamJob } from './teamJobs';
-function Choice({
+export function Choice({
 	label,
 	value,
 	options,
@@ -44,6 +45,7 @@ function Choice({
 }
 export function TeamPlan({
 	tasks,
+	routing,
 	project,
 	catalogs,
 	limit,
@@ -51,7 +53,8 @@ export function TeamPlan({
 	onCancel,
 	checkoutPath,
 }: {
-	tasks: { provider: ChatProvider; text: string }[];
+	tasks: Brief[];
+	routing: Routing;
 	project: Project;
 	catalogs: ChatChoice[];
 	limit: number;
@@ -64,7 +67,7 @@ export function TeamPlan({
 		tasks.map((t) => ({
 			id: crypto.randomUUID(),
 			text: t.text,
-			selection: { provider: t.provider, model: '', effort: '' },
+			selection: route(t, routing, catalogs.find((c) => c.id === t.provider)?.models ?? []),
 			mode: 'auto',
 			checkoutPath,
 		})),
@@ -77,6 +80,7 @@ export function TeamPlan({
 			return (
 				c &&
 				!c.unavailable &&
+				!problem(j.selection, routing, c.models) &&
 				j.text.trim() &&
 				new TextEncoder().encode(j.text).length <= 64000 &&
 				(j.selection.provider !== 'opencode' || !!j.selection.model)
@@ -99,6 +103,8 @@ export function TeamPlan({
 					{jobs.map((j, i) => {
 						const c = catalogs.find((c) => c.id === j.selection.provider);
 						const model = c?.models.find((m) => m.id === j.selection.model);
+						const max = routing.defaults[j.selection.provider]?.max ?? '';
+						const issue = problem(j.selection, routing, c?.models ?? []);
 						const update = (change: Partial<TeamJob>) =>
 							set((prev) => prev.map((job, n) => (i === n ? { ...job, ...change } : job)));
 						return (
@@ -109,7 +115,13 @@ export function TeamPlan({
 										options={catalogs}
 										value={j.selection.provider}
 										change={(v) =>
-											update({ selection: { provider: v as ChatProvider, model: '', effort: '' } })
+											update({
+												selection: route(
+													{ provider: v as ChatProvider, text: '' },
+													routing,
+													catalogs.find((c) => c.id === v)?.models ?? [],
+												),
+											})
 										}
 									/>
 									<Choice
@@ -123,14 +135,32 @@ export function TeamPlan({
 											...(c?.models ?? []),
 										]}
 										value={j.selection.model}
-										change={(model) => update({ selection: { ...j.selection, model, effort: '' } })}
+										change={(model) =>
+											update({
+												selection: {
+													...j.selection,
+													model,
+													effort: allowed(
+														c?.models.find((m) => m.id === model)?.efforts ?? [],
+														max,
+													).includes(j.selection.effort)
+														? j.selection.effort
+														: max
+															? (allowed(
+																	c?.models.find((m) => m.id === model)?.efforts ?? [],
+																	max,
+																).at(-1) ?? '')
+															: '',
+												},
+											})
+										}
 									/>
 									{!!model?.efforts.length && (
 										<Choice
 											label="Task reasoning"
 											options={[
-												{ id: '', name: 'Default reasoning' },
-												...model.efforts.map((id) => ({ id, name: id })),
+												...(max ? [] : [{ id: '', name: 'Default reasoning' }]),
+												...allowed(model.efforts, max).map((id) => ({ id, name: id })),
 											]}
 											value={j.selection.effort}
 											change={(effort) => update({ selection: { ...j.selection, effort } })}
@@ -157,6 +187,12 @@ export function TeamPlan({
 										change={(path) => update({ checkoutPath: path || undefined })}
 									/>
 								</div>
+								{max && <p className="text-xs text-muted-foreground">Maximum reasoning · {max}</p>}
+								{issue && (
+									<p role="alert" className="text-xs text-destructive">
+										{issue}
+									</p>
+								)}
 								{c?.unavailable && (
 									<p role="alert" className="text-xs text-destructive">
 										{c.unavailable}

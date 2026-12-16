@@ -170,6 +170,7 @@ export const SECTION_FOR: Record<keyof SettingsValues, SettingsSection> = {
 	opencodeBinary: 'agents',
 	chatProvider: 'agents',
 	delegateProvider: 'agents',
+	routing: 'agents',
 	parallelDelegates: 'agents',
 	diffInline: 'editor',
 	frontmatterOpen: 'editor',
@@ -274,6 +275,7 @@ function sameValue(
 	if (key === 'usageWarnPercent' || key === 'usageCriticalPercent') {
 		return thresholdSetting(saved[key]) === thresholdSetting(draft[key]);
 	}
+	if (key === 'routing') return JSON.stringify(saved.routing) === JSON.stringify(draft.routing);
 	if (key === 'taskbarWidget') return sameWidget(saved.taskbarWidget, draft.taskbarWidget);
 	// Trimmed like the binary paths: a trailing newline is not an edit.
 	if (key === 'prReviewInstructions') {

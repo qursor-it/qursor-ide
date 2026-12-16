@@ -9500,3 +9500,14 @@ Support file path mentions, slash shortcuts and prompt recall.
 For registered projects, save the redacted submitted text of a pending turn.
 On restart expose it as an unsent draft and warn that files may have changed.
 Never automatically relaunch work. Exclude unsent text, queue and raw files.
+
+### F54.5 — Subagent routing
+
+Settings → Agents saves per-provider model, reasoning and optional maximum
+reasoning locally. Explicit @provider(model, effort), @provider(model) and
+@provider(effort) take precedence over defaults. Validate against the live
+catalog. Require an explicit compatible level under a cap and refuse unsafe
+delegated sends. Keep main chat independent. Smart routing is opt-in. Only
+when enabled may /team propose models and levels from available catalogs.
+Always require review before launch. Never transmit account details or paths
+as routing metadata.

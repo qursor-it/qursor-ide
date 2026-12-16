@@ -1,4 +1,5 @@
-import type { ChatProvider, ChatSelection, ChatMode } from '@locus/types';
+import type { Brief } from '@lib/routing';
+import type { ChatSelection, ChatMode } from '@locus/types';
 import type { ChatDelegate } from './delegates';
 export type TeamJob = {
 	text: string;
@@ -7,11 +8,15 @@ export type TeamJob = {
 	checkoutPath?: string;
 };
 export function parseTeam(text: string) {
-	const items: { provider: ChatProvider; text: string }[] = [];
+	const items: Brief[] = [];
 	for (const line of text.trim().split(/\r?\n/)) {
-		const match = /^@(claude|codex|opencode|antigravity)\s+(.+)/i.exec(line.trim());
+		const match = /^@(claude|codex|opencode|antigravity)(?:\(([^)]*)\))?\s+(.+)/i.exec(line.trim());
 		if (match)
-			items.push({ provider: match[1].toLowerCase() as ChatProvider, text: match[2].trim() });
+			items.push({
+				provider: match[1].toLowerCase() as Brief['provider'],
+				...(match[2] ? { hint: match[2] } : {}),
+				text: match[3].trim(),
+			});
 		else if (items.length)
 			items[items.length - 1].text = `${items[items.length - 1].text}\n${line}`;
 		else return [];

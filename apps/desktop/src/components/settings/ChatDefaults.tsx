@@ -1,3 +1,4 @@
+import { RoutingSettings } from './RoutingSettings';
 import { useQueryClient, useIsFetching } from '@tanstack/react-query';
 import type { SettingsValues } from '@lib/settingsDraft';
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@locus/ui';
@@ -8,7 +9,7 @@ const providers = {
 	opencode: 'OpenCode Go',
 	antigravity: 'Antigravity',
 };
-type Key = 'chatProvider' | 'delegateProvider' | 'parallelDelegates';
+type Key = 'routing' | 'chatProvider' | 'delegateProvider' | 'parallelDelegates';
 export function ChatDefaults({
 	draft,
 	set,
@@ -73,6 +74,7 @@ export function ChatDefaults({
 			>
 				{refreshing ? 'Checking providers…' : 'Refresh providers and models'}
 			</Button>
+			<RoutingSettings value={draft.routing} change={(v) => set('routing', v)} />
 		</section>
 	);
 }

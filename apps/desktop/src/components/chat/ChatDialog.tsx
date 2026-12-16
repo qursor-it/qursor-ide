@@ -13,8 +13,6 @@ import { mainContext, insertResult, type ChatDelegate } from './delegates';
 import type { ChatMode, ChatApproval } from '@locus/types';
 import type {
 	ChatMessage,
-	ChatProvider,
-	ChatChoice,
 	Project,
 	ChatAttachment,
 	ChatChunk,
@@ -23,7 +21,8 @@ import type {
 } from '@locus/types';
 import { Channel } from '@tauri-apps/api/core';
 import { useEffectEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useChatCatalogs, providers, names } from '@hooks/useChatCatalogs';
+import { planner, problem } from '@lib/routing';
 import { invoke, isTauri } from '@lib/tauri';
 import { formatError } from '@lib/errors';
 import { turnGuard, TurnInterrupted } from './turnGuard';
@@ -31,13 +30,6 @@ import { recordActivity, type Activity } from './TurnActivity';
 import { FollowUps, type Queued } from './FollowUps';
 import { UnifiedChat } from './UnifiedChat';
 
-const names = {
-	codex: 'Codex',
-	claude: 'Claude Code',
-	opencode: 'OpenCode Go',
-	antigravity: 'Antigravity',
-};
-const providers: ChatProvider[] = ['codex', 'claude', 'opencode', 'antigravity'];
 export function textHistory(messages: ChatMessage[]) {
 	return messages
 		.filter((m) => m.role !== 'tool')
@@ -119,13 +111,16 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 		const current = chats[chatId];
 		if (!current) return;
 		lastSelection.current ??= current.selection;
+		const provider = preferred === 'recent' ? lastSelection.current.provider : preferred;
+		const rule = usePrefsStore.getState().routing.defaults[provider];
 		update(chatId, {
 			delegates: [
 				...(current.delegates ?? []),
 				{
 					id,
-					selection:
-						preferred === 'recent'
+					selection: rule?.model
+						? { provider, model: rule.model, effort: rule.effort }
+						: preferred === 'recent'
 							? { ...lastSelection.current }
 							: { provider: preferred, model: '', effort: '' },
 					checkoutPath: current.checkoutPath,
@@ -388,34 +383,14 @@ function Thread({
 	const lastRequest = useRef<string | null>(null);
 	const guard = useRef<ReturnType<typeof turnGuard> | null>(null);
 	const provider = selection.provider;
-	const catalogs = useQueries({
-		queries: providers.map((id) => ({
-			enabled: active,
-			queryKey: ['unified-chat', projectId, id, folderPath],
-			queryFn: async () => {
-				try {
-					return {
-						models: await invoke<ChatChoice['models']>('chat_models', {
-							projectId,
-							folderPath,
-							provider: id,
-							requestId: crypto.randomUUID(),
-						}),
-						error: null,
-					};
-				} catch (error) {
-					return { models: [], error: formatError(error) };
-				}
-			},
-			staleTime: Infinity,
-			gcTime: Infinity,
-			networkMode: 'always' as const,
-			retry: false,
-			retryOnMount: false,
-			refetchOnWindowFocus: false,
-			refetchOnReconnect: false,
-		})),
-	});
+	const catalogs = useChatCatalogs(projectId, folderPath, active || !!thread.scheduled);
+	const routing = usePrefsStore((s) => s.routing);
+	const teamCatalogs = providers.map((id, i) => ({
+		id,
+		name: names[id],
+		models: catalogs[i].data?.models ?? [],
+		unavailable: catalogs[i].isFetching ? 'Checking CLI…' : (catalogs[i].data?.error ?? null),
+	}));
 	const query = catalogs[providers.indexOf(provider)];
 	const choices = providers.map((id) => ({
 		id,
@@ -438,10 +413,10 @@ function Thread({
 		void send(thread.draft, false, []);
 	});
 	useEffect(() => {
-		if (!ready) return;
+		if (!ready || query.isFetching) return;
 		const timer = window.setTimeout(() => launch(), 0);
 		return () => window.clearTimeout(timer);
-	}, [ready]);
+	}, [ready, query.isFetching]);
 	const dispatchQueued = useEffectEvent((item: Queued) => send(item.text, item.share, [], true));
 	useEffect(() => {
 		if (
@@ -481,10 +456,13 @@ function Thread({
 		}
 		const planning = !!onTeam && !queued && text.startsWith('/team ');
 		const effectiveMode = planning ? 'plan' : mode;
-		const promptText = planning
-			? `Break the following objective into at most eight independent briefs. Reply only with one line per task starting with @codex, @claude, @opencode or @antigravity and a space. Do not execute tasks. Objective: ${text.slice(6)}`
-			: text;
+		const promptText = planning ? planner(routing, teamCatalogs, text.slice(6)) : text;
 		if (thread.id !== main) {
+			const issue = problem(selection, usePrefsStore.getState().routing, query.data?.models ?? []);
+			if (issue) {
+				setError(issue);
+				return false;
+			}
 			const count =
 				useConversations.getState().chats[chatId]?.delegates?.filter((d) => d.busy).length ?? 0;
 			if (count >= usePrefsStore.getState().parallelDelegates) {
@@ -620,7 +598,9 @@ function Thread({
 			].slice(-100);
 
 			if (planning) {
-				const suggested = parseTeam(answer);
+				const suggested = parseTeam(answer).map((t) =>
+					routing.smart ? t : { provider: t.provider, text: t.text },
+				);
 				if (suggested.length) setPlan(suggested);
 			}
 			const cursor = completed.at(-1)?.id;
@@ -661,14 +641,8 @@ function Thread({
 					checkoutPath={thread.checkoutPath}
 					tasks={plan}
 					limit={usePrefsStore.getState().parallelDelegates}
-					catalogs={providers.map((id, i) => ({
-						id,
-						name: names[id],
-						models: catalogs[i].data?.models ?? [],
-						unavailable: catalogs[i].isFetching
-							? 'Checking CLI…'
-							: (catalogs[i].data?.error ?? null),
-					}))}
+					catalogs={teamCatalogs}
+					routing={routing}
 					onStart={(jobs) => {
 						onTeam(jobs);
 						setPlan([]);
@@ -705,7 +679,16 @@ function Thread({
 					setApproval((prev) => (prev?.approvalId === approvalId ? null : prev));
 				}}
 				onSelect={(s) => {
-					patch({ selection: s, error: null });
+					const rule =
+						thread.id !== main && provider !== s.provider
+							? routing.defaults[s.provider]
+							: undefined;
+					patch({
+						selection: rule?.model
+							? { provider: s.provider, model: rule.model, effort: rule.effort }
+							: s,
+						error: null,
+					});
 				}}
 				messages={streamed ?? messages}
 				busy={busy}

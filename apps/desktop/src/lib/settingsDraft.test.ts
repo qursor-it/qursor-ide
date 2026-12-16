@@ -30,6 +30,7 @@ const SAVED: SettingsValues = {
 	motion: 'system',
 	chatProvider: 'recent',
 	delegateProvider: 'recent',
+	routing: { smart: false, defaults: {} },
 	parallelDelegates: 3,
 	diffInline: false,
 	confirmCloseSession: true,
@@ -172,6 +173,7 @@ describe('dirtySections', () => {
 			else if (key === 'taskbarWidget')
 				draft.taskbarWidget = { ...SAVED.taskbarWidget, fontPx: 14 };
 			else if (key === 'chatProvider' || key === 'delegateProvider') draft[key] = 'claude';
+			else if (key === 'routing') draft.routing = { smart: true, defaults: {} };
 			else if (key === 'parallelDelegates') draft.parallelDelegates = 2;
 			else if (key === 'motion') draft.motion = 'off';
 			else draft[key] = !SAVED[key];

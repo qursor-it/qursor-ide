@@ -117,3 +117,8 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Il backend comunica l’accettazione del testo filtrato per recuperare un turno interrotto. Aggiunta una prova di riapertura senza reinvio.
 - Il test degli incarichi in sequenza ha rilevato un doppio invio al rimontaggio in Strict Mode. L’avvio ora è annullabile durante lo smontaggio.
 - 22 scenari Playwright con provider simulati e 44 test Rust della chat superati. Nessun prompt inviato agli account personali durante le prove.
+
+## Fase 5 — Modelli dei subagenti
+
+- Aggiunte [preferenze per provider](routing.png), override nelle menzioni e Smart routing facoltativo per /team. Riutilizzato il catalogo della chat.
+- Controlli sui livelli supportati in revisione e prima dell’invio. Test con modello simulato, default low, massimo medium e proposta high.

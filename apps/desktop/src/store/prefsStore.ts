@@ -1,3 +1,4 @@
+import type { Routing } from '@lib/routing';
 import type { ChatProvider } from '@locus/types';
 import type { KeymapOverrides } from '@lib/keymap';
 import type { MotionPref } from '@lib/motion';
@@ -28,6 +29,7 @@ import { deferredLocalStorage } from '@lib/persistStorage';
 interface PrefsState {
 	chatProvider: ChatProvider | 'recent';
 	delegateProvider: ChatProvider | 'recent';
+	routing: Routing;
 	parallelDelegates: number;
 	/** Diff viewer: inline (unified) rather than side-by-side (F13).
 	 *
@@ -143,6 +145,7 @@ export type Prefs = Omit<PrefsState, 'applyPrefs' | 'setDiffInline'>;
 const DEFAULT_PREFS: Prefs = {
 	chatProvider: 'recent',
 	delegateProvider: 'recent',
+	routing: { smart: false, defaults: {} },
 	parallelDelegates: 3,
 	diffInline: false,
 	confirmCloseSession: true,
@@ -208,6 +211,7 @@ export const usePrefsStore = create<PrefsState>()(
 			partialize: (s): Prefs => ({
 				chatProvider: s.chatProvider,
 				delegateProvider: s.delegateProvider,
+				routing: s.routing,
 				parallelDelegates: s.parallelDelegates,
 				diffInline: s.diffInline,
 				confirmCloseSession: s.confirmCloseSession,
@@ -236,6 +240,7 @@ export function currentPrefs(): Prefs {
 	return {
 		chatProvider: s.chatProvider,
 		delegateProvider: s.delegateProvider,
+		routing: s.routing,
 		parallelDelegates: s.parallelDelegates,
 		diffInline: s.diffInline,
 		confirmCloseSession: s.confirmCloseSession,

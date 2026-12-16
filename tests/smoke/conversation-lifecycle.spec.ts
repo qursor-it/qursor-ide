@@ -64,7 +64,7 @@ test('@smoke delegate uses the configured provider and selected checkout', async
 	await page.getByRole('option', { name: 'Claude Code', exact: true }).click();
 	await page.getByTestId('settings-save').click();
 	await expect(page.getByTestId('settings-save')).toHaveCount(0);
-	await page.goto('/#/projects/' + FOO_ID);
+	await page.goto(`/#/projects/${FOO_ID}`);
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	const chat = page.getByTestId('unified-chat');
 	await page.getByRole('button', { name: 'Delegate', exact: true }).click();
@@ -102,7 +102,7 @@ test('@smoke Auto starts each chat, Plan survives provider switches and catalogs
 		reply: 'A plan',
 	};
 	await installMockBridge(page, fixture);
-	await page.goto('/#/projects/' + FOO_ID);
+	await page.goto(`/#/projects/${FOO_ID}`);
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	const chat = page.getByTestId('unified-chat');
 	const mode = chat.getByTestId('chat-mode');
@@ -135,4 +135,49 @@ test('@smoke Auto starts each chat, Plan survives provider switches and catalogs
 	await page.getByTestId('settings-nav-agents').click();
 	await page.getByRole('button', { name: 'Refresh providers and models' }).click();
 	await expect.poll(calls).toHaveLength(8);
+});
+
+test('@smoke team routing saves preferences and limits planner suggestions before dispatch', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = {
+		models: { codex: [{ id: 'sample', name: 'Sample', efforts: ['low', 'medium', 'high'] }] },
+		reply: '@codex(sample, high) Review changes',
+	};
+	await installMockBridge(page, fixture);
+	await page.goto(`/#/projects/${FOO_ID}`);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	await page.keyboard.press('Control+,');
+	await page.getByTestId('settings-nav-agents').click();
+	await page.getByLabel('Smart routing', { exact: true }).click();
+	for (const [field, value] of [
+		['model', 'Sample'],
+		['reasoning', 'low'],
+		['maximum', 'medium'],
+	]) {
+		await page.getByLabel(`Codex ${field}`, { exact: true }).click();
+		await page.getByRole('option', { name: value, exact: true }).click();
+	}
+	if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'unified-chat-routing.png' });
+	await page.getByTestId('settings-save').click();
+	const input = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
+	await input.fill('@codex Read files');
+	await input.press('Enter');
+	await expect(page.getByLabel('Task reasoning')).toHaveText('low');
+	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await input.fill('/team Review');
+	await input.press('Enter');
+	await expect(page.getByLabel('Task reasoning')).toHaveText('medium');
+	await page.getByRole('button', { name: 'Run team' }).click();
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'chat_send').map((c) => c.args?.turn),
+			),
+		)
+		.toMatchObject([
+			{ mode: 'plan', text: expect.stringContaining('sample') },
+			{ selection: { provider: 'codex', model: 'sample', effort: 'medium' } },
+		]);
 });
