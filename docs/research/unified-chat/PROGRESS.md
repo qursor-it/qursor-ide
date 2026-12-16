@@ -31,3 +31,16 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Playwright · Nel passaggio generale con tre worker, 593 test riusciti al primo tentativo, 6 al secondo e 1 timeout. Il controllo successivo in serie ha superato 22 test su 22, inclusi i sette casi instabili, le due prove della chat, il launcher, Orbit e la barra di stato. Screenshot locali della vista integrata con dati di prova in `unified-chat-populated.png` e `unified-chat-switch.png`.
 - Verifiche statiche · Superati lint, typecheck, test JavaScript, formattazione frontend, controlli delle dipendenze, nomi, byte e Clippy. Rustfmt globale segnala ancora differenze già presenti in `services/gh/checkout.rs` e `services/jsonl.rs`.
 - Verifica finale Rust · Il secondo passaggio completo di cargo test --workspace -j 2 con tre thread di test si è concluso con successo. Rimangono da verificare le quote su un account Antigravity reale e le risposte dei provider con richieste effettive.
+
+## Seconda fase · Chat multimediale
+
+- Analisi di Claude Code con la CLI locale e delle condizioni per le subscription. Lavoro in parallelo su protocollo, interfaccia e allegati.
+- Prima della modifica, la chat mostra solo il testo alternativo delle immagini. Il terminale Claude ha già un percorso separato per gli appunti.
+
+- Claude Code · Implementata la modalità stampa con JSON bidirezionale, login nativo e strumenti disabilitati. Verificato il controllo del piano sulla CLI locale 2.1.348 senza inviare prompt. Vedi ADR-0166.
+- Allegati · Il composer accetta immagini dagli appunti, selezione di file e trascinamento desktop. I file restano nella bozza dopo un errore. Cronologia e cambio agente escludono gli allegati, anche quando si condivide il testo.
+- Interfaccia · Aggiunti zoom, blocchi di codice con Monaco e copia, diff colorati, contesto e quote del piano. Le quote Claude rispettano il profilo assegnato al progetto.
+- Verifiche mirate · 18 test Rust, 11 test frontend e 4 scenari Playwright superati. Screenshot locali con dati sintetici in unified-chat-attachments.png, unified-chat-claude.png e unified-chat-result.png. Avviati i controlli estesi.
+
+- Appunti · Prova aggiuntiva in Chromium con un PNG negli appunti e pressione di Ctrl+V. Il testo nella bozza è rimasto intatto, la miniatura si è aperta e l’immagine è rimasta nel messaggio dopo l’invio simulato.
+- Qualità · Superati controlli frontend, Clippy e test dei componenti aggiornati. I primi due timeout esterni alla chat sono passati al secondo tentativo. Copie delle schermate incluse nella [guida](README.md#schermate).

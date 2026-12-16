@@ -4,14 +4,14 @@ Ricerca del 16 dicembre 2026 su `feat/agent-map`. Questa è una proposta per il 
 
 ## Scelta proposta
 
-Locus conserva la conversazione visibile. Ogni agente possiede le proprie sessioni, credenziali e regole sugli strumenti. Per il primo rilascio bastano due protocolli strutturati, Codex App Server e ACP. Claude Code può continuare a funzionare nel terminale. Il selettore deve indicare quali modalità sono effettivamente disponibili per il profilo attivo.
+Locus conserva la conversazione visibile. Ogni agente possiede le proprie sessioni, credenziali e regole sugli strumenti. La preview usa Codex App Server, ACP e la CLI Claude Code con flussi JSON. Tutti i terminali restano disponibili. Il selettore deve indicare quali modalità sono effettivamente disponibili per il profilo attivo.
 
 | Agente | Ingresso | Verifica prima di inviare |
 |---|---|---|
 | Codex | `codex app-server` su stdio | Leggere il tipo di account e richiedere ChatGPT per la modalità abbonamento. Verificare anche la configurazione del provider attivo. |
 | OpenCode | `opencode acp` su stdio | Richiedere un modello Go esplicito, segnalare l’eventuale consumo del saldo e verificare la configurazione locale. |
 | Antigravity | `agy acp` su stdio | Richiedere un account del piano Google e verificare le impostazioni dei crediti extra prima dell’uso. |
-| Claude Code | Eseguibile ufficiale nel terminale | Autenticazione gestita dall’utente tramite Claude Code. Qualsiasi SDK nella chat richiede una decisione separata sulle credenziali. |
+| Claude Code | CLI ufficiale in modalità stampa, ingresso e uscita JSON | Autenticazione nativa con piano verificato prima di ogni invio. |
 
 ### Codex
 
@@ -32,7 +32,7 @@ Il risultato di `session/prompt` contiene il motivo di arresto. Le risposte inte
 
 ### Claude Code
 
-Le [condizioni Anthropic](https://code.claude.com/docs/en/legal-and-compliance) distinguono l’esecuzione del binario originale con login gestito dall’utente dall’offerta di un proprio login Claude.ai o dall’inoltro di richieste con credenziali degli utenti. Per un’integrazione SDK di terzi Anthropic indirizza verso chiavi API o provider cloud supportati. Verificare le condizioni commerciali prima della distribuzione. Locus non deve estrarre token, sostituire i metodi di autenticazione o presentare un adattatore SDK come incluso nel piano. Conservare il terminale e le azioni esplicite previste da [ADR-0091](../../../specs/adr/0091-answering-the-agent-from-outside-its-terminal.md).
+La [guida al piano Claude](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) distingue il login con piano Claude per la modalità stampa dalle chiamate con chiave API. La prima modalità consuma i limiti del piano. Le [condizioni Anthropic](https://code.claude.com/docs/en/legal-and-compliance) richiedono attenzione agli accordi commerciali prima di distribuire il prodotto. Locus avvia il binario installato, lascia alla CLI il login e rifiuta configurazioni ambigue per la chat. Vedi [ADR-0166](../../../specs/adr/0166-claude-code-local-chat.md).
 
 ## Cosa riprendere da Zed e T3 Code
 
