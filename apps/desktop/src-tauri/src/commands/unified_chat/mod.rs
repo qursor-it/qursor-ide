@@ -6,6 +6,7 @@ mod codex;
 mod permissions;
 pub mod persistence;
 mod rpc;
+mod steering;
 
 use crate::services::{
 	agent_cli, profiles, settings,
@@ -86,6 +87,7 @@ pub enum Chunk {
 
 #[derive(Default)]
 struct Answer {
+	steers: String,
 	text: String,
 	images: Vec<Attachment>,
 	usage: Option<Usage>,
@@ -103,12 +105,14 @@ struct Slot {
 	cancelled: bool,
 	child: ChildProcess,
 	pending: Option<Pending>,
+	steering: Option<steering::LiveTurn>,
 	workspace: Option<(std::path::PathBuf, Mode, String)>,
 }
 impl Slot {
 	fn cancel(&mut self) -> ChildProcess {
 		self.cancelled = true;
 		self.pending = None;
+		self.steering = None;
 		self.child.clone()
 	}
 }
@@ -452,9 +456,22 @@ pub async fn chat_send(
 		let prompt = attachments::prepare(text, turn.attachments)?;
 		let (_, answer) =
 			run(db, turn.project_id, ticket, turn.selection, Some(prompt), Some(stream))?;
-		Ok((redact(question), redact(&answer.text), answer.images, answer.usage))
+		let question = format!("{question}{}", answer.steers);
+		Ok((redact(&question), redact(&answer.text), answer.images, answer.usage))
 	})
 	.await
+}
+
+#[tauri::command]
+pub async fn chat_steer(
+	state: State<'_, AppState>,
+	request_id: String,
+	text: String,
+) -> AppResult<()> {
+	let confirmation = state.chat.steer(&request_id, text)?;
+	confirmation
+		.await
+		.map_err(|_| AppError::Conflict("Turn ended before Codex confirmed delivery.".into()))?
 }
 
 #[tauri::command]

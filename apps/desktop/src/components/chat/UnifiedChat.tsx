@@ -1,4 +1,6 @@
 import { TurnActivity, type Activity } from './TurnActivity';
+import { TurnFailure } from './TurnFailure';
+import { formatError } from '@lib/errors';
 import { AgentMark } from '@components/layout/AgentMark';
 import { BrandIcon } from '@components/brand/Brand';
 import { ChatModePicker, ChatApprovals } from './ChatApprovals';
@@ -75,6 +77,9 @@ export interface UnifiedChatProps {
 	onClose: () => void;
 	onClear: () => void;
 	activity?: Activity | null;
+	queuePanel?: ReactNode;
+	onQueue?: (text: string, share: boolean) => void;
+	onSteer?: (text: string) => Promise<void>;
 	onRollback?: () => void;
 }
 
@@ -217,6 +222,9 @@ export function UnifiedChat({
 	onClose,
 	onClear,
 	onRollback,
+	queuePanel,
+	onQueue,
+	onSteer,
 	activity,
 }: UnifiedChatProps) {
 	const [localDraft, setLocalDraft] = useState('');
@@ -228,7 +236,10 @@ export function UnifiedChat({
 		.slice()
 		.reverse()
 		.find((m) => m.provider === selection.provider && m.usage)?.usage;
-	const tooLong = exceedsMessageLimit(draft);
+	const [follow, setFollow] = useState('');
+	const [steering, setSteering] = useState(false);
+	const [steerError, setSteerError] = useState('');
+	const tooLong = exceedsMessageLimit(busy ? follow : draft);
 	const [includeHistory, setIncludeHistory] = useState(true);
 	const [rollback, setRollback] = useState(false);
 	const lastQuestion = messages.at(-2);
@@ -323,6 +334,14 @@ export function UnifiedChat({
 
 	if (!active) return null;
 	async function send() {
+		if (busy) {
+			if (onQueue && follow.trim() && !tooLong && !steering) {
+				onQueue(follow, includeHistory);
+				setFollow('');
+				setSteerError('');
+			}
+			return;
+		}
 		if (!canSend) return;
 		setFollowing(true);
 		composer.current?.focus();
@@ -467,7 +486,52 @@ export function UnifiedChat({
 						Checking {nameOf(provider)} CLI…
 					</div>
 				)}
-				{!checking && (error || unavailable) && (
+				{queuePanel}
+				{!busy && follow && (
+					<div className="flex items-center gap-2 text-xs">
+						<span className="flex-1 truncate font-mono">{follow}</span>
+						<Button
+							variant="ghost"
+							size="sm"
+							onClick={() => {
+								setDraft([draft, follow].filter(Boolean).join('\n'));
+								setFollow('');
+								setSteerError('');
+							}}
+						>
+							Add to draft
+						</Button>
+						<Button
+							size="sm"
+							variant="ghost"
+							onClick={() => {
+								setFollow('');
+								setSteerError('');
+							}}
+						>
+							Discard
+						</Button>
+					</div>
+				)}
+				{steerError && (
+					<p role="alert" className="text-xs text-destructive">
+						{steerError}
+					</p>
+				)}
+				{!busy && !checking && error && !unavailable && (
+					<TurnFailure
+						error={error}
+						disabled={!canSend}
+						onRetry={() => void send()}
+						onSwitch={() =>
+							composer.current
+								?.closest('[data-testid="unified-chat"]')
+								?.querySelector<HTMLElement>('[aria-label="Agent"]')
+								?.focus()
+						}
+					/>
+				)}
+				{!checking && unavailable && (
 					<div
 						role="alert"
 						className="mb-2 flex max-h-24 items-start gap-2 overflow-auto text-destructive text-xs [overflow-wrap:anywhere]"
@@ -549,14 +613,16 @@ export function UnifiedChat({
 									void attachments.add(files);
 								}
 							}}
-							value={busy ? '' : draft}
-							readOnly={busy}
+							value={busy ? follow : draft}
+							readOnly={stopping || steering || (busy && !onQueue)}
 							aria-invalid={tooLong}
 							aria-label="Message"
-							placeholder={agent ? `Message ${agent.name}…` : 'Write a message…'}
+							placeholder={
+								busy ? 'Queue a follow-up…' : agent ? `Message ${agent.name}…` : 'Write a message…'
+							}
 							rows={1}
 							className="min-h-10 max-h-40 resize-none border-0 bg-transparent px-1 py-1.5 font-mono text-sm leading-relaxed shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 [field-sizing:content]"
-							onChange={(event) => setDraft(event.target.value)}
+							onChange={(event) => (busy ? setFollow : setDraft)(event.target.value)}
 							onKeyDown={(event) => {
 								if (
 									event.key === 'Enter' &&
@@ -617,6 +683,39 @@ export function UnifiedChat({
 							)}
 						</div>
 						<ContextMeter usage={context} />
+						{busy && onQueue && (
+							<>
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={!follow.trim() || tooLong || steering}
+									onClick={() => void send()}
+								>
+									Queue
+								</Button>
+								{onSteer && (
+									<Button
+										size="sm"
+										variant="secondary"
+										disabled={!follow.trim() || tooLong || steering || !!approval}
+										onClick={async () => {
+											setSteering(true);
+											setSteerError('');
+											try {
+												await onSteer(follow);
+												setFollow('');
+											} catch (e) {
+												setSteerError(formatError(e));
+											} finally {
+												setSteering(false);
+											}
+										}}
+									>
+										Steer
+									</Button>
+								)}
+							</>
+						)}
 						{busy ? (
 							<Button
 								variant="secondary"

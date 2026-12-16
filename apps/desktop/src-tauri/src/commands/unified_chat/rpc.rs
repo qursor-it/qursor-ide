@@ -179,11 +179,33 @@ impl Rpc {
 		self.answer.images.push(attachment.clone());
 		self.send(Chunk::Image { attachment })
 	}
+	pub(super) fn enable_steering(&self, thread: &str, turn: &str) -> Result<()> {
+		let mut slots = self.processes.0.lock();
+		let slot = slots.get_mut(&self.request_id).context("Chat cancelled.")?;
+		ensure!(!slot.cancelled, "Chat cancelled.");
+		slot.steering = Some(super::steering::LiveTurn::new(thread, turn, self.input.clone()));
+		Ok(())
+	}
 	pub(super) fn next(&mut self) -> Result<Value> {
 		if let Some(event) = self.early.pop_front() {
 			return Ok(event);
 		}
-		self.receive(None)
+		loop {
+			let value = self.receive(None)?;
+			if value.get("method").is_none() && value["id"].is_string() {
+				if let Some(turn) = self
+					.processes
+					.0
+					.lock()
+					.get_mut(&self.request_id)
+					.and_then(|slot| slot.steering.as_mut())
+				{
+					turn.confirm(&value, &mut self.answer.steers);
+					continue;
+				}
+			}
+			return Ok(value);
+		}
 	}
 	fn receive(&mut self, acp_session: Option<&str>) -> Result<Value> {
 		loop {
@@ -360,6 +382,67 @@ mod tests {
 			size: 0,
 		};
 		(rpc, rx, tx)
+	}
+
+	#[test]
+	fn steering_requires_matching_confirmation_and_preserves_interleaved_output() {
+		let (mut rpc, requests, events) = test_rpc();
+		let pool = rpc.processes.clone();
+		let ticket = pool.reserve(uuid::Uuid::new_v4().to_string()).expect("reserve");
+		let id = &ticket.id;
+		rpc.request_id = id.clone();
+		assert!(pool.steer(id, "early".into()).is_err());
+		rpc.enable_steering("thread", "turn").expect("live");
+		assert!(pool.steer(id, " ".into()).is_err());
+		assert!(pool.steer(id, "x".repeat(64001)).is_err());
+		let mut confirmation = pool.steer(id, "focus".into()).expect("send");
+		assert!(pool.steer(id, "duplicate".into()).is_err());
+		let request = requests.try_recv().expect("RPC");
+		assert_eq!(request["method"], "turn/steer");
+		assert_eq!(
+			request["params"],
+			json!({
+				"threadId":"thread","expectedTurnId":"turn","input":[{"type":"text","text":"focus"}]
+			})
+		);
+		let delta = json!({"method":"item/agentMessage/delta","params":{"delta":"hello"}});
+		events.send(json!({"id":"other","result":{"turnId":"turn"}})).expect("other");
+		events.send(delta.clone()).expect("delta");
+		assert_eq!(rpc.next().expect("event"), delta);
+		assert!(confirmation.try_recv().is_err());
+		assert!(rpc.answer.steers.is_empty());
+		events.send(json!({"id":request["id"],"result":{"turnId":"turn"}})).expect("ack");
+		events.send(json!({"method":"turn/completed"})).expect("done");
+		assert_eq!(rpc.next().expect("completion")["method"], "turn/completed");
+		confirmation.try_recv().expect("reply").expect("confirmed");
+		assert_eq!(rpc.answer.steers, "\n\nfocus");
+	}
+
+	#[test]
+	fn steering_rejects_stale_or_unsupported_replies_and_cancels_on_stop() {
+		let (mut rpc, requests, events) = test_rpc();
+		let pool = rpc.processes.clone();
+		let ticket = pool.reserve(uuid::Uuid::new_v4().to_string()).expect("reserve");
+		let id = &ticket.id;
+		rpc.request_id = id.clone();
+		rpc.enable_steering("thread", "turn").expect("live");
+		for mut response in [json!({"error":{"code":-32601}}), json!({"result":{"turnId":"wrong"}})]
+		{
+			let mut confirmation = pool.steer(id, "update".into()).expect("send");
+			response["id"] = requests.try_recv().expect("RPC")["id"].clone();
+			events.send(response).expect("reject");
+			events.send(json!({"method":"item/started"})).expect("event");
+			assert_eq!(rpc.next().expect("continue")["method"], "item/started");
+			assert!(confirmation.try_recv().expect("reply").is_err());
+			assert!(rpc.answer.steers.is_empty());
+		}
+		let mut confirmation = pool.steer(id, "update".into()).expect("send");
+		pool.stop(id);
+		assert!(matches!(
+			confirmation.try_recv(),
+			Err(tokio::sync::oneshot::error::TryRecvError::Closed)
+		));
+		assert!(pool.steer(id, "late".into()).is_err());
 	}
 
 	#[test]

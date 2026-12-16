@@ -1562,6 +1562,8 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			if (usage) stream.onmessage({ kind: 'usage', usage });
 			return [(args.turn as { text: string }).text, fx.chatPreview.reply, images, usage] as T;
 		}
+		case 'chat_steer':
+			return undefined as T;
 		case 'chat_stop': {
 			const id = String(args?.requestId);
 			chatDecisions.get(id)?.decide(false);

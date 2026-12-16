@@ -91,3 +91,9 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Aggiunta riga espandibile con fasi reali, tempo trascorso e avviso di inattività. Il conto alla rovescia riguarda lo stop locale. Nessun nuovo invio automatico.
 - Esc, Ctrl+C e Stop ripristinano la bozza. Edit last message modifica solo il thread locale previa conferma.
 - Verificati 33 test Rust della chat e 16 casi browser. Timeout e risposta tardiva di OpenCode simulati senza inviare prompt.
+
+## Fase 1 — Coda, correzioni e recupero
+
+- Confrontati [QueuedRunsControl di T3](https://github.com/pingdotgg/t3code/blob/c64bfec2e82f403d2f53247860929a6504e31d0b/apps/web/src/components/chat/QueuedRunsControl.tsx) e [recupero di Orca](https://github.com/stablyai/orca/blob/6bd5ebf1cf4a86824cd727f60c333411260d30d0/src/renderer/src/components/native-chat-recovery/failures/native-chat-resume-failure-guidance.ts).
+- Coda di testo in memoria per thread attivo. Si sospende su errore, modifica in corso o cambio del destinatario. Retry esplicito, nessun invio automatico dopo un errore. Steer solo su Codex con conferma del turno nativo.
+- 35 test Rust della chat e 17 casi Playwright superati. Nessun prompt a pagamento. [Schermata con dati simulati](queue.png).

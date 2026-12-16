@@ -9456,3 +9456,11 @@ Claude Code may be selected via its original authenticated CLI with restricted
 tools and no credential extraction. Preserve access to historical transcripts.
 
 Settings → Agents selects defaults for new chats and delegates, with one to eight concurrent delegates (default three). Stop all cancels live turns in the conversation. Include main context stages up to six recent text messages of up to 2,000 characters each for review. Each thread may select an existing Git worktree. Validate the checkout before sending and allow only one simultaneous Auto turn per canonical directory. Git and review actions open an unsent draft in the relevant checkout.
+
+### F54.1 — Follow-ups during a turn
+
+Enter while running queues text within this thread. Allow editing, removal and
+reordering. Drain sequentially on success only, pause on interruption or error.
+Keep queued text in memory. Never automatically redirect it to a new provider,
+model, mode or checkout. Explicit Codex steering targets only the live turn.
+A rejected steer leaves text available for editing. No automatic retry.

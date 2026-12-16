@@ -183,6 +183,7 @@ pub(super) fn run(
 	}
 	let response = rpc.request("turn/start", params)?;
 	let turn = response["turn"]["id"].as_str().context("Missing Codex turn.")?;
+	rpc.enable_steering(thread, turn)?;
 	let mut streamed = std::collections::HashSet::new();
 	loop {
 		let v = rpc.next()?;

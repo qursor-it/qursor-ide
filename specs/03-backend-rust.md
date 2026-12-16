@@ -1877,6 +1877,7 @@ check whose only failure signal is a rejected promise in the webview.
 
 ### Unified chat (F54)
 
+- `chat_steer(requestId, text)` sends a correction to the matching active Codex turn. Append only confirmed input to the redacted prompt.
 - `chat_models(projectId, provider, requestId, folderPath?)` returns the CLI's selectable models and efforts.
 - `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?, folderPath?, mode?}, stream)`
   starts a fresh local structured turn and emits text, tool notices, temporary status labels, images

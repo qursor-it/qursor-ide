@@ -554,3 +554,37 @@ test('@smoke OpenCode progress expires, recovers the draft and ignores late repl
 		await page.evaluate(() => window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'chat_stop')),
 	).toHaveLength(1);
 });
+
+test('@smoke queue reorders follow-ups and steers only the current Codex turn', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = { models: { codex: [] }, reply: 'Done', delayMs: 8000 };
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	await input.fill('Start');
+	await input.press('Enter');
+	await expect(chat.getByRole('button', { name: 'Queue' })).toBeVisible();
+	await input.fill('Correct course');
+	await chat.getByRole('button', { name: 'Steer' }).click();
+	await expect(input).toHaveValue('');
+	for (const t of ['First', 'Second']) {
+		await input.fill(t);
+		await input.press('Enter');
+	}
+	await chat.getByRole('button', { name: 'Move up' }).last().click();
+	await page.evaluate(() => {
+		const mock = window.__LOCUS_TEST__?.chatPreview;
+		if (mock) mock.delayMs = 5;
+	});
+	if (process.env.CHAT_CAPTURE) await chat.screenshot({ path: 'unified-chat-queue.png' });
+	await expect(chat.getByText('Done', { exact: true })).toHaveCount(3, { timeout: 16000 });
+	const calls = await page.evaluate(() => window.__LOCUS_TEST_CALLS__ ?? []);
+	expect(
+		calls.filter((c) => c.name === 'chat_send').map((c) => (c.args?.turn as { text: string }).text),
+	).toEqual(['Start', 'Second', 'First']);
+	expect(calls.find((c) => c.name === 'chat_steer')?.args?.text).toBe('Correct course');
+});

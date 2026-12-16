@@ -16,12 +16,13 @@ import type {
 	ChatUsage,
 } from '@locus/types';
 import { Channel } from '@tauri-apps/api/core';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffectEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { invoke, isTauri } from '@lib/tauri';
 import { formatError } from '@lib/errors';
 import { turnGuard, TurnInterrupted } from './turnGuard';
 import { recordActivity, type Activity } from './TurnActivity';
+import { FollowUps, type Queued } from './FollowUps';
 import { UnifiedChat } from './UnifiedChat';
 
 const names = {
@@ -247,6 +248,17 @@ function Thread({
 	const [streamed, show] = useState<ChatMessage[] | null>(null);
 	const [mode, setMode] = useState<ChatMode>('auto');
 	const [busy, setBusy] = useState(false);
+	const [queue, setQueue] = useState<Queued[]>([]);
+	const [paused, pause] = useState(false);
+	const scope = JSON.stringify([
+		selection.provider,
+		selection.model,
+		selection.effort,
+		mode,
+		folderPath,
+	]);
+	const nextQueued = queue[0];
+	const canResume = nextQueued?.scope === scope;
 	const setError = (error: string | null) => patch({ error });
 	const pending = useRef<string | null>(null);
 	const [activity, setActivity] = useState<Activity | null>(null);
@@ -297,7 +309,33 @@ function Thread({
 		[],
 	);
 
-	async function send(text: string, shareHistory: boolean, attachments: ChatAttachment[]) {
+	const dispatchQueued = useEffectEvent((item: Queued) => send(item.text, item.share, [], true));
+	useEffect(() => {
+		if (
+			!nextQueued ||
+			busy ||
+			paused ||
+			pending.current ||
+			!canResume ||
+			!active ||
+			query.isFetching ||
+			query.data?.error
+		)
+			return;
+		setQueue((prev) => prev.slice(1));
+		void dispatchQueued(nextQueued).then((ok) => {
+			if (!ok) {
+				pause(true);
+				setQueue((prev) => [nextQueued, ...prev]);
+			}
+		});
+	}, [nextQueued, busy, paused, canResume, active, query.isFetching, query.data?.error]);
+	async function send(
+		text: string,
+		shareHistory: boolean,
+		attachments: ChatAttachment[],
+		queued = false,
+	) {
 		if (pending.current) return false;
 		if (thread.id !== main) {
 			const count =
@@ -419,10 +457,11 @@ function Thread({
 				},
 			].slice(-100);
 
-			patch({ messages: completed, draft: '' });
+			patch({ messages: completed, ...(queued ? {} : { draft: '' }) });
 			return true;
 		} catch (e) {
 			if (pending.current === requestId) {
+				pause(true);
 				const detail = e instanceof TurnInterrupted ? e.message : formatError(e);
 				setError(
 					`${names[provider]} · ${detail} Last activity: ${latest}. Your draft is ready to edit.`,
@@ -475,6 +514,29 @@ function Thread({
 			busy={busy}
 			error={error ?? null}
 			onSend={send}
+			queuePanel={
+				<FollowUps
+					hold={() => pause(true)}
+					items={queue}
+					update={setQueue}
+					paused={!busy && (paused || !canResume)}
+					canResume={canResume}
+					resume={() => pause(false)}
+				/>
+			}
+			onQueue={(text, share) => {
+				if (!queue.length) pause(false);
+				setQueue((prev) => [...prev, { text, share, scope, id: crypto.randomUUID() }]);
+			}}
+			onSteer={
+				provider === 'codex'
+					? async (text) => {
+							const requestId = pending.current;
+							if (!requestId) throw new Error('Turn already finished.');
+							await invoke('chat_steer', { requestId, text });
+						}
+					: undefined
+			}
 
 			checking={query.isFetching}
 			onRetry={query.data?.error ? () => void query.refetch() : undefined}
