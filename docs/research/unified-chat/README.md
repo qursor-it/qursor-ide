@@ -76,3 +76,18 @@ Esempi del renderer con dati sintetici. Le percentuali e le risposte servono a m
 **Fork chat here** apre una copia del testo fino alla risposta scelta. **Rewind conversation here** rimuove i messaggi successivi previa conferma. Entrambi lasciano invariati i file.
 
 **Review changes** compare dopo un turno Auto completato quando il confronto locale trova modifiche supportate. Il confronto include anche le modifiche manuali avvenute durante il turno. Sono coperti i file di testo Git già tracciati fino a 256 KiB. File nuovi, ignorati, binari, collegamenti e alcuni nomi sensibili restano esclusi. Le copie sono temporanee, fino a 16 checkpoint complessivi e 32 MiB in memoria. La cattura può non riuscire su progetti grandi o durante operazioni Git. Una modifica successiva può impedire il ripristino. Ogni file viene sostituito singolarmente, quindi un errore del disco può interrompere un ripristino multiplo.
+
+## Lavorare con più agenti
+
+Scrivi un incarico per riga nella chat principale. Per esempio
+
+    @codex Individua le query duplicate
+    @claude Verifica gli stati di errore nella UI
+
+Puoi usare anche @opencode e @antigravity. Con /team seguito da un obiettivo chiedi invece al provider corrente di proporre la suddivisione in modalità Plan. Questa richiesta usa il provider selezionato. Se la risposta rispetta il formato, si apre [Review team](team.png).
+
+Controlla fino a otto incarichi, scegli modello, modalità e cartella per ciascuno, poi conferma con **Run team**. Ogni agente riceve il proprio incarico. Il limite di esecuzioni parallele si trova in Settings → Agents. Le attività Auto del gruppo nella stessa cartella partono una alla volta. **Collect results** prepara una bozza nella chat principale. Controllala prima di inviarla.
+
+La ricerca modelli include i preferiti. Usa @ per cercare un percorso, le frecce su e giù per richiamare i messaggi e / per i comandi. /compact richiede un riepilogo.
+
+Nei progetti registrati, dopo che il backend ha accettato il testo e il salvataggio locale è riuscito, la riapertura di un turno interrotto recupera il testo filtrato in bozza. Verifica eventuali modifiche ai file prima di riprovare. Non vengono ripristinati allegati, bozze non inviate o coda in memoria. Nessuna richiesta viene ritentata automaticamente.

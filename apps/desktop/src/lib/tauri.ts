@@ -1539,6 +1539,7 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			if (!fx?.chatPreview || !args?.turn || !args.stream)
 				throw new Error('No chat runtime available.');
 			const stream = args.stream as { onmessage: (chunk: ChatChunk) => void };
+			stream.onmessage({ kind: 'accepted', text: (args.turn as { text: string }).text });
 			for (const text of fx.chatPreview.statuses ?? []) stream.onmessage({ kind: 'status', text });
 			if (fx.chatPreview.failure) throw new Error(fx.chatPreview.failure);
 			if (fx.chatPreview.delayMs)

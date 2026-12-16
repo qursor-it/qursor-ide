@@ -2185,7 +2185,7 @@ export type ChatAttachment = { name: string; mimeType: string; data: string };
 export type ChatUsage = { used: number; limit: number | null };
 export type ChatChunk =
 	| { kind: 'approval'; approval: import('./chatApprovals').ChatApproval }
-	| { kind: 'text' | 'tool' | 'status'; text: string }
+	| { kind: 'text' | 'tool' | 'status' | 'accepted'; text: string }
 	| { kind: 'image'; attachment: ChatAttachment }
 	| { kind: 'usage'; usage: ChatUsage };
 export type ChatTurnResult = [

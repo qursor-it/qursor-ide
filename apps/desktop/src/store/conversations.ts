@@ -14,6 +14,7 @@ export type Conversation = NativeMemory & {
 	selection: ChatSelection;
 	messages: ChatMessage[];
 	delegates?: ChatDelegate[];
+	recovery?: string;
 	draft?: string;
 	busy?: boolean;
 	error?: string | null;
@@ -45,6 +46,8 @@ function history(messages: ChatMessage[]) {
 export function serializeConversation(c: Conversation): Row {
 	const { id, title, projectId, updatedAt, selection } = c;
 	const delegates = c.delegates?.map((d) => ({
+		batch: d.batch,
+		recovery: d.recovery,
 		id: d.id,
 		selection: d.selection,
 		checkoutPath: d.checkoutPath,
@@ -58,6 +61,7 @@ export function serializeConversation(c: Conversation): Row {
 		projectId,
 		updatedAt,
 		data: JSON.stringify({
+			recovery: c.recovery,
 			checkoutPath: c.checkoutPath,
 			native: c.native,
 			links: c.links,
@@ -67,6 +71,15 @@ export function serializeConversation(c: Conversation): Row {
 		}),
 	};
 }
+function recovered(text?: string) {
+	return text
+		? {
+				draft: text,
+				error:
+					'Interrupted turn recovered. Check files and reattach any missing files before sending.',
+			}
+		: {};
+}
 function restore(row: Row): Conversation {
 	const { data, ...meta } = row;
 	const parsed = JSON.parse(data) as Conversation;
@@ -74,12 +87,15 @@ function restore(row: Row): Conversation {
 		throw new Error('Invalid conversation history');
 	return {
 		...meta,
+		...recovered(parsed.recovery),
 		selection: parsed.selection,
 		checkoutPath: parsed.checkoutPath,
 		native: parsed.native,
 		links: parsed.links,
 		messages: history(parsed.messages),
 		delegates: parsed.delegates?.map((d) => ({
+			batch: d.batch,
+			...recovered(d.recovery),
 			id: d.id,
 			selection: d.selection,
 			checkoutPath: d.checkoutPath,
@@ -192,6 +208,7 @@ export const useConversations = create<State>((set, get) => ({
 		if (!before) return;
 		const c = { ...before, ...patch };
 		const changed =
+			c.recovery !== before.recovery ||
 			c.native !== before.native ||
 			c.links !== before.links ||
 			c.checkoutPath !== before.checkoutPath ||
@@ -202,6 +219,7 @@ export const useConversations = create<State>((set, get) => ({
 				const prev = before.delegates?.[i];
 				return (
 					d.id !== prev?.id ||
+					d.recovery !== prev.recovery ||
 					d.native !== prev.native ||
 					d.links !== prev.links ||
 					d.checkoutPath !== prev.checkoutPath ||

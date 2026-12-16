@@ -1,3 +1,5 @@
+import { ModelPicker } from './ModelPicker';
+import { FileMention } from './FileMention';
 import { TurnActivity, type Activity } from './TurnActivity';
 import { TurnFailure } from './TurnFailure';
 import { formatError } from '@lib/errors';
@@ -48,6 +50,7 @@ import {
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export interface UnifiedChatProps {
+	cwd?: string;
 	projectName: string;
 	active?: boolean;
 	draft?: string;
@@ -196,6 +199,7 @@ function Picker({
 }
 
 export function UnifiedChat({
+	cwd,
 	projectName,
 	active = true,
 	draft: savedDraft,
@@ -240,6 +244,7 @@ export function UnifiedChat({
 		.slice()
 		.reverse()
 		.find((m) => m.provider === selection.provider && m.usage)?.usage;
+	const [historyIndex, recall] = useState(-1);
 	const [follow, setFollow] = useState('');
 	const [steering, setSteering] = useState(false);
 	const [steerError, setSteerError] = useState('');
@@ -346,7 +351,40 @@ export function UnifiedChat({
 			}
 			return;
 		}
+		if (draft === '/plan' || draft === '/auto') {
+			onMode?.(draft === '/plan' ? 'plan' : 'auto');
+			setDraft('');
+			return;
+		}
+		if (
+			draft === '/undo' &&
+			lastQuestion?.role === 'user' &&
+			!attachments.files.length &&
+			onRollback
+		) {
+			setDraft('');
+			setRollback(true);
+			return;
+		}
+		if (draft === '/model') {
+			const picker = attachments.target.current?.querySelector<HTMLElement>('[aria-label="Model"]');
+			if (picker) {
+				setDraft('');
+				picker.click();
+			}
+			return;
+		}
+		if (draft === '/review' || draft === '/compact') {
+			onMode?.('plan');
+			setDraft(
+				draft === '/review'
+					? 'Review the current changes for regressions and missing tests.'
+					: 'Summarize this conversation for a fresh thread. Include decisions, changes, outstanding tasks and open questions.',
+			);
+			return;
+		}
 		if (!canSend) return;
+		recall(-1);
 		setFollowing(true);
 		composer.current?.focus();
 		if (await onSend(draft, includeHistory && otherAgents.length > 0, attachments.files)) {
@@ -419,7 +457,7 @@ export function UnifiedChat({
 						<p className="text-muted-foreground leading-relaxed">
 							{delegate
 								? 'Choose an agent and write a brief. It works in this project with its own conversation. You decide which results to send back.'
-								: 'Describe a task or switch to Plan to explore it first. Switch agents to continue with the recent text of this chat.'}
+								: 'Describe a task or switch to Plan to explore it first. Use @codex or @claude to assign tasks, or /team to plan them.'}
 						</p>
 						{delegate && suggestedContext && (
 							<>
@@ -630,8 +668,32 @@ export function UnifiedChat({
 							}
 							rows={1}
 							className="min-h-10 max-h-40 resize-none border-0 bg-transparent px-1 py-1.5 font-mono text-sm leading-relaxed shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 [field-sizing:content]"
-							onChange={(event) => (busy ? setFollow : setDraft)(event.target.value)}
+							onChange={(event) => {
+								recall(-1);
+								(busy ? setFollow : setDraft)(event.target.value);
+							}}
 							onKeyDown={(event) => {
+								if (
+									!busy &&
+									!event.shiftKey &&
+									!event.ctrlKey &&
+									!event.altKey &&
+									!event.nativeEvent.isComposing &&
+									(event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+									(!draft || historyIndex >= 0)
+								) {
+									const prompts = messages.filter((m) => m.role === 'user').reverse();
+									if (prompts.length) {
+										event.preventDefault();
+										const n = Math.min(
+											prompts.length - 1,
+											Math.max(-1, historyIndex + (event.key === 'ArrowUp' ? 1 : -1)),
+										);
+										recall(n);
+										setDraft(prompts[n]?.text ?? '');
+										return;
+									}
+								}
 								if (
 									event.key === 'Enter' &&
 									!event.shiftKey &&
@@ -644,6 +706,41 @@ export function UnifiedChat({
 							}}
 						/>
 					</div>
+					{cwd && !busy && (
+						<FileMention
+							cwd={cwd}
+							draft={draft}
+							onDraft={setDraft}
+							focus={() => composer.current?.focus()}
+						/>
+					)}
+					{!busy && draft.startsWith('/') && !draft.includes(' ') && (
+						<div className="flex flex-wrap gap-1">
+							{[
+								'/plan',
+								'/auto',
+								'/model',
+								'/review',
+								'/compact',
+								'/undo',
+								...(!delegate ? ['/team'] : []),
+							]
+								.filter((c) => c.startsWith(draft))
+								.map((c) => (
+									<Button
+										key={c}
+										size="sm"
+										variant="ghost"
+										onClick={() => {
+											setDraft(c === '/team' ? '/team ' : c);
+											composer.current?.focus();
+										}}
+									>
+										{c}
+									</Button>
+								))}
+						</div>
+					)}
 					<div className="mt-1 flex items-end gap-2 border-t border-border/50 pt-1">
 						<AddAttachment
 							disabled={busy || attachments.reading || attachments.files.length >= 4}
@@ -662,8 +759,8 @@ export function UnifiedChat({
 								}}
 							/>
 							{!!models.length && (
-								<Picker
-									label="Model"
+								<ModelPicker
+									provider={provider}
 									value={modelId}
 									disabled={busy || checking || !!unavailable}
 									options={

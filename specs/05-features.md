@@ -9485,3 +9485,18 @@ for selected files, refuse newer changes and overlapping active writers.
 Fork creates a separate local text conversation up to a completed reply.
 Rewind truncates only the current thread after confirmation. Neither operation
 restores files, copies credentials or reuses native session cursors.
+
+### F54.4 — Multi-provider team
+
+Parse explicit @claude, @codex, @opencode and @antigravity task lines
+in the main draft. /team requests a proposed breakdown in Plan mode.
+Never execute model output without a separate human review and Run team.
+Review text, model, effort, mode and checkout for up to eight jobs. Limit
+concurrency per chat and serialize Auto jobs on the same checkout. Stop all
+cancels waiting jobs too. Collect results into a draft without sending.
+Model search matches labels and IDs. Pin favorites locally per provider.
+Support file path mentions, slash shortcuts and prompt recall.
+
+For registered projects, save the redacted submitted text of a pending turn.
+On restart expose it as an unsent draft and warn that files may have changed.
+Never automatically relaunch work. Exclude unsent text, queue and raw files.

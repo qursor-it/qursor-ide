@@ -1884,7 +1884,7 @@ check whose only failure signal is a rejected promise in the webview.
   starts a local structured turn, optionally resuming the selected native session and emits text, tool notices, temporary status labels, images
   and usage updates through a Tauri channel. On success it returns
   `[redacted prompt, redacted answer, output images, last usage or null, confirmed native session ID or null, checkpoint ID or null]`.
-  Status events carry `{kind: "status", text}` with a safe activity label. Never include raw payloads or reasoning. The server filters and bounds history before writing stdin. Only text is
+  An `accepted` event carries the redacted submitted text for interrupted-turn recovery. Status events carry `{kind: "status", text}` with a safe activity label. Never include raw payloads or reasoning. The server filters and bounds history before writing stdin. Only text is
   carried over to a later turn. Attachment contents are excluded from history.
 - Attachments carry `{name, mimeType, data}` with standard base64 data.
   At most four, 5 MiB each and 8 MiB total, including at most 256 KiB of

@@ -1,3 +1,5 @@
+import { TeamPlan } from './TeamPlan';
+import { parseTeam, readyJobs, type TeamJob } from './teamJobs';
 import { ExchangeActions } from './ExchangeActions';
 import { useNavigate } from '@tanstack/react-router';
 import { ContextInspector } from './ContextInspector';
@@ -54,12 +56,43 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 	const context = useMemo(() => mainContext(chat?.messages ?? []), [chat?.messages]);
 	const lastSelection = useRef(chat?.delegates?.at(-1)?.selection);
 	const waiting = Object.values(approvals).some(Boolean);
+	const limit = usePrefsStore((s) => s.parallelDelegates);
+	const [batch, setBatch] = useState<string>();
+
 	useEffect(() => {
 		const state = useConversations.getState();
 		if (Boolean(state.chats[chatId]?.waiting) !== waiting) state.update(chatId, { waiting });
 	}, [chatId, waiting]);
 	if (!chat || chat.projectId !== project.id) return null;
 	const delegates = chat.delegates ?? [];
+	const ready = readyJobs(delegates, limit, project.realPath);
+	const latestBatch =
+		batch ??
+		delegates
+			.slice()
+			.reverse()
+			.find((d) => d.batch)?.batch;
+	const team = delegates.filter((d) => latestBatch && d.batch === latestBatch);
+	const scheduled = delegates.some((d) => d.scheduled);
+	function startTeam(jobs: TeamJob[]) {
+		const batchId = crypto.randomUUID();
+		const current = useConversations.getState().chats[chatId];
+		if (!current) return;
+		const additions = jobs.map((job) => ({
+			id: crypto.randomUUID(),
+			draft: job.text,
+			initialMode: job.mode,
+			selection: job.selection,
+			checkoutPath: job.checkoutPath,
+			scheduled: true,
+			messages: [],
+			batch: batchId,
+		}));
+		useConversations
+			.getState()
+			.update(chatId, { draft: '', delegates: [...(current.delegates ?? []), ...additions] });
+		setBatch(batchId);
+	}
 	const selected = delegates.some((d) => d.id === tab) ? tab : main;
 	function patch(id: string, change: Partial<ChatDelegate>, stop?: () => void) {
 		const { chats, update } = useConversations.getState();
@@ -146,6 +179,7 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 									className="shrink-0 text-xs"
 									aria-pressed={selected === id}
 									title={thread.messages[0]?.text.slice(0, 120) || title}
+									disabled={delegates.some((d) => d.id === id && d.scheduled)}
 									onClick={() => open(id)}
 								>
 									{approvals[id] ? (
@@ -172,13 +206,21 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 				</div>
 
 				<div className="ml-auto flex shrink-0 items-center gap-1">
-					{Object.values(runs).filter(Boolean).length > 1 && (
+					{(scheduled || Object.values(runs).filter(Boolean).length > 1) && (
 						<Button
 							variant="ghost"
 							size="sm"
 							className="text-xs"
 							title="Stop all running tasks in this conversation"
 							onClick={() => {
+								const state = useConversations.getState();
+								state.update(chatId, {
+									delegates: state.chats[chatId].delegates?.map((d) =>
+										d.scheduled
+											? { ...d, scheduled: false, error: 'Cancelled before sending.' }
+											: d,
+									),
+								});
 								for (const stop of running.current.values()) stop();
 							}}
 						>
@@ -192,6 +234,65 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 					</Button>
 				</div>
 			</nav>
+			{team.length > 0 && selected === main && (
+				<details open className="shrink-0 border-b border-border px-4 py-1 text-xs">
+					<summary className="cursor-pointer">
+						Team · {team.filter((d) => d.messages.length && !d.busy).length}/{team.length} complete
+					</summary>
+					<div className="max-h-36 overflow-auto">
+						{team.map((d) => (
+							<Button
+								variant="ghost"
+								size="sm"
+								className="flex w-full justify-start gap-3 text-xs"
+								key={d.id}
+								disabled={d.scheduled}
+								onClick={() => open(d.id)}
+							>
+								<strong>{names[d.selection.provider]}</strong>
+								<span className="min-w-0 flex-1 truncate text-left font-mono">
+									{d.messages[0]?.text ?? d.draft}
+								</span>
+								<span>
+									{approvals[d.id]
+										? 'Approval needed'
+										: d.scheduled
+											? 'Queued'
+											: d.busy
+												? 'Running'
+												: d.error
+													? 'Needs attention'
+													: d.messages.length
+														? 'Done'
+														: 'Draft'}
+								</span>
+							</Button>
+						))}
+					</div>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={
+							!!runs[main] ||
+							!team.some((d) => d.messages.length) ||
+							team.some((d) => d.busy || d.scheduled)
+						}
+						onClick={() => {
+							const results = team.filter(
+								(d) => !d.error && d.messages.at(-1)?.role === 'assistant',
+							);
+							const summary = results.reduce(
+								(text, d) =>
+									insertResult(text, names[d.selection.provider], d.messages.at(-1)?.text ?? ''),
+								chat.draft ?? '',
+							);
+							patch(main, { draft: summary });
+						}}
+					>
+						Collect results
+					</Button>
+				</details>
+			)}
 			{threads.map((thread) => {
 				const reply = thread.messages.at(-1);
 				const id = thread.id;
@@ -202,6 +303,8 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 						active={active && id === selected}
 						chatId={chatId}
 						thread={thread}
+						ready={ready.has(id)}
+						onTeam={id === main ? startTeam : undefined}
 						patch={(change, stop) => patch(id, change, stop)}
 						context={id !== main && id === selected && !thread.messages.length ? context : ''}
 						approval={approvals[id] ?? null}
@@ -229,6 +332,8 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 }
 
 function Thread({
+	ready,
+	onTeam,
 	project,
 	chatId,
 	active,
@@ -240,6 +345,8 @@ function Thread({
 	onInsert,
 }: WorkspaceProps & {
 	thread: ChatDelegate;
+	ready: boolean;
+	onTeam?: (jobs: TeamJob[]) => void;
 	context: string;
 	patch: (change: Partial<ChatDelegate>, stop?: () => void) => void;
 	approval: ChatApproval | null;
@@ -248,12 +355,13 @@ function Thread({
 	) => void;
 	onInsert?: () => void;
 }) {
+	const [plan, setPlan] = useState<ReturnType<typeof parseTeam>>([]);
 	const navigate = useNavigate();
 	const projectId = project.id;
 	const folderPath = projectId.startsWith('folder-') ? project.realPath : thread.checkoutPath;
 	const { messages, selection, error } = thread;
 	const [streamed, show] = useState<ChatMessage[] | null>(null);
-	const [mode, setMode] = useState<ChatMode>('auto');
+	const [mode, setMode] = useState<ChatMode>(thread.initialMode ?? 'auto');
 	const [busy, setBusy] = useState(false);
 	const [queue, setQueue] = useState<Queued[]>([]);
 	const [paused, pause] = useState(false);
@@ -324,6 +432,16 @@ function Thread({
 		[],
 	);
 
+	const launch = useEffectEvent(() => {
+		if (!thread.scheduled || !thread.draft || pending.current) return;
+		patch({ scheduled: false });
+		void send(thread.draft, false, []);
+	});
+	useEffect(() => {
+		if (!ready) return;
+		const timer = window.setTimeout(() => launch(), 0);
+		return () => window.clearTimeout(timer);
+	}, [ready]);
 	const dispatchQueued = useEffectEvent((item: Queued) => send(item.text, item.share, [], true));
 	useEffect(() => {
 		if (
@@ -352,6 +470,20 @@ function Thread({
 		queued = false,
 	) {
 		if (pending.current) return false;
+		const tasks = onTeam && !queued ? parseTeam(text) : [];
+		if (tasks.length) {
+			if (attachments.length) {
+				setError('Remove attachments before assigning a team.');
+				return false;
+			}
+			setPlan(tasks);
+			return false;
+		}
+		const planning = !!onTeam && !queued && text.startsWith('/team ');
+		const effectiveMode = planning ? 'plan' : mode;
+		const promptText = planning
+			? `Break the following objective into at most eight independent briefs. Reply only with one line per task starting with @codex, @claude, @opencode or @antigravity and a space. Do not execute tasks. Objective: ${text.slice(6)}`
+			: text;
 		if (thread.id !== main) {
 			const count =
 				useConversations.getState().chats[chatId]?.delegates?.filter((d) => d.busy).length ?? 0;
@@ -370,6 +502,7 @@ function Thread({
 			text: body,
 		});
 		const eligible =
+			!planning &&
 			!projectId.startsWith('folder-') &&
 			!attachments.length &&
 			(shareHistory || !messages.some((m) => m.provider !== provider));
@@ -403,6 +536,10 @@ function Thread({
 		show(next);
 		const onmessage = (chunk: ChatChunk) => {
 			if (pending.current !== requestId || control.closed) return;
+			if (chunk.kind === 'accepted') {
+				patch({ recovery: chunk.text });
+				return;
+			}
 			control.activity(chunk.kind === 'approval');
 			if (chunk.kind === 'status') {
 				progress(chunk.text);
@@ -461,8 +598,8 @@ function Thread({
 						projectId,
 						folderPath,
 						selection,
-						mode,
-						text,
+						mode: effectiveMode,
+						text: promptText,
 						history,
 						shareHistory,
 						attachments,
@@ -482,12 +619,16 @@ function Thread({
 				},
 			].slice(-100);
 
+			if (planning) {
+				const suggested = parseTeam(answer);
+				if (suggested.length) setPlan(suggested);
+			}
 			const cursor = completed.at(-1)?.id;
 			const links =
 				native && sessionId && cursor
 					? [...otherLinks.slice(-15), { id: sessionId, scope: memoryScope, cursor }]
 					: otherLinks;
-			patch({ links, messages: completed, ...(queued ? {} : { draft: '' }) });
+			patch({ recovery: undefined, links, messages: completed, ...(queued ? {} : { draft: '' }) });
 			return true;
 		} catch (e) {
 			if (pending.current === requestId) {
@@ -504,7 +645,7 @@ function Thread({
 				show(null);
 				setActivity(null);
 				setApproval(null);
-				patch({ busy: false });
+				patch({ busy: false, recovery: undefined });
 				pending.current = null;
 				guard.current = null;
 				setBusy(false);
@@ -513,112 +654,141 @@ function Thread({
 	}
 
 	return (
-		<UnifiedChat
-			projectName={project.displayName}
-			claudeProfileId={project.profileId}
-			choices={choices}
-			selection={selection}
-			active={active}
-			temporary={projectId.startsWith('folder-')}
-			checkout={<CheckoutPicker chatId={chatId} threadId={thread.id} project={project} />}
-			suggestedContext={context}
-			delegate={thread.id !== main}
-			onInsert={onInsert}
-			draft={thread.draft ?? ''}
-			onDraft={(draft) => patch({ draft })}
-			mode={mode}
-			onMode={setMode}
-			activity={activity}
-			approval={approval}
-			onResolved={(approvalId) => {
-				if (approval?.approvalId === approvalId && guard.current && !guard.current.closed) {
-					guard.current.activity();
-					setActivity((prev) => recordActivity(prev, 'Decision sent'));
-				}
-				setApproval((prev) => (prev?.approvalId === approvalId ? null : prev));
-			}}
-			onSelect={(s) => {
-				patch({ selection: s, error: null });
-			}}
-			messages={streamed ?? messages}
-			busy={busy}
-			error={error ?? null}
-			onSend={send}
-			inspector={(include, attached) => (
-				<ContextInspector
-					include={include}
-					attached={attached}
-					temporary={projectId.startsWith('folder-')}
-					memory={thread}
-					messages={messages}
-					scope={memoryScope}
-					provider={provider}
-					busy={busy}
-					onChange={(v) => patch({ native: v, links: [] })}
+		<>
+			{onTeam && active && plan.length > 0 && (
+				<TeamPlan
+					project={project}
+					checkoutPath={thread.checkoutPath}
+					tasks={plan}
+					limit={usePrefsStore.getState().parallelDelegates}
+					catalogs={providers.map((id, i) => ({
+						id,
+						name: names[id],
+						models: catalogs[i].data?.models ?? [],
+						unavailable: catalogs[i].isFetching
+							? 'Checking CLI…'
+							: (catalogs[i].data?.error ?? null),
+					}))}
+					onStart={(jobs) => {
+						onTeam(jobs);
+						setPlan([]);
+					}}
+					onCancel={() => setPlan([])}
 				/>
 			)}
-			exchangeActions={(item) => {
-				const index = messages.findIndex((m) => m.id === item.id);
-				if (index < 0) return null;
-				return (
-					<ExchangeActions
-						checkpoint={item.checkpoint}
-						busy={busy || !!queue.length}
-						later={index < messages.length - 1}
-						restored={() => patch({ links: [] })}
-						rewind={() => patch({ messages: messages.slice(0, index + 1), links: [], error: null })}
-						fork={() => {
-							const state = useConversations.getState();
-							const forkId = state.create(projectId, selection);
-							state.update(forkId, {
-								checkoutPath: thread.checkoutPath,
-								messages: textHistory(messages.slice(0, index + 1)),
-							});
-							void navigate({
-								to: '/projects/$projectId/chats/$chatId',
-								params: { projectId, chatId: forkId },
-							});
-						}}
+			<UnifiedChat
+				cwd={folderPath ?? project.realPath}
+				projectName={project.displayName}
+				claudeProfileId={project.profileId}
+				choices={choices}
+				selection={selection}
+				active={active}
+				temporary={projectId.startsWith('folder-')}
+				checkout={<CheckoutPicker chatId={chatId} threadId={thread.id} project={project} />}
+				suggestedContext={context}
+				delegate={thread.id !== main}
+				onInsert={onInsert}
+				draft={thread.draft ?? ''}
+				onDraft={(draft) => patch({ draft })}
+				mode={mode}
+				onMode={(value) => {
+					setMode(value);
+					if (thread.id !== main) patch({ initialMode: value });
+				}}
+				activity={activity}
+				approval={approval}
+				onResolved={(approvalId) => {
+					if (approval?.approvalId === approvalId && guard.current && !guard.current.closed) {
+						guard.current.activity();
+						setActivity((prev) => recordActivity(prev, 'Decision sent'));
+					}
+					setApproval((prev) => (prev?.approvalId === approvalId ? null : prev));
+				}}
+				onSelect={(s) => {
+					patch({ selection: s, error: null });
+				}}
+				messages={streamed ?? messages}
+				busy={busy}
+				error={error ?? null}
+				onSend={send}
+				inspector={(include, attached) => (
+					<ContextInspector
+						include={include}
+						attached={attached}
+						temporary={projectId.startsWith('folder-')}
+						memory={thread}
+						messages={messages}
+						scope={memoryScope}
+						provider={provider}
+						busy={busy}
+						onChange={(v) => patch({ native: v, links: [] })}
 					/>
-				);
-			}}
-			queuePanel={
-				<FollowUps
-					hold={() => pause(true)}
-					items={queue}
-					update={setQueue}
-					paused={!busy && (paused || !canResume)}
-					canResume={canResume}
-					resume={() => pause(false)}
-				/>
-			}
-			onQueue={(text, share) => {
-				if (!queue.length) pause(false);
-				setQueue((prev) => [...prev, { text, share, scope, id: crypto.randomUUID() }]);
-			}}
-			onSteer={
-				provider === 'codex'
-					? async (text) => {
-							const requestId = pending.current;
-							if (!requestId) throw new Error('Turn already finished.');
-							await invoke('chat_steer', { requestId, text });
-						}
-					: undefined
-			}
+				)}
+				exchangeActions={(item) => {
+					const index = messages.findIndex((m) => m.id === item.id);
+					if (index < 0) return null;
+					return (
+						<ExchangeActions
+							checkpoint={item.checkpoint}
+							busy={busy || !!queue.length}
+							later={index < messages.length - 1}
+							restored={() => patch({ links: [] })}
+							rewind={() =>
+								patch({ messages: messages.slice(0, index + 1), links: [], error: null })
+							}
+							fork={() => {
+								const state = useConversations.getState();
+								const forkId = state.create(projectId, selection);
+								state.update(forkId, {
+									checkoutPath: thread.checkoutPath,
+									messages: textHistory(messages.slice(0, index + 1)),
+								});
+								void navigate({
+									to: '/projects/$projectId/chats/$chatId',
+									params: { projectId, chatId: forkId },
+								});
+							}}
+						/>
+					);
+				}}
+				queuePanel={
+					<FollowUps
+						hold={() => pause(true)}
+						items={queue}
+						update={setQueue}
+						paused={!busy && (paused || !canResume)}
+						canResume={canResume}
+						resume={() => pause(false)}
+					/>
+				}
+				onQueue={(text, share) => {
+					if (!queue.length) pause(false);
+					setQueue((prev) => [...prev, { text, share, scope, id: crypto.randomUUID() }]);
+				}}
+				onSteer={
+					provider === 'codex'
+						? async (text) => {
+								const requestId = pending.current;
+								if (!requestId) throw new Error('Turn already finished.');
+								await invoke('chat_steer', { requestId, text });
+							}
+						: undefined
+				}
 
-			checking={query.isFetching}
-			onRetry={query.data?.error ? () => void query.refetch() : undefined}
-			onStop={() => guard.current?.stop()}
-			onRollback={() => {
-				const last = messages.at(-2);
-				if (!pending.current && last?.role === 'user' && messages.at(-1)?.role === 'assistant')
-					patch({ messages: messages.slice(0, -2), links: [], draft: last.text, error: null });
-			}}
-			onClose={() => useConversations.getState().close(chatId)}
-			onClear={() => {
-				setQueue([]);
-				patch({ messages: [], links: [], error: null });
-			}}
-		/>
+				checking={query.isFetching}
+				onRetry={query.data?.error ? () => void query.refetch() : undefined}
+				onStop={() => guard.current?.stop()}
+				onRollback={() => {
+					const last = messages.at(-2);
+					if (!pending.current && last?.role === 'user' && messages.at(-1)?.role === 'assistant')
+						patch({ messages: messages.slice(0, -2), links: [], draft: last.text, error: null });
+				}}
+				onClose={() => useConversations.getState().close(chatId)}
+				onClear={() => {
+					setQueue([]);
+					patch({ messages: [], links: [], error: null });
+				}}
+			/>
+		</>
 	);
 }

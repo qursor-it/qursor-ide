@@ -689,3 +689,90 @@ test('@smoke review confirms selected files, fork and rewind keep separate chat 
 	await page.getByRole('button', { name: 'Rewind', exact: true }).click();
 	await expect(chat.getByText('Second task')).toHaveCount(0);
 });
+
+test('@smoke team briefs require review, serialize Auto and collect replies without sending', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = {
+		models: { codex: [], claude: [{ id: 'default', name: 'Claude', efforts: [] }] },
+		reply: 'Task completed',
+		delayMs: 1100,
+	};
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	await input.fill('@codex Analyze data access\n@claude Review the interface');
+	await input.press('Enter');
+	const run = page.getByRole('button', { name: 'Run team' });
+	await expect(run).toBeVisible();
+	const sends = () =>
+		page.evaluate(() =>
+			(window.__LOCUS_TEST_CALLS__ ?? [])
+				.filter((c) => c.name === 'chat_send')
+				.map((c) => c.args?.turn),
+		);
+	expect(await sends()).toHaveLength(0);
+	if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'unified-chat-team.png' });
+	await run.click();
+	await expect(page.getByText('Queued', { exact: true })).toBeVisible();
+	const collect = page.getByRole('button', { name: 'Collect results' });
+	await expect(collect).toBeEnabled({ timeout: 15000 });
+	await collect.click();
+	await expect(input).toHaveValue(/Codex[\s\S]*Claude Code/);
+	expect(await sends()).toMatchObject([
+		{ text: 'Analyze data access', selection: { provider: 'codex' } },
+		{ text: 'Review the interface', selection: { provider: 'claude' } },
+	]);
+});
+test('@smoke planner proposes tasks in Plan mode without launching them and prompt recall works', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = { models: { codex: [] }, reply: '@codex Review files' };
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const input = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
+	await input.fill('/team Review the project');
+	await input.press('Enter');
+	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+	const turns = await page.evaluate(() =>
+		(window.__LOCUS_TEST_CALLS__ ?? [])
+			.filter((c) => c.name === 'chat_send')
+			.map((c) => c.args?.turn),
+	);
+	expect(turns).toMatchObject([{ mode: 'plan' }]);
+	await input.press('ArrowUp');
+	await expect(input).toHaveValue(/Review the project/);
+});
+
+test('@smoke interrupted chat restores the accepted prompt without resending', async ({ page }) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = { models: { codex: [] }, reply: 'Late', delayMs: 60000 };
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const input = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
+	await input.fill('Recover interrupted');
+	await input.press('Enter');
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				(window.__LOCUS_TEST_CALLS__ ?? []).some(
+					(c) => c.name === 'chat_save' && JSON.stringify(c.args).includes('Recover interrupted'),
+				),
+			),
+		)
+		.toBe(true);
+	await page.reload();
+	await expect(input).toHaveValue('Recover interrupted');
+	await expect(page.getByText(/Interrupted turn recovered/)).toBeVisible();
+	expect(
+		await page.evaluate(() =>
+			(window.__LOCUS_TEST_CALLS__ ?? []).some((c) => c.name === 'chat_send'),
+		),
+	).toBe(false);
+});

@@ -1,5 +1,5 @@
 import type { ChatMessage } from '@locus/types';
-export type NativeLink = { scope: string; id: string; cursor: string };
+type NativeLink = { scope: string; id: string; cursor: string };
 export type NativeMemory = { native?: boolean; links?: NativeLink[] };
 export function nativeContext(
 	memory: NativeMemory,

@@ -109,3 +109,11 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Confrontati [isolamento in T3](https://github.com/pingdotgg/t3code/blob/c64bfec2e82f403d2f53247860929a6504e31d0b/apps/server/src/orchestration-v2/CheckpointRestoreSafety.ts) e [checkpoint di stato in Orca](https://github.com/stablyai/orca/blob/6bd5ebf1cf4a86824cd727f60c333411260d30d0/docs/site/content/docs/cli/worktree-checkpoints.mdx). Locus mantiene copie locali in memoria e non scrive nell’indice Git.
 - [Review changes](review.png) con conferma, selezione per file e controlli su modifiche successive. Fork e rewind separati dalla gestione del filesystem.
 - 44 test Rust della chat superati, verificati tramite Playwright ripristino con conferma, cronologie distinte e riapertura.
+
+## Fase 4 — Gruppi di agenti e recupero
+
+- Riferimenti per la supervisione dei subagenti in [T3 Code](https://github.com/pingdotgg/t3code/blob/c64bfec2e82f403d2f53247860929a6504e31d0b/apps/web/src/components/chat/ThreadSubagentsPanel.tsx) e [Orca](https://github.com/stablyai/orca/blob/6bd5ebf1cf4a86824cd727f60c333411260d30d0/src/renderer/src/components/native-chat/subagents/NativeChatSubagentRun.tsx).
+- Aggiunti [revisione degli incarichi](team.png), avvio controllato, stato per agente e raccolta dei risultati in bozza. Aggiunti ricerca modelli, preferiti, menzioni di percorsi, cronologia e comandi rapidi.
+- Il backend comunica l’accettazione del testo filtrato per recuperare un turno interrotto. Aggiunta una prova di riapertura senza reinvio.
+- Il test degli incarichi in sequenza ha rilevato un doppio invio al rimontaggio in Strict Mode. L’avvio ora è annullabile durante lo smontaggio.
+- 22 scenari Playwright con provider simulati e 44 test Rust della chat superati. Nessun prompt inviato agli account personali durante le prove.

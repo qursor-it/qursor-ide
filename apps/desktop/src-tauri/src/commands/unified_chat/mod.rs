@@ -78,6 +78,7 @@ pub struct Usage {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Chunk {
+	Accepted { text: String },
 	Approval { approval: Approval },
 	Text { text: String },
 	Tool { text: String },
@@ -489,6 +490,9 @@ pub async fn chat_send(
         let mut prompt = attachments::prepare(text, turn.attachments)?;
         prompt.native = native;
         prompt.resume = turn.resume;
+		if !turn.project_id.starts_with("folder-") {
+			stream.send(Chunk::Accepted { text: redact(question) }).map_err(|_| AppError::Conflict("Chat view closed.".into()))?;
+		}
 		let (_, answer) =
 			run(db, turn.project_id, ticket, turn.selection, Some(prompt), Some(stream))?;
 		let question = format!("{question}{}", answer.steers);
