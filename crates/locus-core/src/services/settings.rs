@@ -97,11 +97,7 @@ pub fn usage_thresholds(db: &Db) -> crate::services::usage::Thresholds {
 	)
 }
 
-pub fn numeric_setting(
-	conn: &Connection,
-	key: SettingKey,
-	default: i64,
-) -> AppResult<i64> {
+pub fn numeric_setting(conn: &Connection, key: SettingKey, default: i64) -> AppResult<i64> {
 	Ok(get(conn, key)?.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(default))
 }
 
