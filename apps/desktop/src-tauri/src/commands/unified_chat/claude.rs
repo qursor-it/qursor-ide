@@ -97,7 +97,7 @@ fn turn_args(selection: &Selection, mode: Mode) -> Result<Vec<&str>> {
 	}
 	if !selection.effort.is_empty() {
 		ensure!(
-			matches!(selection.effort.as_str(), "low" | "medium" | "high") && id != "haiku",
+			matches!(selection.effort.as_str(), "low" | "medium" | "high"),
 			"Choose a supported Claude Code effort."
 		);
 		args.extend(["--effort", selection.effort.as_str()]);
@@ -463,6 +463,18 @@ mod tests {
 		assert_eq!(items.len(), 1);
 		assert_eq!(items[0].name, "Fable 5.2");
 		assert_eq!(items[0].efforts, ["high"]);
+	}
+
+	#[test]
+	fn haiku_accepts_medium_effort_when_selected() {
+		let selection = Selection {
+			provider: super::super::Provider::Claude,
+			model: "haiku".into(),
+			effort: "medium".into(),
+		};
+		let args = turn_args(&selection, Mode::Auto).expect("Haiku with medium effort");
+		assert!(args.windows(2).any(|p| p == ["--model", "haiku"]));
+		assert!(args.windows(2).any(|p| p == ["--effort", "medium"]));
 	}
 
 	#[test]

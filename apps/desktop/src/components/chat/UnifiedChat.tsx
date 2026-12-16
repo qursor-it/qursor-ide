@@ -89,37 +89,42 @@ function Mark({ provider }: { provider: ChatProvider }) {
 const Message = memo(function Message({ item, name }: { item: ChatMessage; name: string }) {
 	if (item.role === 'user') {
 		return (
-			<div className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-secondary px-4 py-2.5 text-secondary-foreground leading-relaxed [overflow-wrap:anywhere]">
-				<span className="sr-only">You </span>
-				<Attachments files={item.attachments} />
-				{item.text}
+			<div className="-mx-2 flex gap-2 bg-secondary/60 px-2 py-1.5">
+				<ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={2.5} />
+				<div className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+					<span className="sr-only">You </span>
+					<Attachments files={item.attachments} />
+					{item.text}
+				</div>
 			</div>
 		);
 	}
 	if (item.role === 'tool') {
 		return (
-			<details className="group rounded-xl border border-border px-3 py-2">
-				<summary className="flex items-center gap-2 text-muted-foreground text-xs">
-					<Wrench className="size-3.5" />
+			<details className="group text-xs">
+				<summary className="flex cursor-pointer items-center gap-2 text-muted-foreground hover:text-foreground">
+					<Wrench aria-hidden className="size-4 shrink-0" />
 					{name} tool activity
-					<ChevronRight className="ml-auto size-3.5 group-open:rotate-90" />
+					<ChevronRight aria-hidden className="size-3.5 shrink-0 group-open:rotate-90" />
 				</summary>
-				<pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">
+				<pre className="ml-2 mt-1 max-h-56 overflow-auto whitespace-pre-wrap border-l border-border pl-4 font-mono [overflow-wrap:anywhere]">
 					{item.text}
 				</pre>
 			</details>
 		);
 	}
 	return (
-		<article className="min-w-0">
-			<div className="mb-2 flex items-center gap-2 font-medium">
-				<Mark provider={item.provider} />
+		<article className="min-w-0 pl-6">
+			<div className="-ml-6 mb-1 flex items-center gap-2 font-semibold text-xs">
+				<span className="flex size-4 shrink-0 items-center justify-center">
+					<Mark provider={item.provider} />
+				</span>
 				{name}
 				{item.model && item.model !== name && (
 					<span className="truncate font-normal text-muted-foreground text-xs">{item.model}</span>
 				)}
 			</div>
-			<div className="prose prose-sm prose-tokens max-w-none overflow-x-auto [overflow-wrap:anywhere] prose-headings:text-sm prose-code:text-xs">
+			<div className="prose prose-sm prose-tokens max-w-none overflow-x-auto font-mono leading-5 [overflow-wrap:anywhere] prose-headings:text-sm prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-code:text-xs">
 				<ChatMarkdown text={item.text} />
 			</div>
 			<Attachments files={item.attachments} large />
@@ -156,7 +161,7 @@ function Picker({
 		>
 			<SelectTrigger
 				aria-label={label}
-				className="h-8 w-auto min-w-0 max-w-full gap-1.5 rounded-full border-transparent bg-transparent px-2 text-xs hover:bg-secondary sm:max-w-44"
+				className="h-8 w-auto min-w-0 max-w-full gap-1.5 rounded-md border-transparent bg-transparent px-2 text-xs hover:bg-secondary sm:max-w-44"
 			>
 				{icon}
 				<SelectValue placeholder={label}>
@@ -218,6 +223,7 @@ export function UnifiedChat({
 		.reverse()
 		.find((m) => m.provider === selection.provider && m.usage)?.usage;
 	const tooLong = exceedsMessageLimit(draft);
+	const [includeHistory, setIncludeHistory] = useState(true);
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [following, setFollowing] = useState(true);
 	const viewport = useRef<HTMLDivElement>(null);
@@ -261,11 +267,11 @@ export function UnifiedChat({
 	}, [messages, following, busy, active]);
 
 	if (!active) return null;
-	async function send(share: boolean) {
+	async function send() {
 		if (!canSend) return;
 		setFollowing(true);
 		composer.current?.focus();
-		if (await onSend(draft, share, attachments.files)) {
+		if (await onSend(draft, includeHistory && otherAgents.length > 0, attachments.files)) {
 			setDraft('');
 			attachments.reset();
 		}
@@ -324,7 +330,7 @@ export function UnifiedChat({
 						<p className="text-muted-foreground leading-relaxed">
 							{delegate
 								? 'Choose an agent and write a brief. It works in this project with its own conversation. You decide which results to send back.'
-								: 'Describe a task or switch to Plan to explore it first. Each agent keeps its own context until you choose to share it.'}
+								: 'Describe a task or switch to Plan to explore it first. Switch agents to continue with the recent text of this chat.'}
 						</p>
 						{delegate && suggestedContext && (
 							<>
@@ -352,7 +358,7 @@ export function UnifiedChat({
 						role="log"
 						aria-label="Conversation"
 						aria-busy={busy}
-						className="mx-auto max-w-3xl space-y-5 py-5"
+						className="mx-auto max-w-5xl space-y-3 py-4 font-mono leading-5"
 					>
 						{messages.map((item) => (
 							<Message key={item.id} item={item} name={nameOf(item.provider)} />
@@ -366,7 +372,7 @@ export function UnifiedChat({
 					</div>
 				)}
 			</div>
-			<div className="mx-auto w-full max-w-[50rem] shrink-0 px-4 pb-4 pt-2">
+			<div className="mx-auto w-full max-w-[66rem] shrink-0 px-4 pb-2 pt-1">
 				{!following && messages.length > 0 && (
 					<Button
 						size="sm"
@@ -423,23 +429,21 @@ export function UnifiedChat({
 					</p>
 				)}
 				{handoff && !busy && (
-					<div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs">
-						<span className="min-w-40 flex-1">
-							<strong>Send</strong> uses only {agent.name} history. Choose{' '}
-							<strong>Share and send</strong> to include recent messages from{' '}
-							{otherAgents.map(nameOf).join(', ')}.
-						</span>
-						<Button
-							size="sm"
-							variant="outline"
-							className="text-xs"
-							disabled={!canSend}
-							onClick={() => void send(true)}
-						>
-							<Share2 />
-							Share and send
-						</Button>
-					</div>
+					<Button
+						variant="ghost"
+						size="sm"
+						className="mb-1 h-auto max-w-full justify-start gap-1.5 whitespace-normal px-1 py-1 text-left text-muted-foreground text-xs"
+						aria-pressed={includeHistory}
+						aria-label="Include other providers’ recent text"
+						onClick={() => setIncludeHistory((v) => !v)}
+						title="Toggle whether to include other providers’ recent text. Files and tool output stay out."
+					>
+						<Share2 className={includeHistory ? 'text-primary' : 'opacity-50'} />
+						{includeHistory
+							? `Sending recent text from ${otherAgents.map(nameOf).join(', ')} to ${agent.name}`
+							: `Only ${agent.name} history`}
+						<span className="text-primary">{includeHistory ? 'Exclude' : 'Include all'}</span>
+					</Button>
 				)}
 				{attachments.error && (
 					<p role="alert" className="mb-2 text-destructive text-xs">
@@ -451,9 +455,9 @@ export function UnifiedChat({
 						Reading files…
 					</p>
 				)}
-				<div className="relative rounded-3xl border border-border bg-popover p-3 shadow-sm focus-within:border-muted-foreground/50">
+				<div className="relative border-t border-border bg-secondary/30 px-2 py-1.5 focus-within:border-primary/60">
 					{attachments.dragging && (
-						<div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-3xl border-2 border-dashed border-primary bg-card/95 font-medium">
+						<div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-md border-2 border-dashed border-primary bg-card/95 font-medium">
 							Drop images or text files to attach
 						</div>
 					)}
@@ -464,36 +468,41 @@ export function UnifiedChat({
 						/>
 					)}
 
-					<Textarea
-						ref={composer}
-						onPaste={(event) => {
-							const files = Array.from(event.clipboardData.files);
-							if (!busy && files.length) {
-								event.preventDefault();
-								void attachments.add(files);
-							}
-						}}
-						value={busy ? '' : draft}
-						readOnly={busy}
-						aria-invalid={tooLong}
-						aria-label="Message"
-						placeholder={agent ? `Message ${agent.name}…` : 'Write a message…'}
-						rows={2}
-						className="min-h-16 max-h-40 resize-none border-0 bg-transparent px-2 py-1.5 text-sm leading-relaxed focus-visible:ring-0 focus-visible:ring-offset-0 [field-sizing:content]"
-						onChange={(event) => setDraft(event.target.value)}
-						onKeyDown={(event) => {
-							if (
-								event.key === 'Enter' &&
-								!event.shiftKey &&
-								!event.altKey &&
-								!event.nativeEvent.isComposing
-							) {
-								event.preventDefault();
-								void send(false);
-							}
-						}}
-					/>
-					<div className="mt-2 flex items-end gap-2">
+					<div className="flex items-start gap-1">
+						<span aria-hidden="true" className="pt-1.5 pl-1 font-mono font-semibold text-primary">
+							❯
+						</span>
+						<Textarea
+							ref={composer}
+							onPaste={(event) => {
+								const files = Array.from(event.clipboardData.files);
+								if (!busy && files.length) {
+									event.preventDefault();
+									void attachments.add(files);
+								}
+							}}
+							value={busy ? '' : draft}
+							readOnly={busy}
+							aria-invalid={tooLong}
+							aria-label="Message"
+							placeholder={agent ? `Message ${agent.name}…` : 'Write a message…'}
+							rows={1}
+							className="min-h-10 max-h-40 resize-none border-0 bg-transparent px-1 py-1.5 font-mono text-sm leading-relaxed shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 [field-sizing:content]"
+							onChange={(event) => setDraft(event.target.value)}
+							onKeyDown={(event) => {
+								if (
+									event.key === 'Enter' &&
+									!event.shiftKey &&
+									!event.altKey &&
+									!event.nativeEvent.isComposing
+								) {
+									event.preventDefault();
+									void send();
+								}
+							}}
+						/>
+					</div>
+					<div className="mt-1 flex items-end gap-2 border-t border-border/50 pt-1">
 						<AddAttachment
 							disabled={busy || attachments.reading || attachments.files.length >= 4}
 							add={attachments.add}
@@ -545,7 +554,7 @@ export function UnifiedChat({
 								variant="secondary"
 								aria-label="Stop"
 								title="Stop"
-								className="size-8 rounded-full p-0"
+								className="size-8 rounded-md p-0"
 								onClick={onStop}
 								disabled={stopping}
 							>
@@ -555,16 +564,16 @@ export function UnifiedChat({
 							<Button
 								aria-label="Send"
 								title="Send"
-								className="size-8 rounded-full p-0"
+								className="size-8 rounded-md p-0"
 								disabled={!canSend}
-								onClick={() => void send(false)}
+								onClick={() => void send()}
 							>
 								<ArrowUp />
 							</Button>
 						)}
 					</div>
 				</div>
-				<p className="mt-2 text-center text-muted-foreground text-xs">
+				<p className="mt-1.5 px-1 text-muted-foreground text-xs">
 					Check your CLI billing settings.{' '}
 					{temporary
 						? 'This conversation is temporary.'

@@ -30,7 +30,7 @@ Locus non cambia provider da solo. Un catalogo disponibile non garantisce che l'
 
 Sono ammessi al massimo quattro file per turno. PNG, JPEG, GIF e WebP possono pesare fino a 5 MiB ciascuno, i documenti UTF-8 fino a 256 KiB complessivi, tutti gli allegati fino a 8 MiB totali. Il modello può imporre limiti inferiori. PDF e documenti binari non sono supportati.
 
-Gli allegati restano disponibili nella chat aperta. I loro byte non entrano nella cronologia persistente e non vengono ritrasmessi nei turni successivi, nemmeno con **Share and send**. Il testo delle risposte può citarne il contenuto. I provider applicano le proprie regole di conservazione.
+Gli allegati restano disponibili nella chat aperta. I loro byte non entrano nella cronologia persistente e non vengono ritrasmessi nei turni successivi. Il testo delle risposte può citarne il contenuto. I provider applicano le proprie regole di conservazione.
 
 Le immagini inviate da Codex e dagli agenti ACP appaiono se il protocollo restituisce un formato supportato. Claude riceve immagini e risponde con testo. La chat non scarica immagini da collegamenti Markdown esterni. Sui blocchi di codice usa il pulsante di copia. I blocchi diff mostrano una proposta e lasciano invariati i file.
 
@@ -38,11 +38,11 @@ Le percentuali nell’intestazione indicano il consumo del piano quando disponib
 
 ## Cronologia e consenso
 
-- **Send** invia la bozza e gli ultimi messaggi del solo agente selezionato. Cambiare modello nello stesso agente mantiene il contesto.
-- **Share and send** può includere anche i messaggi recenti degli altri agenti. Il consenso vale per quel turno. Una risposta che cita informazioni condivise resta visibile nella cronologia del destinatario.
+- **Send** e **Invio** includono il testo recente della stessa conversazione, anche cambiando provider. Il cambio da solo non invia nulla.
+- Sopra il prompt puoi vedere quali provider hanno contribuito al contesto. **Exclude** limita la cronologia al provider selezionato. **Include all** ripristina la condivisione. I subagenti mantengono conversazioni separate.
 - Ogni turno parte da una nuova sessione della CLI. L'estratto precedente ha un limite di 32 KB e può consumare nuovamente quota. Non conserva lo stato interno degli strumenti.
 - **Stop** interrompe il turno. Un errore o un'interruzione lascia la bozza modificabile. Se il controllo delle quote è già in corso, può richiedere qualche secondo prima di terminare.
-- La cronologia locale del progetto conserva fino a 100 messaggi e 512 KiB. I dati sono nella memoria persistente della webview, senza cifratura aggiuntiva. Il filtro dei segreti riconoscibili è parziale. Evita di digitare credenziali.
+- La cronologia locale conserva fino a 100 messaggi per thread in SQLite. Il filtro dei segreti riconoscibili è parziale. Evita di digitare credenziali.
 - **Clear conversation** richiede conferma e cancella la cronologia locale. Le copie eventualmente conservate dalla CLI o dal fornitore hanno regole proprie.
 
 ## Limiti attuali
@@ -56,6 +56,8 @@ Su Windows, attiva Antigravity in **Settings → Usage → Taskbar widget**. Il 
 [Diario di progetto](PROGRESS.md) · [Decisione architetturale](../../../specs/adr/0165-local-structured-chat.md)
 
 ## Schermate
+
+[Chat in stile terminale e passaggio fra provider](terminal.png)
 
 Esempi del renderer con dati sintetici. Le percentuali e le risposte servono a mostrare l’interfaccia.
 

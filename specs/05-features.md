@@ -9423,8 +9423,9 @@ Users may explicitly delegate a task to another agent with a separate
 selection, isolated context and visible progress in the same conversation.
 A result can be inserted for review in the main draft. Never send it to the
 main provider automatically. Changing provider does not change the owner of
-existing work. Only same-provider history is sent by default. Share and send
-authorizes recent redacted text for one turn, excluding tool output and files.
+existing work. Send and Enter include recent redacted text from the same thread across
+providers by default. Show the sources before sending and allow restricting
+history to the current provider. Exclude tool output and files.
 Keep up to 100 recent messages per thread. Failures restore the draft.
 
 Show provider, model, effort when available, stream responses and support Stop.

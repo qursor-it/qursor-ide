@@ -76,3 +76,10 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Auto predefinito e Plan per chat e deleghe. Plan resta selezionato al cambio agente.
 - Cataloghi condivisi tra chat dello stesso progetto e worktree, inclusi i provider non disponibili. Aggiunto aggiornamento manuale in Settings → Agents. Test browser sul numero di richieste e sulla scelta di una versione precedente.
 - Passati 58 test browser mirati, test unitari frontend, lint, typecheck, Clippy, 30 test Rust della chat e due controlli locali su Codex e Claude Code. Verificato il comando di aggiornamento nella finestra Windows.
+
+## 16 dicembre 2026 — Continuità del contesto e interfaccia terminale
+
+- Analizzato T3 Code con tre agenti Astra 6.3 medium. Riferimenti al [trasferimento del contesto](https://github.com/pingdotgg/t3code/blob/5d7ee0a446db73bfa2f393a6c886d87b01debd68/apps/server/src/orchestration-v2/ContextHandoffService.ts#L600-L681), al [catalogo Claude](https://github.com/pingdotgg/t3code/blob/main/apps/server/src/provider/ClaudeModelCatalog.ts#L227-L245) e alle [righe delle attività](https://github.com/pingdotgg/t3code/blob/main/apps/web/src/components/chat/TimelineWorkEntryRow.tsx).
+- Aggiunta condivisione del testo recente nello stesso thread con esclusione manuale. Un messaggio molto lungo viene abbreviato per preservare parte dello storico. Nessun trasferimento automatico dei file o dello stato degli strumenti.
+- Corretto il rifiuto di medium per Haiku. Verificato il testo inviato a Codex con BANANA, inclusi i limiti di contesto. Risposte simulate nel browser.
+- Allineati prompt, messaggi, codice e attività in un flusso monospaziato.

@@ -155,11 +155,15 @@ describe('Unified chat', () => {
 		expect(html).toContain('Choose an OpenCode Go model');
 	});
 
-	it('shows explicit sharing only for messages from other agents and excludes tools', () => {
+	it('shows context controls only for messages from other agents and excludes tools', () => {
 		const message = { id: '2', provider: 'antigravity' as const, model: '', text: 'Summary' };
-		expect(render()).not.toContain('Share and send');
-		expect(render({ messages: [{ ...message, role: 'tool' }] })).not.toContain('Share and send');
-		expect(render({ messages: [{ ...message, role: 'assistant' }] })).toContain('Share and send');
+		expect(render()).not.toContain('Include other providers');
+		expect(render({ messages: [{ ...message, role: 'tool' }] })).not.toContain(
+			'Include other providers',
+		);
+		expect(render({ messages: [{ ...message, role: 'assistant' }] })).toContain(
+			'Include other providers',
+		);
 	});
 
 	it('shows only runtime capabilities, with a stop control during generation', () => {

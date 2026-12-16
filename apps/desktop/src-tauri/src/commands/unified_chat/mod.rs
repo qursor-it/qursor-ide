@@ -191,13 +191,23 @@ fn context(
 		if !(share || m.provider == provider) || !matches!(m.role.as_str(), "user" | "assistant") {
 			continue;
 		}
-		let line = serde_json::to_string(
-			&serde_json::json!({"speaker":m.role,"provider":m.provider,"text":redact(&m.text)}),
-		)?;
-		if line.len() > budget {
+		let text = redact(&m.text);
+		let encode = |body: &str| {
+			serde_json::to_string(
+				&serde_json::json!({"speaker":m.role,"provider":m.provider,"text":body}),
+			)
+		};
+		let mut line = encode(&text)?;
+		if line.len() > 16000 {
+			let head: String = text.chars().take(1200).collect();
+			let tail: Vec<_> = text.chars().rev().take(1200).collect();
+			let tail: String = tail.into_iter().rev().collect();
+			line = encode(&format!("{head}\n[... message shortened ...]\n{tail}"))?;
+		}
+		if line.len() + 1 > budget {
 			break;
 		}
-		budget -= line.len();
+		budget -= line.len() + 1;
 		lines.push(line);
 	}
 	if lines.is_empty() {
@@ -576,6 +586,29 @@ mod tests {
 		assert!(local.contains("previous") && !local.contains("other"));
 		let shared = build(true);
 		assert!(shared.contains("other") && !shared.contains("private tool"));
+	}
+	#[test]
+	fn switching_to_codex_keeps_claude_text_even_after_a_large_response() {
+		let history = vec![
+			Message {
+				role: "user".into(),
+				provider: Provider::Claude,
+				text: "ricordati la parola BANANA".into(),
+			},
+			Message {
+				role: "assistant".into(),
+				provider: Provider::Claude,
+				text: format!("{}fine", "文".repeat(40000)),
+			},
+		];
+		let prompt =
+			context("quale era la parola?", history, Provider::Codex, true).expect("context");
+		assert!(
+			prompt.contains("BANANA")
+				&& prompt.contains("fine")
+				&& prompt.contains("message shortened")
+		);
+		assert!(prompt.len() < 32000);
 	}
 	#[test]
 	fn cancellation_releases_reservation() {

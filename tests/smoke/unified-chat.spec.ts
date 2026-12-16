@@ -6,7 +6,7 @@ import {
 	installMockBridge,
 } from './fixtures';
 
-test('@smoke unified chat isolates history, shares only on request, and restores after reload', async ({
+test('@smoke unified chat continues across providers, supports isolated sends, and restores after reload', async ({
 	page,
 }) => {
 	const fixture = fixtureOneProjectOneSession();
@@ -31,11 +31,13 @@ test('@smoke unified chat isolates history, shares only on request, and restores
 	await expect(chat.getByText('Synthetic answer')).toBeVisible();
 	await chat.getByRole('combobox', { name: 'Agent' }).click();
 	await page.getByRole('option', { name: 'Antigravity' }).click();
+	await chat.getByRole('button', { name: /Include other providers/ }).click();
 	await input.fill('Separate message');
 	await chat.getByRole('button', { name: 'Send', exact: true }).click();
 	await expect(chat.getByText('Synthetic answer')).toHaveCount(2);
+	await chat.getByRole('button', { name: /Include other providers/ }).click();
 	await input.fill('Now share');
-	await chat.getByRole('button', { name: 'Share and send' }).click();
+	await chat.getByRole('button', { name: 'Send', exact: true }).click();
 	await expect(chat.getByText('Synthetic answer')).toHaveCount(3);
 	const turns = await page.evaluate(() =>
 		(window.__LOCUS_TEST_CALLS__ ?? [])
@@ -189,7 +191,7 @@ test('@smoke Claude chat previews pasted images, renders code and sends attachme
 			mock.images = [{ name: 'result.png', mimeType: 'image/png', data }];
 		}
 	}, png);
-	await chat.getByRole('button', { name: 'Share and send' }).click();
+	await chat.getByRole('button', { name: 'Send', exact: true }).click();
 	await expect(chat.getByRole('button', { name: 'Preview result.png' })).toBeVisible();
 	if (process.env.CHAT_CAPTURE) await chat.screenshot({ path: 'unified-chat-result.png' });
 	const state = await page.evaluate(() => ({
@@ -404,5 +406,65 @@ test('@smoke delegates can stage context, reuse the last model and stop together
 		history: [],
 		text: 'Write test cases',
 		selection: { provider: 'claude', model: 'sonnet' },
+	});
+});
+
+test('@smoke Claude Haiku medium to Codex retains BANANA with Enter and the reply returns with Send', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = {
+		models: {
+			codex: [],
+			claude: [{ id: 'haiku', name: 'Haiku 5.5', efforts: ['low', 'medium', 'high'] }],
+		},
+		reply: 'Ok, ricordato.',
+	};
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	const choose = async (label: string, name: string) => {
+		await chat.getByRole('combobox', { name: label }).click();
+		await page.getByRole('option', { name, exact: true }).click();
+	};
+	await choose('Agent', 'Claude Code');
+	await choose('Model', 'Haiku 5.5');
+	await choose('Reasoning', 'medium');
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	await input.fill('Ricordati la parola BANANA');
+	await input.press('Enter');
+	await expect(chat.getByText('Ok, ricordato.')).toBeVisible();
+	await choose('Agent', 'Codex');
+	await page.evaluate(() => {
+		const mock = window.__LOCUS_TEST__?.chatPreview;
+		if (mock) mock.reply = 'La parola era BANANA.';
+	});
+	await input.fill('Quale era la parola?');
+	await input.press('Enter');
+	await expect(chat.getByText('La parola era BANANA.')).toBeVisible();
+	await choose('Agent', 'Claude Code');
+	await input.fill('E adesso?');
+	if (process.env.CHAT_CAPTURE) await chat.screenshot({ path: 'unified-chat-terminal.png' });
+	await chat.getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(chat.getByText('La parola era BANANA.')).toHaveCount(2);
+	const turns = await page.evaluate(() =>
+		(window.__LOCUS_TEST_CALLS__ ?? [])
+			.filter((c) => c.name === 'chat_send')
+			.map((c) => c.args?.turn),
+	);
+	expect(turns[0]).toMatchObject({
+		selection: { provider: 'claude', model: 'haiku', effort: 'medium' },
+	});
+	expect(turns[1]).toMatchObject({
+		selection: { provider: 'codex' },
+		shareHistory: true,
+		history: [{ text: 'Ricordati la parola BANANA' }, { text: 'Ok, ricordato.' }],
+	});
+	expect(turns[2]).toMatchObject({
+		shareHistory: true,
+		history: expect.arrayContaining([
+			expect.objectContaining({ provider: 'codex', text: 'La parola era BANANA.' }),
+		]),
 	});
 });
