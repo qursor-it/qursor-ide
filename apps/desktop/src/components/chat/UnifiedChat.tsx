@@ -184,7 +184,7 @@ export function UnifiedChat({
 	active = true,
 	draft: savedDraft,
 	onDraft,
-	mode = 'ask',
+	mode = 'auto',
 	onMode,
 	approval,
 	onResolved,
@@ -324,7 +324,7 @@ export function UnifiedChat({
 						<p className="text-muted-foreground leading-relaxed">
 							{delegate
 								? 'Choose an agent and write a brief. It works in this project with its own conversation. You decide which results to send back.'
-								: 'Ask about this project or plan a change. Each agent keeps its own context until you choose to share it.'}
+								: 'Describe a task or switch to Plan to explore it first. Each agent keeps its own context until you choose to share it.'}
 						</p>
 						{delegate && suggestedContext && (
 							<>

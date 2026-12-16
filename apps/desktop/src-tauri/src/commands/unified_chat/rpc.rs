@@ -108,7 +108,7 @@ impl Rpc {
 		})
 	}
 	pub(super) fn approve(&mut self, title: &str, detail: &str) -> Result<bool> {
-		if self.mode != Mode::Edit
+		if self.mode != Mode::Auto
 			|| self.stream.is_none()
 			|| !permissions::displayable(title)
 			|| !permissions::displayable(detail)
@@ -175,7 +175,7 @@ impl Rpc {
 				if let Some(id) = v.get("id") {
 					let mut reply = deny(method);
 					let mut allowed = false;
-					if self.mode == Mode::Edit {
+					if self.mode == Mode::Auto {
 						if let Some(action) = permissions::proposal(
 							method,
 							&v["params"],
@@ -292,7 +292,7 @@ mod tests {
 		let (input, rx) = mpsc::sync_channel(1);
 		let (tx, output) = mpsc::sync_channel(4);
 		let rpc = Rpc {
-			mode: Mode::Ask,
+			mode: Mode::Plan,
 			processes: Processes::default(),
 			request_id: String::new(),
 			codex_scope: None,
@@ -359,7 +359,7 @@ mod tests {
 		let pool = Processes::default();
 		let id = uuid::Uuid::new_v4().to_string();
 		let _turn = pool.reserve(id.clone()).expect("reserve turn");
-		rpc.mode = Mode::Edit;
+		rpc.mode = Mode::Auto;
 		rpc.request_id = id.clone();
 		rpc.processes = pool.clone();
 		rpc.stream = Some(Channel::new(move |body| {

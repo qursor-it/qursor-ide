@@ -1,5 +1,6 @@
+import { useQueryClient, useIsFetching } from '@tanstack/react-query';
 import type { SettingsValues } from '@lib/settingsDraft';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@locus/ui';
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@locus/ui';
 const providers = {
 	recent: 'Last used',
 	claude: 'Claude Code',
@@ -15,11 +16,14 @@ export function ChatDefaults({
 	draft: SettingsValues;
 	set: <K extends Key>(key: K, value: SettingsValues[K]) => void;
 }) {
+	const client = useQueryClient();
+	const filters = { queryKey: ['unified-chat'] };
+	const refreshing = useIsFetching(filters) > 0;
 	return (
 		<section className="mb-6">
 			<h3 className="font-medium text-sm">Chat and subagents</h3>
 			<p className="mt-1 mb-3 text-muted-foreground text-xs">
-				Defaults apply to new chats and tasks. Each task starts in Ask mode.
+				Defaults apply to new chats and tasks. Each task starts in Auto mode.
 			</p>
 			<div className="grid gap-3 sm:grid-cols-3">
 				{(['chatProvider', 'delegateProvider', 'parallelDelegates'] as const).map((key) => {
@@ -60,6 +64,15 @@ export function ChatDefaults({
 					);
 				})}
 			</div>
+			<Button
+				className="mt-3"
+				variant="outline"
+				size="sm"
+				disabled={refreshing}
+				onClick={() => void client.resetQueries(filters)}
+			>
+				{refreshing ? 'Checking providers…' : 'Refresh providers and models'}
+			</Button>
 		</section>
 	);
 }

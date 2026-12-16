@@ -69,3 +69,10 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Superati test unitari, controlli TypeScript, lint, dipendenze, nomi, formattazione frontend e Clippy. Per la chat Rust sono passati 29 test e due test con account reale sono rimasti esclusi.
 - Il controllo globale rustfmt segnala differenze preesistenti in checkout.rs e jsonl.rs.
 - L’intera suite Rust è passata in sequenza dopo un errore intermittente nel riavvio di un terminale. Ricompilato locus-core, verificati entrambi i processi Windows e aperto il selettore di progetto nella finestra nativa.
+
+## 16 dicembre 2026 — Cataloghi e modalità
+
+- Sostituito il catalogo statico di Claude Code con la risposta di inizializzazione della CLI. Verificate 14 voci locali senza inviare prompt. Aggiunte paginazione e identificatori per Codex.
+- Auto predefinito e Plan per chat e deleghe. Plan resta selezionato al cambio agente.
+- Cataloghi condivisi tra chat dello stesso progetto e worktree, inclusi i provider non disponibili. Aggiunto aggiornamento manuale in Settings → Agents. Test browser sul numero di richieste e sulla scelta di una versione precedente.
+- Passati 58 test browser mirati, test unitari frontend, lint, typecheck, Clippy, 30 test Rust della chat e due controlli locali su Codex e Claude Code. Verificato il comando di aggiornamento nella finestra Windows.

@@ -1,4 +1,4 @@
-export type ChatMode = 'ask' | 'edit';
+export type ChatMode = 'auto' | 'plan';
 
 export type ChatApproval = {
 	requestId: string;

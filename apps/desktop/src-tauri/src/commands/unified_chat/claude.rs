@@ -52,39 +52,56 @@ const EDIT: &[&str] = &[
 	"12",
 ];
 
-fn catalog() -> Vec<Model> {
-	[("default", "Claude Code default"), ("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku")]
-		.into_iter()
-		.map(|(id, name)| Model {
-			id: id.into(),
-			name: name.into(),
-			efforts: if id == "haiku" {
-				vec![]
+fn valid_model(id: &str) -> bool {
+	id.len() <= 100
+		&& id.starts_with(|c: char| c.is_ascii_alphanumeric())
+		&& id.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.[]".contains(&c))
+}
+
+fn catalog(event: &Value) -> Result<Vec<Model>> {
+	let entries = event["response"]["response"]["models"]
+		.as_array()
+		.context("Update Claude Code to load its model catalog.")?;
+	let models = entries
+		.iter()
+		.filter_map(|m| {
+			let id = m["value"].as_str().filter(|v| valid_model(v))?;
+			let name = m["displayName"].as_str().unwrap_or(id);
+			let name = if id == "default" {
+				format!("Default · {}", m["resolvedModel"].as_str().unwrap_or(name))
 			} else {
-				vec!["low".into(), "medium".into(), "high".into()]
-			},
+				name.to_owned()
+			};
+			let efforts = m["supportedEffortLevels"]
+				.as_array()
+				.into_iter()
+				.flatten()
+				.filter_map(Value::as_str)
+				.filter(|v| matches!(*v, "low" | "medium" | "high"))
+				.map(str::to_owned)
+				.collect();
+			Some(Model { id: id.into(), name, efforts })
 		})
-		.collect()
+		.collect::<Vec<_>>();
+	ensure!(!models.is_empty(), "Claude Code returned no selectable models.");
+	Ok(models)
 }
 
 fn turn_args(selection: &Selection, mode: Mode) -> Result<Vec<&str>> {
 	let id = if selection.model.is_empty() { "default" } else { selection.model.as_str() };
-	let model = catalog()
-		.into_iter()
-		.find(|m| m.id == id)
-		.context("Choose a supported Claude Code model.")?;
+	ensure!(valid_model(id), "Choose a supported Claude Code model.");
 	let mut args = TURN.to_vec();
-	args.extend_from_slice(if mode == Mode::Edit { EDIT } else { ASK });
+	args.extend_from_slice(if mode == Mode::Auto { EDIT } else { ASK });
 	if id != "default" {
 		args.extend(["--model", id]);
 	}
 	if !selection.effort.is_empty() {
 		ensure!(
-			model.efforts.contains(&selection.effort),
+			matches!(selection.effort.as_str(), "low" | "medium" | "high") && id != "haiku",
 			"Choose a supported Claude Code effort."
 		);
 		args.extend(["--effort", selection.effort.as_str()]);
-	} else if !model.efforts.is_empty() {
+	} else if matches!(id, "default" | "sonnet" | "opus" | "fable") {
 		args.extend(["--effort", "medium"]);
 	}
 	Ok(args)
@@ -310,7 +327,7 @@ fn permission(rpc: &mut Rpc, cwd: &Path, event: &Value) -> Result<()> {
 	let id = event["request_id"].as_str().context("Malformed Claude Code request.")?;
 	let request = &event["request"];
 	let mut response = json!({"behavior":"deny","message":"Not approved for this chat."});
-	if rpc.mode == Mode::Edit {
+	if rpc.mode == Mode::Auto {
 		if let Some((title, input)) = checked_tool(cwd, request) {
 			let detail = serde_json::to_string_pretty(input)?;
 			if detail.len() <= 12_000
@@ -344,8 +361,18 @@ pub(super) fn run(
 		.context("Choose a local Claude Code profile.")?;
 	let args = turn_args(selection, ticket.mode)?;
 	preflight(command(&bin, &home, cwd, &["auth", "status", "--json"])?, ticket)?;
-	let (Some(text), images) = input else { return Ok((catalog(), Answer::default())) };
 	let mut rpc = Rpc::start(command(&bin, &home, cwd, &args)?, ticket, stream)?;
+	let (Some(text), images) = input else {
+		rpc.write(
+			json!({"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}),
+		)?;
+		loop {
+			let event = rpc.next()?;
+			if event["type"] == "control_response" && event["response"]["request_id"] == "models" {
+				return Ok((catalog(&event)?, Answer::default()));
+			}
+		}
+	};
 	rpc.write(request(text, images))?;
 	loop {
 		let event = rpc.next()?;
@@ -431,24 +458,32 @@ mod tests {
 	}
 
 	#[test]
+	fn cli_catalog_keeps_versions_and_new_families() {
+		let items=catalog(&json!({"response":{"response":{"models":[{"value":"fable","displayName":"Fable 5.2","supportedEffortLevels":["high","max"]},{"value":"--invalid"}]}}})).expect("catalog");
+		assert_eq!(items.len(), 1);
+		assert_eq!(items[0].name, "Fable 5.2");
+		assert_eq!(items[0].efforts, ["high"]);
+	}
+
+	#[test]
 	fn read_only_and_effort_cap_are_enforced() {
 		let mut s = Selection {
 			provider: super::super::Provider::Claude,
 			model: "sonnet".into(),
 			effort: "high".into(),
 		};
-		let args = turn_args(&s, Mode::Ask).expect("allowed alias");
+		let args = turn_args(&s, Mode::Plan).expect("allowed alias");
 		assert!(args.contains(&"--tools=") && args.contains(&"--disallowedTools=mcp__*"));
 		assert!(args.contains(&"--no-session-persistence"));
-		let args = turn_args(&s, Mode::Edit).expect("allowed alias");
+		let args = turn_args(&s, Mode::Auto).expect("allowed alias");
 		assert!(args.contains(&"--tools=Read,Edit") && args.contains(&"--disallowedTools=mcp__*"));
 		assert!(args.windows(2).any(|p| p == ["--permission-prompt-tool", "stdio"]));
 		assert!(args.contains(&r#"{"permissions":{"ask":["Read","Edit"]}}"#));
 		s.effort = "xhigh".into();
-		assert!(turn_args(&s, Mode::Ask).is_err());
+		assert!(turn_args(&s, Mode::Plan).is_err());
 		s.effort.clear();
 		s.model = "--dangerously-skip-permissions".into();
-		assert!(turn_args(&s, Mode::Ask).is_err());
+		assert!(turn_args(&s, Mode::Plan).is_err());
 	}
 
 	#[test]

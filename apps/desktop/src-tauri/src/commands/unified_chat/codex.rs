@@ -14,21 +14,21 @@ fn check_account(account: &Value) -> Result<()> {
 impl Mode {
 	pub(super) fn codex_flags(self) -> (&'static str, &'static str) {
 		match self {
-			Self::Ask => ("read-only", "never"),
-			Self::Edit => ("workspace-write", "on-request"),
+			Self::Plan => ("read-only", "never"),
+			Self::Auto => ("workspace-write", "on-request"),
 		}
 	}
 }
 fn check_thread(start: &Value, requested: &str, mode: Mode) -> Result<()> {
 	let sandbox = &start["sandbox"];
-	if mode == Mode::Edit {
+	if mode == Mode::Auto {
 		ensure!(
 			sandbox["type"] == "workspaceWrite",
-			"Codex could not enable workspace edits. Check its local sandbox setup or use Ask."
+			"Codex could not enable workspace edits. Check its local sandbox setup or use Plan."
 		);
 		ensure!(
 			sandbox["writableRoots"].as_array().is_some_and(Vec::is_empty),
-			"Codex requested extra writable folders. Check the selected profile or use Ask."
+			"Codex requested extra writable folders. Check the selected profile or use Plan."
 		);
 	} else {
 		ensure!(sandbox["type"] == "readOnly", "Codex did not confirm read-only access.");
@@ -36,7 +36,7 @@ fn check_thread(start: &Value, requested: &str, mode: Mode) -> Result<()> {
 	ensure!(
 		start["modelProvider"] == "openai"
 			&& start["approvalPolicy"] == mode.codex_flags().1
-			&& (mode == Mode::Ask || start["approvalsReviewer"] == "user")
+			&& (mode == Mode::Plan || start["approvalsReviewer"] == "user")
 			&& sandbox["networkAccess"] != true,
 		"Codex did not confirm the requested provider, sandbox and approval policy."
 	);
@@ -84,7 +84,12 @@ fn catalog(v: &Value) -> Vec<Model> {
 			}
 			Some(Model {
 				id: id.into(),
-				name: m["displayName"].as_str().unwrap_or(id).into(),
+				name: match m["displayName"].as_str() {
+					Some(name) if !name.is_empty() && !name.eq_ignore_ascii_case(id) => {
+						format!("{name} · {id}")
+					}
+					_ => id.into(),
+				},
 				efforts,
 			})
 		})
@@ -104,7 +109,21 @@ pub(super) fn run(
 	)?;
 	rpc.write(json!({"jsonrpc":"2.0","method":"initialized"}))?;
 	check_account(&rpc.request("account/read", json!({"refreshToken":false}))?)?;
-	let list = rpc.request("model/list", json!({"limit":100,"modelProvider":"openai"}))?;
+	let mut list = rpc.request("model/list", json!({"limit":100,"modelProvider":"openai"}))?;
+	let mut seen = std::collections::HashSet::new();
+	while let Some(cursor) = list["nextCursor"].as_str().filter(|v| !v.is_empty()) {
+		ensure!(
+			seen.len() < 32 && seen.insert(cursor.to_owned()),
+			"Invalid Codex model pagination."
+		);
+		let mut page = rpc
+			.request("model/list", json!({"limit":100,"modelProvider":"openai","cursor":cursor}))?;
+		list["data"]
+			.as_array_mut()
+			.context("Missing Codex catalog")?
+			.append(page["data"].as_array_mut().context("Missing Codex page")?);
+		list["nextCursor"] = page["nextCursor"].take();
+	}
 	let models = catalog(&list);
 	ensure!(!models.is_empty(), "No Codex models available for this ChatGPT account.");
 	let Some(prompt) = prompt else { return Ok(models) };
@@ -235,25 +254,25 @@ mod tests {
 		assert!(check_account(&json!({"account":{"type":"apiKey"}})).is_err());
 		assert!(check_account(&json!({"account":null})).is_err());
 		let mut thread = json!({"model":"a","modelProvider":"openai","approvalPolicy":"never","sandbox":{"type":"readOnly"}});
-		assert!(check_thread(&thread, "a", Mode::Ask).is_ok());
-		assert!(check_thread(&thread, "b", Mode::Ask).is_err());
+		assert!(check_thread(&thread, "a", Mode::Plan).is_ok());
+		assert!(check_thread(&thread, "b", Mode::Plan).is_err());
 		thread["modelProvider"] = json!("other");
-		assert!(check_thread(&thread, "a", Mode::Ask).is_err());
+		assert!(check_thread(&thread, "a", Mode::Plan).is_err());
 		thread["modelProvider"] = json!("openai");
 		thread["sandbox"]["type"] = json!("workspaceWrite");
 		thread["sandbox"]["writableRoots"] = json!([]);
-		assert!(check_thread(&thread, "a", Mode::Edit).is_err());
+		assert!(check_thread(&thread, "a", Mode::Auto).is_err());
 		thread["approvalPolicy"] = json!("on-request");
 		thread["approvalsReviewer"] = json!("auto_review");
-		assert!(check_thread(&thread, "a", Mode::Edit).is_err());
+		assert!(check_thread(&thread, "a", Mode::Auto).is_err());
 		thread["approvalsReviewer"] = json!("user");
-		assert!(check_thread(&thread, "a", Mode::Edit).is_ok());
+		assert!(check_thread(&thread, "a", Mode::Auto).is_ok());
 		thread["sandbox"]["writableRoots"] = json!(["/another-project"]);
-		assert!(check_thread(&thread, "a", Mode::Edit).is_err());
+		assert!(check_thread(&thread, "a", Mode::Auto).is_err());
 		thread["sandbox"]["writableRoots"] = json!([]);
 		thread["sandbox"]["networkAccess"] = json!(true);
-		assert!(check_thread(&thread, "a", Mode::Edit).is_err());
-		assert!(check_thread(&thread, "a", Mode::Ask).is_err());
+		assert!(check_thread(&thread, "a", Mode::Auto).is_err());
+		assert!(check_thread(&thread, "a", Mode::Plan).is_err());
 	}
 
 	#[test]

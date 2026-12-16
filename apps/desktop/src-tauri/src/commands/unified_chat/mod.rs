@@ -43,8 +43,10 @@ pub enum Provider {
 #[serde(rename_all = "lowercase")]
 enum Mode {
 	#[default]
-	Ask,
-	Edit,
+	#[serde(alias = "ask")]
+	Plan,
+	#[serde(alias = "edit")]
+	Auto,
 }
 
 #[derive(Deserialize)]
@@ -120,7 +122,7 @@ impl Processes {
 			return Err(AppError::Conflict("Invalid or busy chat request".into()));
 		}
 		requests.insert(id.clone(), Slot::default());
-		Ok(Ticket { processes: self.clone(), id, mode: Mode::Ask, folder: None })
+		Ok(Ticket { processes: self.clone(), id, mode: Mode::Plan, folder: None })
 	}
 	fn stop(&self, id: &str) {
 		let child = self.0.lock().get_mut(id).map(Slot::cancel);
@@ -155,8 +157,8 @@ impl Ticket {
 			}
 			if dir == &path {
 				ensure!(
-					self.mode != Mode::Edit || *mode != Mode::Edit,
-					"This workspace already has an Edit turn in progress. Wait for it to finish or use Ask."
+					self.mode != Mode::Auto || *mode != Mode::Auto,
+					"This workspace already has an Auto turn in progress. Wait for it to finish or use Plan."
 				);
 				count += 1;
 			}
@@ -237,7 +239,7 @@ fn command(db: &Db, project: &str, provider: Provider, mode: Mode) -> anyhow::Re
 	cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
 	crate::services::child_env::changes_for_current_env().apply_to_command(&mut cmd);
 	if provider == Provider::Opencode {
-		let permission = if mode == Mode::Edit { "ask" } else { "deny" };
+		let permission = if mode == Mode::Auto { "ask" } else { "deny" };
 		cmd.env(
 			"OPENCODE_CONFIG_CONTENT",
 			serde_json::json!({"enabled_providers":["opencode-go"],"permission":{"*":permission,"external_directory":"deny","task":"deny"}})
@@ -419,6 +421,11 @@ pub async fn chat_send(
 			&turn.text
 		};
 		let text = context(question, turn.history, turn.selection.provider, turn.share_history)?;
+		let text = if ticket.mode == Mode::Plan {
+			format!("Plan mode. Analyze the request and propose a concrete plan. Do not modify files, run mutating commands or implement changes.\n\n{text}")
+		} else {
+			text
+		};
 		let prompt = attachments::prepare(text, turn.attachments)?;
 		let (_, answer) =
 			run(db, turn.project_id, ticket, turn.selection, Some(prompt), Some(stream))?;
@@ -458,10 +465,10 @@ mod tests {
 		let pool = Processes::default();
 		let reserve = || pool.reserve(uuid::Uuid::new_v4().to_string()).expect("reserve turn");
 		let mut first = reserve();
-		first.mode = Mode::Edit;
+		first.mode = Mode::Auto;
 		first.claim_workspace(cwd, "p").expect("first edit");
 		let mut another = reserve();
-		another.mode = Mode::Edit;
+		another.mode = Mode::Auto;
 		assert!(another
 			.claim_workspace(a.path().join(".").to_str().expect("UTF-8 alias"), "other")
 			.is_err());
@@ -479,7 +486,7 @@ mod tests {
 		assert!(reserve().claim_workspace(b.path().to_str().expect("second path"), "p").is_err());
 		drop(first);
 		let mut next = reserve();
-		next.mode = Mode::Edit;
+		next.mode = Mode::Auto;
 		next.claim_workspace(cwd, "p").expect("lock released");
 		drop(readers);
 	}

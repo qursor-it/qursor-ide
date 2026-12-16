@@ -9430,7 +9430,7 @@ Keep up to 100 recent messages per thread. Failures restore the draft.
 Show provider, model, effort when available, stream responses and support Stop.
 Unavailable runtimes explain why. No automatic provider or API-key fallback.
 Discovery reads local account and model metadata, never sends a user prompt.
-CLI authentication stays native. Default to Ask. Gate interactive operations
+CLI authentication stays native. Default to Auto. Keep Plan selected across provider changes. Load all provider catalogs once when opening a chat in a checkout and refresh from Settings → Agents. Gate interactive operations
 by provider capabilities and bind approval to its request. Local ACP rules
 still apply. Never interpret ordinary message text as an authorization.
 
@@ -9445,4 +9445,4 @@ with added and removed lines distinguished, without applying changes.
 Claude Code may be selected via its original authenticated CLI with restricted
 tools and no credential extraction. Preserve access to historical transcripts.
 
-Settings → Agents selects defaults for new chats and delegates, with one to eight concurrent delegates (default three). Stop all cancels live turns in the conversation. Include main context stages up to six recent text messages of up to 2,000 characters each for review. Each thread may select an existing Git worktree. Validate the checkout before sending and allow only one simultaneous Edit per canonical directory. Git and review actions open an unsent draft in the relevant checkout.
+Settings → Agents selects defaults for new chats and delegates, with one to eight concurrent delegates (default three). Stop all cancels live turns in the conversation. Include main context stages up to six recent text messages of up to 2,000 characters each for review. Each thread may select an existing Git worktree. Validate the checkout before sending and allow only one simultaneous Auto turn per canonical directory. Git and review actions open an unsent draft in the relevant checkout.

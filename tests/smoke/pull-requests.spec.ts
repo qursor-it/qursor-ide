@@ -532,7 +532,9 @@ test.describe('review with agent', () => {
 		await page.getByTestId('pr-review-agent').click();
 
 		const draft = await chatDraft(page);
-		expect((await calls(page, 'chat_models')).at(-1)?.args?.provider).toBe('claude');
+		await expect(
+			page.getByTestId('unified-chat').getByRole('combobox', { name: 'Agent' }),
+		).toContainText('Claude Code');
 		const prompt = await draft.inputValue();
 		expect(prompt).toContain('gh pr diff 11 --repo github.com/acme/widgets');
 		expect(prompt).not.toContain('feat: add the widget switcher');
@@ -550,7 +552,9 @@ test.describe('review with agent', () => {
 		await page.getByTestId('pr-review-agent-codex').click();
 
 		await chatDraft(page);
-		expect((await calls(page, 'chat_models')).at(-1)?.args?.provider).toBe('codex');
+		await expect(
+			page.getByTestId('unified-chat').getByRole('combobox', { name: 'Agent' }),
+		).toContainText('Codex');
 	});
 
 	test('@smoke runs in the worktree that has the head checked out', async ({ page }) => {

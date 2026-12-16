@@ -116,8 +116,9 @@ pub(super) fn run(
 	let model = selected_model(selection, &session)?.to_owned();
 	if let Some(mode) = option(&session, "mode") {
 		let requested = match selection.provider {
-			Provider::Opencode if rpc.mode == Mode::Edit => "build",
+			Provider::Opencode if rpc.mode == Mode::Auto => "build",
 			Provider::Opencode => "plan",
+			_ if rpc.mode == Mode::Plan && choices(mode).any(|(v, _)| v == "plan") => "plan",
 			_ => "default",
 		};
 		if choices(mode).any(|(v, _)| v == requested) {

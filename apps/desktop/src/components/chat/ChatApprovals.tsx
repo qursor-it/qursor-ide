@@ -2,7 +2,7 @@ import { formatError } from '@lib/errors';
 import { invoke } from '@lib/tauri';
 import type { ChatApproval, ChatMode, ChatProvider } from '@locus/types';
 import { Button, Select, SelectContent, SelectItem, SelectTrigger } from '@locus/ui';
-import { MessageCircle, PencilLine, ShieldQuestion } from 'lucide-react';
+import { ListChecks, Sparkles, ShieldQuestion } from 'lucide-react';
 import { useState } from 'react';
 
 const editHint: Record<ChatProvider, string> = {
@@ -23,36 +23,37 @@ export function ChatModePicker({
 	disabled: boolean;
 	onChange: (mode: ChatMode) => void;
 }) {
-	const edit = mode === 'edit';
-	const Icon = edit ? PencilLine : MessageCircle;
+	const edit = mode === 'auto';
+	const Icon = edit ? Sparkles : ListChecks;
 	return (
 		<Select
 			value={mode}
 			disabled={disabled}
-			onValueChange={(v) => onChange(v === 'edit' ? 'edit' : 'ask')}
+			onValueChange={(v) => onChange(v === 'auto' ? 'auto' : 'plan')}
 		>
 			<SelectTrigger
-				className={`h-7 w-auto gap-1.5 border-none bg-transparent px-2 text-xs shadow-none ${edit ? 'text-usage-warn' : 'text-muted-foreground'}`}
+				className={`h-7 w-auto gap-1.5 border-none bg-transparent px-2 text-xs shadow-none ${edit ? 'text-foreground' : 'text-muted-foreground'}`}
 				title={
 					edit
 						? editHint[provider]
-						: 'Locus declines tool approvals. Local agent rules still apply.'
+						: 'Propose a plan without making changes. Locus declines tool approvals. Local agent rules still apply.'
 				}
 				aria-label="Chat mode"
 				data-testid="chat-mode"
 			>
 				<Icon size={13} aria-hidden="true" />
-				{edit ? 'Edit' : 'Ask'}
+				{edit ? 'Auto' : 'Plan'}
 			</SelectTrigger>
 			<SelectContent className="w-72">
-				<SelectItem value="ask" data-testid="chat-mode-ask">
-					<span className="block font-medium">Ask</span>
+				<SelectItem value="plan" data-testid="chat-mode-plan">
+					<span className="block font-medium">Plan</span>
 					<span className="block whitespace-normal text-muted-foreground text-xs">
-						Locus declines tool approvals. Local agent rules still apply.
+						Propose a plan without making changes. Locus declines tool approvals. Local agent rules
+						still apply.
 					</span>
 				</SelectItem>
-				<SelectItem value="edit" data-testid="chat-mode-edit">
-					<span className="block font-medium">Edit</span>
+				<SelectItem value="auto" data-testid="chat-mode-auto">
+					<span className="block font-medium">Auto</span>
 					<span className="block whitespace-normal text-muted-foreground text-xs">
 						{editHint[provider]}
 					</span>

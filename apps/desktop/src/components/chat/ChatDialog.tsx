@@ -17,7 +17,7 @@ import type {
 } from '@locus/types';
 import { Channel } from '@tauri-apps/api/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
 import { invoke, isTauri } from '@lib/tauri';
 import { formatError } from '@lib/errors';
 import { UnifiedChat } from './UnifiedChat';
@@ -246,49 +246,48 @@ function Thread({
 	const folderPath = projectId.startsWith('folder-') ? project.realPath : thread.checkoutPath;
 	const { messages, selection, error } = thread;
 	const [streamed, show] = useState<ChatMessage[] | null>(null);
-	const [mode, setMode] = useState<ChatMode>('ask');
+	const [mode, setMode] = useState<ChatMode>('auto');
 	const [busy, setBusy] = useState(false);
 	const setError = (error: string | null) => patch({ error });
 	const pending = useRef<string | null>(null);
 	const [stopping, setStopping] = useState(false);
 	const stopped = useRef<string | null>(null);
 	const provider = selection.provider;
-	const query = useQuery({
-		enabled: active && !busy,
-		staleTime: 60_000,
-		networkMode: 'always',
-		queryKey: ['unified-chat', projectId, provider, folderPath],
-		queryFn: async ({ signal }) => {
-			const requestId = crypto.randomUUID();
-			const stop = () => cancel(requestId);
-			signal.addEventListener('abort', stop, { once: true });
-			try {
-				return await invoke<ChatChoice['models']>('chat_models', {
-					projectId,
-					folderPath,
-					provider,
-					requestId,
-				});
-			} finally {
-				signal.removeEventListener('abort', stop);
-			}
-		},
-		retry: false,
-		refetchOnWindowFocus: false,
-		gcTime: 0,
+	const catalogs = useQueries({
+		queries: providers.map((id) => ({
+			enabled: active,
+			queryKey: ['unified-chat', projectId, id, folderPath],
+			queryFn: async () => {
+				try {
+					return {
+						models: await invoke<ChatChoice['models']>('chat_models', {
+							projectId,
+							folderPath,
+							provider: id,
+							requestId: crypto.randomUUID(),
+						}),
+						error: null,
+					};
+				} catch (error) {
+					return { models: [], error: formatError(error) };
+				}
+			},
+			staleTime: Infinity,
+			gcTime: Infinity,
+			networkMode: 'always' as const,
+			retry: false,
+			retryOnMount: false,
+			refetchOnWindowFocus: false,
+			refetchOnReconnect: false,
+		})),
 	});
+	const query = catalogs[providers.indexOf(provider)];
 	const choices = providers.map((id) => ({
 		id,
 		name: names[id],
-		models: id === provider ? (query.data ?? []) : [],
+		models: id === provider ? (query.data?.models ?? []) : [],
 		unavailable:
-			id !== provider
-				? null
-				: query.isFetching
-					? 'Checking CLI…'
-					: query.error
-						? formatError(query.error)
-						: null,
+			id !== provider ? null : query.isFetching ? 'Checking CLI…' : (query.data?.error ?? null),
 	}));
 	useEffect(
 		() => () => {
@@ -440,7 +439,6 @@ function Thread({
 				setApproval((prev) => (prev?.approvalId === approvalId ? null : prev))
 			}
 			onSelect={(s) => {
-				if (s.provider !== selection.provider) setMode('ask');
 				patch({ selection: s, error: null });
 			}}
 			messages={streamed ?? messages}
@@ -449,7 +447,7 @@ function Thread({
 			onSend={send}
 			stopping={stopping}
 			checking={query.isFetching}
-			onRetry={query.isError ? () => void query.refetch() : undefined}
+			onRetry={query.data?.error ? () => void query.refetch() : undefined}
 			onStop={() => void stop()}
 			onClose={() => useConversations.getState().close(chatId)}
 			onClear={() => patch({ messages: [], error: null })}

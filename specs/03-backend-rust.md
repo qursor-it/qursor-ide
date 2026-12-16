@@ -1894,11 +1894,11 @@ check whose only failure signal is a rejected promise in the webview.
 - Usage carries `{used, limit}` in tokens. An unknown limit is null. Only
   provider-reported readings are emitted. Claude, Codex, OpenCode and
   Antigravity authentication stay under their respective CLI's control.
-- `mode` defaults to `ask`. In `edit`, a CLI may send an approval request
+- `mode` is `auto` by default in the UI and falls back to `plan` if omitted on the wire. In `auto`, a CLI may send an approval request
   through the active channel. An approval carries `requestId`, `approvalId`,
   `title` and `detail`. It belongs to exactly one live operation.
 - At most eight sends may share a project or a canonical workspace directory.
-  Only one can use Edit per directory, including turns from another agent or chat and
+  Only one can use Auto per directory, including turns from another agent or chat and
   temporary aliases of the same workspace. Discovery does not claim a turn.
 - `chat_permission(requestId, approvalId, allow)` resolves the current request
   once. A stale, duplicate or mismatched decision fails. No persistent grants.

@@ -1541,7 +1541,7 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 				await new Promise((resolve) => setTimeout(resolve, fx.chatPreview?.delayMs));
 			const stream = args.stream as { onmessage: (chunk: ChatChunk) => void };
 			const turn = args.turn as { mode?: string; requestId: string };
-			if (fx.chatPreview.approval && turn.mode === 'edit') {
+			if (fx.chatPreview.approval && turn.mode === 'auto') {
 				const approval = {
 					...fx.chatPreview.approval,
 					requestId: turn.requestId,

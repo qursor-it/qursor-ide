@@ -22,8 +22,7 @@ test('@smoke project opens chat directly, keeps approvals through tab changes an
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	await expect(page).toHaveURL(/\/chats\//);
 	const chat = page.getByTestId('unified-chat');
-	await chat.getByTestId('chat-mode').click();
-	await page.getByTestId('chat-mode-edit').click();
+	await expect(chat.getByTestId('chat-mode')).toHaveText('Auto');
 	const input = chat.getByRole('textbox', { name: 'Message' });
 	await input.fill('Revise the readme');
 	const send = chat.getByRole('button', { name: 'Send', exact: true });
@@ -86,4 +85,54 @@ test('@smoke delegate uses the configured provider and selected checkout', async
 	await page.reload();
 	await page.getByRole('button', { name: /Agent 1.*Claude Code/ }).click();
 	await expect(checkout).toContainText('feature-x');
+});
+
+test('@smoke Auto starts each chat, Plan survives provider switches and catalogs only reload on demand', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = {
+		models: {
+			codex: [],
+			claude: [
+				{ id: 'opus', name: 'Opus 5.5', efforts: ['high'] },
+				{ id: 'claude-opus-4-8', name: 'Opus 4.8', efforts: [] },
+			],
+		},
+		reply: 'A plan',
+	};
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	const mode = chat.getByTestId('chat-mode');
+	await expect(mode).toHaveText('Auto');
+	await mode.click();
+	await page.getByTestId('chat-mode-plan').click();
+	for (const name of ['Claude Code', 'Codex', 'Claude Code']) {
+		await chat.getByRole('combobox', { name: 'Agent' }).click();
+		await page.getByRole('option', { name, exact: true }).click();
+		await expect(mode).toHaveText('Plan');
+	}
+	await chat.getByRole('combobox', { name: 'Model' }).click();
+	await page.getByRole('option', { name: 'Opus 4.8' }).click();
+	await chat.getByRole('textbox', { name: 'Message' }).fill('Explain the changes');
+	await chat.getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(chat.getByText('A plan')).toBeVisible();
+	const calls = () =>
+		page.evaluate(() =>
+			window.__LOCUS_TEST_CALLS__
+				?.filter((c) => c.name === 'chat_models')
+				.map((c) => c.args?.provider),
+		);
+	expect((await calls())?.sort()).toEqual(['antigravity', 'claude', 'codex', 'opencode']);
+	expect(
+		await page.evaluate(
+			() => window.__LOCUS_TEST_CALLS__?.find((c) => c.name === 'chat_send')?.args?.turn,
+		),
+	).toMatchObject({ mode: 'plan', selection: { model: 'claude-opus-4-8' } });
+	await page.keyboard.press('Control+,');
+	await page.getByTestId('settings-nav-agents').click();
+	await page.getByRole('button', { name: 'Refresh providers and models' }).click();
+	await expect.poll(calls).toHaveLength(8);
 });
