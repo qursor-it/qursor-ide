@@ -506,8 +506,8 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 						const items = matches.filter((id) => navigation[id][0] === index);
 						return (
 							items.length > 0 && (
-								<div key={group}>
-									<h3 className="px-3 pt-3 pb-1 text-[10px] leading-3 font-semibold uppercase tracking-widest opacity-75">
+								<div key={group} className="flex flex-col gap-1">
+									<h3 className="px-3 pt-3 text-[10px] leading-3 font-semibold uppercase tracking-widest opacity-75">
 										{group}
 									</h3>
 									{items.map((id) => {
@@ -519,7 +519,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 												variant={id === section ? 'default' : 'ghost'}
 												aria-current={id === section ? 'page' : undefined}
 												data-testid={`settings-nav-${id}`}
-												className="flex h-[30px] w-full justify-start gap-3 px-3 font-normal aria-current:font-semibold"
+												className="flex h-[30px] w-full justify-start gap-3 px-3 font-normal aria-current:font-semibold [&:not([aria-current]):hover]:bg-primary/10 [&:not([aria-current]):hover]:text-inherit"
 												onClick={() => navigate(id)}
 											>
 												<Icon />
