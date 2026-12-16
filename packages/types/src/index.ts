@@ -2188,7 +2188,14 @@ export type ChatChunk =
 	| { kind: 'text' | 'tool' | 'status'; text: string }
 	| { kind: 'image'; attachment: ChatAttachment }
 	| { kind: 'usage'; usage: ChatUsage };
-export type ChatTurnResult = [string, string, ChatAttachment[], ChatUsage | null, (string | null)?];
+export type ChatTurnResult = [
+	string,
+	string,
+	ChatAttachment[],
+	ChatUsage | null,
+	(string | null)?,
+	(string | null)?,
+];
 export type ChatChoice = {
 	id: ChatProvider;
 	name: string;
@@ -2196,6 +2203,7 @@ export type ChatChoice = {
 	unavailable: string | null;
 };
 export type ChatMessage = {
+	checkpoint?: string;
 	id: string;
 	role: 'user' | 'assistant' | 'tool';
 	provider: ChatProvider;

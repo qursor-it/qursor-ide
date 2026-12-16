@@ -444,6 +444,8 @@ pub fn run() {
 			commands::unified_chat::chat_permission,
 			commands::unified_chat::chat_send,
 			commands::unified_chat::chat_steer,
+			commands::unified_chat::chat_checkpoint_review,
+			commands::unified_chat::chat_checkpoint_restore,
 			commands::unified_chat::chat_stop,
 			commands::settings::check_agent_cli,
 			commands::settings::validate_agent_binary,

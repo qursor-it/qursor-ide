@@ -103,3 +103,9 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Ripreso il criterio del delta di [T3 Code](https://github.com/pingdotgg/t3code/blob/c64bfec2e82f403d2f53247860929a6504e31d0b/apps/server/src/orchestration-v2/ContextHandoffService.ts) con un cursore per sessione e configurazione. Il cursore avanza solo alla conferma.
 - Codex e Claude Code possono riprendere la sessione. ACP richiede supporto esplicito per session/resume e opzioni verificabili. Le cartelle temporanee, gli allegati e l’esclusione di cronologia mista non usano la ripresa.
 - [Context and memory](memory.png) mostra il testo candidato prima del filtro. Verificata la ripresa dopo reload tramite bridge simulato. Nessun turno reale a pagamento.
+
+## Fase 3 — Checkpoint, fork e ripristino
+
+- Confrontati [isolamento in T3](https://github.com/pingdotgg/t3code/blob/c64bfec2e82f403d2f53247860929a6504e31d0b/apps/server/src/orchestration-v2/CheckpointRestoreSafety.ts) e [checkpoint di stato in Orca](https://github.com/stablyai/orca/blob/6bd5ebf1cf4a86824cd727f60c333411260d30d0/docs/site/content/docs/cli/worktree-checkpoints.mdx). Locus mantiene copie locali in memoria e non scrive nell’indice Git.
+- [Review changes](review.png) con conferma, selezione per file e controlli su modifiche successive. Fork e rewind separati dalla gestione del filesystem.
+- 44 test Rust della chat superati, verificati tramite Playwright ripristino con conferma, cronologie distinte e riapertura.

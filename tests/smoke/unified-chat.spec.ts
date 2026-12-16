@@ -634,3 +634,58 @@ test('@smoke native memory resumes after reload and sends only the other provide
 		history: [{ text: 'Claude Code question' }, { text: 'Received' }],
 	});
 });
+
+test('@smoke review confirms selected files, fork and rewind keep separate chat histories', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = {
+		models: { codex: [] },
+		reply: 'Updated',
+		checkpoint: {
+			cwd: '/repo',
+			files: [
+				{ path: 'app.ts', diff: '-old\n+new', restorable: true },
+				{ path: 'other.ts', diff: '-a\n+b', restorable: false },
+			],
+		},
+	};
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	const url = page.url();
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	for (const [i, t] of ['First task', 'Second task'].entries()) {
+		await input.fill(t);
+		await input.press('Enter');
+		await expect(chat.getByText('Updated', { exact: true })).toHaveCount(i + 1);
+	}
+	await chat.getByRole('button', { name: 'Review changes' }).last().click();
+	await expect(page.getByText('Review only')).toBeVisible();
+	if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'unified-chat-review.png' });
+	await page.getByRole('button', { name: 'Undo changes to app.ts' }).click();
+	expect(
+		await page.evaluate(() =>
+			window.__LOCUS_TEST_CALLS__?.some((c) => c.name === 'chat_checkpoint_restore'),
+		),
+	).toBe(false);
+	await page.getByRole('button', { name: 'Confirm undo' }).click();
+	await expect(page.getByText(/Restored app.ts/)).toBeVisible();
+	expect(
+		await page.evaluate(
+			() =>
+				window.__LOCUS_TEST_CALLS__?.find((c) => c.name === 'chat_checkpoint_restore')?.args?.paths,
+		),
+	).toEqual(['app.ts']);
+	await page.keyboard.press('Escape');
+	await chat.getByRole('button', { name: 'Fork chat here' }).first().click();
+	await expect(page).not.toHaveURL(url);
+	await expect(chat.getByText('First task')).toBeVisible();
+	await expect(chat.getByText('Second task')).toHaveCount(0);
+	await page.goto(url);
+	await expect(chat.getByText('Second task')).toBeVisible();
+	await chat.getByRole('button', { name: 'Rewind conversation here' }).click();
+	await page.getByRole('button', { name: 'Rewind', exact: true }).click();
+	await expect(chat.getByText('Second task')).toHaveCount(0);
+});

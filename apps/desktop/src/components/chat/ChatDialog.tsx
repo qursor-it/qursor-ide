@@ -1,3 +1,5 @@
+import { ExchangeActions } from './ExchangeActions';
+import { useNavigate } from '@tanstack/react-router';
 import { ContextInspector } from './ContextInspector';
 import { nativeContext } from './nativeMemory';
 import { usePrefsStore } from '@store/prefsStore';
@@ -246,6 +248,7 @@ function Thread({
 	) => void;
 	onInsert?: () => void;
 }) {
+	const navigate = useNavigate();
 	const projectId = project.id;
 	const folderPath = projectId.startsWith('folder-') ? project.realPath : thread.checkoutPath;
 	const { messages, selection, error } = thread;
@@ -448,7 +451,7 @@ function Thread({
 		};
 		const stream = isTauri() ? new Channel<ChatChunk>(onmessage) : { onmessage };
 		try {
-			const [question, answer, received, finalUsage, sessionId] = await Promise.race([
+			const [question, answer, received, finalUsage, sessionId, checkpoint] = await Promise.race([
 				control.interrupted,
 				invoke<ChatTurnResult>('chat_send', {
 					turn: {
@@ -473,6 +476,7 @@ function Thread({
 				{ ...message('user', question), attachments },
 				{
 					...message('assistant', answer),
+					checkpoint: checkpoint ?? undefined,
 					attachments: received?.length ? received : images,
 					usage: finalUsage ?? usage,
 				},
@@ -553,6 +557,31 @@ function Thread({
 					onChange={(v) => patch({ native: v, links: [] })}
 				/>
 			)}
+			exchangeActions={(item) => {
+				const index = messages.findIndex((m) => m.id === item.id);
+				if (index < 0) return null;
+				return (
+					<ExchangeActions
+						checkpoint={item.checkpoint}
+						busy={busy || !!queue.length}
+						later={index < messages.length - 1}
+						restored={() => patch({ links: [] })}
+						rewind={() => patch({ messages: messages.slice(0, index + 1), links: [], error: null })}
+						fork={() => {
+							const state = useConversations.getState();
+							const forkId = state.create(projectId, selection);
+							state.update(forkId, {
+								checkoutPath: thread.checkoutPath,
+								messages: textHistory(messages.slice(0, index + 1)),
+							});
+							void navigate({
+								to: '/projects/$projectId/chats/$chatId',
+								params: { projectId, chatId: forkId },
+							});
+						}}
+					/>
+				);
+			}}
 			queuePanel={
 				<FollowUps
 					hold={() => pause(true)}

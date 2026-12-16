@@ -70,3 +70,9 @@ Esempi del renderer con dati sintetici. Le percentuali e le risposte servono a m
 - [Claude Code con immagine e file nella bozza](attachments.png)
 - [Risposta con diff, codice e contesto](claude.png)
 - [Immagine ricevuta da Codex dopo il cambio agente](result.png)
+
+## Ripristino
+
+**Fork chat here** apre una copia del testo fino alla risposta scelta. **Rewind conversation here** rimuove i messaggi successivi previa conferma. Entrambi lasciano invariati i file.
+
+**Review changes** compare dopo un turno Auto completato quando il confronto locale trova modifiche supportate. Il confronto include anche le modifiche manuali avvenute durante il turno. Sono coperti i file di testo Git già tracciati fino a 256 KiB. File nuovi, ignorati, binari, collegamenti e alcuni nomi sensibili restano esclusi. Le copie sono temporanee, fino a 16 checkpoint complessivi e 32 MiB in memoria. La cattura può non riuscire su progetti grandi o durante operazioni Git. Una modifica successiva può impedire il ripristino. Ogni file viene sostituito singolarmente, quindi un errore del disco può interrompere un ripristino multiplo.

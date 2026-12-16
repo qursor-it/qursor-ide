@@ -1230,6 +1230,7 @@ interface TestFixture {
 		models: Record<string, { id: string; name: string; efforts: string[] }[]>;
 		reply: string;
 		statuses?: string[];
+		checkpoint?: { cwd: string; files: { path: string; diff: string; restorable: boolean }[] };
 		delayMs?: number;
 		failure?: string;
 	};
@@ -1566,7 +1567,18 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 				images,
 				usage,
 				(args.turn as { native?: boolean }).native ? 'fixture-session' : null,
+				fx.chatPreview.checkpoint ? 'fixture-checkpoint' : null,
 			] as T;
+		}
+		case 'chat_checkpoint_review':
+			return fx?.chatPreview?.checkpoint as T;
+		case 'chat_checkpoint_restore': {
+			const review = fx?.chatPreview?.checkpoint;
+			if (review)
+				review.files = review.files.filter(
+					(f) => !((args?.paths ?? []) as string[]).includes(f.path),
+				);
+			return undefined as T;
 		}
 		case 'chat_steer':
 			return undefined as T;

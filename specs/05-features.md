@@ -9475,3 +9475,13 @@ Rollback, clearing and disconnecting forget the links. A failed or interrupted
 resume invalidates its link. A missing cursor starts a fresh session. Temporary
 folders and attachment turns use bounded text and never request native resume.
 Never silently retry a rejected session. The provider can retain its own logs.
+
+### F54.3 — Review and branch
+
+For completed Auto turns, show a review if supported tracked text files changed.
+Capture is best effort, bounded, in memory, and never part of the context.
+Review may include manual edits during a turn. Require explicit confirmation
+for selected files, refuse newer changes and overlapping active writers.
+Fork creates a separate local text conversation up to a completed reply.
+Rewind truncates only the current thread after confirmation. Neither operation
+restores files, copies credentials or reuses native session cursors.

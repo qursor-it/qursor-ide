@@ -78,6 +78,7 @@ export interface UnifiedChatProps {
 	onClear: () => void;
 	activity?: Activity | null;
 	inspector?: (include: boolean, attached: boolean) => ReactNode;
+	exchangeActions?: (item: ChatMessage) => ReactNode;
 	queuePanel?: ReactNode;
 	onQueue?: (text: string, share: boolean) => void;
 	onSteer?: (text: string) => Promise<void>;
@@ -224,6 +225,7 @@ export function UnifiedChat({
 	onClear,
 	onRollback,
 	inspector,
+	exchangeActions,
 	queuePanel,
 	onQueue,
 	onSteer,
@@ -448,7 +450,10 @@ export function UnifiedChat({
 						className="mx-auto max-w-5xl space-y-3 py-4 font-mono leading-5"
 					>
 						{messages.map((item) => (
-							<Message key={item.id} item={item} name={nameOf(item.provider)} />
+							<div key={item.id}>
+								<Message item={item} name={nameOf(item.provider)} />
+								{item.role === 'assistant' && exchangeActions?.(item)}
+							</div>
 						))}
 						{busy && !activity && (
 							<div role="status" className="flex items-center gap-2 text-muted-foreground text-xs">

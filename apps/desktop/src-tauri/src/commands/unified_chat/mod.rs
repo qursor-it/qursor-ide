@@ -1,6 +1,7 @@
 //! Structured desktop turns (F54, ADR-0165).
 mod acp;
 mod attachments;
+mod checkpoints;
 mod claude;
 mod codex;
 mod permissions;
@@ -87,6 +88,7 @@ pub enum Chunk {
 
 #[derive(Default)]
 struct Answer {
+	checkpoint: Option<String>,
 	session_id: Option<String>,
 	steers: String,
 	text: String,
@@ -163,7 +165,7 @@ impl Ticket {
 			if owner == project {
 				in_project += 1;
 			}
-			if dir == &path {
+			if dir.starts_with(&path) || path.starts_with(dir) {
 				ensure!(
 					self.mode != Mode::Auto || *mode != Mode::Auto,
 					"This workspace already has an Auto turn in progress. Wait for it to finish or use Plan."
@@ -350,8 +352,34 @@ fn run(
 	if prompt.is_some() {
 		ticket.claim_workspace(&cwd, &project)?;
 	}
+	let before = if prompt.is_some() && ticket.mode == Mode::Auto {
+		if let Some(channel) = &stream {
+			channel
+				.send(Chunk::Status { text: "Checking tracked files".into() })
+				.context("Chat view closed.")?;
+		}
+		checkpoints::capture(&cwd).ok()
+	} else {
+		None
+	};
+	let (models, mut answer) =
+		run_provider(&db, &project, &ticket, &selection, prompt.as_ref(), stream, &cwd)?;
+	if let Some(snapshot) = before {
+		answer.checkpoint = checkpoints::finish(snapshot).ok().flatten();
+	}
+	Ok((models, answer))
+}
+fn run_provider(
+	db: &Db,
+	project: &str,
+	ticket: &Ticket,
+	selection: &Selection,
+	prompt: Option<&Prompt>,
+	stream: Option<Channel<Chunk>>,
+	cwd: &str,
+) -> anyhow::Result<(Vec<Model>, Answer)> {
 	if selection.provider == Provider::Claude {
-		return claude::run(&db, &project, &cwd, &ticket, &selection, prompt.as_ref(), stream);
+		return claude::run(db, project, cwd, ticket, selection, prompt, stream);
 	}
 	if let Some(channel) = &stream {
 		channel
@@ -365,19 +393,17 @@ fn run(
 			})
 			.context("Chat view closed.")?;
 	}
-	let mut cmd = command(&db, &project, selection.provider, ticket.mode)?;
-	cmd.current_dir(&cwd);
+	let mut cmd = command(db, project, selection.provider, ticket.mode)?;
+	cmd.current_dir(cwd);
 	let codex_home = cmd
 		.get_envs()
 		.find(|(k, _)| *k == "CODEX_HOME")
 		.and_then(|(_, v)| v)
 		.map(std::path::PathBuf::from);
-	let mut rpc = Rpc::start(cmd, &ticket, stream)?;
+	let mut rpc = Rpc::start(cmd, ticket, stream)?;
 	let result = match selection.provider {
-		Provider::Codex => {
-			codex::run(&mut rpc, &cwd, &selection, prompt.as_ref(), codex_home.as_deref())
-		}
-		_ => acp::run(&mut rpc, &cwd, &selection, prompt.as_ref()),
+		Provider::Codex => codex::run(&mut rpc, cwd, selection, prompt, codex_home.as_deref()),
+		_ => acp::run(&mut rpc, cwd, selection, prompt),
 	}?;
 	if prompt.is_some() {
 		ensure!(
@@ -432,7 +458,7 @@ pub struct Turn {
 	attachments: Vec<Attachment>,
 }
 
-type TurnResult = (String, String, Vec<Attachment>, Option<Usage>, Option<String>);
+type TurnResult = (String, String, Vec<Attachment>, Option<Usage>, Option<String>, Option<String>);
 
 #[tauri::command]
 pub async fn chat_send(
@@ -456,19 +482,41 @@ pub async fn chat_send(
 		} else {
 			text
 		};
-		let native=turn.native && turn.attachments.is_empty() && !turn.project_id.starts_with("folder-");
-if turn.resume.is_some() && !native {return Err(AppError::Conflict("Resuming requires native memory without attachments.".into()));}
-let mut prompt = attachments::prepare(text, turn.attachments)?;
-prompt.native=native;
-prompt.resume=turn.resume;
+		let native = turn.native && turn.attachments.is_empty() && !turn.project_id.starts_with("folder-");
+        if turn.resume.is_some() && !native {
+            return Err(AppError::Conflict("Resuming requires native memory without attachments.".into()));
+        }
+        let mut prompt = attachments::prepare(text, turn.attachments)?;
+        prompt.native = native;
+        prompt.resume = turn.resume;
 		let (_, answer) =
 			run(db, turn.project_id, ticket, turn.selection, Some(prompt), Some(stream))?;
 		let question = format!("{question}{}", answer.steers);
-		Ok((redact(&question), redact(&answer.text), answer.images, answer.usage,answer.session_id))
+		Ok((redact(&question), redact(&answer.text), answer.images, answer.usage,answer.session_id,answer.checkpoint))
 	})
 	.await
 }
 
+#[tauri::command]
+pub async fn chat_checkpoint_review(id: String) -> AppResult<serde_json::Value> {
+	super::off_main(move || Ok(checkpoints::review(&id)?)).await
+}
+#[tauri::command]
+pub async fn chat_checkpoint_restore(
+	state: State<'_, AppState>,
+	id: String,
+	paths: Vec<String>,
+) -> AppResult<()> {
+	let mut ticket = state.chat.reserve(uuid::Uuid::new_v4().to_string())?;
+	ticket.mode = Mode::Auto;
+	super::off_main(move || {
+		let cwd = checkpoints::cwd(&id)?;
+		ticket.claim_workspace(&cwd, "checkpoint")?;
+		checkpoints::restore(&id, &paths)?;
+		Ok(())
+	})
+	.await
+}
 #[tauri::command]
 pub async fn chat_steer(
 	state: State<'_, AppState>,
