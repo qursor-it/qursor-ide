@@ -108,7 +108,7 @@ export function TaskbarWidgetSettings({ value, onChange }: TaskbarWidgetSettings
 				<SettingRow
 					label="Show"
 					stacked
-					description="Orbit uses rings for bars. Smaller layouts hide secondary details. Micro always shows the primary ring."
+					description="Enable Weekly percentage or Weekly bar to see 7d in every size. In tight spaces, the outer ring shows 5h and the inner ring shows 7d."
 				>
 					<div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
 						{SHOW_SWITCHES.map(({ key, label }) => (
@@ -448,13 +448,22 @@ function OrbitPreview({ value }: { value: TaskbarWidgetConfig }) {
 					? 'Compact'
 					: 'Extended';
 	const micro = mode === 'Micro';
+	const weekly = value.show.weeklyBar || value.show.weeklyPercent;
+	const dual = weekly && (value.show.fiveHourBar || value.show.fiveHourPercent);
+	const weekPct = value.show.weeklyPercent && (mode === 'Extended' || cell >= 117);
+	const weekRing = value.show.weeklyBar || (weekly && !weekPct);
+	const paired = micro ? dual : mode !== 'Extended' && value.show.fiveHourBar && weekRing;
+	const short = mode === 'Mini' || (mode === 'Compact' && weekly && cell < 161);
 	return (
 		<div
 			data-testid="orbit-preview"
 			className="mt-2 rounded-xl border border-border bg-muted/40 p-3"
 		>
 			<div className="mb-2 flex justify-between text-muted-foreground text-xs">
-				<span>Preview · {mode}</span>
+				<span>
+					Preview · {mode}
+					{paired ? ' · Outer 5h / Inner 7d' : ''}
+				</span>
 				<span>{Math.round(value.width)} px</span>
 			</div>
 			<div className="overflow-x-auto">
@@ -467,45 +476,47 @@ function OrbitPreview({ value }: { value: TaskbarWidgetConfig }) {
 						const primary = windowAt(u.fiveHour, now);
 						const week = windowAt(u.weekly, now);
 						const letter = { claude: 'C', codex: 'X', opencode: 'O', antigravity: 'A' }[u.agent];
-						const pct = primary?.usedPercent ?? (micro ? week?.usedPercent : undefined);
+						const pct = micro && weekly && !dual ? week?.usedPercent : primary?.usedPercent;
 						const color = (p: number) =>
 							({
 								ok: value.colors.normal ?? 'currentColor',
 								warn: value.colors.warn,
 								critical: value.colors.critical,
 							})[levelOf(p, thresholds)];
-						const ring = (p: number | undefined) => (
-							<svg
-								width={micro ? 28 : 16}
-								height={micro ? 28 : 16}
-								viewBox="0 0 32 32"
-								aria-hidden="true"
-							>
-								<circle
-									cx="16"
-									cy="16"
-									r="13"
-									fill="none"
-									stroke="currentColor"
-									opacity=".2"
-									strokeWidth="4"
-								/>
+						const arc = (p: number | undefined, r: number, period: string) => (
+							<g data-period={period} fill="none" strokeWidth={r === 9 ? 2.5 : 4}>
+								<circle cx="16" cy="16" r={r} stroke="currentColor" opacity=".2" />
 								{p !== undefined && p > 0 && (
 									<circle
 										cx="16"
 										cy="16"
-										r="13"
-										fill="none"
+										r={r}
 										stroke={color(p)}
-										strokeWidth="4"
 										pathLength="100"
 										strokeDasharray={`${Math.min(p, 100)} 100`}
 										transform="rotate(-90 16 16)"
 										strokeLinecap="round"
 									/>
 								)}
+							</g>
+						);
+						const ring = (p: number | undefined, isWeek = false) => (
+							<svg
+								width={micro ? 28 : 16}
+								height={micro ? 28 : 16}
+								viewBox="0 0 32 32"
+								aria-hidden="true"
+							>
+								{arc(p, 14, isWeek ? '7d' : '5h')}
+								{paired && !isWeek && arc(week?.usedPercent, 9, '7d')}
 								{micro && (
-									<text x="16" y="20" fontSize="12" textAnchor="middle" fill="currentColor">
+									<text
+										x="16"
+										y="20"
+										fontSize={paired ? 9 : 12}
+										textAnchor="middle"
+										fill="currentColor"
+									>
 										{letter}
 									</text>
 								)}
@@ -515,7 +526,7 @@ function OrbitPreview({ value }: { value: TaskbarWidgetConfig }) {
 							<div key={u.agent} className="flex items-center gap-1.5">
 								{!micro && (
 									<span>
-										{mode === 'Mini'
+										{short
 											? letter
 											: {
 													claude: 'Claude',
@@ -525,11 +536,11 @@ function OrbitPreview({ value }: { value: TaskbarWidgetConfig }) {
 												}[u.agent]}
 									</span>
 								)}
-								{(micro || value.show.fiveHourBar) && ring(pct)}
+								{(micro || value.show.fiveHourBar) && ring(pct, micro && weekly && !dual)}
 								{!micro &&
 									value.show.fiveHourPercent &&
 									(pct === undefined ? '--' : formatPercent(pct))}
-								{(mode === 'Extended' || mode === 'Compact') &&
+								{(mode === 'Extended' || (mode === 'Compact' && (!weekly || cell >= 187))) &&
 									value.show.fiveHourReset &&
 									primary?.resetsAt && (
 										<span className="text-muted-foreground">
@@ -539,13 +550,15 @@ function OrbitPreview({ value }: { value: TaskbarWidgetConfig }) {
 												.join(' ')}
 										</span>
 									)}
-								{mode === 'Extended' && (
+								{!micro && (
 									<>
-										{value.show.weeklyBar && ring(week?.usedPercent)}
-										{value.show.weeklyPercent && (
-											<span>7d {week ? formatPercent(week.usedPercent) : '--'}</span>
+										{weekRing && !paired && ring(week?.usedPercent, true)}
+										{weekPct && (
+											<span data-period="7d">
+												7d {week ? formatPercent(week.usedPercent) : '--'}
+											</span>
 										)}
-										{value.show.weeklyReset && week?.resetsAt && (
+										{mode === 'Extended' && value.show.weeklyReset && week?.resetsAt && (
 											<span className="text-muted-foreground">
 												{formatCountdown(week.resetsAt, now)}
 											</span>

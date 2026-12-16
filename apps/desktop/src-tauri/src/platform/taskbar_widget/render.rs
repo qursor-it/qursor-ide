@@ -120,9 +120,8 @@ impl Item {
 }
 
 /// What goes first when the width runs out. The label and the 5h percentage
-/// are never dropped for lack of room.
-const DROP_ORDER: [Item; 5] =
-	[Item::WeekReset, Item::FiveReset, Item::WeekBar, Item::WeekPct, Item::FiveBar];
+/// and the last weekly indicator are never dropped for lack of room.
+const DROP_ORDER: [Item; 4] = [Item::WeekReset, Item::FiveReset, Item::WeekBar, Item::FiveBar];
 
 fn wanted(show: &Show) -> Vec<Item> {
 	[
@@ -140,7 +139,11 @@ fn wanted(show: &Show) -> Vec<Item> {
 }
 
 fn drop_one(items: &mut Vec<Item>) -> bool {
-	let Some(i) = DROP_ORDER.iter().find_map(|d| items.iter().position(|x| x == d)) else {
+	let Some(i) = DROP_ORDER
+		.iter()
+		.filter(|&&d| d != Item::WeekBar || items.contains(&Item::WeekPct))
+		.find_map(|d| items.iter().position(|x| x == d))
+	else {
 		return false;
 	};
 	items.remove(i);
@@ -284,8 +287,7 @@ pub(crate) fn fitted_px(cfg: &WidgetConfig, max_h: f32) -> f32 {
 	}
 }
 
-/// The least width that still shows the label and the 5h percentage (when it
-/// is on), logical px.
+/// Minimum width for the label and enabled usage indicators in logical px.
 pub fn min_width(font: &Font, cfg: &WidgetConfig) -> f32 {
 	if cfg.density != Density::Classic {
 		return 24.0 * cfg.visible_agents().count().max(1) as f32;
@@ -295,7 +297,12 @@ pub fn min_width(font: &Font, cfg: &WidgetConfig) -> f32 {
 	if cfg.show.five_hour_percent {
 		least.push(Item::FivePct);
 	}
-	m.total(&least, 0.0).ceil()
+	if cfg.show.weekly_percent {
+		least.push(Item::WeekPct);
+	} else if cfg.show.weekly_bar {
+		least.push(Item::WeekBar);
+	}
+	m.total(&least, BAR_MIN).ceil()
 }
 
 /// The width actually drawn: the config's, within the least and the most.
@@ -654,6 +661,40 @@ mod tests {
 		Font::from_bytes(std::fs::read(p).unwrap(), FontSettings::default()).unwrap()
 	}
 
+	#[test]
+	fn weekly_usage_changes_pixels_at_every_density() {
+		let font = font();
+		for (density, width) in [
+			(Density::Micro, 112.),
+			(Density::Mini, 180.),
+			(Density::Compact, 300.),
+			(Density::Extended, 560.),
+			(Density::Classic, 90.),
+			(Density::Auto, 112.),
+		] {
+			for bar in [false, true] {
+				let mut look = Look::default();
+				look.config.density = density;
+				look.config.width = width;
+				look.config.show.weekly_bar = bar;
+				look.config.show.weekly_percent = !bar;
+				let pixels = |pct| {
+					render(
+						&[
+							row(Agent::Codex, Some(40.), Some(pct)),
+							row(Agent::Claude, Some(30.), Some(10.)),
+						],
+						&font,
+						1.,
+						false,
+						&look,
+						48.,
+					)
+				};
+				assert!(pixels(15.).data() != pixels(90.).data(), "{density:?} bar={bar}");
+			}
+		}
+	}
 	#[test]
 	fn orbit_all_sizes_and_agents() {
 		let mut rows = sample();
@@ -1041,8 +1082,8 @@ mod tests {
 			}
 			assert!(kept.contains(&Item::Label) && kept.contains(&Item::FivePct));
 		}
-		// Down at the floor only the label and the 5h percentage are left.
-		assert_eq!(previous, 2);
+		// Down at the floor the label and both percentages remain.
+		assert_eq!(previous, 3);
 	}
 
 	#[test]
@@ -1142,7 +1183,7 @@ mod tests {
 		assert!(min > 2.0 * MARGIN);
 		cfg.width = 10.0;
 		assert_eq!(effective_width(&font(), &cfg), min);
-		assert_eq!(items(&plan_for(&cfg)), [Item::Label, Item::FivePct]);
+		assert_eq!(items(&plan_for(&cfg)), [Item::Label, Item::FivePct, Item::WeekPct]);
 		cfg.width = 5000.0;
 		assert_eq!(effective_width(&font(), &cfg), MAX_WIDTH);
 		let pm = draw_with(&sample(), 1.0, false, &Look { config: cfg, ..classic() });

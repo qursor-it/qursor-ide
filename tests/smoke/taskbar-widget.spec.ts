@@ -47,6 +47,24 @@ test.describe('taskbar widget settings', () => {
 		await expect(preview).not.toContainText('Antigravity');
 	});
 
+	test('@smoke weekly usage stays visible at every Orbit size and can be disabled', async ({
+		page,
+	}) => {
+		await installMockBridge(page, fixtureWithUsage());
+		await page.goto('/?settings=usage');
+		const preview = page.getByTestId('orbit-preview');
+		const weekly = preview.locator('[data-period="7d"]');
+		for (const size of ['extended', 'compact', 'mini', 'micro', 'auto']) {
+			await page.getByTestId('settings-widget-density').click();
+			await page.getByTestId(`settings-widget-density-${size}`).click();
+			await expect(weekly.first()).toBeVisible();
+			if (size === 'micro') await expect(preview).toContainText('Outer 5h / Inner 7d');
+		}
+		await page.getByTestId('settings-widget-show-weeklyPercent').click();
+		await expect(weekly).toHaveCount(0);
+		await page.getByTestId('settings-widget-show-weeklyBar').click();
+		await expect(weekly.first()).toBeVisible();
+	});
 	test('@smoke saving a widget option and the thresholds writes both', async ({ page }) => {
 		await installMockBridge(page, fixtureWithUsage());
 		await page.goto('/?settings=usage');

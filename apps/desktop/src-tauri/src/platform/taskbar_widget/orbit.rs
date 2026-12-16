@@ -80,7 +80,14 @@ pub(super) fn draw(
 	if cfg.background_opacity > 0.0 {
 		fill_rounded(&mut pm, 4.0 * scale, rgba(ink.text.map(|v| 255 - v), cfg.background_opacity));
 	}
-	let px = if micro { (h.min(cell) * 0.43).min(cfg.font_px * scale) } else { logical_px * scale };
+	let show = &cfg.show;
+	let weekly = show.weekly_bar || show.weekly_percent;
+	let dual = weekly && (show.five_hour_bar || show.five_hour_percent);
+	let px = if micro {
+		(h.min(cell) * if dual { 0.29 } else { 0.43 }).min(cfg.font_px * scale)
+	} else {
+		logical_px * scale
+	};
 	let unit = px / BASE_FONT;
 	for (i, row) in rows.iter().enumerate() {
 		let alpha = if row.stale { STALE_ALPHA } else { 1.0 };
@@ -88,10 +95,21 @@ pub(super) fn draw(
 		let baseline = (y + px * 0.36).round();
 		let left = (i / lines) as f32 * cell;
 		let letter = row.agent.letter().to_string();
-		let primary = row.five_hour.or(row.weekly);
+
 		if micro {
 			let x = left + cell / 2.0;
-			ring(&mut pm, (x, y), cell.min(h) * 0.88, primary, ink, alpha);
+			let diameter = cell.min(h) * 0.94;
+			ring(
+				&mut pm,
+				(x, y),
+				diameter,
+				if weekly && !dual { row.weekly } else { row.five_hour },
+				ink,
+				alpha,
+			);
+			if dual {
+				ring(&mut pm, (x, y), diameter * 0.61, row.weekly, ink, alpha);
+			}
 			draw_text(
 				&mut pm,
 				font,
@@ -105,16 +123,22 @@ pub(super) fn draw(
 			continue;
 		}
 		let extended = mode == Density::Extended;
+		let room = cell / unit;
+		let short = mode == Density::Mini || (mode == Density::Compact && weekly && room < 161.);
 		let name = match mode {
-			Density::Mini => letter,
+			_ if short => letter,
+
 			Density::Compact if row.agent == Agent::Antigravity => "Antigrav".into(),
 			_ => row.agent.name().into(),
 		};
-		let show = &cfg.show;
+		let week_pct = show.weekly_percent && (extended || room >= 117.);
+		let week_ring = show.weekly_bar || weekly && !week_pct;
+		let paired = !extended && show.five_hour_bar && week_ring;
 
 		let mut parts = vec![(
 			name,
 			match mode {
+				_ if short => 14.,
 				Density::Extended => 65.,
 				Density::Compact => 58.,
 				_ => 14.,
@@ -127,7 +151,7 @@ pub(super) fn draw(
 		if show.five_hour_percent {
 			parts.push((pct_label(row.five_hour, ""), 33., false));
 		}
-		if mode != Density::Mini && show.five_hour_reset {
+		if mode != Density::Mini && show.five_hour_reset && (extended || !weekly || room >= 187.) {
 			let reset = row.five_hour_reset_min.map(countdown).unwrap_or_default();
 			let reset = if extended {
 				reset
@@ -136,14 +160,14 @@ pub(super) fn draw(
 			};
 			parts.push((reset, if extended { 49. } else { 26. }, true));
 		}
-		if extended {
-			if show.weekly_bar {
+		{
+			if week_ring && !paired {
 				parts.push((String::new(), 18., false));
 			}
-			if show.weekly_percent {
+			if week_pct {
 				parts.push((pct_label(row.weekly, "7d "), 46., false));
 			}
-			if show.weekly_reset {
+			if extended && show.weekly_reset {
 				parts.push((row.weekly_reset_min.map(countdown).unwrap_or_default(), 40., true));
 			}
 		}
@@ -154,7 +178,11 @@ pub(super) fn draw(
 			if text.is_empty() && !dim {
 				let pct = if first_ring { row.five_hour } else { row.weekly };
 				first_ring = false;
-				ring(&mut pm, (x + 7.0 * unit, y), 14.0 * unit, pct, ink, alpha);
+				let center = (x + 7. * unit, y);
+				ring(&mut pm, center, 14. * unit, pct, ink, alpha);
+				if paired {
+					ring(&mut pm, center, 8.5 * unit, row.weekly, ink, alpha);
+				}
 			} else {
 				draw_text(
 					&mut pm,

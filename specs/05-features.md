@@ -8094,8 +8094,10 @@ shows no countdown. The widget and the tray tooltip use the same format.
 
 Orbit defaults to Auto. At 540 logical px it shows names, rings, percentages,
 resets and weekly readings. Below 540 it uses Compact (short names and primary
-resets), below 280 Mini (initials, rings and percentages), below 150 Micro
-(initials inside rings). Manual presets cap detail, with a narrower fallback
+resets when space permits), below 280 Mini (initials, rings and percentages), below 150 Micro
+(initials inside rings). Enabling weekly percentage or bar keeps weekly usage
+visible in every density. Tight cells use concentric rings, 5h outside and 7d
+inside. Weekly percentage takes priority over reset text. Manual presets cap detail, with a narrower fallback
 when the font or layout needs more room. Rows use two lines at most. Inline
 uses one. Claude, Codex, OpenCode Go and Antigravity appear only with readings.
 Antigravity uses the CLI account. See [the quota contract](../docs/research/antigravity-usage.md).
@@ -8105,8 +8107,8 @@ in the usage popover to wake the existing pollers,
 respecting provider backoff and coalescing repeated requests.
 The initial width is 244 logical px, with an 8 px gap before the notification
 area. Drag the surface to move or either edge to resize. In Classic, narrowing
-drops weekly reset, primary reset, weekly bar, weekly percentage and primary bar
-in that order. A press below the system drag distance is a click.
+drops weekly reset, primary reset, redundant weekly bar and primary bar
+in that order. Keep the weekly percentage or its bar when only the bar is selected. A press below the system drag distance is a click.
 
 **Configuration** lives in `<data_dir>/taskbar_widget.json` (`TaskbarWidgetConfig`,
 commands `get_taskbar_widget_config` / `set_taskbar_widget_config`), every field

@@ -128,3 +128,9 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - [Menu Add](project-actions.png) con apertura cartella, importazione raggruppata e nuovo gruppo. Le fonti locali restano accessibili anche con CLI disinstallate.
 - [Panoramica del progetto](project-overview.png) con un solo pulsante New chat. Nella conversazione resta disponibile quello globale.
 - [Quote nel compositore](chat-plan-limits.png) dal profilo selezionato, con aggiornamento manuale. Screenshot da un progetto di prova con dati simulati. La lettura delle quote parte già all’avvio. Il contesto appare dopo il primo dato del provider. Per Claude, senza dati salvati o di stato, la lettura anticipata dall’endpoint Anthropic richiede l’attivazione esplicita in Settings → Usage.
+
+## Fase 7 — Quote settimanali nella barra di Windows
+
+- [Anteprima nativa con dati simulati](weekly-taskbar.png). Micro e Mini in spazi stretti mostrano le 5 ore sull’anello esterno e la settimana su quello interno. Classic conserva la percentuale settimanale o la barra se è stata selezionata solo quella.
+- Settings → Usage → Taskbar widget usa Weekly percentage e Weekly bar anche nelle densità ridotte. Disattivare entrambe per nascondere l’indicatore settimanale.
+- Verificati 58 test Rust del widget e sette scenari Playwright. La presenza di processi Claude non genera letture di quota. In assenza di dati della status line, l’endpoint Anthropic resta facoltativo e disattivato per impostazione predefinita.
