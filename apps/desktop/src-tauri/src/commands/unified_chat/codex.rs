@@ -201,6 +201,18 @@ pub(super) fn run(
 			continue;
 		}
 		match v["method"].as_str() {
+			Some("item/started") if p["item"]["type"] == "reasoning" => {
+				rpc.emit("status", "Processing request")?
+			}
+			Some("item/started") if p["item"]["type"] == "webSearch" => {
+				rpc.emit("status", "Searching the web")?
+			}
+			Some("item/started") if p["item"]["type"] == "imageGeneration" => {
+				rpc.emit("status", "Generating an image")?
+			}
+			Some("error") if p["willRetry"] == true => {
+				rpc.emit("status", "Retrying provider request")?
+			}
 			Some("thread/tokenUsage/updated") => {
 				let usage = &p["tokenUsage"];
 				if let Some(used) = usage["last"]["totalTokens"].as_u64() {
@@ -237,7 +249,14 @@ pub(super) fn run(
 					Some("commandExecution" | "fileChange" | "mcpToolCall")
 				) =>
 			{
-				rpc.emit("tool", p["item"]["type"].as_str().unwrap_or_default())?;
+				rpc.emit(
+					"status",
+					match p["item"]["type"].as_str() {
+						Some("commandExecution") => "Running a command",
+						Some("fileChange") => "Editing files",
+						_ => "Calling an MCP tool",
+					},
+				)?;
 			}
 			_ => {}
 		}

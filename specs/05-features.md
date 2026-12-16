@@ -9427,8 +9427,17 @@ existing work. Send and Enter include recent redacted text from the same thread 
 providers by default. Show the sources before sending and allow restricting
 history to the current provider. Exclude tool output and files.
 Keep up to 100 recent messages per thread. Failures restore the draft.
+Stop, Escape and Ctrl+C (unless copying a selection) interrupt the active
+turn and recover its draft without waiting for the CLI. After 90 seconds
+without output, request cancellation. Pause the idle timer for approvals
+and keep a ten-minute absolute deadline. Discard late events. Editing
+the last completed exchange requires confirmation and an empty composer.
+It only changes this thread, never workspace files or provider records.
 
 Show provider, model, effort when available, stream responses and support Stop.
+Display live provider phases, elapsed time and silence in the current thread.
+Never persist these labels or pass them to another turn. Use fixed labels for
+tool categories and provider activity. Do not expose private reasoning.
 Unavailable runtimes explain why. No automatic provider or API-key fallback.
 Discovery reads local account and model metadata, never sends a user prompt.
 CLI authentication stays native. Default to Auto. Keep Plan selected across provider changes. Load all provider catalogs once when opening a chat in a checkout and refresh from Settings → Agents. Gate interactive operations

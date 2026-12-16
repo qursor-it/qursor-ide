@@ -34,7 +34,29 @@ fn acp_chunk<'a>(params: &'a Value, active: Option<&str>) -> Option<(&'static st
 			Some(("text", update["content"]["text"].as_str()?))
 		}
 		// Tool labels, command lines and output can contain private workspace data.
-		"tool_call" => Some(("tool", "Tool call")),
+		"tool_call" => Some((
+			"status",
+			match update["kind"].as_str() {
+				Some("read") => "Reading files",
+				Some("edit") => "Editing files",
+				Some("execute") => "Running a command",
+				Some("search") => "Searching the workspace",
+				Some("fetch") => "Fetching content",
+				Some("think") => "Processing request",
+				_ => "Running a tool",
+			},
+		)),
+		"tool_call_update" => Some((
+			"status",
+			match update["status"].as_str() {
+				Some("completed") => "Tool completed",
+				Some("failed") => "Tool failed",
+				Some("pending") => "Tool pending",
+				_ => "Tool in progress",
+			},
+		)),
+		"plan" => Some(("status", "Updating the plan")),
+		"agent_thought_chunk" => Some(("status", "Processing request")),
 		_ => None,
 	}
 }
@@ -131,7 +153,9 @@ impl Rpc {
 		}
 		self.size += text.len();
 		ensure!(self.size <= 2_000_000, "Response exceeded 2 MB.");
-		let chunk = if kind == "text" {
+		let chunk = if kind == "status" {
+			Chunk::Status { text: text.into() }
+		} else if kind == "text" {
 			self.answer.text.push_str(text);
 			Chunk::Text { text: text.to_owned() }
 		} else {
@@ -234,6 +258,16 @@ impl Rpc {
 	}
 	pub(super) fn request(&mut self, method: &str, params: Value) -> Result<Value> {
 		self.seq += 1;
+		let phase = match method {
+			"initialize" => "Connecting to CLI",
+			"account/read" => "Checking sign-in",
+			"model/list" => "Loading models",
+			"thread/start" | "session/new" => "Opening session",
+			"session/set_config_option" => "Applying session settings",
+			"turn/start" | "session/prompt" => "Waiting for a response",
+			_ => "Configuring session",
+		};
+		self.emit("status", phase)?;
 		self.write(json!({"jsonrpc":"2.0","id":self.seq,"method":method,"params":params}))?;
 		let session = if method == "session/prompt" { params["sessionId"].as_str() } else { None };
 		let mut bytes = 0;
@@ -262,7 +296,20 @@ impl Rpc {
 				continue;
 			}
 			if v.get("error").is_some() {
-				bail!("CLI refused {method}. Check your login, quota and model selection.")
+				let message =
+					v["error"]["message"].as_str().unwrap_or_default().to_ascii_lowercase();
+				let reason = if message.contains("rate limit") || message.contains("429") {
+					"Rate limit reached. Try again later."
+				} else if message.contains("quota") || message.contains("credit") {
+					"Check remaining quota and credits."
+				} else if message.contains("auth") || message.contains("401") {
+					"Check your CLI sign-in."
+				} else if message.contains("timeout") || message.contains("timed out") {
+					"Provider timed out. Check the connection and retry."
+				} else {
+					"Check your login, quota and model selection."
+				};
+				bail!("CLI refused {method}. {reason}")
 			}
 			if method == "turn/start" {
 				self.codex_scope = params["threadId"]
@@ -285,9 +332,16 @@ mod tests {
 		assert_eq!(acp_chunk(&event, Some("other")), None);
 		assert_eq!(acp_chunk(&event, Some("active")), Some(("text", "ok")));
 		event["update"] = json!({"sessionUpdate":"tool_call","kind":"private","title":"secret"});
-		assert_eq!(acp_chunk(&event, Some("active")), Some(("tool", "Tool call")));
+		assert_eq!(acp_chunk(&event, Some("active")), Some(("status", "Running a tool")));
 	}
 
+	#[test]
+	fn acp_progress_uses_safe_categories_without_exposing_arguments() {
+		let event = json!({"sessionId":"active","update":{"sessionUpdate":"tool_call","kind":"execute","title":"secret"}});
+		assert_eq!(acp_chunk(&event, Some("active")), Some(("status", "Running a command")));
+		let event = json!({"sessionId":"active","update":{"sessionUpdate":"agent_thought_chunk","content":{"text":"private"}}});
+		assert_eq!(acp_chunk(&event, Some("active")), Some(("status", "Processing request")));
+	}
 	fn test_rpc() -> (Rpc, Receiver<Value>, SyncSender<Value>) {
 		let (input, rx) = mpsc::sync_channel(1);
 		let (tx, output) = mpsc::sync_channel(4);

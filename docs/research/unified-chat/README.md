@@ -41,7 +41,9 @@ Le percentuali nell’intestazione indicano il consumo del piano quando disponib
 - **Send** e **Invio** includono il testo recente della stessa conversazione, anche cambiando provider. Il cambio da solo non invia nulla.
 - Sopra il prompt puoi vedere quali provider hanno contribuito al contesto. **Exclude** limita la cronologia al provider selezionato. **Include all** ripristina la condivisione. I subagenti mantengono conversazioni separate.
 - Ogni turno parte da una nuova sessione della CLI. L'estratto precedente ha un limite di 32 KB e può consumare nuovamente quota. Non conserva lo stato interno degli strumenti.
-- **Stop** interrompe il turno. Un errore o un'interruzione lascia la bozza modificabile. Se il controllo delle quote è già in corso, può richiedere qualche secondo prima di terminare.
+- **Stop**, **Esc** o **Ctrl+C** interrompono il turno attivo e recuperano subito la bozza. Ctrl+C conserva la funzione di copia se hai selezionato testo.
+- Espandi la riga sopra il prompt per vedere le ultime otto attività. Dopo 15 secondi di silenzio compare un avviso. Dopo 90 secondi senza aggiornamenti la chat richiede lo stop. Le approvazioni sospendono questo conteggio. Resta il limite totale di dieci minuti.
+- Con la bozza vuota usa **Edit last message** e conferma con **Restore draft**. Locus rimuove dalla chat l’ultima coppia di messaggi e recupera il prompt con gli allegati ancora in memoria. I file modificati e i dati già inviati ai provider restano invariati.
 - La cronologia locale conserva fino a 100 messaggi per thread in SQLite. Il filtro dei segreti riconoscibili è parziale. Evita di digitare credenziali.
 - **Clear conversation** richiede conferma e cancella la cronologia locale. Le copie eventualmente conservate dalla CLI o dal fornitore hanno regole proprie.
 
@@ -56,6 +58,8 @@ Su Windows, attiva Antigravity in **Settings → Usage → Taskbar widget**. Il 
 [Diario di progetto](PROGRESS.md) · [Decisione architetturale](../../../specs/adr/0165-local-structured-chat.md)
 
 ## Schermate
+
+[Attività temporanee e avviso di attesa](activity.png)
 
 [Chat in stile terminale e passaggio fra provider](terminal.png)
 

@@ -20,6 +20,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { invoke, isTauri } from '@lib/tauri';
 import { formatError } from '@lib/errors';
+import { turnGuard, TurnInterrupted } from './turnGuard';
+import { recordActivity, type Activity } from './TurnActivity';
 import { UnifiedChat } from './UnifiedChat';
 
 const names = {
@@ -34,9 +36,6 @@ export function textHistory(messages: ChatMessage[]) {
 		.filter((m) => m.role !== 'tool')
 		.slice(-100)
 		.map(({ id, provider, model, role, text }) => ({ id, provider, model, role, text }));
-}
-function cancel(requestId: string) {
-	void invoke('chat_stop', { requestId }).catch(() => undefined);
 }
 
 type WorkspaceProps = { project: Project; chatId: string; active: boolean };
@@ -250,8 +249,9 @@ function Thread({
 	const [busy, setBusy] = useState(false);
 	const setError = (error: string | null) => patch({ error });
 	const pending = useRef<string | null>(null);
-	const [stopping, setStopping] = useState(false);
-	const stopped = useRef<string | null>(null);
+	const [activity, setActivity] = useState<Activity | null>(null);
+	const lastRequest = useRef<string | null>(null);
+	const guard = useRef<ReturnType<typeof turnGuard> | null>(null);
 	const provider = selection.provider;
 	const catalogs = useQueries({
 		queries: providers.map((id) => ({
@@ -291,7 +291,7 @@ function Thread({
 	}));
 	useEffect(
 		() => () => {
-			if (pending.current) cancel(pending.current);
+			guard.current?.stop();
 			pending.current = null;
 		},
 		[],
@@ -321,12 +321,44 @@ function Thread({
 		let usage: ChatUsage | undefined;
 		const images: ChatAttachment[] = [];
 
-		patch({ busy: true, error: null }, () => void stop());
+		lastRequest.current = requestId;
+		const control = turnGuard(() => {
+			void invoke('chat_stop', { requestId }).catch(() => {
+				if (lastRequest.current === requestId)
+					setError(
+						`${names[provider]} could not confirm cancellation. Check running tasks before retrying.`,
+					);
+			});
+		});
+		guard.current = control;
+		let latest = 'Preparing request';
+		setActivity(recordActivity(null, latest));
+		function progress(label: string) {
+			latest = label;
+			setActivity((prev) => recordActivity(prev, label));
+		}
+		patch({ busy: true, error: null }, () => control.stop());
 		pending.current = requestId;
 		setBusy(true);
 		show(next);
 		const onmessage = (chunk: ChatChunk) => {
-			if (pending.current !== requestId || stopped.current === requestId) return;
+			if (pending.current !== requestId || control.closed) return;
+			control.activity(chunk.kind === 'approval');
+			if (chunk.kind === 'status') {
+				progress(chunk.text);
+				return;
+			}
+			progress(
+				chunk.kind === 'text'
+					? 'Writing response'
+					: chunk.kind === 'image'
+						? 'Receiving image'
+						: chunk.kind === 'approval'
+							? 'Waiting for approval'
+							: chunk.kind === 'usage'
+								? latest
+								: chunk.text,
+			);
 			if (chunk.kind === 'approval') {
 				setApproval(chunk.approval);
 				return;
@@ -334,7 +366,10 @@ function Thread({
 			const last = next.at(-1);
 			if (chunk.kind === 'tool') next = [...next, message('tool', chunk.text)];
 			else {
-				if (chunk.kind === 'usage') usage = chunk.usage;
+				if (chunk.kind === 'usage') {
+					usage = chunk.usage;
+					if (last?.role !== 'assistant') return;
+				}
 				if (chunk.kind === 'image') images.push(chunk.attachment);
 				const updating = last?.role === 'assistant';
 				const current = updating ? last : message('assistant', '');
@@ -356,21 +391,24 @@ function Thread({
 		};
 		const stream = isTauri() ? new Channel<ChatChunk>(onmessage) : { onmessage };
 		try {
-			const [question, answer, received, finalUsage] = await invoke<ChatTurnResult>('chat_send', {
-				turn: {
-					requestId,
-					projectId,
-					folderPath,
-					selection,
-					mode,
-					text,
-					history,
-					shareHistory,
-					attachments,
-				},
-				stream,
-			});
-			if (pending.current !== requestId || stopped.current === requestId) return false;
+			const [question, answer, received, finalUsage] = await Promise.race([
+				control.interrupted,
+				invoke<ChatTurnResult>('chat_send', {
+					turn: {
+						requestId,
+						projectId,
+						folderPath,
+						selection,
+						mode,
+						text,
+						history,
+						shareHistory,
+						attachments,
+					},
+					stream,
+				}),
+			]);
+			if (pending.current !== requestId || control.closed) return false;
 			const completed = [
 				...messages,
 				{ ...message('user', question), attachments },
@@ -384,36 +422,23 @@ function Thread({
 			patch({ messages: completed, draft: '' });
 			return true;
 		} catch (e) {
-			if (pending.current === requestId && stopped.current !== requestId) setError(formatError(e));
+			if (pending.current === requestId) {
+				const detail = e instanceof TurnInterrupted ? e.message : formatError(e);
+				setError(
+					`${names[provider]} · ${detail} Last activity: ${latest}. Your draft is ready to edit.`,
+				);
+			}
 			return false;
 		} finally {
+			control.dispose();
 			if (pending.current === requestId) {
 				show(null);
+				setActivity(null);
 				setApproval(null);
 				patch({ busy: false });
-				if (stopped.current === requestId) {
-					setError('Turn stopped. Your draft is ready to edit.');
-				}
 				pending.current = null;
-				stopped.current = null;
-				setStopping(false);
+				guard.current = null;
 				setBusy(false);
-			}
-		}
-	}
-
-	async function stop() {
-		const id = pending.current;
-		if (!id || stopped.current === id) return;
-		stopped.current = id;
-		setStopping(true);
-		try {
-			await invoke('chat_stop', { requestId: id });
-		} catch (e) {
-			if (pending.current === id) {
-				stopped.current = null;
-				setStopping(false);
-				setError(formatError(e));
 			}
 		}
 	}
@@ -434,10 +459,15 @@ function Thread({
 			onDraft={(draft) => patch({ draft })}
 			mode={mode}
 			onMode={setMode}
-			approval={stopping ? null : approval}
-			onResolved={(approvalId) =>
-				setApproval((prev) => (prev?.approvalId === approvalId ? null : prev))
-			}
+			activity={activity}
+			approval={approval}
+			onResolved={(approvalId) => {
+				if (approval?.approvalId === approvalId && guard.current && !guard.current.closed) {
+					guard.current.activity();
+					setActivity((prev) => recordActivity(prev, 'Decision sent'));
+				}
+				setApproval((prev) => (prev?.approvalId === approvalId ? null : prev));
+			}}
 			onSelect={(s) => {
 				patch({ selection: s, error: null });
 			}}
@@ -445,10 +475,15 @@ function Thread({
 			busy={busy}
 			error={error ?? null}
 			onSend={send}
-			stopping={stopping}
+
 			checking={query.isFetching}
 			onRetry={query.data?.error ? () => void query.refetch() : undefined}
-			onStop={() => void stop()}
+			onStop={() => guard.current?.stop()}
+			onRollback={() => {
+				const last = messages.at(-2);
+				if (!pending.current && last?.role === 'user' && messages.at(-1)?.role === 'assistant')
+					patch({ messages: messages.slice(0, -2), draft: last.text, error: null });
+			}}
 			onClose={() => useConversations.getState().close(chatId)}
 			onClear={() => patch({ messages: [], error: null })}
 		/>

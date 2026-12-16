@@ -1229,6 +1229,7 @@ interface TestFixture {
 		usage?: ChatUsage;
 		models: Record<string, { id: string; name: string; efforts: string[] }[]>;
 		reply: string;
+		statuses?: string[];
 		delayMs?: number;
 		failure?: string;
 	};
@@ -1536,10 +1537,12 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 		case 'chat_send': {
 			if (!fx?.chatPreview || !args?.turn || !args.stream)
 				throw new Error('No chat runtime available.');
+			const stream = args.stream as { onmessage: (chunk: ChatChunk) => void };
+			for (const text of fx.chatPreview.statuses ?? []) stream.onmessage({ kind: 'status', text });
 			if (fx.chatPreview.failure) throw new Error(fx.chatPreview.failure);
 			if (fx.chatPreview.delayMs)
 				await new Promise((resolve) => setTimeout(resolve, fx.chatPreview?.delayMs));
-			const stream = args.stream as { onmessage: (chunk: ChatChunk) => void };
+
 			const turn = args.turn as { mode?: string; requestId: string };
 			if (fx.chatPreview.approval && turn.mode === 'auto') {
 				const approval = {

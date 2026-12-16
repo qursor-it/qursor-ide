@@ -468,3 +468,89 @@ test('@smoke Claude Haiku medium to Codex retains BANANA with Enter and the repl
 		]),
 	});
 });
+
+test('@smoke Esc and Ctrl+C release hung turns and edit last restores only the completed exchange', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = { models: { codex: [] }, reply: 'Late reply', delayMs: 60000 };
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	for (const key of ['Escape', 'Control+c']) {
+		await input.fill('Recover ' + key);
+		await input.press('Enter');
+		await expect(chat.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+		await page.keyboard.press(key);
+		await expect(input).toHaveValue('Recover ' + key, { timeout: 2000 });
+		await expect(input).toBeEditable();
+		await expect(chat.getByText(/Turn stopped/)).toBeVisible();
+	}
+	expect(
+		await page.evaluate(() => window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'chat_stop')),
+	).toHaveLength(2);
+	await page.evaluate(() => {
+		const mock = window.__LOCUS_TEST__?.chatPreview;
+		if (mock) {
+			mock.delayMs = 0;
+			mock.reply = 'New reply';
+		}
+	});
+	await input.fill('Completed');
+	await input.press('Enter');
+	await expect(chat.getByText('New reply')).toBeVisible();
+	await chat.getByRole('button', { name: 'Edit last message' }).click();
+	await page.getByRole('button', { name: 'Restore draft' }).click();
+	await expect(input).toHaveValue('Completed');
+	await expect(chat.getByText('New reply')).toHaveCount(0);
+	await input.fill('Replacement');
+	await input.press('Enter');
+	await expect(chat.getByText('New reply')).toBeVisible();
+	const last = await page.evaluate(
+		() => window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'chat_send').at(-1)?.args?.turn,
+	);
+	expect(last).toMatchObject({ history: [], text: 'Replacement' });
+});
+
+test('@smoke OpenCode progress expires, recovers the draft and ignores late replies', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = {
+		models: { codex: [], opencode: [{ id: 'opencode-go/demo', name: 'Demo', efforts: [] }] },
+		reply: 'Late answer',
+		delayMs: 110000,
+		statuses: ['Connecting to CLI', 'Opening session', 'Waiting for a response'],
+	};
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	await chat.getByRole('combobox', { name: 'Agent' }).click();
+	await page.getByRole('option', { name: 'OpenCode Go' }).click();
+	await chat.getByRole('combobox', { name: 'Model' }).click();
+	await page.getByRole('option', { name: 'Demo' }).click();
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	await page.clock.install();
+	await input.fill('Quali erano le parole?');
+	await input.press('Enter');
+	const activity = chat.getByTestId('turn-activity');
+	await expect(activity.locator('summary')).toContainText('Waiting for a response');
+	await activity.locator('summary').click();
+	await expect(activity.getByText('Opening session')).toBeVisible();
+	await page.clock.fastForward(20000);
+	await expect(activity).toContainText('No update for');
+	if (process.env.CHAT_CAPTURE) await chat.screenshot({ path: 'unified-chat-activity.png' });
+	await page.clock.fastForward(71000);
+	await expect(activity).toHaveCount(0);
+	await expect(input).toHaveValue('Quali erano le parole?');
+	await expect(chat.getByRole('alert')).toContainText('No response for 90 seconds');
+	await page.clock.fastForward(21000);
+	await expect(chat.getByText('Late answer')).toHaveCount(0);
+	await expect(input).toBeEditable();
+	expect(
+		await page.evaluate(() => window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'chat_stop')),
+	).toHaveLength(1);
+});

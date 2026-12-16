@@ -136,6 +136,10 @@ export function useAttachments(busy: boolean) {
 			setFiles(files.filter((_, i) => i !== index));
 			setError('');
 		},
+		restore: (previous: ChatAttachment[]) => {
+			setFiles(previous);
+			setError('');
+		},
 		reset: () => {
 			setFiles([]);
 			setError('');

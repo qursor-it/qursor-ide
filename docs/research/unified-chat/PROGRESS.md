@@ -83,3 +83,11 @@ Unificare il dialogo tra agenti locali, conservare il terminale originale e le m
 - Aggiunta condivisione del testo recente nello stesso thread con esclusione manuale. Un messaggio molto lungo viene abbreviato per preservare parte dello storico. Nessun trasferimento automatico dei file o dello stato degli strumenti.
 - Corretto il rifiuto di medium per Haiku. Verificato il testo inviato a Codex con BANANA, inclusi i limiti di contesto. Risposte simulate nel browser.
 - Allineati prompt, messaggi, codice e attività in un flusso monospaziato.
+
+## 16 dicembre 2026 — Attività temporanee e interruzione
+
+- Per le prossime modifiche alla chat, confrontare prima i repository di T3 Code e Orca e annotare i riferimenti utili qui.
+- Consultati [T3 Code, gruppi di attività e timer](https://github.com/pingdotgg/t3code/blob/c64bfec2e82f403d2f53247860929a6504e31d0b/apps/web/src/components/chat/TimelineWorkGroupRows.tsx) e [Orca, stato del turno e tentativi automatici](https://github.com/stablyai/orca/blob/6bd5ebf1cf4a86824cd727f60c333411260d30d0/src/renderer/src/components/native-chat/messages/reasoning/NativeChatTurnActivityLine.tsx).
+- Aggiunta riga espandibile con fasi reali, tempo trascorso e avviso di inattività. Il conto alla rovescia riguarda lo stop locale. Nessun nuovo invio automatico.
+- Esc, Ctrl+C e Stop ripristinano la bozza. Edit last message modifica solo il thread locale previa conferma.
+- Verificati 33 test Rust della chat e 16 casi browser. Timeout e risposta tardiva di OpenCode simulati senza inviare prompt.

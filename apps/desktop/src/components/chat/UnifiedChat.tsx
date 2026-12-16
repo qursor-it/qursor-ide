@@ -1,3 +1,4 @@
+import { TurnActivity, type Activity } from './TurnActivity';
 import { AgentMark } from '@components/layout/AgentMark';
 import { BrandIcon } from '@components/brand/Brand';
 import { ChatModePicker, ChatApprovals } from './ChatApprovals';
@@ -38,10 +39,11 @@ import {
 	Share2,
 	Square,
 	Trash2,
+	Undo2,
 	Wrench,
 	X,
 } from 'lucide-react';
-import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export interface UnifiedChatProps {
 	projectName: string;
@@ -72,6 +74,8 @@ export interface UnifiedChatProps {
 	onStop: () => void;
 	onClose: () => void;
 	onClear: () => void;
+	activity?: Activity | null;
+	onRollback?: () => void;
 }
 
 export function exceedsMessageLimit(draft: string): boolean {
@@ -212,6 +216,8 @@ export function UnifiedChat({
 	onStop,
 	onClose,
 	onClear,
+	onRollback,
+	activity,
 }: UnifiedChatProps) {
 	const [localDraft, setLocalDraft] = useState('');
 	const draft = savedDraft ?? localDraft;
@@ -224,6 +230,16 @@ export function UnifiedChat({
 		.find((m) => m.provider === selection.provider && m.usage)?.usage;
 	const tooLong = exceedsMessageLimit(draft);
 	const [includeHistory, setIncludeHistory] = useState(true);
+	const [rollback, setRollback] = useState(false);
+	const lastQuestion = messages.at(-2);
+	const canRollback =
+		!!onRollback &&
+		!busy &&
+		!draft &&
+		!attachments.reading &&
+		!attachments.files.length &&
+		lastQuestion?.role === 'user' &&
+		messages.at(-1)?.role === 'assistant';
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [following, setFollowing] = useState(true);
 	const viewport = useRef<HTMLDivElement>(null);
@@ -231,6 +247,45 @@ export function UnifiedChat({
 	useLayoutEffect(() => {
 		if (active) composer.current?.focus({ preventScroll: true });
 	}, [active]);
+	useEffect(() => {
+		if (!active || !busy) return;
+		function interrupt(event: KeyboardEvent) {
+			if (
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.repeat ||
+				event.shiftKey ||
+				event.altKey ||
+				event.metaKey
+			)
+				return;
+			if (
+				document.querySelector(
+					'[role="dialog"],[role="alertdialog"],[role="listbox"],[role="menu"]',
+				)
+			)
+				return;
+			const target = event.target;
+			if (
+				target instanceof HTMLElement &&
+				!attachments.target.current?.contains(target) &&
+				target.closest('input,textarea,[contenteditable=true],.xterm,.monaco-editor')
+			)
+				return;
+			if (event.ctrlKey && event.key.toLowerCase() === 'c') {
+				if (
+					window.getSelection()?.toString() ||
+					(target instanceof HTMLTextAreaElement && target.selectionStart !== target.selectionEnd)
+				)
+					return;
+			} else if (event.key !== 'Escape' || event.ctrlKey) return;
+			event.preventDefault();
+			event.stopPropagation();
+			onStop();
+		}
+		window.addEventListener('keydown', interrupt, true);
+		return () => window.removeEventListener('keydown', interrupt, true);
+	}, [active, busy, onStop, attachments.target]);
 	const { provider, model, effort } = selection;
 	const agent = choices.find((c) => c.id === provider);
 	const go = provider === 'opencode';
@@ -297,6 +352,16 @@ export function UnifiedChat({
 						provider={provider}
 						profileId={provider === 'claude' ? claudeProfileId : null}
 					/>
+					{canRollback && (
+						<IconButton
+							title="Edit last message"
+							aria-label="Edit last message"
+							size="md"
+							onClick={() => setRollback(true)}
+						>
+							<Undo2 />
+						</IconButton>
+					)}
 					{messages.length > 0 && (
 						<IconButton
 							size="md"
@@ -363,10 +428,10 @@ export function UnifiedChat({
 						{messages.map((item) => (
 							<Message key={item.id} item={item} name={nameOf(item.provider)} />
 						))}
-						{busy && (
+						{busy && !activity && (
 							<div role="status" className="flex items-center gap-2 text-muted-foreground text-xs">
 								<LoaderCircle className="size-3.5 motion-safe:animate-spin" />
-								{stopping ? 'Stopping…' : `${nameOf(provider)} is working`}
+								{stopping ? 'Stopping…' : `${nameOf(provider)} is working · Esc to stop`}
 							</div>
 						)}
 					</div>
@@ -383,6 +448,9 @@ export function UnifiedChat({
 						<ArrowDown />
 						Latest message
 					</Button>
+				)}
+				{busy && activity && (
+					<TurnActivity activity={activity} provider={nameOf(provider)} waiting={!!approval} />
 				)}
 				{approval && onResolved && <ChatApprovals approval={approval} onResolved={onResolved} />}
 				{onInsert && !busy && (
@@ -553,7 +621,7 @@ export function UnifiedChat({
 							<Button
 								variant="secondary"
 								aria-label="Stop"
-								title="Stop"
+								title="Stop and restore draft (Esc or Ctrl+C)"
 								className="size-8 rounded-md p-0"
 								onClick={onStop}
 								disabled={stopping}
@@ -580,6 +648,32 @@ export function UnifiedChat({
 						: 'Recent messages are stored on this device. Attachments are temporary.'}
 				</p>
 			</div>
+			<Dialog open={rollback} onOpenChange={setRollback}>
+				<DialogContent>
+					<DialogTitle>Edit last message?</DialogTitle>
+					<DialogDescription>
+						Move the last prompt back to the composer and remove its reply from this chat. Files
+						changed by the agent and provider records will remain unchanged.
+					</DialogDescription>
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setRollback(false)}>
+							Cancel
+						</Button>
+						<Button
+							disabled={!canRollback}
+							onClick={() => {
+								if (!canRollback) return;
+								attachments.restore(lastQuestion.attachments ?? []);
+								onRollback?.();
+								setRollback(false);
+								setFollowing(true);
+							}}
+						>
+							Restore draft
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 			<Dialog open={confirmClear} onOpenChange={setConfirmClear}>
 				<DialogContent>
 					<DialogTitle>Clear this conversation?</DialogTitle>

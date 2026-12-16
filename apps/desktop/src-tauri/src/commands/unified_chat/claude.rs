@@ -360,6 +360,11 @@ pub(super) fn run(
 		.filter(|p| p.is_absolute())
 		.context("Choose a local Claude Code profile.")?;
 	let args = turn_args(selection, ticket.mode)?;
+	if let Some(channel) = &stream {
+		channel
+			.send(Chunk::Status { text: "Checking sign-in".into() })
+			.context("Chat view closed.")?;
+	}
 	preflight(command(&bin, &home, cwd, &["auth", "status", "--json"])?, ticket)?;
 	let mut rpc = Rpc::start(command(&bin, &home, cwd, &args)?, ticket, stream)?;
 	let (Some(text), images) = input else {
@@ -374,8 +379,34 @@ pub(super) fn run(
 		}
 	};
 	rpc.write(request(text, images))?;
+	rpc.emit("status", "Waiting for a response")?;
 	loop {
 		let event = rpc.next()?;
+		match (event["type"].as_str(), event["subtype"].as_str()) {
+			(Some("system"), Some("init")) => rpc.emit("status", "Session ready")?,
+			(Some("system"), Some("api_retry")) => {
+				rpc.emit("status", "Retrying provider request")?
+			}
+			(Some("system"), Some("status")) if event["status"] == "compacting" => {
+				rpc.emit("status", "Compacting context")?
+			}
+			(Some("stream_event"), _) if event["event"]["type"] == "content_block_start" => {
+				let block = &event["event"]["content_block"];
+				match block["type"].as_str() {
+					Some("thinking") => rpc.emit("status", "Processing request")?,
+					Some("tool_use") => rpc.emit(
+						"status",
+						match block["name"].as_str() {
+							Some("Read") => "Reading a file",
+							Some("Edit") => "Editing a file",
+							_ => "Running a tool",
+						},
+					)?,
+					_ => {}
+				}
+			}
+			_ => {}
+		}
 		if event["type"] == "control_request" {
 			permission(&mut rpc, Path::new(cwd), &event)?;
 			continue;

@@ -79,6 +79,7 @@ pub enum Chunk {
 	Approval { approval: Approval },
 	Text { text: String },
 	Tool { text: String },
+	Status { text: String },
 	Image { attachment: Attachment },
 	Usage { usage: Usage },
 }
@@ -347,6 +348,18 @@ fn run(
 			.as_ref()
 			.map_or((None, &[][..]), |p| (Some(p.text.as_str()), p.images.as_slice()));
 		return claude::run(&db, &project, &cwd, &ticket, &selection, input, stream);
+	}
+	if let Some(channel) = &stream {
+		channel
+			.send(Chunk::Status {
+				text: if selection.provider == Provider::Antigravity {
+					"Checking subscription"
+				} else {
+					"Starting CLI"
+				}
+				.into(),
+			})
+			.context("Chat view closed.")?;
 	}
 	let mut cmd = command(&db, &project, selection.provider, ticket.mode)?;
 	cmd.current_dir(&cwd);
