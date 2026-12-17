@@ -1281,6 +1281,7 @@ export interface GoKeyUpdate {
 }
 
 export type UsageSource =
+	| 'claudeChat'
 	| 'statusLine'
 	| 'codexLog'
 	| 'codexAppServer'

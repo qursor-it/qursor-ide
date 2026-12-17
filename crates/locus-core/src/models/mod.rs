@@ -1399,6 +1399,7 @@ pub struct ModelLimit {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UsageSource {
+	ClaudeChat,
 	StatusLine,
 	CodexLog,
 	CodexAppServer,

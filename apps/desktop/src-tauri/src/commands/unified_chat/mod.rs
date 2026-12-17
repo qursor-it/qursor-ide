@@ -153,6 +153,7 @@ impl Processes {
 		}
 		requests.insert(id.clone(), Slot::default());
 		Ok(Ticket {
+			usage_store: None,
 			autonomous: false,
 			servers: Default::default(),
 			processes: self.clone(),
@@ -175,6 +176,7 @@ impl Processes {
 	}
 }
 struct Ticket {
+	usage_store: Option<Arc<crate::services::usage::store::UsageStore>>,
 	autonomous: bool,
 	servers: serde_json::Map<String, serde_json::Value>,
 	mode: Mode,
@@ -478,6 +480,7 @@ pub async fn chat_send(
 		return Err(AppError::Conflict("Full Access is available only for Codex.".into()));
 	}
 	let mut ticket = state.chat.reserve(turn.request_id)?;
+	ticket.usage_store = Some(state.usage.clone());
 	ticket.mode = turn.mode;
 	ticket.folder = turn.folder_path;
 	let db = state.db.clone();

@@ -93,13 +93,15 @@ export function PlanMeters({
 		const timer = window.setTimeout(reset, 3000);
 		return () => window.clearTimeout(timer);
 	}, [isSuccess, isError, reset]);
+	const fiveHour = windowAt(usage?.fiveHour ?? null, now, provider);
+	const weekly = windowAt(usage?.weekly ?? null, now, provider);
 	const stale = usage && isStale(usage.updatedAt, now);
 	return (
 		<div
 			className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs tabular-nums"
 			aria-label="Plan usage"
 		>
-			{!usage || (!usage.fiveHour && !usage.weekly) ? (
+			{!usage || (!fiveHour && !weekly) ? (
 				<Button
 					size="sm"
 					variant="ghost"
@@ -114,11 +116,10 @@ export function PlanMeters({
 					<span>{stale ? 'Plan used (stale)' : 'Plan used'}</span>
 					{(
 						[
-							['5h', usage.fiveHour],
-							['7d', usage.weekly],
+							['5h', fiveHour],
+							['7d', weekly],
 						] as const
-					).map(([label, raw]) => {
-						const period = windowAt(raw, now);
+					).map(([label, period]) => {
 						if (!period) return null;
 						const reset = period.resetsAt
 							? ` · Resets in ${formatCountdown(period.resetsAt, now)}`

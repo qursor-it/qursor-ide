@@ -3,6 +3,7 @@ use super::{
 	agent_cli, agents, profiles, settings, Answer, Attachment, Chunk, Db, KillOnDrop, Mode, Model,
 	Prompt, Rpc, Selection, Ticket, Usage,
 };
+use crate::models::{UsageReading, UsageSource, UsageWindow};
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -410,6 +411,45 @@ fn permission(rpc: &mut Rpc, cwd: &Path, event: &Value, ticket: &Ticket) -> Resu
 	rpc.write(json!({"type":"control_response","response":{"subtype":"success","request_id":id,"response":response}}))
 }
 
+// ADR-0180. Older CLIs may only identify the representative window.
+fn plan_limits(info: &Value, observed_at: i64) -> Option<UsageReading> {
+	let read = |window: &Value| {
+		let fraction = window["utilization"].as_f64()?;
+		if !(0.0..=1.0).contains(&fraction) {
+			return None;
+		}
+		let resets_at = match window.get("resetsAt") {
+			None | Some(Value::Null) => None,
+			Some(value) => {
+				let at = value.as_i64()?.checked_mul(1000)?;
+				if at <= observed_at {
+					return None;
+				}
+				Some(at)
+			}
+		};
+		Some(UsageWindow { used_percent: fraction * 100.0, resets_at })
+	};
+	let window = |name: &str| {
+		read(&info["unifiedWindows"][name]).or_else(|| {
+			if info["rateLimitType"] == name {
+				read(info)
+			} else {
+				None
+			}
+		})
+	};
+	let five_hour = window("five_hour");
+	let weekly = window("seven_day");
+	(five_hour.is_some() || weekly.is_some()).then_some(UsageReading {
+		five_hour,
+		weekly,
+		per_model: vec![],
+		observed_at,
+		source: UsageSource::ClaudeChat,
+	})
+}
+
 pub(super) fn run(
 	db: &Db,
 	project: &str,
@@ -425,9 +465,11 @@ pub(super) fn run(
 		settings::binary_override(db, agents::CLAUDE).as_deref(),
 	)
 	.context("Install Claude Code and sign in first.")?;
-	let home = profiles::config_dir_for_spawn(db, agents::CLAUDE, project, None)
-		.filter(|p| p.is_absolute())
+	let profile = db
+		.with(|conn| Ok(profiles::for_spawn(conn, agents::CLAUDE, project, None)))?
+		.filter(|p| Path::new(&p.config_dir).is_absolute())
 		.context("Choose a local Claude Code profile.")?;
+	let home = Path::new(&profile.config_dir);
 	let mut args = turn_args(selection, ticket.mode, prompt)?;
 	let (settings_json, config_json);
 	if !ticket.servers.is_empty() {
@@ -448,8 +490,8 @@ pub(super) fn run(
 			.send(Chunk::Status { text: "Checking sign-in".into() })
 			.context("Chat view closed.")?;
 	}
-	preflight(command(&bin, &home, cwd, &["auth", "status", "--json"])?, ticket)?;
-	let mut rpc = Rpc::start(command(&bin, &home, cwd, &args)?, ticket, stream)?;
+	preflight(command(&bin, home, cwd, &["auth", "status", "--json"])?, ticket)?;
+	let mut rpc = Rpc::start(command(&bin, home, cwd, &args)?, ticket, stream)?;
 	let Some(prompt) = prompt else {
 		rpc.write(
 			json!({"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}),
@@ -467,6 +509,14 @@ pub(super) fn run(
 	loop {
 		let event = rpc.next()?;
 		match (event["type"].as_str(), event["subtype"].as_str()) {
+			(Some("rate_limit_event"), _) => {
+				if let (Some(store), Some(reading)) = (
+					&ticket.usage_store,
+					plan_limits(&event["rate_limit_info"], crate::services::usage::now_ms()),
+				) {
+					store.record(agents::CLAUDE, &profile, reading);
+				}
+			}
 			(Some("assistant"), _) if event["parent_tool_use_id"].is_null() => {
 				last = tokens(&event["message"]);
 			}
@@ -544,6 +594,40 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn chat_limits_use_explicit_windows_and_fractional_usage() {
+		let info = json!({"status":"allowed","rateLimitType":"five_hour","unifiedWindows":{
+ "five_hour":{"utilization":0.43,"resetsAt":1797520376_i64},
+ "seven_day":{"utilization":0.78,"resetsAt":1797748176_i64}}});
+		let reading = plan_limits(&info, 1797510000000).expect("two windows");
+		assert_eq!(reading.source, UsageSource::ClaudeChat);
+		assert_eq!(
+			reading.five_hour,
+			Some(UsageWindow { used_percent: 43., resets_at: Some(1797520376000) })
+		);
+		assert_eq!(
+			reading.weekly,
+			Some(UsageWindow { used_percent: 78., resets_at: Some(1797748176000) })
+		);
+		let partial = plan_limits(&info, 1797520376000).expect("weekly");
+		assert!(partial.five_hour.is_none());
+		assert!(partial.weekly.is_some());
+		let old = json!({"rateLimitType":"five_hour","utilization":0.0,"resetsAt":123});
+		assert_eq!(
+			plan_limits(&old, 100).expect("real zero").five_hour.expect("5h").used_percent,
+			0.
+		);
+		for bad in [
+			json!({"status":"allowed"}),
+			json!({"rateLimitType":"seven_day_opus","utilization":0.8}),
+			json!({"rateLimitType":"five_hour","utilization":120}),
+			json!({"utilization":0.1}),
+			json!({"rateLimitType":"five_hour","utilization":0.5,"resetsAt":i64::MAX}),
+		] {
+			assert!(plan_limits(&bad, 100).is_none());
+		}
+	}
 
 	#[test]
 	#[ignore = "checks the installed Claude Code account without starting a turn"]

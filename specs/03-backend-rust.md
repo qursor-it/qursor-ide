@@ -608,7 +608,9 @@ record_revert(candidate_id: String, target_path: String, expected_hash: String) 
 check_update() -> UpdateCheck { channel: "stable" | "alpha", update: Option<UpdateMetadata> }
 
 // usage (F34, ADR-0086). Every profile's latest limits, a window past its reset
-// already shown as reset; `usage:changed` pushes the same list on every change.
+// already shown as reset (expired Claude windows are absent). The claudeChat
+// source carries CLI rate limit events for the turn's resolved profile.
+// A new reading updates the shared usage store and `usage:changed` pushes the same list on every change.
 get_usage() -> Vec<ProviderUsage>
 refresh_usage() -> bool  # queued a poll, updates via usage:changed
 // Windows Orbit includes an in-memory antigravityCli reading in get_usage

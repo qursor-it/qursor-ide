@@ -8068,6 +8068,7 @@ in a widget beside the system tray. Colour is the only alert: neutral below
 
 | Agent | Source | When | Notes |
 |---|---|---|---|
+| Claude | Unified Chat rate limit events | during a Claude Code turn | accept reported 5h and 7d utilization for the active profile without extra requests |
 | Claude | the `statusLine` JSON, through a status line Locus injects with `--settings` | while a Claude session in Locus is talking | runs the user's own `statusLine` and prints its output; off with `usage.statusline` |
 | Claude | `GET api.anthropic.com/api/oauth/usage` | every ≥ 5 min per profile, opt-in | reads `.credentials.json` read-only, never refreshes; honours `Retry-After` |
 | Codex | the newest `token_count` with limits in the rollouts | every poll | classified by window length, not by slot |
@@ -8076,7 +8077,7 @@ in a widget beside the system tray. Colour is the only alert: neutral below
 
 Snapshots are kept per `(agent, profile)` in `<data_dir>/usage.json` and survive
 a restart. A value older than 15 minutes is shown stale; a window whose reset
-time has passed reads 0%. Commands `get_usage`, `session_usage`; event
+time has passed reads 0% except for Claude, where it is unavailable until reported again (ADR-0180). Commands `get_usage`, `session_usage`; event
 `usage:changed` (`03-backend-rust.md` § Usage monitor).
 
 ### Status bar
