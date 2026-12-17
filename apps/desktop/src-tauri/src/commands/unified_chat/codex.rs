@@ -1,8 +1,21 @@
 //! Codex app-server subscription turns. Never switch to a key or another backend.
-use super::{attachments, Mode, Model, Prompt, Rpc, Selection};
+use super::{attachments, Mode, Model, Prompt, Rpc, Selection, Usage};
 use anyhow::{ensure, Context, Result};
 use locus_core::services::hash::sha256_hex;
 use serde_json::{json, Value};
+
+fn tokens(usage: &Value) -> Option<Usage> {
+	let last = &usage["last"];
+	Some(Usage {
+		used: Some(last["totalTokens"].as_u64()?),
+		limit: usage["modelContextWindow"].as_u64(),
+		input_tokens: last["inputTokens"].as_u64(),
+		output_tokens: last["outputTokens"].as_u64(),
+		cache_read_tokens: last["cachedInputTokens"].as_u64(),
+		reasoning_tokens: last["reasoningOutputTokens"].as_u64(),
+		..Usage::default()
+	})
+}
 
 const RESUME_ERROR: &str = "Cannot resume this Codex thread. Restore the original ChatGPT account, folder, model and mode or start a new chat.";
 
@@ -139,6 +152,33 @@ fn catalog(v: &Value) -> Vec<Model> {
 		.collect()
 }
 
+pub(super) fn compact(rpc: &mut Rpc, thread: &str) -> Result<()> {
+	rpc.request("thread/compact/start", json!({"threadId": thread}))?;
+	// The empty start response acknowledges the request without identifying a turn.
+	let mut completed = None;
+	loop {
+		let event = rpc.next()?;
+		let p = &event["params"];
+		if p["threadId"] != thread {
+			continue;
+		}
+		match event["method"].as_str() {
+			Some("item/completed") if p["item"]["type"] == "contextCompaction" => {
+				completed = p["turnId"].as_str().map(str::to_owned);
+			}
+			Some("turn/completed") => {
+				ensure!(
+					p["turn"]["status"] == "completed"
+						&& completed.is_some_and(|id| !id.is_empty() && p["turn"]["id"] == id),
+					"Codex could not confirm context compaction."
+				);
+				return rpc.emit("text", "Codex compacted the native context.");
+			}
+			_ => {}
+		}
+	}
+}
+
 pub(super) fn run(
 	rpc: &mut Rpc,
 	cwd: &str,
@@ -236,6 +276,12 @@ pub(super) fn run(
 		.find(|m| start["model"] == m.id)
 		.context("Choose an available Codex model.")?;
 	let thread = start["thread"]["id"].as_str().context("Missing Codex thread.")?;
+	if prompt.compact {
+		ensure!(resume.is_some() && session.is_some(), RESUME_ERROR);
+		compact(rpc, thread)?;
+		rpc.answer.session_id = session;
+		return Ok(Vec::new());
+	}
 	if !prompt.images.is_empty() {
 		let supports_images = list["data"]
 			.as_array()
@@ -288,9 +334,8 @@ pub(super) fn run(
 				rpc.emit("status", "Retrying provider request")?
 			}
 			Some("thread/tokenUsage/updated") => {
-				let usage = &p["tokenUsage"];
-				if let Some(used) = usage["last"]["totalTokens"].as_u64() {
-					rpc.usage(used, usage["modelContextWindow"].as_u64())?;
+				if let Some(usage) = tokens(&p["tokenUsage"]) {
+					rpc.usage(usage)?;
 				}
 			}
 			Some("item/completed")
@@ -342,6 +387,24 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn only_the_latest_context_snapshot_is_reported() {
+		let event = json!({
+			"total":{"totalTokens":9000},
+			"last":{"totalTokens":100,"inputTokens":80,"cachedInputTokens":30,"outputTokens":20,"reasoningOutputTokens":0},
+			"modelContextWindow":128000
+		});
+		assert_eq!(
+			json!(tokens(&event)),
+			json!({
+				"used":100,"limit":128000,"inputTokens":80,"cacheReadTokens":30,
+				"outputTokens":20,"reasoningTokens":0
+			})
+		);
+		assert!(tokens(&json!({"total":{"totalTokens":9000}})).is_none());
+	}
+
 	#[test]
 	fn native_references_bind_the_account_workspace_and_execution_settings() -> Result<()> {
 		let id = "01a27f6d-85a2-7ad1-bf4b-eb088af3059f";

@@ -1,7 +1,7 @@
 //! F54, ADR-0166. A user's unmodified local CLI owns its authentication.
 use super::{
 	agent_cli, agents, profiles, settings, Answer, Attachment, Chunk, Db, KillOnDrop, Mode, Model,
-	Prompt, Rpc, Selection, Ticket,
+	Prompt, Rpc, Selection, Ticket, Usage,
 };
 use anyhow::{bail, ensure, Context, Result};
 use serde::Deserialize;
@@ -266,18 +266,35 @@ fn delta(v: &Value) -> Option<&str> {
 		.flatten()
 }
 
-fn tokens(v: &Value) -> Option<(u64, Option<u64>)> {
+fn tokens(v: &Value) -> Usage {
 	let usage = &v["usage"];
-	let used =
-		["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]
-			.iter()
-			.filter_map(|k| usage[*k].as_u64())
-			.fold(0u64, u64::saturating_add);
-	let limit = v["modelUsage"]
+	let cache_read_tokens = usage["cache_read_input_tokens"].as_u64();
+	let cache_write_tokens = usage["cache_creation_input_tokens"].as_u64();
+	let input_tokens = usage["input_tokens"].as_u64().map(|input| {
+		input
+			.saturating_add(cache_read_tokens.unwrap_or_default())
+			.saturating_add(cache_write_tokens.unwrap_or_default())
+	});
+	Usage {
+		input_tokens,
+		output_tokens: usage["output_tokens"].as_u64(),
+		cache_read_tokens,
+		cache_write_tokens,
+		..Usage::default()
+	}
+}
+
+// F54: the result aggregates tool rounds. Only the last assistant message measures context.
+fn result_usage(result: &Value, last: Usage) -> Option<Usage> {
+	let mut usage = tokens(result);
+	usage.used = last.input_tokens.zip(last.output_tokens).map(|(i, o)| i.saturating_add(o));
+	usage.limit = result["modelUsage"]
 		.as_object()
+		.filter(|models| models.len() == 1)
 		.and_then(|models| models.values().next())
 		.and_then(|m| m["contextWindow"].as_u64());
-	(used > 0).then_some((used, limit))
+	(usage.used.is_some() || usage.input_tokens.is_some() || usage.output_tokens.is_some())
+		.then_some(usage)
 }
 
 // A hard link can change a file outside the selected workspace. ADR-0168
@@ -411,9 +428,13 @@ pub(super) fn run(
 	};
 	rpc.write(request(&prompt.text, &prompt.images))?;
 	rpc.emit("status", "Waiting for a response")?;
+	let mut last = Usage::default();
 	loop {
 		let event = rpc.next()?;
 		match (event["type"].as_str(), event["subtype"].as_str()) {
+			(Some("assistant"), _) if event["parent_tool_use_id"].is_null() => {
+				last = tokens(&event["message"]);
+			}
 			(Some("system"), Some("init")) => {
 				if prompt.native && prompt.resume.is_some() && event.get("session_id").is_some() {
 					result_session(prompt, &event)?;
@@ -461,8 +482,8 @@ pub(super) fn run(
 				}
 			}
 			ensure!(!rpc.answer.text.trim().is_empty(), "Claude Code returned no text.");
-			if let Some((used, limit)) = tokens(&event) {
-				rpc.usage(used, limit)?;
+			if let Some(usage) = result_usage(&event, last) {
+				rpc.usage(usage)?;
 			}
 			return Ok((vec![], rpc.answer));
 		}
@@ -577,6 +598,7 @@ mod tests {
 		let mut prompt = Prompt {
 			text: "private".into(),
 			images: vec![],
+			compact: false,
 			native: false,
 			resume: Some(id.clone()),
 		};
@@ -639,6 +661,17 @@ mod tests {
 		event["event"]["delta"]["type"] = json!("thinking_delta");
 		assert_eq!(delta(&event), None);
 		let result = json!({"usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":9},"modelUsage":{"sonnet":{"contextWindow":200000}}});
-		assert_eq!(tokens(&result), Some((24, Some(200000))));
+		let last = tokens(
+			&json!({"usage":{"input_tokens":2,"output_tokens":4,"cache_creation_input_tokens":3}}),
+		);
+		assert_eq!(last.cache_write_tokens, Some(3));
+		assert_eq!(
+			json!(result_usage(&result, last)),
+			json!({
+				"used":9,"limit":200000,"inputTokens":19,"cacheReadTokens":9,"outputTokens":5
+			})
+		);
+		assert_eq!(result_usage(&result, Usage::default()).expect("totals").used, None);
+		assert!(result_usage(&json!({}), Usage::default()).is_none());
 	}
 }

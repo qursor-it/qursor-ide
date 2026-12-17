@@ -161,8 +161,10 @@ pub(super) fn run(
 					mode["currentValue"].as_str(),
 					Some(
 						"auto"
-							| "acceptEdits" | "bypassPermissions"
-							| "yolo" | "auto-edit"
+							| "acceptEdits"
+							| "bypassPermissions"
+							| "yolo"
+							| "auto-edit"
 							| "auto-approve"
 					)
 				),
@@ -205,8 +207,13 @@ mod tests {
 	#[test]
 	fn native_sessions_require_opt_in_and_the_resume_capability() -> Result<()> {
 		let init = json!({"agentCapabilities":{"sessionCapabilities":{"resume":{}}}});
-		let mut prompt =
-			Prompt { text: "follow-up".into(), images: vec![], native: false, resume: None };
+		let mut prompt = Prompt {
+			text: "follow-up".into(),
+			images: vec![],
+			compact: false,
+			native: false,
+			resume: None,
+		};
 		let fresh = ("session/new", json!({"cwd":"/repo","mcpServers":[]}), false);
 		assert_eq!(session_request(&init, "/repo", None)?, fresh);
 		assert_eq!(session_request(&init, "/repo", Some(&prompt))?, fresh);
