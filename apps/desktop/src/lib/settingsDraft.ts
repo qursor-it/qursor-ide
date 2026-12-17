@@ -32,6 +32,7 @@ export const SETTINGS_SECTIONS = [
 	// still resolves here — see `settingsSectionOf`.
 	'agents',
 	'profiles',
+	'tools',
 	'editor',
 	'confirmations',
 	'sessions',

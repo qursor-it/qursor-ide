@@ -1,4 +1,4 @@
-import { Ellipsis, GitBranch, Shapes } from 'lucide-react';
+import { Ellipsis, GitBranch, Shapes, Wrench } from 'lucide-react';
 import {
 	DropdownMenu,
 	DropdownMenuTrigger,
@@ -9,6 +9,7 @@ import { useGitModeStore } from '@store/gitModeStore';
 import { useCanvasStore } from '@store/canvasStore';
 import { useConversations } from '@store/conversations';
 import { ChatRows, useProjectChats } from './ConversationHost';
+import { ProjectToolsDialog } from '@components/settings/ToolsSection';
 import { ProjectMenu } from '@components/layout/ProjectMenu';
 import { DropLine } from '@components/layout/DropLine';
 import { DwellRing } from '@components/layout/DwellRing';
@@ -218,6 +219,7 @@ export function SidebarProject({
 	onMoveToGroup,
 	onRemoveFromGroup,
 }: SidebarProjectProps) {
+	const [toolsOpen, setToolsOpen] = useState(false);
 	const expanded = useSidebarStore((s) => s.expanded.includes(project.id));
 	const toggleProject = useSidebarStore((s) => s.toggleProject);
 	const startSession = useStartSession();
@@ -465,6 +467,10 @@ export function SidebarProject({
 									<Shapes />
 									Canvas
 								</DropdownMenuItem>
+								<DropdownMenuItem onSelect={() => setToolsOpen(true)}>
+									<Wrench />
+									Tools
+								</DropdownMenuItem>
 							</DropdownMenuContent>
 						</DropdownMenu>
 						{/* The title lives on the wrapper: a disabled button sets
@@ -502,6 +508,10 @@ export function SidebarProject({
 					project={project}
 					arrange={
 						<>
+							<ContextMenuItem onSelect={() => setToolsOpen(true)}>
+								<Wrench />
+								Tools
+							</ContextMenuItem>
 							{/* Present only where they work. Under a derived sort these are
 					    absent rather than greyed: a disabled row invites you to hunt for
 					    the thing blocking it, and the thing blocking it is a sort mode
@@ -563,6 +573,7 @@ export function SidebarProject({
 				/>
 			</ContextMenu>
 
+			{toolsOpen && <ProjectToolsDialog project={project} onClose={() => setToolsOpen(false)} />}
 			{expanded && <SessionList project={project} depth={parentGroupRowId ? 1 : 0} />}
 		</li>
 	);
