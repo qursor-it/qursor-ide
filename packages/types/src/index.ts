@@ -468,7 +468,8 @@ export interface QuitRequestedEvent {
 	/** How many of those an agent is working in; may be 0 — live agents, not
 	 *  working ones, are what opens the dialog. */
 	workingCount: number;
-	/** Live agent sessions — what "Leave them running" keeps. At least 1. */
+	chatActive: boolean;
+	/** Live terminal agents, possibly zero when a chat triggered the prompt. */
 	agentCount: number;
 	/** The counts are the last ones heard: locus-core did not answer in time,
 	 *  so `workingCount` may be 0 or out of date. The dialog says so and does

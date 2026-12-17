@@ -77,7 +77,7 @@ fn a_close_stops_the_core_on_a_plain_thread() {
 		.unwrap();
 	let db = locus_core::db::Db::open(tmp.path()).unwrap();
 	let closing = cell.clone();
-	on_plain_thread(move || assert_eq!(close_requested(&closing, &db), QuitDecision::Stop));
+	on_plain_thread(move || assert_eq!(close_requested(&closing, &db, false), QuitDecision::Stop));
 	assert!(link.is_closed(), "the core was still linked after the close");
 	let deadline = Instant::now() + Duration::from_secs(5);
 	while pid_is_alive(link.pid()) {

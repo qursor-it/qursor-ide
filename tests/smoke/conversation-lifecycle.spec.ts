@@ -270,3 +270,25 @@ test('@smoke unfocused chat notifies once without sharing message content', asyn
 	await page.evaluate(() => window.__LOCUS_EMIT__?.('tauri://focus', null));
 	await expect(page.getByTestId('session-tabs').locator('[data-unseen]')).toHaveCount(0);
 });
+
+test('@smoke update asks before interrupting a chat without terminals', async ({ page }) => {
+	await installMockBridge(page, {
+		...fixtureOneProjectOneSession(),
+		updateReady: '0.2.0',
+		chatPreview: { models: { codex: [] }, reply: 'Ready', delayMs: 15000 },
+	});
+	await page.goto('/#/projects/' + FOO_ID);
+	await openProjects(page);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	await chat.getByRole('textbox', { name: 'Message' }).fill('Work');
+	await chat.getByRole('button', { name: 'Send', exact: true }).click();
+	await page.getByTestId('update-badge').click();
+	await expect(page.getByRole('dialog')).toContainText(
+		'Updating stops all active Unified Chat requests.',
+	);
+	await page.getByText('Later', { exact: true }).click();
+	expect(
+		await page.evaluate(() => window.__LOCUS_TEST_CALLS__?.some((c) => c.name === 'relaunch')),
+	).toBe(false);
+});

@@ -948,7 +948,7 @@ different jobs (ADR-0020): `working_count()` decides whether to ask,
 `live_count()` says what dies.
 
 1. If **`working_count() > 0`**, prevent close and emit
-   `app:quit-requested { liveCount, workingCount }` to the frontend, which
+   `app:quit-requested { liveCount, workingCount, agentCount, stale, keepSupported, coreSharesAppJob, chatActive }` to the frontend, which
    shows a confirm dialog naming both numbers.
 2. If confirmed (`app_quit_confirmed` command), call `kill_all()` on the
    manager (SIGTERM, then SIGKILL after 500ms grace), then `app.exit(0)`.

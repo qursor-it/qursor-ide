@@ -7,10 +7,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureOneProjectOneSession, installMockBridge } from './fixtures';
 
-const requestQuit = (page: Page, keepSupported: boolean, coreSharesAppJob = false) =>
+const requestQuit = (
+	page: Page,
+	keepSupported: boolean,
+	coreSharesAppJob = false,
+	chatActive = false,
+) =>
 	page.evaluate(
-		([keepSupported, coreSharesAppJob]) =>
+		([keepSupported, coreSharesAppJob, chatActive]) =>
 			window.__LOCUS_EMIT__?.('app:quit-requested', {
+				chatActive,
 				liveCount: 3,
 				workingCount: 0,
 				agentCount: 2,
@@ -18,7 +24,7 @@ const requestQuit = (page: Page, keepSupported: boolean, coreSharesAppJob = fals
 				keepSupported,
 				coreSharesAppJob,
 			}),
-		[keepSupported, coreSharesAppJob],
+		[keepSupported, coreSharesAppJob, chatActive],
 	);
 const JOB_NOTE = "Sessions can't outlive the app while the core runs inside its launcher's job.";
 const calls = (page: Page, name: string) =>
@@ -71,4 +77,19 @@ test("@smoke a core in the app's job offers no keep and says why", async ({ page
 	await expect(dialog).toContainText(JOB_NOTE);
 	await expect(dialog.getByRole('button', { name: 'Leave them running' })).toHaveCount(0);
 	await expect(dialog.getByRole('button', { name: 'Stop all' })).toBeVisible();
+});
+
+test('@smoke quitting with active chats explains what stops and lets the user cancel', async ({
+	page,
+}) => {
+	await installMockBridge(page, fixtureOneProjectOneSession());
+	await page.goto('/');
+	await requestQuit(page, true, false, true);
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('Quitting stops all active Unified Chat requests.');
+	await expect(dialog.getByText('Keep terminals and stop chats')).toBeVisible();
+	await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+	await dialog.getByText('Cancel').click();
+	await expect(dialog).toBeHidden();
+	expect(await calls(page, 'app_quit_confirmed')).toHaveLength(0);
 });

@@ -35,6 +35,7 @@ import { cmd, events } from '@lib/tauri';
 export function QuitConfirm() {
 	const [open, setOpen] = useState(false);
 	const [counts, setCounts] = useState<LiveCounts>({ live: 0, working: 0 });
+	const [chatActive, setChatActive] = useState(false);
 	const [agents, setAgents] = useState(0);
 	const [stale, setStale] = useState(false);
 	const [remember, setRemember] = useState(false);
@@ -46,6 +47,7 @@ export function QuitConfirm() {
 		events
 			.onQuitRequested((p) => {
 				setCounts({ live: p.liveCount, working: p.workingCount });
+				setChatActive(p.chatActive);
 				setAgents(p.agentCount);
 				setStale(p.stale);
 				setKeepSupported(p.keepSupported);
@@ -83,9 +85,12 @@ export function QuitConfirm() {
 						Quit Locus?
 					</DialogTitle>
 					<DialogDescription>
-						{keepSupported
-							? keepOrStopSentence(agents, stale)
-							: `${stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This cannot be undone.`}
+						{chatActive && 'Quitting stops all active Unified Chat requests. '}
+						{chatActive && !counts.live && !stale
+							? null
+							: keepSupported
+								? keepOrStopSentence(agents, stale)
+								: `${stale ? staleQuitSentence(counts.live) : quitConfirmSentence(counts, 'Quitting')} This cannot be undone.`}
 					</DialogDescription>
 				</DialogHeader>
 				{sharesJob && (
@@ -93,21 +98,23 @@ export function QuitConfirm() {
 						Sessions can't outlive the app while the core runs inside its launcher's job.
 					</p>
 				)}
-				<div className="flex items-center gap-1.5 text-secondary-foreground text-sm">
-					<Checkbox
-						id="quit-remember"
-						checked={remember}
-						onCheckedChange={(v) => setRemember(v === true)}
-					/>
-					<label htmlFor="quit-remember">Remember my choice</label>
-				</div>
+				{!chatActive && (
+					<div className="flex items-center gap-1.5 text-secondary-foreground text-sm">
+						<Checkbox
+							id="quit-remember"
+							checked={remember}
+							onCheckedChange={(v) => setRemember(v === true)}
+						/>
+						<label htmlFor="quit-remember">Remember my choice</label>
+					</div>
+				)}
 				<DialogFooter>
 					<Button variant="outline" onClick={() => setOpen(false)}>
 						Cancel
 					</Button>
 					{keepSupported && (
 						<Button variant="outline" onClick={() => quit('keep')}>
-							Leave them running
+							{chatActive ? 'Keep terminals and stop chats' : 'Leave them running'}
 						</Button>
 					)}
 					<Button variant="destructive" onClick={() => quit('stop')}>
