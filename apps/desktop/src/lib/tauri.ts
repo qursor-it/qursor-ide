@@ -282,6 +282,7 @@ export const cmd = {
 	 *  application that owns its type; this answers where it lives. Rejects on
 	 *  a path that has gone, and on a desktop with no `FileManager1` it falls
 	 *  back to opening the parent folder without the selection. */
+	openFileInBrowser: (path: string) => invoke<void>('open_file_in_browser', { path }),
 	revealInFileManager: (path: string) => invoke<void>('reveal_in_file_manager', { path }),
 	/** Watch the file the viewer just opened, so an edit made while it is on
 	 *  screen arrives as `file:changed` (F7). One watch at a time: this replaces
@@ -1945,6 +1946,7 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 		// No filesystem to watch in the browser. The call is still recorded, so a
 		// spec can assert the viewer subscribes on open and releases on close, and
 		// `__LOCUS_EMIT__('file:changed', …)` stands in for the watch firing.
+		case 'open_file_in_browser':
 		case 'reveal_in_file_manager':
 			// There is no file manager to reach from a browser tab. Resolving
 			// rather than rejecting keeps a smoke test able to click the button

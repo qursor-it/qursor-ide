@@ -1,3 +1,4 @@
+import { FileLocationItems } from './FileLocationMenu';
 import type { DirEntry } from '@locus/types';
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '@locus/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -133,6 +134,7 @@ export function FileRowMenu({
 			<ContextMenuItem onSelect={() => void openExternally(entry.path)}>
 				<ExternalLink /> Open in default app
 			</ContextMenuItem>
+			<FileLocationItems path={entry.path} isDir={entry.isDir} />
 			<ContextMenuSeparator />
 			<ContextMenuItem
 				disabled={!canCopyContents}

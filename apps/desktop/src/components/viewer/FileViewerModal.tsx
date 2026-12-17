@@ -1,3 +1,5 @@
+import { splitFilePath } from '@lib/paths';
+import { FileLocationMenu } from '@components/files/FileLocationMenu';
 import { Dialog, DialogClose, DialogContent, DialogTitle, IconButton } from '@locus/ui';
 import { Check, Copy, ExternalLink, FolderOpen, X } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
@@ -18,13 +20,6 @@ const FileView = lazy(() =>
 const DiffView = lazy(() =>
 	import('@components/viewer/DiffView').then((m) => ({ default: m.DiffView })),
 );
-
-function splitPath(path: string): { name: string; parent: string } {
-	const i = path.lastIndexOf('/');
-	return i >= 0
-		? { name: path.slice(i + 1), parent: path.slice(0, i) }
-		: { name: path, parent: '' };
-}
 
 interface FileViewerModalProps {
 	/** Absolute path to show, or null for closed. Driven by `?file=`. */
@@ -67,7 +62,7 @@ export function FileViewerModal({
 	const keymap = useKeymap();
 
 	if (!path) return null;
-	const { name, parent } = splitPath(path);
+	const { name, parent } = splitFilePath(path);
 	// The platform's own name for this, because a control labelled something
 	// other than the menu item a reader already knows is a control they have to
 	// read twice. See `lib/platform` for why the sniff is reliable in a webview.
@@ -137,10 +132,14 @@ export function FileViewerModal({
 				className="flex h-[85vh] w-[90vw] max-w-none flex-col gap-0 overflow-hidden p-0"
 			>
 				<header className="flex shrink-0 items-center gap-1 border-b border-border px-4 py-2.5">
-					<div className="min-w-0 flex-1 pr-2">
-						<DialogTitle className="truncate font-medium text-sm">{name}</DialogTitle>
-						{parent && <p className="truncate font-mono text-muted-foreground text-xs">{parent}</p>}
-					</div>
+					<FileLocationMenu path={path}>
+						<div className="min-w-0 flex-1 pr-2">
+							<DialogTitle className="truncate font-medium text-sm">{name}</DialogTitle>
+							{parent && (
+								<p className="truncate font-mono text-muted-foreground text-xs">{parent}</p>
+							)}
+						</div>
+					</FileLocationMenu>
 					<IconButton
 						size="md"
 						aria-label={copyLabel}

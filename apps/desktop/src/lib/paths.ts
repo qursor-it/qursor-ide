@@ -132,3 +132,9 @@ export function childPath(root: string, name: string): string {
 	const sep = isWindowsPath(root) ? '\\' : '/';
 	return root.endsWith('/') || root.endsWith('\\') ? `${root}${name}` : `${root}${sep}${name}`;
 }
+
+export function splitFilePath(path: string) {
+	const slash = path.lastIndexOf('/');
+	const i = isWindowsPath(path) ? Math.max(slash, path.lastIndexOf('\\')) : slash;
+	return { name: path.slice(i + 1), parent: i < 0 ? '' : path.slice(0, i) };
+}

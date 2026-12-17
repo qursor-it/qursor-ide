@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { childPath, isWithin, relativeToRoot } from './paths';
+import { splitFilePath, childPath, isWithin, relativeToRoot } from './paths';
 
 describe('relativeToRoot', () => {
 	it('strips the root and its separator, with no leading ./', () => {
@@ -137,4 +137,12 @@ describe('childPath', () => {
 		expect(childPath('/home/ada/', 'CLAUDE.md')).toBe('/home/ada/CLAUDE.md');
 		expect(childPath('C:\\', 'CLAUDE.md')).toBe('C:\\CLAUDE.md');
 	});
+});
+
+it('labels viewer tabs with the filename and preserves POSIX backslashes', () => {
+	expect(splitFilePath('C:\\work\\Preview #1.html')).toEqual({
+		name: 'Preview #1.html',
+		parent: 'C:\\work',
+	});
+	expect(splitFilePath('/tmp/a\\b.txt')).toEqual({ name: 'a\\b.txt', parent: '/tmp' });
 });
