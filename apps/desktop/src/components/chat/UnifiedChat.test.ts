@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { checkAttachments } from './ChatAttachments';
-import { textHistory } from './ChatDialog';
+import { textHistory } from './nativeMemory';
 import { mainContext, insertResult } from './delegates';
 import { exceedsMessageLimit, UnifiedChat, type UnifiedChatProps } from './UnifiedChat';
 

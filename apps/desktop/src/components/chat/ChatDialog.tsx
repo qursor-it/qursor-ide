@@ -3,7 +3,13 @@ import { parseTeam, readyJobs, type TeamJob } from './teamJobs';
 import { ExchangeActions } from './ExchangeActions';
 import { useNavigate } from '@tanstack/react-router';
 import { ContextInspector } from './ContextInspector';
-import { nativeContext } from './nativeMemory';
+import {
+	archiveLimit,
+	contextWindow,
+	nativeContext,
+	retainedMessages,
+	textHistory,
+} from './nativeMemory';
 import { usePrefsStore } from '@store/prefsStore';
 import { Button, IconButton, cn } from '@locus/ui';
 import { Square, GitFork, LoaderCircle, CircleAlert, X } from 'lucide-react';
@@ -29,13 +35,6 @@ import { turnGuard, TurnInterrupted } from './turnGuard';
 import { recordActivity, type Activity } from './TurnActivity';
 import { FollowUps, type Queued } from './FollowUps';
 import { UnifiedChat } from './UnifiedChat';
-
-export function textHistory(messages: ChatMessage[]) {
-	return messages
-		.filter((m) => m.role !== 'tool')
-		.slice(-100)
-		.map(({ id, provider, model, role, text }) => ({ id, provider, model, role, text }));
-}
 
 type WorkspaceProps = { project: Project; chatId: string; active: boolean };
 const main = 'main';
@@ -141,6 +140,7 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 			id: main,
 			messages: chat.messages,
 			native: chat.native,
+			recovery: chat.recovery,
 			links: chat.links,
 			checkoutPath: chat.checkoutPath,
 			selection: chat.selection,
@@ -367,14 +367,27 @@ function Thread({
 		mode,
 		folderPath,
 	]);
-	const memoryScope = JSON.stringify([
-		project.id,
-		project.profileId,
-		selection.provider,
-		selection.model,
-		mode,
-		folderPath ?? project.realPath,
-	]);
+	const scopeFor = (turnMode: ChatMode) =>
+		JSON.stringify([
+			project.id,
+			project.profileId,
+			selection.provider,
+			selection.model,
+			turnMode,
+			folderPath ?? project.realPath,
+		]);
+	const memoryScope = scopeFor(mode);
+	const canCompact =
+		selection.provider === 'codex' &&
+		!projectId.startsWith('folder-') &&
+		!queue.length &&
+		!busy &&
+		!thread.scheduled &&
+		!thread.recovery &&
+		!!thread.native &&
+		!!thread.links?.some(
+			(link) => link.scope === memoryScope && link.cursor === messages.at(-1)?.id,
+		);
 	const nextQueued = queue[0];
 	const canResume = nextQueued?.scope === scope;
 	const setError = (error: string | null) => patch({ error });
@@ -443,8 +456,9 @@ function Thread({
 		shareHistory: boolean,
 		attachments: ChatAttachment[],
 		queued = false,
+		compact = false,
 	) {
-		if (pending.current) return false;
+		if (pending.current || (!compact && text.trim() === '/compact')) return false;
 		const tasks = onTeam && !queued ? parseTeam(text) : [];
 		if (tasks.length) {
 			if (attachments.length) {
@@ -485,7 +499,10 @@ function Thread({
 			!attachments.length &&
 			(shareHistory || !messages.some((m) => m.provider !== provider));
 		const { native, resume, recent } = nativeContext(thread, messages, memoryScope, eligible);
-		const otherLinks = thread.links?.filter((l) => l.scope !== memoryScope) ?? [];
+		if (compact && (!canCompact || !resume || recent.length || text !== '/compact' || queued))
+			return false;
+		const turnScope = scopeFor(effectiveMode);
+		const otherLinks = thread.links?.filter((l) => !native || l.scope !== memoryScope) ?? [];
 		if (resume) patch({ links: otherLinks });
 		const history = textHistory(recent.filter((m) => shareHistory || m.provider === provider));
 		let next: ChatMessage[] = [...messages, { ...message('user', text), attachments }];
@@ -555,6 +572,7 @@ function Thread({
 						...current,
 						text: current.text + part,
 						usage,
+						usageScope: turnScope,
 						attachments:
 							chunk.kind === 'image'
 								? [...(current.attachments ?? []), chunk.attachment]
@@ -570,6 +588,8 @@ function Thread({
 				control.interrupted,
 				invoke<ChatTurnResult>('chat_send', {
 					turn: {
+						compact,
+						contextWindow: contextWindow(messages, turnScope),
 						native,
 						resume,
 						requestId,
@@ -586,7 +606,7 @@ function Thread({
 				}),
 			]);
 			if (pending.current !== requestId || control.closed) return false;
-			const completed = [
+			const completed = retainedMessages([
 				...messages,
 				{ ...message('user', question), attachments },
 				{
@@ -594,8 +614,9 @@ function Thread({
 					checkpoint: checkpoint ?? undefined,
 					attachments: received?.length ? received : images,
 					usage: finalUsage ?? usage,
+					usageScope: turnScope,
 				},
-			].slice(-100);
+			]);
 
 			if (planning) {
 				const suggested = parseTeam(answer).map((t) =>
@@ -615,7 +636,7 @@ function Thread({
 				pause(true);
 				const detail = e instanceof TurnInterrupted ? e.message : formatError(e);
 				setError(
-					`${names[provider]} · ${detail} Last activity: ${latest}. Your draft is ready to edit.`,
+					`${names[provider]} · ${detail} Last activity: ${latest}. ${resume ? 'Native session disconnected. Retry starts fresh with text history. ' : ''}Your draft is ready to edit.`,
 				);
 			}
 			return false;
@@ -651,6 +672,7 @@ function Thread({
 				/>
 			)}
 			<UnifiedChat
+				memoryScope={memoryScope}
 				cwd={folderPath ?? project.realPath}
 				projectName={project.displayName}
 				claudeProfileId={project.profileId}
@@ -693,9 +715,11 @@ function Thread({
 				messages={streamed ?? messages}
 				busy={busy}
 				error={error ?? null}
-				onSend={send}
+				canCompact={canCompact}
+				onSend={(text, share, files, compact) => send(text, share, files, false, compact)}
 				inspector={(include, attached) => (
 					<ContextInspector
+						planning={!!onTeam && !!thread.draft?.startsWith('/team ')}
 						include={include}
 						attached={attached}
 						temporary={projectId.startsWith('folder-')}
@@ -724,7 +748,7 @@ function Thread({
 								const forkId = state.create(projectId, selection);
 								state.update(forkId, {
 									checkoutPath: thread.checkoutPath,
-									messages: textHistory(messages.slice(0, index + 1)),
+									messages: textHistory(messages.slice(0, index + 1), archiveLimit),
 								});
 								void navigate({
 									to: '/projects/$projectId/chats/$chatId',

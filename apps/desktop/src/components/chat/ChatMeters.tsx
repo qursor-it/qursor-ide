@@ -55,10 +55,9 @@ function Ring({ percent }: { percent: number | null }) {
 }
 
 export function ContextMeter({ usage }: { usage?: ChatUsage }) {
-	const percent = usage?.limit ? (usage.used / usage.limit) * 100 : null;
-	const label = usage
-		? `Last reported context · ${formatTokens(usage.used)}${usage.limit ? ` / ${formatTokens(usage.limit)}` : ''} tokens`
-		: 'Context usage unavailable';
+	if (usage?.used === undefined) return null;
+	const percent = usage.limit ? (usage.used / usage.limit) * 100 : null;
+	const label = `Last reported usage · ${formatTokens(usage.used)}${usage.limit ? ` / ${formatTokens(usage.limit)}` : ''} tokens`;
 	return (
 		<span
 			aria-label={label}
@@ -67,7 +66,7 @@ export function ContextMeter({ usage }: { usage?: ChatUsage }) {
 		>
 			<span className="hidden lg:inline">Context</span>
 			<Ring percent={percent} />
-			{percent !== null ? formatPercent(percent) : usage ? formatTokens(usage.used) : '—'}
+			{percent !== null ? formatPercent(percent) : formatTokens(usage.used)}
 		</span>
 	);
 }

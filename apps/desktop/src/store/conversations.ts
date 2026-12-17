@@ -1,7 +1,7 @@
-import type { NativeMemory } from '@components/chat/nativeMemory';
+import { retainedMessages, type NativeMemory } from '@components/chat/nativeMemory';
 import { usePrefsStore } from '@store/prefsStore';
 import { create } from 'zustand';
-import type { ChatMessage, ChatSelection, Project } from '@locus/types';
+import type { ChatMessage, ChatSelection, ChatUsage, Project } from '@locus/types';
 import type { ChatDelegate } from '@components/chat/delegates';
 import { invoke } from '@lib/tauri';
 import { formatError } from '@lib/errors';
@@ -37,11 +37,41 @@ interface State {
 }
 const empty: ChatSelection = { provider: 'codex', model: '', effort: '' };
 const temporary = (id: string) => id.startsWith('folder-');
+function usageReport(report: ChatUsage) {
+	const usage: ChatUsage = { limit: null };
+	for (const key of [
+		'used',
+		'limit',
+		'inputTokens',
+		'outputTokens',
+		'cacheReadTokens',
+		'cacheWriteTokens',
+		'reasoningTokens',
+		'replayBytes',
+		'replayMessages',
+	] as const) {
+		const count = report[key];
+		if (
+			typeof count === 'number' &&
+			Number.isSafeInteger(count) &&
+			count >= (key === 'limit' ? 1 : 0)
+		)
+			usage[key] = count;
+	}
+	return usage;
+}
+
 function history(messages: ChatMessage[]) {
-	return messages
-		.filter((m) => m.role !== 'tool')
-		.slice(-100)
-		.map(({ id, provider, model, role, text }) => ({ id, provider, model, role, text }));
+	return retainedMessages(messages).map(
+		({ id, provider, model, role, text, usage, usageScope }) => {
+			const message: ChatMessage = { id, provider, model, role, text };
+			if (role === 'assistant' && usage) {
+				message.usage = usageReport(usage);
+				if (typeof usageScope === 'string') message.usageScope = usageScope;
+			}
+			return message;
+		},
+	);
 }
 export function serializeConversation(c: Conversation): Row {
 	const { id, title, projectId, updatedAt, selection } = c;
