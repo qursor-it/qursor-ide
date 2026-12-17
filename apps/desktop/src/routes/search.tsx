@@ -1,4 +1,5 @@
-import { useConversations } from '@store/conversations';
+import { useAttentionStore } from '@store/attentionStore';
+import { useConversations, matchesChat, chatStatus } from '@store/conversations';
 import { useFolderChats } from '@store/chatLaunch';
 import { useQuery } from '@tanstack/react-query';
 import { createRoute, Link, useNavigate } from '@tanstack/react-router';
@@ -63,12 +64,15 @@ function SearchView() {
 	// Projects match on name or path locally: the list is already loaded and short.
 	const projectsQ = useQuery({ queryKey: queryKeys.projects(), queryFn: () => cmd.listProjects() });
 	const needle = query.toLowerCase();
+	const unseen = useAttentionStore((s) => s.unseen);
 	const conversations = useConversations((s) => s.chats);
 	const folders = useFolderChats((s) => s.folders);
 	const names = new Map([...(projectsQ.data ?? []), ...folders].map((p) => [p.id, p.displayName]));
 	const chats = needle
 		? Object.values(conversations)
-				.filter((c) => names.has(c.projectId) && c.title.toLowerCase().includes(needle))
+				.filter(
+					(c) => names.has(c.projectId) && matchesChat(c, names.get(c.projectId) ?? '', needle),
+				)
 				.sort((a, b) => b.updatedAt - a.updatedAt)
 		: [];
 	const projects = needle
@@ -124,7 +128,12 @@ function SearchView() {
 								onClick={() => useConversations.getState().show(c.id)}
 								className="flex items-center gap-2 px-4 py-2 transition-colors hover:bg-secondary/50"
 							>
-								<ProjectIcon name={names.get(c.projectId) ?? 'Chat'} size={16} />
+								<ProjectIcon
+									name={names.get(c.projectId) ?? 'Chat'}
+									size={16}
+									status={chatStatus(c)}
+									unseen={unseen[c.id] === true}
+								/>
 								<span className="max-w-40 truncate text-muted-foreground text-xs">
 									{names.get(c.projectId)}
 								</span>

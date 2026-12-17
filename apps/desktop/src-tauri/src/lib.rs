@@ -310,7 +310,8 @@ pub fn run() {
 					// An analysis is a child process too (ADR-0005, ADR-0084): it ends
 					// with the window whether or not a session is asking to be kept.
 					state.intelligence.cancel_all();
-					match close_requested(&state.core, &state.db) {
+					let chat_active = state.chat.active();
+					match close_requested(&state.core, &state.db, chat_active) {
 						QuitDecision::Ask { stale, keep } => {
 							api.prevent_close();
 							// Every count goes to the renderer so the dialog can say
@@ -327,6 +328,7 @@ pub fn run() {
 							let _ = window.app_handle().emit(
 								"app:quit-requested",
 								json!({
+									"chatActive": chat_active,
 									"liveCount": live,
 									"workingCount": working,
 									"agentCount": agents,
@@ -522,11 +524,12 @@ pub fn refresh_counts_at_close(core: &CoreCell) -> bool {
 /// **Live agent sessions decide whether we ask** (ADR-0020): shells and SSH
 /// tabs alone do not, and they follow the answer (Keep leaves them running,
 /// Stop ends them).
-pub fn close_requested(core: &CoreCell, db: &Db) -> QuitDecision {
+pub fn close_requested(core: &CoreCell, db: &Db, chat_active: bool) -> QuitDecision {
 	let fresh = refresh_counts_at_close(core);
 	let (_, _, agents) = core.last_counts();
 	let shares_job = core.core_shares_app_job();
-	let decision = quit_decision(fresh, agents, remembered_quit(db), cfg!(windows), shares_job);
+	let decision =
+		quit_decision(fresh, agents, remembered_quit(db), cfg!(windows), shares_job, chat_active);
 	if decision == QuitDecision::Stop {
 		// Synchronous on purpose, and the close proceeds when it returns: the
 		// core's shutdown waits out the terminals' grace before it closes the
@@ -597,8 +600,12 @@ fn quit_decision(
 	remembered: QuitSessions,
 	windows: bool,
 	core_shares_app_job: bool,
+	chat_active: bool,
 ) -> QuitDecision {
 	let keep = windows && !core_shares_app_job;
+	if chat_active {
+		return QuitDecision::Ask { stale: !fresh, keep: keep && live_agents > 0 };
+	}
 	match (fresh, live_agents, remembered) {
 		(_, 0, _) => QuitDecision::Stop,
 		(false, _, _) => QuitDecision::Ask { stale: true, keep },
@@ -633,6 +640,8 @@ mod tests {
 		use QuitSessions::{Ask, Keep, Stop};
 		let ask = QuitDecision::Ask { stale: false, keep: true };
 		let ask_stop = QuitDecision::Ask { stale: false, keep: false };
+		assert_eq!(quit_decision(true, 0, QuitSessions::Stop, true, false, true), ask_stop);
+		assert_eq!(quit_decision(true, 1, QuitSessions::Keep, true, false, true), ask);
 		let stale = QuitDecision::Ask { stale: true, keep: true };
 		let stale_stop = QuitDecision::Ask { stale: true, keep: false };
 		// (fresh, live agents, remembered, windows, core shares the app's job) -> decision
@@ -660,7 +669,7 @@ mod tests {
 		];
 		for (fresh, agents, remembered, windows, shares_job, want) in table {
 			assert_eq!(
-				quit_decision(fresh, agents, remembered, windows, shares_job),
+				quit_decision(fresh, agents, remembered, windows, shares_job, false),
 				want,
 				"fresh={fresh} agents={agents} remembered={remembered:?} windows={windows} \
 				 shares_job={shares_job}"

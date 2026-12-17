@@ -4056,14 +4056,16 @@ not, and it offers three buttons plus a checkbox:
 shells and SSH tabs included (they are not counted, but an open one keeps the
 core and the tray up); "Stop all" sends `core.shutdown`. Remember saves `quit.sessions` (`ask`, `keep`, `stop`;
 Settings → Sessions, "When quitting with open sessions"), after which the dialog
-does not open. Counts that cannot be refreshed still ask (the core may hold sessions this
+does not open for terminals alone. Active Unified Chat requests always prompt
+before quitting. They run in the app and stop even if terminals stay open.
+Hide Remember for that prompt and offer Keep only for agent terminals. Counts that cannot be refreshed still ask (the core may hold sessions this
 side never heard of), opening with "locus-core is not answering". A core
 process inside a job (it could not break away from the launcher's job, or asking
 Windows failed; issue #17) dies with the app, so the dialog does not offer "Leave
 them running", shows a note saying why, and a remembered `keep` asks instead.
 Elsewhere than Windows the dialog has only "Stop
 all" and the paragraph below holds as written. The updater's restart dialog opens
-on live agent sessions too and says updating stops all sessions (button "Stop all
+on live agent sessions or active Unified Chat requests and says updating stops all sessions (button "Stop all
 & restart").
 
 With no window the core shows a **tray icon**, "N active · M suspended", with
@@ -7529,6 +7531,18 @@ colour rather than badging it, since a badge on a 6px mark is invisible
 pending rows, and the project avatar, which shows the aggregate `projectUnseen`
 over its sessions' marks. Not on the lists in
 `routes/project.tsx` and not on the session header.
+
+Unified Chat shares the F32 dot across the tab, project list, sidebar row
+and project avatar. A pending approval takes priority over working, including
+delegated turns. Idle chats are stopped. Finishing a turn or requesting
+approval while unfocused or in another chat marks it unseen until focused
+or working again. Include closed chats with active work or unseen results in
+the project badge. Keep these marks in memory. Reflect chat attention in the Sessions count,
+folded group, search results and command palette. Both searches match chat
+titles, projects and saved messages including delegate replies. The palette
+keeps unseen replies visible without a query and includes them in the jump action. After one second out of focus
+notify on a stable chat transition using the desktop notification preference.
+Never put chat text in system notifications.
 
 ### Desktop notification (Rust)
 

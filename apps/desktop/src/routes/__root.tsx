@@ -35,7 +35,10 @@ function RootLayout() {
 	const settings = useSettingsModal();
 	const expanded = useViewerStore((s) => s.expanded);
 	const setExpanded = useViewerStore((s) => s.setExpanded);
-	const { sessionId } = useParams({ strict: false }) as { sessionId?: string };
+	const { sessionId, chatId } = useParams({ strict: false }) as {
+		sessionId?: string;
+		chatId?: string;
+	};
 
 	// The `ide:open-file` listener is registered once for the app's life, so it
 	// reads `open` through a ref rather than capturing the first one — a
@@ -314,8 +317,8 @@ function RootLayout() {
 
 	// ...and at what: the route's session (F32).
 	useEffect(() => {
-		useAttentionStore.getState().setActiveSession(sessionId ?? null);
-	}, [sessionId]);
+		useAttentionStore.getState().setActiveSession(chatId ?? sessionId ?? null);
+	}, [chatId, sessionId]);
 
 	// **A session took its agent's id** (F30, ADR-0062). One event, one rebind:
 	// the pooled xterm, every store record, and — when it is the session on

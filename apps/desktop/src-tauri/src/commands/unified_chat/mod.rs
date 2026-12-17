@@ -168,6 +168,9 @@ impl Processes {
 			drop(child.lock().take());
 		}
 	}
+	pub fn active(&self) -> bool {
+		self.0.lock().values().any(|slot| !slot.cancelled)
+	}
 	pub fn cancel_all(&self) {
 		let children: Vec<_> = self.0.lock().values_mut().map(Slot::cancel).collect();
 		for child in children {

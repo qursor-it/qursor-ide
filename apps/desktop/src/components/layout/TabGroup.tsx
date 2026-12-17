@@ -12,6 +12,7 @@ interface TabGroupProps {
 	collapsed: boolean;
 	/** How many tabs the project has open, shown on the chip while folded. */
 	count: number;
+	unseen: boolean;
 	onToggle: (projectId: string) => void;
 	onNudge: (projectId: string, delta: -1 | 1) => void;
 	children: ReactNode;
@@ -34,6 +35,7 @@ export function TabGroup({
 	name,
 	collapsed,
 	count,
+	unseen,
 	onToggle,
 	onNudge,
 	children,
@@ -89,7 +91,12 @@ export function TabGroup({
 					className="pointer-events-none absolute inset-0 rounded-lg opacity-25"
 					style={{ backgroundColor: swatch.fill }}
 				/>
-				<ProjectIcon name={name} size={16} />
+				<ProjectIcon
+					name={name}
+					size={16}
+					status={collapsed && unseen ? 'stopped' : undefined}
+					unseen={unseen}
+				/>
 				<span className="min-w-0 truncate">{name}</span>
 				{collapsed && (
 					<span data-testid="tab-group-count" className="shrink-0 tabular-nums opacity-80">

@@ -1,3 +1,4 @@
+import { useConversations } from '@store/conversations';
 import { Button } from '@locus/ui';
 
 import { type AppMode, useGitModeStore } from '@store/gitModeStore';
@@ -17,6 +18,9 @@ export function ModeSwitch() {
 	const setMode = useGitModeStore((s) => s.setMode);
 	// Sessions that need you, waiting or unseen: the Sessions icon's badge.
 	const unseen = useAttentionStore((s) => s.unseen);
+	const chatCount = useConversations(
+		(s) => Object.values(s.chats).filter((c) => c.waiting || unseen[c.id]).length,
+	);
 	const needsYou = useTerminalStore(
 		(s) =>
 			Object.entries(s.bySession).filter(([id, t]) => t.status === 'waiting_input' || unseen[id])
@@ -68,7 +72,7 @@ export function ModeSwitch() {
 			aria-orientation="horizontal"
 			className="flex items-center gap-1"
 		>
-			{half('sessions', 'Sessions', needsYou, <AgentMascot />)}
+			{half('sessions', 'Sessions', needsYou + chatCount, <AgentMascot />)}
 			{half('servers', 'Servers', confirmsWaiting, <Server />)}
 		</div>
 	);

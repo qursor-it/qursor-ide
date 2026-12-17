@@ -1,3 +1,4 @@
+import { useConversations } from '@store/conversations';
 import {
 	Button,
 	Dialog,
@@ -31,6 +32,7 @@ import { useUpdaterStore } from '@store/updaterStore';
  * over the settings modal when About is what opened it.
  */
 export function RestartConfirm() {
+	const activeChat = useConversations(hasActiveChat);
 	const confirming = useUpdaterStore((s) => s.confirming);
 	const setConfirming = useUpdaterStore((s) => s.setConfirming);
 	const state = useUpdaterStore((s) => s.state);
@@ -51,7 +53,10 @@ export function RestartConfirm() {
 						<AlertTriangle className="size-5 text-destructive" />
 						Restart to update?
 					</DialogTitle>
-					<DialogDescription>{restartSentence(version, working)}</DialogDescription>
+					<DialogDescription>
+						{restartSentence(version, working)}
+						{activeChat && ' Updating stops all active Unified Chat requests.'}
+					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>
 					<Button variant="outline" onClick={() => setConfirming(false)}>
@@ -79,9 +84,13 @@ export function RestartConfirm() {
  * when none is.
  */
 export function requestRestart(needsConfirm: boolean): void {
-	if (needsConfirm) {
+	if (needsConfirm || hasActiveChat(useConversations.getState())) {
 		useUpdaterStore.getState().setConfirming(true);
 		return;
 	}
 	void restart();
+}
+
+function hasActiveChat(state: ReturnType<typeof useConversations.getState>) {
+	return Object.values(state.chats).some((chat) => chat.busy || chat.waiting);
 }

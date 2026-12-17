@@ -1,5 +1,5 @@
 import { useGitModeStore, looseRepoId } from '@store/gitModeStore';
-import { useConversations } from '@store/conversations';
+import { type Conversation, useConversations, matchesChat, chatStatus } from '@store/conversations';
 import { useChatLaunch, useFolderChats } from '@store/chatLaunch';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { StatusDot } from '@components/layout/StatusDot';
@@ -140,15 +140,23 @@ export function CommandPalette() {
 					run: () => openSession(tab.sessionId, tab.projectId),
 				});
 			}
+		const openChat = (c: Conversation) => {
+			close();
+			useConversations.getState().show(c.id);
+			useGitModeStore.getState().setMode('sessions');
+			void navigate({
+				to: '/projects/$projectId/chats/$chatId',
+				params: { projectId: c.projectId, chatId: c.id },
+			});
+		};
+		const nextChat = Object.values(conversations).find(
+			(c) => nameOf.has(c.projectId) && (unseen[c.id] || c.waiting),
+		);
 		const chatResults: Item[] = Object.values(conversations)
 			.filter(
 				(c) =>
 					nameOf.has(c.projectId) &&
-					(q
-						? [c.title, nameOf.get(c.projectId), ...c.messages.map((m) => m.text)].some((t) =>
-								t?.toLowerCase().includes(q),
-							)
-						: c.busy),
+					(q ? matchesChat(c, nameOf.get(c.projectId) ?? '', q) : c.busy || unseen[c.id]),
 			)
 			.sort((a, b) => b.updatedAt - a.updatedAt)
 			.slice(0, SEARCH_LIMIT)
@@ -157,16 +165,8 @@ export function CommandPalette() {
 				group: 'Sessions',
 				label: c.title,
 				detail: nameOf.get(c.projectId),
-				icon: <ProjectIcon name={nameOf.get(c.projectId) ?? 'Chat'} size={16} />,
-				run: () => {
-					close();
-					useConversations.getState().show(c.id);
-					useGitModeStore.getState().setMode('sessions');
-					void navigate({
-						to: '/projects/$projectId/chats/$chatId',
-						params: { projectId: c.projectId, chatId: c.id },
-					});
-				},
+				icon: <StatusDot status={chatStatus(c)} unseen={unseen[c.id] === true} />,
+				run: () => openChat(c),
 			}));
 		sessions.unshift(...chatResults);
 		const matchedProjects: Item[] = q
@@ -189,14 +189,17 @@ export function CommandPalette() {
 
 		const actions = (
 			[
-				...(inbox[0] && inbox[0].status !== 'working'
+				...(nextChat || (inbox[0] && inbox[0].status !== 'working')
 					? [
 							{
 								key: 'a:next',
 								group: 'Actions' as const,
 								label: 'Jump to the next session that needs you',
 								icon: <Inbox />,
-								run: () => openSession(inbox[0].sessionId, inbox[0].projectId),
+								run: () =>
+									nextChat
+										? openChat(nextChat)
+										: openSession(inbox[0].sessionId, inbox[0].projectId),
 							},
 						]
 					: []),
