@@ -245,8 +245,15 @@ fn reset_if_expired(w: &mut Option<UsageWindow>, now_ms: i64) {
 /// widget, which keeps a list between changes, can age it on its own tick.
 pub fn apply_resets(mut list: Vec<ProviderUsage>, now_ms: i64) -> Vec<ProviderUsage> {
 	for u in &mut list {
-		reset_if_expired(&mut u.five_hour, now_ms);
-		reset_if_expired(&mut u.weekly, now_ms);
+		for window in [&mut u.five_hour, &mut u.weekly] {
+			if u.agent == crate::agents::CLAUDE
+				&& window.as_ref().and_then(|w| w.resets_at).is_some_and(|at| at <= now_ms)
+			{
+				*window = None;
+			} else {
+				reset_if_expired(window, now_ms);
+			}
+		}
 		for m in &mut u.per_model {
 			let mut w = Some(m.window.clone());
 			reset_if_expired(&mut w, now_ms);
@@ -374,13 +381,25 @@ mod tests {
 	#[test]
 	fn expired_window_reads_as_reset() {
 		let (_d, _p, s) = store();
-		s.record("claude", &profile(), reading(Some(win(80.0, Some(999))), None, 100));
+		s.record("codex", &profile(), reading(Some(win(80.0, Some(999))), None, 100));
 		let snap = s.snapshot(1_000);
 		let w = snap[0].five_hour.as_ref().unwrap();
 		assert_eq!(w.used_percent, 0.0);
 		assert_eq!(w.resets_at, None);
 	}
 
+	#[test]
+	fn expired_claude_limits_are_unknown_until_reported_again() {
+		let (_d, _p, s) = store();
+		s.record(
+			"claude",
+			&profile(),
+			reading(Some(win(62., Some(999))), Some(win(0., Some(2000))), 100),
+		);
+		let snap = s.snapshot(1000);
+		assert!(snap[0].five_hour.is_none());
+		assert_eq!(snap[0].weekly, Some(win(0., Some(2000))));
+	}
 	#[test]
 	fn persists_and_reloads() {
 		let (_d, path, s) = store();
