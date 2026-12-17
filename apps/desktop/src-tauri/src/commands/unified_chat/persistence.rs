@@ -149,6 +149,60 @@ mod tests {
 		}
 	}
 	#[test]
+	#[ignore = "uses two subscription turns per provider, requires explicit live-test opt-in"]
+	fn live_native_restart() -> anyhow::Result<()> {
+		use super::super::{agents, profiles, run, Mode, Processes, Prompt, Provider, Selection};
+		use anyhow::ensure;
+		let agent = std::env::var("LOCUS_LIVE_RESUME_PROVIDER")?;
+		let provider = match agent.as_str() {
+			"codex" => Provider::Codex,
+			"claude" => Provider::Claude,
+			_ => anyhow::bail!("Choose codex or claude"),
+		};
+		let dir = tempfile::tempdir()?;
+		let path = dir.path().join("data");
+		let db = Db::open(&path)?;
+		let desc = agents::descriptor(&agent).expect("agent");
+		profiles::ensure_default_for(&db, desc.id, &agents::ambient_dir(desc))?;
+		let id = project(&db, &dir.path().join("project"));
+		let code = uuid::Uuid::new_v4().simple().to_string()[..10].to_owned();
+		let ask = |db: Db, text: String, resume: Option<String>| -> anyhow::Result<_> {
+			let pool = Processes::default();
+			let mut ticket = pool.reserve(uuid::Uuid::new_v4().to_string())?;
+			ticket.mode = Mode::Plan;
+			let selection = Selection { provider, model: String::new(), effort: String::new() };
+			let prompt = Prompt { compact: false, native: true, resume, text, images: vec![] };
+			let (_, answer) = run(db, id.clone(), ticket, selection, Some(prompt), None)?;
+			ensure!(pool.0.lock().is_empty(), "process still tracked");
+			if let Some(usage) = answer.usage {
+				eprintln!("Usage {}", serde_json::to_string(&usage)?);
+			}
+			Ok(answer)
+		};
+		let first = ask(
+			db.clone(),
+			format!("Remember the test word {code}. Reply only OK. No tools."),
+			None,
+		)?;
+		let session = first.session_id.expect("confirmed session");
+		let mut row = chat("live", &id, 1);
+		row.data = serde_json::json!({"session":session}).to_string();
+		save(&db, &row, TOTAL_BYTES)?;
+		drop(db);
+		let db = Db::open(&path)?;
+		let state: serde_json::Value = serde_json::from_str(&list(&db)?[0].data)?;
+		let saved = state["session"].as_str().expect("saved id").to_owned();
+		let second = ask(
+			db,
+			"What test word did I ask you to remember? Reply only with the word. No tools.".into(),
+			Some(saved),
+		)?;
+		ensure!(second.session_id.as_ref() == Some(&session), "different session");
+		ensure!(second.text.contains(&code), "missing test word");
+		Ok(())
+	}
+
+	#[test]
 	fn persists_multiple_chats_and_preserves_ownership() {
 		let dir = tempfile::tempdir().expect("temp");
 		let path = dir.path().join("db");
