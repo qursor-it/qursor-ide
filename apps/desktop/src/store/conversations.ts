@@ -1,7 +1,7 @@
-import type { NativeMemory } from '@components/chat/nativeMemory';
+import { retainedMessages, type NativeMemory } from '@components/chat/nativeMemory';
 import { usePrefsStore } from '@store/prefsStore';
 import { create } from 'zustand';
-import type { ChatMessage, ChatSelection, Project } from '@locus/types';
+import type { ChatMessage, ChatSelection, ChatUsage, Project } from '@locus/types';
 import type { ChatDelegate } from '@components/chat/delegates';
 import { invoke } from '@lib/tauri';
 import { formatError } from '@lib/errors';
@@ -37,11 +37,50 @@ interface State {
 }
 const empty: ChatSelection = { provider: 'codex', model: '', effort: '' };
 const temporary = (id: string) => id.startsWith('folder-');
+function memorySettings(thread: NativeMemory): NativeMemory {
+	return {
+		native: thread.native,
+		initialMode: thread.initialMode === 'plan' ? 'plan' : undefined,
+		includeHistory: thread.includeHistory !== false,
+		links: thread.links,
+	};
+}
+
+function usageReport(report: ChatUsage) {
+	const usage: ChatUsage = { limit: null };
+	for (const key of [
+		'used',
+		'limit',
+		'inputTokens',
+		'outputTokens',
+		'cacheReadTokens',
+		'cacheWriteTokens',
+		'reasoningTokens',
+		'replayBytes',
+		'replayMessages',
+	] as const) {
+		const count = report[key];
+		if (
+			typeof count === 'number' &&
+			Number.isSafeInteger(count) &&
+			count >= (key === 'limit' ? 1 : 0)
+		)
+			usage[key] = count;
+	}
+	return usage;
+}
+
 function history(messages: ChatMessage[]) {
-	return messages
-		.filter((m) => m.role !== 'tool')
-		.slice(-100)
-		.map(({ id, provider, model, role, text }) => ({ id, provider, model, role, text }));
+	return retainedMessages(messages).map(
+		({ id, provider, model, role, text, usage, usageScope }) => {
+			const message: ChatMessage = { id, provider, model, role, text };
+			if (role === 'assistant' && usage) {
+				message.usage = usageReport(usage);
+				if (typeof usageScope === 'string') message.usageScope = usageScope;
+			}
+			return message;
+		},
+	);
 }
 export function serializeConversation(c: Conversation): Row {
 	const { id, title, projectId, updatedAt, selection } = c;
@@ -51,8 +90,7 @@ export function serializeConversation(c: Conversation): Row {
 		id: d.id,
 		selection: d.selection,
 		checkoutPath: d.checkoutPath,
-		native: d.native,
-		links: d.links,
+		...memorySettings(d),
 		messages: history(d.messages),
 	}));
 	return {
@@ -63,8 +101,7 @@ export function serializeConversation(c: Conversation): Row {
 		data: JSON.stringify({
 			recovery: c.recovery,
 			checkoutPath: c.checkoutPath,
-			native: c.native,
-			links: c.links,
+			...memorySettings(c),
 			selection,
 			messages: history(c.messages),
 			delegates,
@@ -90,8 +127,7 @@ function restore(row: Row): Conversation {
 		...recovered(parsed.recovery),
 		selection: parsed.selection,
 		checkoutPath: parsed.checkoutPath,
-		native: parsed.native,
-		links: parsed.links,
+		...memorySettings(parsed),
 		messages: history(parsed.messages),
 		delegates: parsed.delegates?.map((d) => ({
 			batch: d.batch,
@@ -99,8 +135,7 @@ function restore(row: Row): Conversation {
 			id: d.id,
 			selection: d.selection,
 			checkoutPath: d.checkoutPath,
-			native: d.native,
-			links: d.links,
+			...memorySettings(d),
 			messages: history(d.messages),
 		})),
 	};
@@ -210,6 +245,8 @@ export const useConversations = create<State>((set, get) => ({
 		const changed =
 			c.recovery !== before.recovery ||
 			c.native !== before.native ||
+			c.initialMode !== before.initialMode ||
+			c.includeHistory !== before.includeHistory ||
 			c.links !== before.links ||
 			c.checkoutPath !== before.checkoutPath ||
 			c.messages !== before.messages ||
@@ -221,6 +258,8 @@ export const useConversations = create<State>((set, get) => ({
 					d.id !== prev?.id ||
 					d.recovery !== prev.recovery ||
 					d.native !== prev.native ||
+					d.initialMode !== prev.initialMode ||
+					d.includeHistory !== prev.includeHistory ||
 					d.links !== prev.links ||
 					d.checkoutPath !== prev.checkoutPath ||
 					d.messages !== prev.messages ||

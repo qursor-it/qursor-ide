@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { checkAttachments } from './ChatAttachments';
-import { textHistory } from './ChatDialog';
+import { textHistory } from './nativeMemory';
 import { mainContext, insertResult } from './delegates';
 import { exceedsMessageLimit, UnifiedChat, type UnifiedChatProps } from './UnifiedChat';
 
@@ -12,12 +12,15 @@ vi.mock('@hooks/useSettingsModal', () => ({ useSettingsModal: () => ({ open: vi.
 function render(props: Partial<UnifiedChatProps> = {}) {
 	const input: UnifiedChatProps = {
 		projectName: 'Demo',
+		memoryScope: 'test-scope',
 		choices: [{ id: 'codex', name: 'Codex', models: [], unavailable: null }],
 		selection: { provider: 'codex', model: '', effort: '' },
 		busy: false,
 		error: null,
 		messages: [{ id: '1', role: 'assistant', provider: 'codex', model: '', text: 'Hi' }],
 		onSelect: vi.fn(),
+		includeHistory: true,
+		onHistoryChange: vi.fn(),
 		onSend: vi.fn(),
 		onStop: vi.fn(),
 		onClose: vi.fn(),
@@ -121,6 +124,7 @@ describe('Unified chat', () => {
 					provider: 'codex',
 					role: 'assistant',
 					attachments: [{ mimeType: 'image/png', name: 'plot.png', data: 'eA==' }],
+					usageScope: 'test-scope',
 					usage: { used: 500, limit: 1000 },
 				},
 			],

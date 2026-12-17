@@ -9,6 +9,7 @@
 
 import type {
 	AgentId,
+	ChatUsage,
 	CanvasEntry,
 	AnalysisPreview,
 	AppError,
@@ -72,7 +73,7 @@ export interface TestFixture {
 		reply: string;
 		failure?: string;
 		delayMs?: number;
-		usage?: { used: number; limit: number | null };
+		usage?: ChatUsage;
 		images?: { name: string; mimeType: string; data: string }[];
 		approval?: { title: string; detail: string };
 	};

@@ -1,3 +1,4 @@
+import { latestUsage } from './nativeMemory';
 import { ModelPicker } from './ModelPicker';
 import { FileMention } from './FileMention';
 import { TurnActivity, type Activity } from './TurnActivity';
@@ -70,9 +71,18 @@ export interface UnifiedChatProps {
 	selection: ChatSelection;
 	onSelect: (selection: ChatSelection) => void;
 	messages: ChatMessage[];
+	memoryScope: string;
 	busy: boolean;
 	error: string | null;
-	onSend: (text: string, shareHistory: boolean, attachments: ChatAttachment[]) => Promise<boolean>;
+	onSend: (
+		text: string,
+		shareHistory: boolean,
+		attachments: ChatAttachment[],
+		compact?: boolean,
+	) => Promise<boolean>;
+	canCompact?: boolean;
+	includeHistory: boolean;
+	onHistoryChange: (include: boolean) => void;
 	checking?: boolean;
 	stopping?: boolean;
 	onRetry?: () => void;
@@ -218,12 +228,16 @@ export function UnifiedChat({
 	selection,
 	onSelect,
 	messages,
+	memoryScope,
 	busy: running,
 	checking = false,
 	stopping = false,
 	onRetry,
 	error,
 	onSend,
+	canCompact,
+	includeHistory,
+	onHistoryChange,
 	onStop,
 	onClose,
 	onClear,
@@ -240,16 +254,12 @@ export function UnifiedChat({
 	const setDraft = onDraft ?? setLocalDraft;
 	const busy = running || stopping;
 	const attachments = useAttachments(busy || !active);
-	const context = messages
-		.slice()
-		.reverse()
-		.find((m) => m.provider === selection.provider && m.usage)?.usage;
+	const context = latestUsage(messages, memoryScope);
 	const [historyIndex, recall] = useState(-1);
 	const [follow, setFollow] = useState('');
 	const [steering, setSteering] = useState(false);
 	const [steerError, setSteerError] = useState('');
 	const tooLong = exceedsMessageLimit(busy ? follow : draft);
-	const [includeHistory, setIncludeHistory] = useState(true);
 	const [rollback, setRollback] = useState(false);
 	const lastQuestion = messages.at(-2);
 	const canRollback =
@@ -260,6 +270,7 @@ export function UnifiedChat({
 		!attachments.files.length &&
 		lastQuestion?.role === 'user' &&
 		messages.at(-1)?.role === 'assistant';
+	const [compactScope, setCompactScope] = useState<string>();
 	const [confirmClear, setConfirmClear] = useState(false);
 	const [following, setFollowing] = useState(true);
 	const viewport = useRef<HTMLDivElement>(null);
@@ -335,6 +346,8 @@ export function UnifiedChat({
 		),
 	);
 	const nameOf = (id: ChatProvider) => choices.find((c) => c.id === id)?.name ?? id;
+	const nativeCompact =
+		canCompact && !attachments.files.length && (includeHistory || !otherAgents.length);
 	const handoff = otherAgents.length > 0 && agent && !unavailable && !checking;
 	useLayoutEffect(() => {
 		const el = viewport.current;
@@ -344,6 +357,10 @@ export function UnifiedChat({
 	if (!active) return null;
 	async function send() {
 		if (busy) {
+			if (follow.trim() === '/compact') {
+				setSteerError('Wait for this turn to finish before using /compact.');
+				return;
+			}
 			if (onQueue && follow.trim() && !tooLong && !steering) {
 				onQueue(follow, includeHistory);
 				setFollow('');
@@ -374,7 +391,11 @@ export function UnifiedChat({
 			}
 			return;
 		}
-		if (draft === '/review' || draft === '/compact') {
+		if (draft.trim() === '/compact' && nativeCompact) {
+			if (canSend) setCompactScope(memoryScope);
+			return;
+		}
+		if (draft === '/review' || draft.trim() === '/compact') {
 			onMode?.('plan');
 			setDraft(
 				draft === '/review'
@@ -609,8 +630,8 @@ export function UnifiedChat({
 						className="mb-1 h-auto max-w-full justify-start gap-1.5 whitespace-normal px-1 py-1 text-left text-muted-foreground text-xs"
 						aria-pressed={includeHistory}
 						aria-label="Include other providers’ recent text"
-						onClick={() => setIncludeHistory((v) => !v)}
-						title="Toggle whether to include other providers’ recent text. Files and tool output stay out."
+						onClick={() => onHistoryChange(!includeHistory)}
+						title="Excluding other providers disconnects native sessions for this thread. Files and tool output stay out."
 					>
 						<Share2 className={includeHistory ? 'text-primary' : 'opacity-50'} />
 						{includeHistory
@@ -798,7 +819,13 @@ export function UnifiedChat({
 									<Button
 										size="sm"
 										variant="secondary"
-										disabled={!follow.trim() || tooLong || steering || !!approval}
+										disabled={
+											!follow.trim() ||
+											follow.trim() === '/compact' ||
+											tooLong ||
+											steering ||
+											!!approval
+										}
 										onClick={async () => {
 											setSteering(true);
 											setSteerError('');
@@ -854,6 +881,33 @@ export function UnifiedChat({
 					/>
 				</div>
 			</div>
+			<Dialog
+				open={!!compactScope && compactScope === memoryScope}
+				onOpenChange={() => setCompactScope(undefined)}
+			>
+				<DialogContent>
+					<DialogTitle>Compact this Codex session?</DialogTitle>
+					<DialogDescription>
+						Codex will summarize the session and may lose details. This uses your quota. The local
+						conversation stays available.
+					</DialogDescription>
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setCompactScope(undefined)}>
+							Cancel
+						</Button>
+						<Button
+							disabled={!nativeCompact || !canSend || busy || draft.trim() !== '/compact'}
+							onClick={async () => {
+								setCompactScope(undefined);
+								if (await onSend('/compact', includeHistory && otherAgents.length > 0, [], true))
+									setDraft('');
+							}}
+						>
+							Compact session
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 			<Dialog open={rollback} onOpenChange={setRollback}>
 				<DialogContent>
 					<DialogTitle>Edit last message?</DialogTitle>

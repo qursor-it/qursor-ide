@@ -2182,7 +2182,19 @@ export * from './chatApprovals';
 export type ChatProvider = 'codex' | 'opencode' | 'antigravity' | 'claude';
 /** Raw standard base64 for both UTF-8 documents and inline raster images. */
 export type ChatAttachment = { name: string; mimeType: string; data: string };
-export type ChatUsage = { used: number; limit: number | null };
+export type ChatUsage = {
+	used?: number;
+	limit: number | null;
+	/** Includes cache reads and writes. */
+	inputTokens?: number;
+	/** Includes reasoning when reported. */
+	outputTokens?: number;
+	cacheReadTokens?: number;
+	cacheWriteTokens?: number;
+	reasoningTokens?: number;
+	replayBytes?: number;
+	replayMessages?: number;
+};
 export type ChatChunk =
 	| { kind: 'approval'; approval: import('./chatApprovals').ChatApproval }
 	| { kind: 'text' | 'tool' | 'status' | 'accepted'; text: string }
@@ -2211,5 +2223,6 @@ export type ChatMessage = {
 	text: string;
 	attachments?: ChatAttachment[];
 	usage?: ChatUsage;
+	usageScope?: string;
 };
 export type ChatSelection = { provider: ChatProvider; model: string; effort: string };

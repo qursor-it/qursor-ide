@@ -169,8 +169,8 @@ impl Rpc {
 		}
 		Ok(())
 	}
-	pub(super) fn usage(&mut self, used: u64, limit: Option<u64>) -> Result<()> {
-		let usage = Usage { used, limit: limit.filter(|n| *n > 0) };
+	pub(super) fn usage(&mut self, mut usage: Usage) -> Result<()> {
+		usage.limit = usage.limit.filter(|n| *n > 0);
 		self.answer.usage = Some(usage);
 		self.send(Chunk::Usage { usage })
 	}
@@ -259,7 +259,11 @@ impl Rpc {
 					let update = &params["update"];
 					if update["sessionUpdate"] == "usage_update" {
 						if let Some(used) = update["used"].as_u64() {
-							self.usage(used, update["size"].as_u64())?;
+							self.usage(Usage {
+								used: Some(used),
+								limit: update["size"].as_u64(),
+								..Usage::default()
+							})?;
 						}
 					} else if update["sessionUpdate"] == "agent_message_chunk"
 						&& update["content"]["type"] == "image"
@@ -286,6 +290,7 @@ impl Rpc {
 			"model/list" => "Loading models",
 			"thread/start" | "session/new" => "Opening session",
 			"session/set_config_option" => "Applying session settings",
+			"thread/compact/start" => "Compacting context",
 			"turn/start" | "session/prompt" => "Waiting for a response",
 			_ => "Configuring session",
 		};
@@ -296,14 +301,15 @@ impl Rpc {
 		loop {
 			let v = self.receive(session)?;
 			if v["id"].as_u64() != Some(self.seq) {
-				// Codex can send notifications before turn/start confirms the turn id.
-				if method == "turn/start"
+				// Codex can send notifications before acknowledging the request.
+				if matches!(method, "turn/start" | "thread/compact/start")
 					&& v["params"]["threadId"] == params["threadId"]
 					&& matches!(
 						v["method"].as_str(),
 						Some(
 							"thread/tokenUsage/updated"
-								| "item/started" | "item/completed"
+								| "item/started"
+								| "item/completed"
 								| "item/agentMessage/delta"
 								| "turn/completed"
 						)
@@ -366,7 +372,7 @@ mod tests {
 	}
 	fn test_rpc() -> (Rpc, Receiver<Value>, SyncSender<Value>) {
 		let (input, rx) = mpsc::sync_channel(1);
-		let (tx, output) = mpsc::sync_channel(4);
+		let (tx, output) = mpsc::sync_channel(8);
 		let rpc = Rpc {
 			mode: Mode::Plan,
 			processes: Processes::default(),
@@ -382,6 +388,39 @@ mod tests {
 			size: 0,
 		};
 		(rpc, rx, tx)
+	}
+
+	#[test]
+	fn compact_requires_matching_item_and_completed_turn_even_before_ack() {
+		for (thread, turn, status, ok) in [
+			("main", "one", "completed", true),
+			("other", "one", "completed", false),
+			("main", "two", "completed", false),
+			("main", "one", "failed", false),
+		] {
+			let (mut rpc, requests, events) = test_rpc();
+			for (thread_id, turn_id, used) in [
+				("main", "one", 200),
+				("main", "one", 50),
+				("other", "one", 111),
+				("main", "other", 222),
+			] {
+				events
+					.send(json!({"method":"thread/tokenUsage/updated","params":{
+						"threadId":thread_id,"turnId":turn_id,"tokenUsage":{"last":{"totalTokens":used}}
+					}}))
+					.expect("usage");
+			}
+			events.send(json!({"method":"item/completed","params":{"threadId":thread,"turnId":turn,"item":{"type":"contextCompaction"}}})).expect("item");
+			events.send(json!({"method":"turn/completed","params":{"threadId":"main","turn":{"id":"one","status":status}}})).expect("turn");
+			events.send(json!({"id":1,"result":{}})).expect("ack");
+			assert_eq!(super::super::codex::compact(&mut rpc, "main").is_ok(), ok);
+			let request = requests.try_recv().expect("RPC");
+			assert_eq!(request["method"], "thread/compact/start");
+			assert_eq!(request["params"], json!({"threadId":"main"}));
+			assert_eq!(!rpc.answer.text.is_empty(), ok);
+			assert_eq!(rpc.answer.usage.and_then(|usage| usage.used), ok.then_some(50));
+		}
 	}
 
 	#[test]
@@ -464,7 +503,7 @@ mod tests {
 		tx.send(json!({"id":1,"result":{"stopReason":"end_turn"}})).expect("queue prompt response");
 		rpc.request("session/prompt", json!({"sessionId":"main"})).expect("process mock prompt");
 		let usage = rpc.answer.usage.expect("provider-reported context");
-		assert_eq!((usage.used, usage.limit), (1234, Some(128000)));
+		assert_eq!((usage.used, usage.limit), (Some(1234), Some(128000)));
 		assert_eq!(rpc.answer.images.len(), 1);
 		assert_eq!(rpc.answer.images[0].mime_type, "image/png");
 		assert!(rpc.answer.text.is_empty());

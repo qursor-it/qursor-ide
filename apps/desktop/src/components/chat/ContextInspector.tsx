@@ -8,7 +8,7 @@ import {
 } from '@locus/ui';
 import { Database } from 'lucide-react';
 import { useState } from 'react';
-import { nativeContext, type NativeMemory } from './nativeMemory';
+import { latestUsage, nativeContext, textHistory, type NativeMemory } from './nativeMemory';
 import type { ChatMessage, ChatProvider } from '@locus/types';
 export function ContextInspector({
 	memory,
@@ -19,6 +19,7 @@ export function ContextInspector({
 	onChange,
 	include,
 	attached,
+	planning,
 	temporary,
 }: {
 	memory: NativeMemory;
@@ -29,6 +30,7 @@ export function ContextInspector({
 	onChange: (v: boolean) => void;
 	include: boolean;
 	attached: boolean;
+	planning: boolean;
 	temporary: boolean;
 }) {
 	const [open, setOpen] = useState(false);
@@ -37,9 +39,17 @@ export function ContextInspector({
 		memory,
 		messages,
 		scope,
-		!attached && !excluded && !temporary,
+		!planning && !attached && !excluded && !temporary,
 	);
-	const items = recent.filter((m) => m.role !== 'tool' && (include || m.provider === provider));
+	const items = textHistory(recent.filter((m) => include || m.provider === provider));
+	const usage = latestUsage(messages, scope);
+	const readings = [
+		['Input', usage?.inputTokens],
+		['Cache read', usage?.cacheReadTokens],
+		['Cache write', usage?.cacheWriteTokens],
+		['Output', usage?.outputTokens],
+		['Reasoning', usage?.reasoningTokens],
+	] as const;
 	return (
 		<>
 			<IconButton
@@ -51,7 +61,7 @@ export function ContextInspector({
 				<Database className={native ? 'text-primary' : ''} />
 			</IconButton>
 			<Dialog open={open} onOpenChange={setOpen}>
-				<DialogContent>
+				<DialogContent className="max-h-[90vh] overflow-y-auto">
 					<DialogTitle>Context and memory</DialogTitle>
 					<DialogDescription>
 						{resume
@@ -63,9 +73,10 @@ export function ContextInspector({
 					{!temporary && (
 						<div className="space-y-2 rounded-md border border-border p-3 text-xs">
 							<p>
-								Native memory lets the CLI retain a separate transcript on disk, even after clearing
-								this chat. Attachments and excluded provider history use a fresh turn. Changing
-								model, mode or checkout can start a new session.
+								{!memory.native && 'Enable native memory to reuse this session across restarts. '}
+								The CLI may keep a copy after you clear this chat. Attachments, team planning and
+								excluded provider history use a fresh turn. Changing model, mode or checkout can
+								start a new session.
 							</p>
 							<Button
 								disabled={busy}
@@ -77,9 +88,41 @@ export function ContextInspector({
 							</Button>
 						</div>
 					)}
+					{usage && (
+						<section className="space-y-2 rounded-md border border-border p-3 text-xs">
+							<h3 className="font-medium">Last report for this configuration</h3>
+							<dl className="grid grid-cols-2 gap-x-6 gap-y-2 tabular-nums">
+								{readings.map(
+									([label, count]) =>
+										count !== undefined && (
+											<div key={label} className="flex justify-between gap-2">
+												<dt className="text-muted-foreground">{label}</dt>
+												<dd>{count.toLocaleString()}</dd>
+											</div>
+										),
+								)}
+							</dl>
+							{usage.inputTokens !== undefined && (
+								<p className="text-muted-foreground">
+									{provider === 'codex'
+										? 'Latest model request. '
+										: provider === 'claude'
+											? 'Turn totals. '
+											: ''}
+									Input includes cache. Output includes reasoning.
+								</p>
+							)}
+							{usage.replayBytes !== undefined && (
+								<p>
+									Local replay · {usage.replayBytes.toLocaleString()} bytes · {usage.replayMessages}{' '}
+									messages
+								</p>
+							)}
+						</section>
+					)}
 					<p className="text-xs text-muted-foreground">
-						Recent text before redaction and the 32 KB limit · {items.length} messages. Files and
-						tool output are excluded.
+						Eligible text before redaction and trimming · {items.length} messages. Files and tool
+						output are excluded.
 					</p>
 					<ol className="max-h-[36vh] space-y-3 overflow-auto text-xs">
 						{items.map((m) => (

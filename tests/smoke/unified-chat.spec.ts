@@ -48,7 +48,12 @@ test('@smoke unified chat continues across providers, supports isolated sends, a
 	expect(turns[1].shareHistory).toBe(false);
 	expect(turns[2].history).toHaveLength(4);
 	expect(turns[2].shareHistory).toBe(true);
+	await chat.getByRole('button', { name: /Include other providers/ }).click();
 	await page.reload();
+	await expect(chat.getByRole('button', { name: /Include other providers/ })).toHaveAttribute(
+		'aria-pressed',
+		'false',
+	);
 	await expect(chat.getByText('Original task')).toBeVisible();
 	await chat.getByRole('button', { name: 'Clear conversation' }).click();
 	await page.getByRole('button', { name: 'Clear chat' }).click();
@@ -603,6 +608,15 @@ test('@smoke native memory resumes after reload and sends only the other provide
 	const fixture = fixtureOneProjectOneSession();
 	fixture.chatPreview = {
 		models: { codex: [], claude: [{ id: 'default', name: 'Claude', efforts: [] }] },
+		usage: {
+			used: 124,
+			limit: 32768,
+			inputTokens: 110,
+			cacheReadTokens: 72,
+			outputTokens: 14,
+			replayBytes: 0,
+			replayMessages: 0,
+		},
 		reply: 'Received',
 	};
 	await installMockBridge(page, fixture);
@@ -619,8 +633,11 @@ test('@smoke native memory resumes after reload and sends only the other provide
 		await input.press('Enter');
 		await expect(chat.getByText('Received', { exact: true })).toHaveCount(count);
 	};
+	await chat.getByTestId('chat-mode').click();
+	await page.getByTestId('chat-mode-plan').click();
 	await send('Original', 1);
 	await page.reload();
+	await expect(chat.getByTestId('chat-mode')).toHaveText('Plan');
 	await expect(chat.getByText('Received')).toBeVisible();
 	for (const [i, name] of ['Claude Code', 'Codex'].entries()) {
 		await chat.getByRole('combobox', { name: 'Agent' }).click();
@@ -628,6 +645,8 @@ test('@smoke native memory resumes after reload and sends only the other provide
 		if (name === 'Codex') {
 			await memory.click();
 			await expect(page.getByText(/Resuming a native session/)).toBeVisible();
+			await expect(page.getByText('Local replay · 0 bytes · 0 messages')).toBeVisible();
+			await expect(page.getByText('Cache read').locator('..')).toContainText('72');
 			if (process.env.CHAT_CAPTURE) await page.screenshot({ path: 'unified-chat-memory.png' });
 			await page.keyboard.press('Escape');
 		}
@@ -639,8 +658,41 @@ test('@smoke native memory resumes after reload and sends only the other provide
 	expect(turns?.at(-1)).toMatchObject({
 		native: true,
 		resume: 'fixture-session',
+		contextWindow: 32768,
 		history: [{ text: 'Claude Code question' }, { text: 'Received' }],
 	});
+});
+
+test('@smoke compact requires confirmation before touching a native Codex session', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = { models: { codex: [] }, reply: 'Context ready' };
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	await chat.getByRole('button', { name: 'Context and memory' }).click();
+	await page.getByRole('button', { name: 'Enable native memory' }).click();
+	await page.keyboard.press('Escape');
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	await input.fill('Start a session');
+	await input.press('Enter');
+	await expect(chat.getByText('Context ready')).toBeVisible();
+	await input.fill('/compact');
+	await input.press('Enter');
+	const dialog = page.getByRole('dialog', { name: 'Compact this Codex session?' });
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	const turns = () =>
+		page.evaluate(() =>
+			window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'chat_send').map((c) => c.args?.turn),
+		);
+	expect(await turns()).toHaveLength(1);
+	await input.press('Enter');
+	await dialog.getByRole('button', { name: 'Compact session' }).click();
+	await expect
+		.poll(async () => (await turns())?.at(-1))
+		.toMatchObject({ compact: true, resume: 'fixture-session', history: [] });
 });
 
 test('@smoke review confirms selected files, fork and rewind keep separate chat histories', async ({
@@ -764,7 +816,7 @@ test('@smoke interrupted chat restores the accepted prompt without resending', a
 	await page.goto('/#/projects/' + FOO_ID);
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	const input = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
-	await input.fill('Recover interrupted');
+	await input.fill('/team Recover interrupted');
 	await input.press('Enter');
 	await expect
 		.poll(() =>
@@ -776,7 +828,7 @@ test('@smoke interrupted chat restores the accepted prompt without resending', a
 		)
 		.toBe(true);
 	await page.reload();
-	await expect(input).toHaveValue('Recover interrupted');
+	await expect(input).toHaveValue('/team Recover interrupted');
 	await expect(page.getByText(/Interrupted turn recovered/)).toBeVisible();
 	expect(
 		await page.evaluate(() =>
