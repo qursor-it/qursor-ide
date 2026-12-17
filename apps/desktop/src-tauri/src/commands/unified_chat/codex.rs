@@ -12,6 +12,7 @@ fn tokens(usage: &Value) -> Option<Usage> {
 		input_tokens: last["inputTokens"].as_u64(),
 		output_tokens: last["outputTokens"].as_u64(),
 		cache_read_tokens: last["cachedInputTokens"].as_u64(),
+		cache_write_tokens: last["cacheWriteInputTokens"].as_u64(),
 		reasoning_tokens: last["reasoningOutputTokens"].as_u64(),
 		..Usage::default()
 	})
@@ -156,6 +157,7 @@ pub(super) fn compact(rpc: &mut Rpc, thread: &str) -> Result<()> {
 	rpc.request("thread/compact/start", json!({"threadId": thread}))?;
 	// The empty start response acknowledges the request without identifying a turn.
 	let mut completed = None;
+	let mut reports = std::collections::HashMap::new();
 	loop {
 		let event = rpc.next()?;
 		let p = &event["params"];
@@ -163,15 +165,25 @@ pub(super) fn compact(rpc: &mut Rpc, thread: &str) -> Result<()> {
 			continue;
 		}
 		match event["method"].as_str() {
+			Some("thread/tokenUsage/updated") => {
+				if let (Some(id), Some(usage)) = (p["turnId"].as_str(), tokens(&p["tokenUsage"])) {
+					reports.insert(id.to_owned(), usage);
+				}
+			}
 			Some("item/completed") if p["item"]["type"] == "contextCompaction" => {
 				completed = p["turnId"].as_str().map(str::to_owned);
 			}
 			Some("turn/completed") => {
+				let id = p["turn"]["id"].as_str().unwrap_or_default();
 				ensure!(
 					p["turn"]["status"] == "completed"
-						&& completed.is_some_and(|id| !id.is_empty() && p["turn"]["id"] == id),
+						&& !id.is_empty()
+						&& completed.as_deref() == Some(id),
 					"Codex could not confirm context compaction."
 				);
+				if let Some(usage) = reports.remove(id) {
+					rpc.usage(usage)?;
+				}
 				return rpc.emit("text", "Codex compacted the native context.");
 			}
 			_ => {}
@@ -392,13 +404,13 @@ mod tests {
 	fn only_the_latest_context_snapshot_is_reported() {
 		let event = json!({
 			"total":{"totalTokens":9000},
-			"last":{"totalTokens":100,"inputTokens":80,"cachedInputTokens":30,"outputTokens":20,"reasoningOutputTokens":0},
+			"last":{"totalTokens":100,"inputTokens":80,"cachedInputTokens":30,"cacheWriteInputTokens":12,"outputTokens":20,"reasoningOutputTokens":0},
 			"modelContextWindow":128000
 		});
 		assert_eq!(
 			json!(tokens(&event)),
 			json!({
-				"used":100,"limit":128000,"inputTokens":80,"cacheReadTokens":30,
+				"used":100,"limit":128000,"inputTokens":80,"cacheReadTokens":30,"cacheWriteTokens":12,
 				"outputTokens":20,"reasoningTokens":0
 			})
 		);

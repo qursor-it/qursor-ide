@@ -372,7 +372,7 @@ mod tests {
 	}
 	fn test_rpc() -> (Rpc, Receiver<Value>, SyncSender<Value>) {
 		let (input, rx) = mpsc::sync_channel(1);
-		let (tx, output) = mpsc::sync_channel(4);
+		let (tx, output) = mpsc::sync_channel(8);
 		let rpc = Rpc {
 			mode: Mode::Plan,
 			processes: Processes::default(),
@@ -399,6 +399,18 @@ mod tests {
 			("main", "one", "failed", false),
 		] {
 			let (mut rpc, requests, events) = test_rpc();
+			for (thread_id, turn_id, used) in [
+				("main", "one", 200),
+				("main", "one", 50),
+				("other", "one", 111),
+				("main", "other", 222),
+			] {
+				events
+					.send(json!({"method":"thread/tokenUsage/updated","params":{
+						"threadId":thread_id,"turnId":turn_id,"tokenUsage":{"last":{"totalTokens":used}}
+					}}))
+					.expect("usage");
+			}
 			events.send(json!({"method":"item/completed","params":{"threadId":thread,"turnId":turn,"item":{"type":"contextCompaction"}}})).expect("item");
 			events.send(json!({"method":"turn/completed","params":{"threadId":"main","turn":{"id":"one","status":status}}})).expect("turn");
 			events.send(json!({"id":1,"result":{}})).expect("ack");
@@ -407,6 +419,7 @@ mod tests {
 			assert_eq!(request["method"], "thread/compact/start");
 			assert_eq!(request["params"], json!({"threadId":"main"}));
 			assert_eq!(!rpc.answer.text.is_empty(), ok);
+			assert_eq!(rpc.answer.usage.and_then(|usage| usage.used), ok.then_some(50));
 		}
 	}
 
