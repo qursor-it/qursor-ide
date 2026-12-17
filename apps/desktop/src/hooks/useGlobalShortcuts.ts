@@ -1,7 +1,7 @@
 import { useChatLaunch } from '@store/chatLaunch';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useMemo } from 'react';
-import { useActiveProject } from '@hooks/useActiveProject';
+import { useWorkspaceProject } from '@hooks/useActiveProject';
 import { useSettingsModal } from '@hooks/useSettingsModal';
 import { useShortcuts } from '@hooks/useShortcuts';
 import { useStartSession } from '@hooks/useStartSession';
@@ -19,7 +19,7 @@ import { useSidebarStore } from '@store/sidebarStore';
  * handle and both tab strips' close paths to ask what is focused.
  */
 export function useGlobalShortcuts(): void {
-	const { projectId } = useActiveProject();
+	const { projectId } = useWorkspaceProject();
 	const startSession = useStartSession();
 	const settings = useSettingsModal();
 	const togglePanel = usePanelStore((s) => s.toggle);

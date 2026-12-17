@@ -111,7 +111,14 @@ function CanvasCard({ onOpenAsText }: { onOpenAsText: (path: string) => void }) 
 					>
 						<PanelRight />
 					</IconButton>
-					<IconButton aria-label="Close canvas" onClick={() => closeTab(selected.path)}>
+					<IconButton
+						aria-label="Close canvas"
+						onClick={() => {
+							closeTab(selected.path);
+							if (!useCanvasStore.getState().selected)
+								useGitModeStore.getState().setMode('sessions');
+						}}
+					>
 						<X />
 					</IconButton>
 				</header>

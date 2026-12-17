@@ -1,3 +1,8 @@
+import { ToolLabel } from './ToolLabel';
+import { useCanvasStore } from '@store/canvasStore';
+import { useGitModeStore, isLooseRepo } from '@store/gitModeStore';
+import { toolKey, type ToolTab } from '@lib/tabGroups';
+import { IconButton as CloseTool } from '@locus/ui';
 import { useConversations } from '@store/conversations';
 import { useChatLaunch } from '@store/chatLaunch';
 import { Plus as AddChat } from 'lucide-react';
@@ -55,9 +60,8 @@ import { GitPullRequest, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /** How a tab in the work row looks (DESIGN.md "Session Tabs", ADR-0100): a
- *  raised card when it is the one open, quiet on the chrome otherwise. Shared
- *  with the Git strip so the two read as one design. */
-export const TAB_LOOK = (active: boolean, dragging = false) =>
+ *  raised card when it is the one open, quiet on the chrome otherwise. */
+const TAB_LOOK = (active: boolean, dragging = false) =>
 	dragging
 		? 'z-10 bg-background text-foreground shadow-lg ring-1 ring-border'
 		: active
@@ -139,7 +143,28 @@ export function SessionTabs() {
 		projectId?: string;
 		number?: string;
 	};
-	const activeId = chatId ?? terminalId;
+	const mode = useGitModeStore((s) => s.mode);
+	const gitTabs = useGitModeStore((s) => s.tabs);
+	const activeDir = useGitModeStore((s) => s.activeDir);
+	const boards = useCanvasStore((s) => s.tabs);
+	const selected = useCanvasStore((s) => s.selected);
+	const library = useCanvasStore((s) => s.library);
+	const libraries = useCanvasStore((s) => s.libraries);
+	const tools = useMemo<ToolTab[]>(
+		() => [
+			...gitTabs.map((t) => ({ ...t, kind: 'git' as const })),
+			...boards.map((t) => ({ ...t, kind: 'canvas' as const })),
+			...libraries.map((projectId) => ({ projectId, path: '', kind: 'canvas' as const })),
+		],
+		[gitTabs, boards, libraries],
+	);
+	const activeTool = tools.find((t) =>
+		t.kind === 'git'
+			? mode === 'git' && t.dir === activeDir
+			: mode === 'canvas' &&
+				(selected ? t.path === selected.path : !t.path && t.projectId === library),
+	);
+	const activeId = mode === 'sessions' ? (chatId ?? terminalId) : undefined;
 	const chatIds = useConversations((s) => s.open);
 	const chats = useConversations((s) => s.chats);
 	const navigate = useNavigate();
@@ -215,19 +240,21 @@ export function SessionTabs() {
 	);
 	const selectedId =
 		(activeId && top.find((t) => t.sessionId === parents.get(activeId))?.sessionId) || activeId;
-	const activeKey = activeId
-		? sessionTabKey(selectedId ?? activeId)
-		: routeProjectId && routeNumber
-			? prTabKey(routeProjectId, Number(routeNumber))
-			: null;
+	const activeKey = activeTool
+		? toolKey(activeTool)
+		: activeId
+			? sessionTabKey(selectedId ?? activeId)
+			: routeProjectId && routeNumber
+				? prTabKey(routeProjectId, Number(routeNumber))
+				: null;
 
 	const layout = useMemo(
 		() => ({ groupOrder, itemOrder, collapsed: collapsedIds }),
 		[groupOrder, itemOrder, collapsedIds],
 	);
 	const groups = useMemo(
-		() => groupTabs({ sessions: combined, prs: prTabs, layout, activeKey }),
-		[combined, prTabs, layout, activeKey],
+		() => groupTabs({ sessions: combined, prs: prTabs, tools, layout, activeKey }),
+		[combined, prTabs, tools, layout, activeKey],
 	);
 	const groupSortIds = useMemo(() => groups.map((g) => groupSortId(g.projectId)), [groups]);
 	const flatKeys = useMemo(() => visibleKeys(groups), [groups]);
@@ -245,19 +272,22 @@ export function SessionTabs() {
 	// Switching sessions from the sidebar (or a keyboard, later) must not leave
 	// you looking at the wrong end of a scrolled strip.
 	useEffect(() => {
-		const selector = selectedId
-			? `[data-session-id="${CSS.escape(selectedId)}"]`
-			: activeKey
-				? `[data-pr-tab="${CSS.escape(prTabDomId(activeKey))}"]`
-				: null;
+		const selector = activeTool
+			? `[data-tool="${CSS.escape(toolKey(activeTool))}"]`
+			: selectedId
+				? `[data-session-id="${CSS.escape(selectedId)}"]`
+				: activeKey
+					? `[data-pr-tab="${CSS.escape(prTabDomId(activeKey))}"]`
+					: null;
 		if (!selector) return;
 		stripRef.current
 			?.querySelector(selector)
 			?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-	}, [selectedId, activeKey]);
+	}, [selectedId, activeKey, activeTool]);
 
 	const openPr = useCallback(
 		(projectId: string, number: number) => {
+			useGitModeStore.getState().setMode('sessions');
 			void navigate({
 				to: '/projects/$projectId/prs/$number',
 				params: { projectId, number: String(number) },
@@ -281,6 +311,7 @@ export function SessionTabs() {
 
 	const openSession = useCallback(
 		(sessionId: string, projectId: string) => {
+			useGitModeStore.getState().setMode('sessions');
 			if (useConversations.getState().chats[sessionId]) {
 				void navigate({
 					to: '/projects/$projectId/chats/$chatId',
@@ -384,6 +415,8 @@ export function SessionTabs() {
 	 */
 	useShortcuts({
 		closeFocusedTab: () => {
+			if (mode === 'servers') return;
+			if (activeTool) return closeTool(activeTool);
 			if (!activeId) {
 				const pr = prTabs.find((t) => prTabKey(t.projectId, t.number) === activeKey);
 				if (pr) closePr(pr.projectId, pr.number);
@@ -412,7 +445,8 @@ export function SessionTabs() {
 			const next = stepTab(flatKeys, activeKey, delta);
 			if (!next || next === activeKey) return;
 			const item = itemByKey.get(next);
-			if (item?.kind === 'pr') openPr(item.tab.projectId, item.tab.number);
+			if (item?.kind === 'tool') activateTool(item.tab);
+			else if (item?.kind === 'pr') openPr(item.tab.projectId, item.tab.number);
 			else if (item) openSession(item.tab.sessionId, item.tab.projectId);
 		},
 		[activeKey, flatKeys, itemByKey, openPr, openSession],
@@ -519,25 +553,39 @@ export function SessionTabs() {
 							<TabGroup
 								key={g.projectId}
 								projectId={g.projectId}
-								name={projectById.get(g.projectId)?.displayName ?? g.projectId}
+								name={
+									projectById.get(g.projectId)?.displayName ??
+									(isLooseRepo(g.projectId)
+										? (g.projectId.split(/[\\/]/).pop() ?? g.projectId)
+										: g.projectId)
+								}
 								collapsed={g.collapsed}
 								count={g.items.length}
 								onToggle={toggleCollapsed}
 								onNudge={nudgeGroup}
 							>
-								<ChatButton
-									aria-label={`New chat in ${projectById.get(g.projectId)?.displayName}`}
-									title="New chat"
-									onClick={() => useChatLaunch.getState().show(projectById.get(g.projectId))}
-								>
-									<AddChat />
-								</ChatButton>
+								{!isLooseRepo(g.projectId) && (
+									<ChatButton
+										aria-label={`New chat in ${projectById.get(g.projectId)?.displayName}`}
+										title="New chat"
+										onClick={() => useChatLaunch.getState().show(projectById.get(g.projectId))}
+									>
+										<AddChat />
+									</ChatButton>
+								)}
 								<SortableContext
 									items={g.visibleItems.map((i) => i.key)}
 									strategy={horizontalListSortingStrategy}
 								>
 									{g.visibleItems.map((item) =>
-										item.kind === 'session' ? (
+										item.kind === 'tool' ? (
+											<ToolItem
+												key={item.key}
+												tab={item.tab}
+												active={item.key === activeKey}
+												nudge={nudge}
+											/>
+										) : item.kind === 'session' ? (
 											<SessionTab
 												key={item.key}
 												tabKey={item.key}
@@ -799,6 +847,89 @@ function PrTabItem({
 	);
 }
 
+function ToolItem({
+	tab,
+	active,
+	nudge,
+}: {
+	tab: ToolTab;
+	active: boolean;
+	nudge: (key: string, delta: 1 | -1) => void;
+}) {
+	const key = toolKey(tab);
+	const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: key });
+	const title = tab.kind === 'git' ? tab.dir : tab.path || 'Canvas';
+	return (
+		<div
+			ref={setNodeRef}
+			{...listeners}
+			role="tab"
+			tabIndex={0}
+			aria-selected={active}
+			data-tool={key}
+			data-testid={`${tab.kind}-tab`}
+			data-dir={tab.kind === 'git' ? tab.dir : undefined}
+			data-path={tab.kind === 'canvas' ? tab.path : undefined}
+			title={title}
+			style={{ transform: DndCss.Translate.toString(transform), transition }}
+			className={`group flex h-8 max-w-60 shrink-0 cursor-pointer touch-none items-center gap-2 rounded-lg px-2.5 text-sm ${TAB_LOOK(active, isDragging)}`}
+			onClick={() => activateTool(tab)}
+			onAuxClick={(e) => {
+				if (e.button === 1) {
+					e.preventDefault();
+					closeTool(tab);
+				}
+			}}
+			onKeyDown={(e) => {
+				if (e.target !== e.currentTarget) return;
+				if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+					e.preventDefault();
+					nudge(key, e.key === 'ArrowLeft' ? -1 : 1);
+				} else if (e.key === 'Enter' || e.key === ' ') {
+					e.preventDefault();
+					activateTool(tab);
+				}
+			}}
+		>
+			<ToolLabel tab={tab} />
+			<CloseTool
+				aria-label={`Close ${tab.kind === 'git' ? 'Git' : 'canvas'} tab ${title}`}
+				className={active ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}
+				onPointerDown={(e) => e.stopPropagation()}
+				onClick={(e) => {
+					e.stopPropagation();
+					closeTool(tab);
+				}}
+			>
+				<X />
+			</CloseTool>
+		</div>
+	);
+}
 function shortId(sessionId: string): string {
 	return sessionId.slice(0, 8);
+}
+function activateTool(tab: ToolTab) {
+	const git = useGitModeStore.getState();
+	if (tab.kind === 'git') git.activate(tab.dir);
+	else if (tab.path) useCanvasStore.getState().select({ projectId: tab.projectId, path: tab.path });
+	else useCanvasStore.getState().openProject(tab.projectId);
+	git.setMode(tab.kind);
+}
+function closeTool(tab: ToolTab) {
+	const git = useGitModeStore.getState();
+	if (tab.kind === 'git') {
+		git.closeTab(tab.dir);
+		if (git.mode === 'git' && !useGitModeStore.getState().activeDir) git.setMode('sessions');
+	} else {
+		const canvas = useCanvasStore.getState();
+		if (tab.path) canvas.closeTab(tab.path);
+		else canvas.closeLibrary(tab.projectId);
+		if (
+			git.mode === 'canvas' &&
+			!useCanvasStore.getState().selected &&
+			!useCanvasStore.getState().library
+		)
+			git.setMode('sessions');
+	}
 }

@@ -14,6 +14,8 @@ For each feature: behavior, UI, backend touchpoints, edge cases.
 
 ## F1 — Project list
 
+**ADR-0177 takes precedence over earlier navigation below.** Projects stays visible across Git and Canvas tabs. Show activity on project rows without a separate progress list. Each local project has a More menu for Git and Canvas.
+
 **One sidebar frame since ADR-0115.** Sessions, Git, Canvas and Servers share
 `ModeSidebar`: one stored width (180–480px), one resizer, collapse in every mode,
 the brand in a `h-10.5` header and a `h-9` footer (update badge, zoom). It runs
@@ -2953,6 +2955,8 @@ off the file-tree toggle (Q15). It belongs to the keybinding pass.
 ---
 
 ## F16 — Session tabs
+
+**ADR-0177 takes precedence over earlier navigation below.** Group Git checkouts and canvas files with the project’s other tabs. Activation and close shortcuts follow the shared strip.
 
 **Rows over the work area (ADR-0115).** The top bar's two rows start at the
 sidebar's right edge, not at the window's; the sidebar and rail run full height
@@ -8176,6 +8180,8 @@ provider windows as remaining percentages. See [ADR-0120](adr/0120-save-opencode
 
 ## F35 — Git mode: a full-window git client per project, with agents for the hard parts
 
+**ADR-0177 takes precedence over earlier navigation below.** Open the chosen project only, with refs inside the workspace. Keep external repositories available from Open repository.
+
 **Specified and built 2026-11-12; decisions in
 [ADR-0089](adr/0089-git-mode-writes-through-the-git-cli.md).** Code in
 `components/gitmode/`, `services/git_ops.rs`, `git_proposed.rs`, `git_agent.rs`.
@@ -8701,6 +8707,8 @@ project (F35), where commits are made; nothing on this page writes to git.
 **Not in it.** Notes kept on the diff: a note is sent, not pinned to its lines.
 
 ## F44 — Canvas
+
+**ADR-0177 takes precedence over earlier navigation below.** Open the project library alongside its board in Sessions. The library is scoped to the chosen project.
 
 **Specified 2026-11-17, built in slices.** Design:
 `docs/superpowers/specs/2026-11-17-canvas-design.md`; ADR-0103. Code in

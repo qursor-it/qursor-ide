@@ -1,9 +1,10 @@
+import { useGitModeStore } from '@store/gitModeStore';
 import { SidebarEmpty } from '@components/layout/PanelEmpty';
 import { DragChip } from '@components/layout/DragChip';
 import { HostProjects } from '@components/layout/HostProjects';
 import { ImportMenuItems } from '@components/layout/ImportMenuItems';
 import { SidebarGroup } from '@components/layout/SidebarGroup';
-import { SessionsLive } from '@components/layout/SessionsLive';
+
 import { SidebarSectionHeader, SidebarToolbar } from '@components/layout/SidebarParts';
 import { SidebarProject } from '@components/layout/SidebarProject';
 import {
@@ -47,7 +48,7 @@ import {
 	IconButton,
 	InlineEdit,
 } from '@locus/ui';
-import { useActiveProject } from '@hooks/useActiveProject';
+import { useWorkspaceProject } from '@hooks/useActiveProject';
 import { useAddProject } from '@hooks/useAddProject';
 import { useDragDwell } from '@hooks/useDragDwell';
 import { useChatLaunch } from '@store/chatLaunch';
@@ -223,7 +224,7 @@ export const Sidebar = memo(function Sidebar() {
 		const ids = new Set(Object.values(open).map((t) => t.projectId));
 		return new Map([...ids].map((id) => [id, projectUnseen(open, unseen, id)]));
 	}, [open, unseen]);
-	const { projectId: activeProjectId, project: activeProject } = useActiveProject();
+	const { projectId: activeProjectId, project: activeProject } = useWorkspaceProject();
 
 	const sort = useSidebarStore((s) => s.sort);
 	const setSort = useSidebarStore((s) => s.setSort);
@@ -533,6 +534,7 @@ export const Sidebar = memo(function Sidebar() {
 						event.preventDefault();
 						const q = term.trim();
 						if (q) {
+							useGitModeStore.getState().setMode('sessions');
 							void navigate({ to: '/search', search: { q } });
 						}
 					}}
@@ -564,7 +566,6 @@ export const Sidebar = memo(function Sidebar() {
 					)}
 				</form>
 			)}
-			<SessionsLive />
 
 			{/* Outside the scroll container, not `position: sticky` inside it: the
 			    header then needs an opaque background and a z-index to stop rows

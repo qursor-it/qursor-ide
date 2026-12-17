@@ -1,3 +1,4 @@
+import { openProjectTool } from './fixtures';
 /**
  * ADR-0093, ADR-0100 — the app rail: the two modes on the left edge, always
  * drawn, and the project tree beside it.
@@ -29,7 +30,7 @@ test.describe('app rail', () => {
 		await expect(page.getByTestId('inbox')).toHaveCount(0);
 		await expect(page.getByTestId('open-board')).toHaveCount(0);
 
-		await page.getByRole('tab', { name: 'Git' }).click();
+		await openProjectTool(page, 'Git');
 		await expect(page.getByTestId('app-rail')).toBeVisible();
 		await page.getByRole('tab', { name: 'Sessions' }).click();
 		await expect(page.getByTestId('git-mode-view')).toHaveCount(0);
@@ -60,7 +61,7 @@ test('@smoke header controls and the tab origin stay fixed across modes', async 
 	const action = page.getByTestId('mode-action').getByRole('button');
 	const positions = () =>
 		Promise.all(
-			['open-palette', 'open-settings', 'mode-git', 'sidebar-collapse'].map((id) =>
+			['open-palette', 'open-settings', 'mode-sessions', 'sidebar-collapse'].map((id) =>
 				page.getByTestId(id).boundingBox(),
 			),
 		);
@@ -82,8 +83,14 @@ test('@smoke header controls and the tab origin stay fixed across modes', async 
 			servers: 'Add server',
 			sessions: 'New chat',
 		})) {
-			await page.getByTestId(`mode-${mode}`).click();
-			await expect(page.getByTestId(`mode-${mode}`)).toHaveAttribute('aria-selected', 'true');
+			if (mode === 'git' || mode === 'canvas') {
+				await openProjects(page);
+				await openProjectTool(page, mode === 'git' ? 'Git' : 'Canvas');
+				await expect(page.getByTestId('mode-sessions')).toHaveAttribute('aria-selected', 'true');
+			} else {
+				await page.getByTestId(`mode-${mode}`).click();
+				await expect(page.getByTestId(`mode-${mode}`)).toHaveAttribute('aria-selected', 'true');
+			}
 			await expect(action).toHaveText(label);
 			expect(await action.boundingBox()).toEqual(primary);
 			expect(await action.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -101,7 +108,7 @@ test('@smoke empty workspaces center the Locus logo and guidance', async ({ page
 	const hero = page.getByTestId('first-run');
 	await expect(hero).toBeVisible();
 
-	for (const mode of ['sessions', 'git', 'canvas', 'servers']) {
+	for (const mode of ['sessions', 'servers']) {
 		if (mode !== 'sessions') await page.getByTestId('mode-' + mode).click();
 		const workspace =
 			mode === 'sessions' ? hero : page.getByTestId('mode-empty').filter({ visible: true });

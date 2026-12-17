@@ -24,9 +24,9 @@ test('@smoke an adopted terminal shows its screen as it was', async ({ page }) =
 		],
 	});
 	await page.goto('/');
-	// The live terminal puts the session on the sidebar's live list.
 	await openProjects(page);
-	await page.getByTestId('live-session').click();
+	await page.getByRole('button', { name: 'Expand foo' }).click();
+	await page.getByRole('link', { name: /Refactor the auth middleware/ }).click();
 	await expect(page.locator('.xterm:visible .xterm-rows')).toContainText('restored screen');
 	const spawns = await page.evaluate(() =>
 		(window.__LOCUS_TEST_CALLS__ ?? []).filter((c) => c.name === 'terminal_spawn'),

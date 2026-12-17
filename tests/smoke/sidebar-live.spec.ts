@@ -1,3 +1,4 @@
+import { openProjectTool } from './fixtures';
 /**
  * ADR-0117 — every mode's sidebar opens the same way: a filter with the mode's
  * primary `+`, then "In progress" while something is happening, then the mode's
@@ -67,7 +68,7 @@ function gitFixture(conflicted: string[]): TestFixture {
 }
 
 test.describe('sidebar: In progress and the filter row', () => {
-	test('@smoke a session waiting for you is listed under In progress, and opens', async ({
+	test('@smoke a session waiting for you keeps its badge without a duplicate progress list', async ({
 		page,
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
@@ -87,9 +88,8 @@ test.describe('sidebar: In progress and the filter row', () => {
 			}),
 		);
 		await openProjects(page);
-		const row = page.getByTestId('live-session');
-		await expect(row).toContainText('Refactor the auth middleware');
-		await expect(row).toContainText('foo');
+		await expect(page.getByTestId('sidebar-live')).toHaveCount(0);
+		await expect(page.getByTestId('mode-sessions-count')).toHaveText('1');
 		await expect(page.getByTestId('sidebar-new-session')).toBeEnabled();
 	});
 
@@ -99,7 +99,7 @@ test.describe('sidebar: In progress and the filter row', () => {
 			gitFixture(['/home/alice/code/foo/a.ts', '/home/alice/code/foo/b.ts']),
 		);
 		await page.goto(`/#/projects/${FOO_ID}`);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await expect(page.getByTestId('live-git-conflicts')).toContainText('2');
 		await expect(page.getByTestId('live-git-op')).toHaveText('Merge in progress');
 
@@ -112,7 +112,7 @@ test.describe('sidebar: In progress and the filter row', () => {
 	test('@smoke a quiet repository has no In progress section', async ({ page }) => {
 		await installMockBridge(page, gitFixture([]));
 		await page.goto(`/#/projects/${FOO_ID}`);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await expect(page.getByTestId('git-branch')).toHaveCount(2);
 		await expect(page.getByTestId('sidebar-live')).toHaveCount(0);
 	});

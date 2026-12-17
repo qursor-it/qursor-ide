@@ -18,6 +18,22 @@ const at = (path: string) => ({ projectId: 'p', path });
 beforeEach(() => data.clear());
 
 describe('canvasStore tabs', () => {
+	it('keeps each empty project library until opening its board or closing it', async () => {
+		const store = await freshStore();
+		const { openProject, select, closeLibrary } = store.getState();
+		openProject('p');
+		openProject('q');
+		openProject('p');
+		expect(store.getState().libraries).toEqual(['p', 'q']);
+		select(at('/a'));
+		expect(store.getState().libraries).toEqual(['q']);
+		openProject('q');
+		expect(store.getState().selected).toBeNull();
+		openProject('p');
+		expect(store.getState().selected).toEqual(at('/a'));
+		closeLibrary('q');
+		expect(store.getState().libraries).toEqual([]);
+	});
 	it('select_dedupes_and_appends_in_opening_order', async () => {
 		const store = await freshStore();
 		for (const p of ['/a', '/b', '/a']) store.getState().select(at(p));

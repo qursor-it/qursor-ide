@@ -1,3 +1,4 @@
+import { openProjectTool } from './fixtures';
 import { type Page, expect, test } from '@playwright/test';
 import {
 	openProjects,
@@ -69,7 +70,7 @@ const agentWrites = (page: Page, doc: object | null, emit = true) =>
 async function openIdea(page: Page, doc: object = { title: 'Idea', nodes: [], edges: [] }) {
 	await installMockBridge(page, fixtureWithCanvas(doc));
 	await page.goto('/');
-	await page.getByTestId('mode-canvas').click();
+	await openProjectTool(page, 'Canvas');
 	await page.getByTestId('canvas-row').click();
 	await expect(page.getByTestId('canvas-board')).toBeVisible();
 }
@@ -83,14 +84,13 @@ test.describe('canvas mode', () => {
 		const sidebar = page.getByTestId('sidebar');
 		await expect(sidebar).toBeVisible();
 		await toggle.click();
-		for (const mode of ['sessions', 'git', 'servers', 'canvas']) {
+		for (const mode of ['servers', 'sessions']) {
 			await page.getByTestId('mode-' + mode).click();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			await expect(sidebar).toBeHidden();
 		}
-		await page.getByTestId('mode-sessions').click();
 		await toggle.click();
-		for (const mode of ['servers', 'git', 'canvas', 'sessions']) {
+		for (const mode of ['servers', 'sessions']) {
 			await page.getByTestId('mode-' + mode).click();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 			await expect(sidebar).toBeVisible();
@@ -99,7 +99,7 @@ test.describe('canvas mode', () => {
 	test('@smoke creating a canvas lists it and opens its board', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas');
 		await expect(page.getByTestId('canvas-mode-view')).toBeVisible();
 
 		await page.getByTestId('new-canvas-top').click();
@@ -132,7 +132,7 @@ test.describe('canvas mode', () => {
 		};
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas', 'alpha');
 		await expect(page.getByTestId('canvas-project')).toHaveCount(1);
 		await expect(page.getByTestId('canvas-project')).toHaveAttribute('data-project', ALPHA_ID);
 	});
@@ -141,10 +141,9 @@ test.describe('canvas mode', () => {
 		const fx = fixtureTwoProjectsManySessions();
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas', 'alpha');
 		await page.getByTestId('new-canvas-top').click();
-		await page.getByRole('combobox', { name: 'Project' }).click();
-		await page.getByRole('option', { name: 'alpha' }).click();
+		await expect(page.getByRole('dialog')).toContainText('New canvas in alpha');
 		await page.getByLabel('Canvas title').fill('Plan');
 		await page.getByRole('button', { name: 'Create' }).click();
 		await expect(page.getByTestId('canvas-row')).toHaveText('Plan');
@@ -177,21 +176,21 @@ test.describe('canvas mode', () => {
 		await openProjects(page);
 		await page.getByRole('button', { name: 'Expand alpha' }).click();
 		await page.getByRole('link', { name: /Alpha only task/ }).click();
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas', 'alpha');
 		await page.getByTestId('new-canvas-top').click();
-		await expect(page.getByRole('combobox', { name: 'Project' })).toHaveText('alpha');
+		await expect(page.getByRole('dialog')).toContainText('New canvas in alpha');
 		await page.getByRole('button', { name: 'Cancel' }).click();
-		// (a) a canvas of zulu selected wins over the session.
+		await openProjectTool(page, 'Canvas', 'zulu');
 		await page.locator(`[data-project="${ZULU_ID}"] [data-testid="canvas-row"]`).click();
 		await page.getByTestId('new-canvas-top').click();
-		await expect(page.getByRole('combobox', { name: 'Project' })).toHaveText('zulu');
+		await expect(page.getByRole('dialog')).toContainText('New canvas in zulu');
 	});
 
 	test('@smoke empty state when no canvas exists', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
-		await expect(page.getByText('No canvases yet. Create one in any project.')).toBeVisible();
+		await openProjectTool(page, 'Canvas');
+		await expect(page.getByText('No canvases yet. Create one in this project.')).toBeVisible();
 		await expect(page.getByTestId('new-canvas-top')).toBeVisible();
 		await expect(page.getByTestId('canvas-project')).toHaveCount(0);
 	});
@@ -214,7 +213,7 @@ test.describe('canvas mode', () => {
 		fx.files = { ...fx.files, [path]: { path, contents: '{', isBinary: false } as never };
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas');
 		await page.getByTestId('canvas-row').click();
 		await expect(page.getByTestId('canvas-error')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Open as text' })).toBeVisible();
@@ -412,7 +411,7 @@ test.describe('canvas mode', () => {
 		fx.newSessionId = 'canvas-session-1';
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas');
 		await page.getByTestId('canvas-row').click();
 		await page.getByTestId('canvas-composer').fill('what is missing?');
 		await page.keyboard.press('Enter');
@@ -465,7 +464,7 @@ test.describe('canvas mode', () => {
 		fx.newSessionId = 'canvas-session-codex';
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas');
 		await page.getByTestId('canvas-row').click();
 		await page.getByTestId('canvas-agent-codex').click();
 		await expect(page.getByTestId('canvas-agent-panel')).toContainText('new Codex session');
@@ -483,7 +482,7 @@ test.describe('canvas mode', () => {
 		const fx = fixtureWithCanvas({ title: 'Idea', nodes: [], edges: [] });
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas');
 		await page.getByTestId('canvas-row').click();
 		await page.getByTestId('canvas-link-session').click();
 		await page.getByRole('option', { name: /Refactor the auth middleware/ }).click();
@@ -518,7 +517,7 @@ test.describe('canvas mode', () => {
 		fx.canvasSessions = { [`${FOO_ID}|canvas/idea.canvas`]: 'session-uuid-001' };
 		await installMockBridge(page, fx);
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas');
 		await page.getByTestId('canvas-row').click();
 		const written = () =>
 			page.evaluate(() =>
@@ -529,7 +528,7 @@ test.describe('canvas mode', () => {
 			);
 		await expect.poll(written).toContain('canvasOutline');
 		await page.getByTestId('mode-sessions').click();
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas');
 		await expect(page.getByTestId('canvas-agent-connected')).toBeVisible();
 		expect((await written()).split('Reply with one short line').length - 1).toBe(1);
 	});
@@ -546,7 +545,7 @@ test.describe('canvas mode', () => {
 		await page.getByRole('link', { name: /Refactor the auth middleware/ }).click();
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas');
 		await page.getByTestId('canvas-row').click();
 		await expect(page.getByTestId('canvas-agent-panel').locator('.xterm:visible')).toBeVisible();
 
@@ -562,7 +561,7 @@ test.describe('canvas mode', () => {
 		await page.getByLabel('Canvas title').fill('Second');
 		await page.getByRole('button', { name: 'Create' }).click();
 
-		await expect(page.getByTestId('session-tabs')).toBeHidden();
+		await expect(page.getByTestId('session-tabs')).toBeVisible();
 		const tabs = page.getByTestId('canvas-tab');
 		await expect(tabs).toHaveText(['Idea', 'Second']);
 		await expect(page.getByTestId('canvas-title')).toHaveText('Second');
@@ -570,7 +569,10 @@ test.describe('canvas mode', () => {
 		await tabs.nth(0).click();
 		await expect(page.getByTestId('canvas-title')).toHaveText('Idea');
 
-		await page.getByRole('button', { name: 'Close canvas tab Idea' }).click();
+		await tabs
+			.first()
+			.getByRole('button', { name: /Close canvas tab/ })
+			.click();
 		await expect(tabs).toHaveText(['Second']);
 		await expect(page.getByTestId('canvas-title')).toHaveText('Second');
 
@@ -578,7 +580,7 @@ test.describe('canvas mode', () => {
 		await chooseProject(page, 'foo');
 		await page.getByText('Refactor the auth middleware').click();
 		await expect(page.getByTestId('session-tabs')).toBeVisible();
-		await expect(page.getByTestId('canvas-tabs')).toHaveCount(0);
+		await expect(page.getByTestId('canvas-tab')).toHaveText(['Second']);
 	});
 
 	test('@smoke a coloured frame is tinted, and Fit to content wraps its children', async ({

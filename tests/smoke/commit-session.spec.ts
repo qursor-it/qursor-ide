@@ -1,3 +1,4 @@
+import { openProjectTool } from './fixtures';
 /**
  * F41 — a commit in Git mode names the session that was running in the
  * checkout when it was made.
@@ -30,7 +31,7 @@ test.describe('commit session', () => {
 			fixture({ from: COMMIT_TIME - 60_000, to: COMMIT_TIME + 60_000 }),
 		);
 		await page.goto(`/#/projects/${FOO_ID}`);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('commit-row').nth(1).click();
 
 		const strip = page.getByTestId('commit-session');
@@ -45,7 +46,7 @@ test.describe('commit session', () => {
 			fixture({ from: COMMIT_TIME + 3_600_000, to: COMMIT_TIME + 7_200_000 }),
 		);
 		await page.goto(`/#/projects/${FOO_ID}`);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('commit-row').nth(1).click();
 		await expect(page.getByTestId('commit-detail')).toBeVisible();
 		await expect(page.getByTestId('commit-session')).toHaveCount(0);
@@ -60,7 +61,7 @@ test.describe('commit questions', () => {
 		fx.gitAskAgent = 'It merges the side branch, with no conflicts.';
 		await installMockBridge(page, fx);
 		await page.goto(`/#/projects/${FOO_ID}`);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('commit-row').nth(1).click();
 
 		await page

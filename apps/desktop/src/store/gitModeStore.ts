@@ -8,7 +8,7 @@ export type AppMode = 'sessions' | 'git' | 'canvas' | 'servers';
 export type GitSection = 'history' | 'changes';
 
 /** One Git tab: a checkout directory of a project (F35). */
-export interface GitTab {
+interface GitTab {
 	projectId: string;
 	dir: string;
 }

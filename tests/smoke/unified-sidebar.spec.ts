@@ -1,3 +1,4 @@
+import { openProjectTool } from './fixtures';
 /**
  * The frame every mode shares: a full-width top bar with the sidebar below
  * it, the Sessions body inside it kept mounted across modes.
@@ -45,7 +46,7 @@ test.describe('unified sidebar', () => {
 		await page.getByTestId('shell-footer').getByRole('button', { name: 'Terminal' }).click();
 		await expect(page.getByTestId('shell-pane-host')).toHaveCount(1);
 
-		await page.getByTestId('mode-git').click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('mode-sessions').click();
 
 		await expect(page.getByTestId('shell-pane-host')).toHaveCount(1);
@@ -71,7 +72,7 @@ test.describe('unified sidebar', () => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
 		await openSession(page);
-		await page.getByTestId('mode-git').click();
+		await openProjectTool(page, 'Git');
 		const handle = (await page.getByRole('separator', { name: 'Resize sidebar' }).boundingBox())!;
 		const y = handle.y + handle.height / 2;
 		await page.mouse.move(handle.x + handle.width / 2, y);
@@ -80,7 +81,10 @@ test.describe('unified sidebar', () => {
 		await page.mouse.up();
 		expect((await page.getByTestId('sidebar').boundingBox())!.width).toBe(480);
 
-		for (const id of ['open-palette', 'git-tabs']) {
+		const bar = page.getByTestId('git-mode-view').getByTestId('git-action-bar');
+		await expect(bar).toBeVisible();
+		expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+		for (const id of ['open-palette', 'session-tabs']) {
 			const box = (await page.getByTestId(id).first().boundingBox())!;
 			expect(box.x + box.width).toBeLessThanOrEqual(1100);
 		}
@@ -111,50 +115,50 @@ test.describe('unified sidebar', () => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
 
-		await page.getByTestId('mode-git').click();
-		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
-		await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeFocused();
+		await openProjectTool(page, 'Git');
+		await page.getByTestId('sidebar-collapse').click();
+		await expect(page.getByTestId('sidebar-collapse')).toBeFocused();
 
-		await page.getByRole('button', { name: 'Expand sidebar' }).click();
-		await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeFocused();
+		await page.getByTestId('sidebar-collapse').click();
+		await expect(page.getByTestId('sidebar-collapse')).toBeFocused();
 	});
 
-	test('@smoke canvas lists its canvases in the shared sidebar', async ({ page }) => {
+	test('@smoke canvas lists its canvases beside Projects', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.getByTestId('mode-canvas').click();
+		await openProjectTool(page, 'Canvas');
 
-		await expect(page.getByTestId('sidebar').getByTestId('canvas-sidebar')).toBeVisible();
+		await expect(page.getByTestId('canvas-sidebar')).toBeVisible();
 		await expect(page.getByRole('separator', { name: 'Resize sidebar' })).toHaveCount(1);
 	});
 
-	test("@smoke git's tree is in the shared sidebar", async ({ page }) => {
+	test("@smoke git's tree is beside Projects", async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto(`/#/projects/${FOO_ID}`);
-		await page.getByTestId('mode-git').click();
+		await openProjectTool(page, 'Git');
 
-		await expect(page.getByTestId('sidebar').getByTestId('git-sidebar')).toBeVisible();
+		await expect(page.getByTestId('git-sidebar')).toBeVisible();
 	});
 
 	test('@smoke collapse in Git mode, expand from the top bar', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto(`/#/projects/${FOO_ID}`);
-		await page.getByTestId('mode-git').click();
+		await openProjectTool(page, 'Git');
 		await expect(page.getByTestId('git-sidebar')).toBeVisible();
 
 		await page.getByTestId('sidebar-collapse').click();
 		await expect(page.getByTestId('sidebar')).toHaveCount(0);
-		await expect(page.getByTestId('git-sidebar')).toHaveCount(0);
-		await page.getByRole('button', { name: 'Expand sidebar' }).click();
+		await expect(page.getByTestId('git-sidebar')).toBeVisible();
+		await page.getByTestId('sidebar-collapse').click();
 
 		await expect(page.getByTestId('git-sidebar')).toBeVisible();
 		await expect(page.getByTestId('git-mode-view')).toBeVisible();
 	});
 
-	test('@smoke servers: the book and the vault are in the shared sidebar', async ({ page }) => {
+	test('@smoke servers: the book and the vault are beside Projects', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.getByTestId('mode-git').click();
+		await openProjectTool(page, 'Git');
 		const gitWidth = (await page.getByTestId('sidebar').boundingBox())!.width;
 		await page.getByTestId('mode-servers').click();
 
@@ -178,13 +182,41 @@ test.describe('unified sidebar', () => {
 	}) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
-		await page.getByTestId('mode-git').click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('sidebar-collapse').click();
 		await expect(page.getByTestId('sidebar')).toHaveCount(0);
 
-		await page.getByTestId('mode-canvas').click();
+		await page.getByTestId('mode-servers').click();
 		await expect(page.getByTestId('sidebar')).toHaveCount(0);
-		await page.getByTestId('mode-canvas').click();
+		await page.getByTestId('mode-servers').click();
 		await expect(page.getByTestId('sidebar')).toBeVisible();
 	});
+});
+
+test('@smoke project tools share the chat strip and reopen without duplicates', async ({
+	page,
+}) => {
+	await installMockBridge(page, fixtureOneProjectOneSession());
+	await page.goto(`/#/projects/${FOO_ID}`);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const input = page.getByRole('textbox', { name: 'Message' });
+	await input.fill('Draft for review');
+	await openProjectTool(page, 'Git');
+	await openProjectTool(page, 'Git');
+	const strip = page.getByTestId('session-tabs');
+	await expect(strip.getByTestId('git-tab')).toHaveCount(1);
+	await openProjectTool(page, 'Canvas');
+	await expect(strip.getByRole('tab')).toHaveCount(3);
+	await expect(page.getByTestId('sidebar')).toBeVisible();
+	await expect(page.getByTestId('mode-git')).toHaveCount(0);
+	await expect(page.getByTestId('mode-canvas')).toHaveCount(0);
+	await page.keyboard.press('Control+PageUp');
+	await expect(page.getByTestId('git-mode-view')).toBeVisible();
+	await strip.getByRole('tab').first().click();
+	await expect(input).toHaveValue('Draft for review');
+	await strip.getByTestId('canvas-tab').click();
+	await expect(page.getByTestId('canvas-sidebar')).toBeVisible();
+	await page.keyboard.press('Control+w');
+	await expect(strip.getByTestId('canvas-tab')).toHaveCount(0);
+	await expect(input).toHaveValue('Draft for review');
 });

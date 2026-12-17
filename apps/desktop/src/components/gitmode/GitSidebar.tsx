@@ -301,7 +301,7 @@ export function GitSidebar({ dir, projectId, section, onSection }: GitSidebarPro
 			<SidebarToolbar
 				value={term}
 				onChange={setTerm}
-				placeholder="Filter branches and tags…"
+				placeholder="Filter refs…"
 				action={{
 					label: head ? `New branch from ${head}` : 'New branch',
 					testId: 'git-new-branch',
