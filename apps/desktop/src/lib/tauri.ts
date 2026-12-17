@@ -1,3 +1,4 @@
+import type { AgentToolsConfig, InstalledSkill, SkillScope } from '@locus/types';
 import { AGENTS } from '@lib/agents';
 import type {
 	AnalysisPreview,
@@ -153,6 +154,11 @@ async function terminalSlot(id: TerminalId): Promise<number> {
 }
 
 export const cmd = {
+	getAgentTools: () => invoke<AgentToolsConfig>('get_agent_tools'),
+	setAgentTools: (config: AgentToolsConfig) => invoke<void>('set_agent_tools', { config }),
+	listAgentSkills: (scope: SkillScope) => invoke<InstalledSkill[]>('list_agent_skills', { scope }),
+	readAgentSkill: (scope: SkillScope, id: string) =>
+		invoke<string>('read_agent_skill', { scope, id }),
 	/** The workspace: folders you added. Never anything Claude merely touched. */
 	listProjects: () => invoke<Project[]>('list_projects'),
 	resolveProjectPath: (id: string) => invoke<string | null>('resolve_project_path', { id }),
@@ -1535,6 +1541,17 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			if (!models) throw new Error('Open the desktop app to use a local CLI.');
 			return models as T;
 		}
+		case 'get_agent_tools':
+			return JSON.parse(
+				localStorage.getItem('locus.mock.agentTools') ?? '{"servers":[],"skills":[],"projects":{}}',
+			) as T;
+		case 'set_agent_tools':
+			localStorage.setItem('locus.mock.agentTools', JSON.stringify(args?.config));
+			return undefined as T;
+		case 'list_agent_skills':
+			return [] as T;
+		case 'read_agent_skill':
+			throw new Error('Open the desktop app to read installed skills.');
 		case 'chat_send': {
 			if (!fx?.chatPreview || !args?.turn || !args.stream)
 				throw new Error('No chat runtime available.');

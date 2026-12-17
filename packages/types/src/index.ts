@@ -2226,3 +2226,39 @@ export type ChatMessage = {
 	usageScope?: string;
 };
 export type ChatSelection = { provider: ChatProvider; model: string; effort: string };
+
+export interface McpServer {
+	name: string;
+	enabled: boolean;
+	providers: ('codex' | 'claude')[];
+	transport: 'stdio' | 'http';
+	command?: string;
+	args?: string[];
+	url?: string;
+}
+export interface AgentSkill {
+	name: string;
+	description: string;
+	body: string;
+	enabled: boolean;
+}
+export interface ToolOverrides {
+	servers: Record<string, boolean>;
+	skills: Record<string, boolean>;
+}
+export interface AgentToolsConfig {
+	servers: McpServer[];
+	skills: AgentSkill[];
+	projects: Record<string, ToolOverrides>;
+}
+export interface SkillScope {
+	projectId: string;
+	folderPath?: string;
+	provider: string;
+}
+export interface InstalledSkill {
+	id: string;
+	name: string;
+	description: string;
+	source: string;
+}

@@ -1914,3 +1914,12 @@ check whose only failure signal is a rejected promise in the webview.
 - `chat_list()` returns saved conversations. `chat_save(conversation)` stores
   one conversation with opaque string data. Limit 16 MiB per conversation
   and 64 MiB total. `chat_delete(id)` deletes one saved conversation.
+
+
+### F54 — Chat tools (ADR-0178)
+
+get_agent_tools and set_agent_tools read and replace local servers, skills and
+project overrides. list_agent_skills(scope) returns metadata for project and
+profile skills. read_agent_skill(scope,id) rechecks identity before returning
+text. chat_send accepts optional enabledServers definitions matched against saved entries. Reject stale, disabled
+or incompatible selections before dispatch.

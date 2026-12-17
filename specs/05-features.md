@@ -9548,3 +9548,11 @@ global launcher elsewhere in Sessions. Show the selected profile’s plan usage
 beside the composer before a prompt, using the startup snapshot and polling
 events. Offer manual refresh and a link to Usage settings when unavailable.
 Only show context consumption after a report. Respect existing endpoint opt-ins.
+
+
+### F54 — Chat tools (ADR-0178)
+
+Settings → Tools manages MCP servers and reusable skills. Project → Tools
+overrides eligibility. In Unified Chat /mcp selects trusted eligible servers
+for the current chat. /skills searches configured and installed skills and
+inserts the selection into the draft without sending. Listing starts no server.

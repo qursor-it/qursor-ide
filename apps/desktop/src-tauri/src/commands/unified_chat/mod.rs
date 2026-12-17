@@ -152,7 +152,13 @@ impl Processes {
 			return Err(AppError::Conflict("Invalid or busy chat request".into()));
 		}
 		requests.insert(id.clone(), Slot::default());
-		Ok(Ticket { processes: self.clone(), id, mode: Mode::Plan, folder: None })
+		Ok(Ticket {
+			servers: Default::default(),
+			processes: self.clone(),
+			id,
+			mode: Mode::Plan,
+			folder: None,
+		})
 	}
 	fn stop(&self, id: &str) {
 		let child = self.0.lock().get_mut(id).map(Slot::cancel);
@@ -168,6 +174,7 @@ impl Processes {
 	}
 }
 struct Ticket {
+	servers: serde_json::Map<String, serde_json::Value>,
 	mode: Mode,
 	folder: Option<String>,
 	processes: Processes,
@@ -306,6 +313,26 @@ fn workspace(root: String, requested: Option<&str>) -> anyhow::Result<String> {
 	Ok(wanted)
 }
 
+pub(super) fn chat_workspace(
+	db: &Db,
+	project: &str,
+	folder: Option<&str>,
+) -> anyhow::Result<String> {
+	let cwd: String = if project.starts_with("folder-") {
+		local_folder(folder.context("Select a folder first.")?)?
+	} else {
+		let root: String = db.with(|c| {
+			Ok(c.query_row("SELECT real_path FROM projects WHERE id=?1", [project], |r| r.get(0))?)
+		})?;
+		workspace(root, folder)?
+	};
+	ensure!(
+		Path::new(&cwd).is_absolute() && Path::new(&cwd).is_dir(),
+		"Choose an available local project."
+	);
+	Ok(cwd)
+}
+
 fn run(
 	db: Db,
 	project: String,
@@ -314,18 +341,7 @@ fn run(
 	prompt: Option<Prompt>,
 	stream: Option<Channel<Chunk>>,
 ) -> anyhow::Result<(Vec<Model>, Answer)> {
-	let cwd: String = if project.starts_with("folder-") {
-		local_folder(ticket.folder.as_deref().context("Select a folder first.")?)?
-	} else {
-		let root: String = db.with(|c| {
-			Ok(c.query_row("SELECT real_path FROM projects WHERE id=?1", [&project], |r| r.get(0))?)
-		})?;
-		workspace(root, ticket.folder.as_deref())?
-	};
-	ensure!(
-		Path::new(&cwd).is_absolute() && Path::new(&cwd).is_dir(),
-		"Choose an available local project."
-	);
+	let cwd = chat_workspace(&db, &project, ticket.folder.as_deref())?;
 	ensure!(
 		ticket.processes.0.lock().get(&ticket.id).is_some_and(|slot| !slot.cancelled),
 		"Chat cancelled."
@@ -383,7 +399,9 @@ fn run_provider(
 		.map(std::path::PathBuf::from);
 	let mut rpc = Rpc::start(cmd, ticket, stream)?;
 	let result = match selection.provider {
-		Provider::Codex => codex::run(&mut rpc, cwd, selection, prompt, codex_home.as_deref()),
+		Provider::Codex => {
+			codex::run(&mut rpc, cwd, selection, prompt, codex_home.as_deref(), &ticket.servers)
+		}
 		_ => acp::run(&mut rpc, cwd, selection, prompt),
 	}?;
 	if prompt.is_some() {
@@ -424,6 +442,8 @@ pub async fn chat_models(
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
 	#[serde(default)]
+	enabled_servers: Vec<super::agent_tools::Server>,
+	#[serde(default)]
 	compact: bool,
 	#[serde(default)]
 	native: bool,
@@ -458,6 +478,14 @@ pub async fn chat_send(
 	ticket.folder = turn.folder_path;
 	let db = state.db.clone();
 	super::off_main(move || {
+		if !turn.enabled_servers.is_empty() {
+			let provider = match (turn.selection.provider, turn.mode) {
+				(Provider::Codex, Mode::Full) => "codex",
+				(Provider::Claude, Mode::Auto) => "claude",
+				_ => return Err(AppError::Conflict("MCP requires Codex Full Access or Claude Auto.".into())),
+			};
+			ticket.servers = super::agent_tools::resolve(&db, &turn.project_id, provider, &turn.enabled_servers)?;
+		}
 		let question = if turn.text.trim().is_empty() && !turn.attachments.is_empty() {
 			"Review the attached material."
 		} else {
