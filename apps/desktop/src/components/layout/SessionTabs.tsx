@@ -60,9 +60,8 @@ import { GitPullRequest, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /** How a tab in the work row looks (DESIGN.md "Session Tabs", ADR-0100): a
- *  raised card when it is the one open, quiet on the chrome otherwise. Shared
- *  with the Git strip so the two read as one design. */
-export const TAB_LOOK = (active: boolean, dragging = false) =>
+ *  raised card when it is the one open, quiet on the chrome otherwise. */
+const TAB_LOOK = (active: boolean, dragging = false) =>
 	dragging
 		? 'z-10 bg-background text-foreground shadow-lg ring-1 ring-border'
 		: active
