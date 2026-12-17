@@ -153,6 +153,7 @@ impl Processes {
 		}
 		requests.insert(id.clone(), Slot::default());
 		Ok(Ticket {
+			autonomous: false,
 			servers: Default::default(),
 			processes: self.clone(),
 			id,
@@ -174,6 +175,7 @@ impl Processes {
 	}
 }
 struct Ticket {
+	autonomous: bool,
 	servers: serde_json::Map<String, serde_json::Value>,
 	mode: Mode,
 	folder: Option<String>,
@@ -442,6 +444,8 @@ pub async fn chat_models(
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
 	#[serde(default)]
+	autonomous: bool,
+	#[serde(default)]
 	enabled_servers: Vec<super::agent_tools::Server>,
 	#[serde(default)]
 	compact: bool,
@@ -478,6 +482,12 @@ pub async fn chat_send(
 	ticket.folder = turn.folder_path;
 	let db = state.db.clone();
 	super::off_main(move || {
+		if turn.autonomous || turn.mode == Mode::Full {
+			if !turn.autonomous || turn.mode == Mode::Plan || super::agent_tools::autonomy(&db)? != Some(true) {
+				return Err(AppError::Conflict("Review chat access in Settings → Agents.".into()));
+			}
+			ticket.autonomous = true;
+		}
 		if !turn.enabled_servers.is_empty() {
 			let provider = match (turn.selection.provider, turn.mode) {
 				(Provider::Codex, Mode::Full) => "codex",

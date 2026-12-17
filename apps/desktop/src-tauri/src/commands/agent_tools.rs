@@ -172,15 +172,55 @@ pub fn get_agent_tools(state: State<'_, AppState>) -> AppResult<Config> {
 pub fn set_agent_tools(state: State<'_, AppState>, config: Config) -> AppResult<()> {
 	config.validate()?;
 	let data = serde_json::to_string(&config).map_err(|_| invalid())?;
-	state.db.with(|conn|{
- conn.execute("INSERT INTO settings(key,value) VALUES ('agent_tools',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[data])?;
- Ok(())
- })
+	save(&state.db, "agent_tools", &data)
+}
+
+fn save(db: &Db, key: &str, value: &str) -> AppResult<()> {
+	db.with(|conn| {
+		conn.execute(
+			"INSERT INTO settings(key,value) VALUES (?1,?2)
+ ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+			[key, value],
+		)?;
+		Ok(())
+	})
+}
+
+pub(super) fn autonomy(db: &Db) -> AppResult<Option<bool>> {
+	db.with(|conn| {
+		Ok(conn
+			.query_row("SELECT value FROM settings WHERE key='chat_autonomy'", [], |row| {
+				Ok(row.get::<_, String>(0)? == "on")
+			})
+			.optional()?)
+	})
+}
+
+#[tauri::command]
+pub fn get_chat_autonomy(state: State<'_, AppState>) -> AppResult<Option<bool>> {
+	autonomy(&state.db)
+}
+
+#[tauri::command]
+pub fn set_chat_autonomy(state: State<'_, AppState>, enabled: bool) -> AppResult<()> {
+	save(&state.db, "chat_autonomy", if enabled { "on" } else { "off" })
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn extended_access_needs_consent_and_can_be_revoked() {
+		let dir = tempfile::tempdir().expect("temporary workspace");
+		let db = Db::open(dir.path()).expect("open database");
+		assert_eq!(autonomy(&db).expect("initial decision"), None);
+		save(&db, "chat_autonomy", "on").expect("consent");
+		drop(db);
+		let db = Db::open(dir.path()).expect("reopen database");
+		assert_eq!(autonomy(&db).expect("saved choice"), Some(true));
+		save(&db, "chat_autonomy", "off").expect("revoke");
+		assert_eq!(autonomy(&db).expect("revoked choice"), Some(false));
+	}
 	#[test]
 	fn scoped_selection_requires_current_definition() {
 		let mut c:Config=serde_json::from_value(json!({"servers":[{"name":"demo","enabled":false,"providers":["claude"],"transport":"http","url":"https://example.test/mcp"}],"skills":[],"projects":{"p":{"skills":{},"servers":{"demo":true}}}})).expect("fixture");

@@ -442,6 +442,8 @@ pub fn run() {
 			commands::unified_chat::persistence::chat_save,
 			commands::unified_chat::persistence::chat_delete,
 			commands::unified_chat::chat_permission,
+			commands::agent_tools::get_chat_autonomy,
+			commands::agent_tools::set_chat_autonomy,
 			commands::agent_tools::get_agent_tools,
 			commands::agent_tools::set_agent_tools,
 			commands::agent_skills::list_agent_skills,

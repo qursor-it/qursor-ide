@@ -390,20 +390,19 @@ fn selected_tool<'a>(
 	.then_some((tool, &request["input"]))
 }
 
-fn permission(
-	rpc: &mut Rpc,
-	cwd: &Path,
-	event: &Value,
-	servers: &serde_json::Map<String, Value>,
-) -> Result<()> {
+fn permission(rpc: &mut Rpc, cwd: &Path, event: &Value, ticket: &Ticket) -> Result<()> {
 	let id = event["request_id"].as_str().context("Malformed Claude Code request.")?;
 	let request = &event["request"];
 	let mut response = json!({"behavior":"deny","message":"Not approved for this chat."});
 	if rpc.mode == Mode::Auto {
-		let candidate = || selected_tool(request, servers).or_else(|| checked_tool(cwd, request));
+		let candidate =
+			|| selected_tool(request, &ticket.servers).or_else(|| checked_tool(cwd, request));
 		if let Some((title, input)) = candidate() {
 			let detail = serde_json::to_string_pretty(input)?;
-			if detail.len() <= 12_000 && rpc.approve(title, &detail)? && candidate().is_some() {
+			let automatic = ticket.autonomous && checked_tool(cwd, request).is_some();
+			if (automatic || (detail.len() <= 12_000 && rpc.approve(title, &detail)?))
+				&& candidate().is_some()
+			{
 				response = json!({"behavior":"allow","updatedInput":input});
 			}
 		}
@@ -517,7 +516,7 @@ pub(super) fn run(
 			_ => {}
 		}
 		if event["type"] == "control_request" {
-			permission(&mut rpc, Path::new(cwd), &event, &ticket.servers)?;
+			permission(&mut rpc, Path::new(cwd), &event, ticket)?;
 			continue;
 		}
 		if let Some(text) = delta(&event) {

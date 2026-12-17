@@ -154,6 +154,8 @@ async function terminalSlot(id: TerminalId): Promise<number> {
 }
 
 export const cmd = {
+	getChatAutonomy: () => invoke<boolean | null>('get_chat_autonomy'),
+	setChatAutonomy: (enabled: boolean) => invoke<void>('set_chat_autonomy', { enabled }),
 	getAgentTools: () => invoke<AgentToolsConfig>('get_agent_tools'),
 	setAgentTools: (config: AgentToolsConfig) => invoke<void>('set_agent_tools', { config }),
 	listAgentSkills: (scope: SkillScope) => invoke<InstalledSkill[]>('list_agent_skills', { scope }),
@@ -1541,6 +1543,11 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			if (!models) throw new Error('Open the desktop app to use a local CLI.');
 			return models as T;
 		}
+		case 'get_chat_autonomy':
+			return JSON.parse(localStorage.getItem('locus.mock.autonomy') ?? 'false') as T;
+		case 'set_chat_autonomy':
+			localStorage.setItem('locus.mock.autonomy', JSON.stringify(args?.enabled));
+			return undefined as T;
 		case 'get_agent_tools':
 			return JSON.parse(
 				localStorage.getItem('locus.mock.agentTools') ?? '{"servers":[],"skills":[],"projects":{}}',
