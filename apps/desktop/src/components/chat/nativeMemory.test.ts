@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest';
 import type { ChatMessage } from '@locus/types';
-import { latestUsage, contextWindow, nativeContext, retainedMessages, textHistory } from './nativeMemory';
+import {
+	latestUsage,
+	contextWindow,
+	nativeContext,
+	retainedMessages,
+	textHistory,
+} from './nativeMemory';
 
 const messages = Array.from({ length: 504 }, (_, i): ChatMessage => ({
 	id: String(i),
