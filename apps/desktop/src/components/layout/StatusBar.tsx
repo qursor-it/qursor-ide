@@ -18,7 +18,7 @@ import {
 	isStale,
 	windowAt,
 } from '@lib/usage';
-import { useAttentionStore } from '@store/attentionStore';
+import { useParams } from '@tanstack/react-router';
 import { usePrefsStore } from '@store/prefsStore';
 import { useUsageStore } from '@store/usageStore';
 import { inkOf, UsageMeter, UsagePopover } from './UsagePopover';
@@ -42,7 +42,7 @@ function StatusBarRow() {
 		!installed.includes('opencode') && usage.some((row) => row.source === 'openCodeGo')
 			? [...installed, 'opencode' as const]
 			: installed;
-	const sessionId = useAttentionStore((s) => s.activeSessionId);
+	const sessionId = useParams({ strict: false, select: (params) => params.sessionId ?? null });
 	const clock24 = usePrefsStore((s) => s.clock24);
 	const now = useMinuteClock();
 

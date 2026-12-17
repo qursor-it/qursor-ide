@@ -1,9 +1,11 @@
+import { useAttentionStore } from './attentionStore';
 import { retainedMessages, type NativeMemory } from '@components/chat/nativeMemory';
 import { usePrefsStore } from '@store/prefsStore';
 import { create } from 'zustand';
-import type { ChatMessage, ChatSelection, ChatUsage, Project } from '@locus/types';
+import type { ChatMessage, ChatSelection, ChatUsage, Project, TerminalStatus } from '@locus/types';
 import type { ChatDelegate } from '@components/chat/delegates';
-import { invoke } from '@lib/tauri';
+import { cmd, invoke } from '@lib/tauri';
+import { desktopNotificationsOf, wantsYou } from '@lib/attention';
 import { formatError } from '@lib/errors';
 
 export type Conversation = NativeMemory & {
@@ -22,6 +24,58 @@ export type Conversation = NativeMemory & {
 	activeThread?: string;
 	waiting?: boolean;
 };
+export function chatStatus(chat: Conversation): TerminalStatus {
+	return chat.waiting ? 'waiting_input' : chat.busy ? 'working' : 'stopped';
+}
+
+export function matchesChat(chat: Conversation, project: string, query: string) {
+	const contains = (text: string) => text.toLowerCase().includes(query);
+	return (
+		contains(chat.title) ||
+		contains(project) ||
+		chat.messages.some((m) => contains(m.text)) ||
+		chat.delegates?.some((d) => d.messages.some((m) => contains(m.text)))
+	);
+}
+
+// F32. Recheck after the same settle time as a terminal, including a fast follow-up.
+const notices = new Map<string, ReturnType<typeof setTimeout>>();
+function observeChat(id: string, prev: TerminalStatus, next: TerminalStatus) {
+	const attention = useAttentionStore.getState();
+	attention.observe(id, prev, next);
+	clearTimeout(notices.get(id));
+	notices.delete(id);
+	if (attention.windowFocused || !wantsYou(prev, next)) return;
+	const timer = setTimeout(async () => {
+		try {
+			if (!desktopNotificationsOf(await cmd.getSetting('desktopNotifications'))) return;
+			const state = useAttentionStore.getState();
+			const chat = useConversations.getState().chats[id];
+			if (
+				!chat ||
+				state.windowFocused ||
+				!state.unseen[id] ||
+				chatStatus(chat) !== next ||
+				notices.get(id) !== timer
+			)
+				return;
+			await invoke('attention_show', {
+				notice: {
+					sessionId: id,
+					terminalId: id,
+					title: 'Locus · Unified Chat',
+					body: next === 'waiting_input' ? 'A chat needs your approval.' : 'A chat has finished.',
+				},
+			});
+		} catch (error) {
+			console.warn('Chat notification failed', formatError(error));
+		} finally {
+			if (notices.get(id) === timer) notices.delete(id);
+		}
+	}, 1000);
+	notices.set(id, timer);
+}
+
 type Row = Pick<Conversation, 'id' | 'title' | 'updatedAt' | 'projectId'> & { data: string };
 interface State {
 	chats: Record<string, Conversation>;
@@ -244,6 +298,9 @@ export const useConversations = create<State>((set, get) => ({
 		const before = get().chats[id];
 		if (!before) return;
 		const c = { ...before, ...patch };
+		const prev = chatStatus(before);
+		const next = chatStatus(c);
+		if (prev !== next) observeChat(id, prev, next);
 		const changed =
 			c.recovery !== before.recovery ||
 			c.native !== before.native ||
@@ -285,6 +342,7 @@ export const useConversations = create<State>((set, get) => ({
 			if (!temporary(c.projectId)) await invoke('chat_delete', { id });
 			const chats = { ...get().chats };
 			delete chats[id];
+			useAttentionStore.getState().forget(id);
 			set((s) => ({ chats, open: s.open.filter((k) => k !== id) }));
 		} catch (e) {
 			set({ error: formatError(e) });

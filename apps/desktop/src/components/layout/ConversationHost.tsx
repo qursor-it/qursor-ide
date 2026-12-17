@@ -6,7 +6,7 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { cmd } from '@lib/tauri';
 import { queryKeys } from '@lib/queryKeys';
 import { useFolderChats } from '@store/chatLaunch';
-import { useConversations } from '@store/conversations';
+import { chatStatus, useConversations } from '@store/conversations';
 import { ChatWorkspace } from '@components/chat/ChatDialog';
 import {
 	Button,
@@ -17,7 +17,9 @@ import {
 	DialogDescription,
 	DialogFooter,
 } from '@locus/ui';
-import { CircleAlert, MessageSquare, Trash2, LoaderCircle, X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
+import { StatusDot } from './StatusDot';
+import { useAttentionStore } from '@store/attentionStore';
 
 export function ConversationHost() {
 	const { chatId, projectId } = useParams({ strict: false }) as {
@@ -114,6 +116,7 @@ export function useProjectChats(projectId: string) {
 }
 export function ChatRows({ projectId, compact = false }: { projectId: string; compact?: boolean }) {
 	const chats = useProjectChats(projectId);
+	const unseen = useAttentionStore((s) => s.unseen);
 	const { chatId } = useParams({ strict: false }) as { chatId?: string };
 	const navigate = useNavigate();
 	const [removing, remove] = useState<string>();
@@ -128,6 +131,7 @@ export function ChatRows({ projectId, compact = false }: { projectId: string; co
 				>
 					<Button
 						variant="ghost"
+						aria-label={c.title}
 						className={`min-w-0 flex-1 justify-start gap-2 font-normal ${compact ? 'h-8 pl-8 text-xs' : 'h-10'}`}
 						onClick={() => {
 							useGitModeStore.getState().setMode('sessions');
@@ -138,13 +142,7 @@ export function ChatRows({ projectId, compact = false }: { projectId: string; co
 							});
 						}}
 					>
-						{c.waiting ? (
-							<CircleAlert aria-label="Approval needed" className="size-4 text-usage-warn" />
-						) : c.busy ? (
-							<LoaderCircle aria-label="Working" className="size-4 animate-spin" />
-						) : (
-							<MessageSquare className="size-4" />
-						)}
+						<StatusDot status={chatStatus(c)} unseen={unseen[c.id] === true} />
 						<span className="truncate">{c.title}</span>
 					</Button>
 					<IconButton

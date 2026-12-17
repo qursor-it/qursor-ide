@@ -1559,6 +1559,8 @@ export async function mockInvoke<T>(name: string, args?: Record<string, unknown>
 			return [] as T;
 		case 'read_agent_skill':
 			throw new Error('Open the desktop app to read installed skills.');
+		case 'attention_show':
+			return undefined as T;
 		case 'chat_send': {
 			if (!fx?.chatPreview || !args?.turn || !args.stream)
 				throw new Error('No chat runtime available.');

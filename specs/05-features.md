@@ -7530,6 +7530,18 @@ pending rows, and the project avatar, which shows the aggregate `projectUnseen`
 over its sessions' marks. Not on the lists in
 `routes/project.tsx` and not on the session header.
 
+Unified Chat shares the F32 dot across the tab, project list, sidebar row
+and project avatar. A pending approval takes priority over working, including
+delegated turns. Idle chats are stopped. Finishing a turn or requesting
+approval while unfocused or in another chat marks it unseen until focused
+or working again. Include closed chats with active work or unseen results in
+the project badge. Keep these marks in memory. Reflect chat attention in the Sessions count,
+folded group, search results and command palette. Both searches match chat
+titles, projects and saved messages including delegate replies. The palette
+keeps unseen replies visible without a query and includes them in the jump action. After one second out of focus
+notify on a stable chat transition using the desktop notification preference.
+Never put chat text in system notifications.
+
 ### Desktop notification (Rust)
 
 `AttentionNotifier` (`services/attention.rs`) taps every `terminal:status` event

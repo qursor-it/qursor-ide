@@ -3,7 +3,7 @@ import { useCanvasStore } from '@store/canvasStore';
 import { useGitModeStore, isLooseRepo } from '@store/gitModeStore';
 import { toolKey, type ToolTab } from '@lib/tabGroups';
 import { IconButton as CloseTool } from '@locus/ui';
-import { useConversations } from '@store/conversations';
+import { chatStatus, useConversations } from '@store/conversations';
 import { useChatLaunch } from '@store/chatLaunch';
 import { Plus as AddChat } from 'lucide-react';
 import { IconButton as ChatButton } from '@locus/ui';
@@ -225,18 +225,14 @@ export function SessionTabs() {
 							{
 								sessionId: id,
 								projectId: c.projectId,
-								status: c.waiting
-									? ('waiting_input' as const)
-									: c.busy
-										? ('working' as const)
-										: ('unknown' as const),
-								unseen: false,
+								status: chatStatus(c),
+								unseen: unseen[id] === true,
 							},
 						]
 					: [];
 			}),
 		],
-		[top, chatIds, chats, available],
+		[top, chatIds, chats, available, unseen],
 	);
 	const selectedId =
 		(activeId && top.find((t) => t.sessionId === parents.get(activeId))?.sessionId) || activeId;
@@ -561,6 +557,7 @@ export function SessionTabs() {
 								}
 								collapsed={g.collapsed}
 								count={g.items.length}
+								unseen={g.items.some((i) => i.kind === 'session' && i.tab.unseen)}
 								onToggle={toggleCollapsed}
 								onNudge={nudgeGroup}
 							>

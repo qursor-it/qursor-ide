@@ -1,3 +1,4 @@
+import { chatStatus, useConversations } from '@store/conversations';
 import { useGitModeStore } from '@store/gitModeStore';
 import { SidebarEmpty } from '@components/layout/PanelEmpty';
 import { DragChip } from '@components/layout/DragChip';
@@ -214,12 +215,22 @@ export const Sidebar = memo(function Sidebar() {
 	// routine's — tabless — still shows a dot. It was `useOpenSessions`, a
 	// projection of the tab strip, and a scheduled agent working in a project you
 	// had nothing open in coloured nothing at all.
-	const open = useSessionMarks();
+	const terminals = useSessionMarks();
+	const chats = useConversations((s) => s.chats);
+	const chatTabs = useConversations((s) => s.open);
+	const unseen = useAttentionStore((s) => s.unseen);
+	const open = useMemo(() => {
+		const ids = new Set(chatTabs);
+		const marks = Object.values(chats)
+			.filter((c) => ids.has(c.id) || c.busy || unseen[c.id])
+			.map((c) => [c.id, { projectId: c.projectId, status: chatStatus(c) }] as const);
+		return { ...terminals, ...Object.fromEntries(marks) };
+	}, [terminals, chats, chatTabs, unseen]);
 	const statusByProject = useMemo(() => {
 		const ids = new Set(Object.values(open).map((t) => t.projectId));
 		return new Map([...ids].map((id) => [id, projectStatus(open, id)]));
 	}, [open]);
-	const unseen = useAttentionStore((s) => s.unseen);
+
 	const unseenByProject = useMemo(() => {
 		const ids = new Set(Object.values(open).map((t) => t.projectId));
 		return new Map([...ids].map((id) => [id, projectUnseen(open, unseen, id)]));

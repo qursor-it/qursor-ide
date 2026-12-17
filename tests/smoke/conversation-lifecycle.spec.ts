@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+	openProjects,
 	fixtureSessionInAWorktree,
 	fixtureOneProjectOneSession,
 	saveAndCloseSettings,
@@ -31,6 +32,7 @@ test('@smoke project opens chat directly, keeps approvals through tab changes an
 	const send = chat.getByRole('button', { name: 'Send', exact: true });
 	await send.click();
 	await expect(chat.getByTestId('chat-approval')).toContainText('README.md');
+	await expect(page.getByTestId('session-tabs').getByTitle('Waiting for input')).toBeVisible();
 	const url = page.url();
 	await expect(page.getByTestId('session-tabs')).toContainText('Revise the readme');
 	await page.getByTestId('mode-action').getByRole('button', { name: 'New chat' }).click();
@@ -53,7 +55,7 @@ test('@smoke project opens chat directly, keeps approvals through tab changes an
 		.filter({ hasText: 'Revise the readme' })
 		.click();
 	await expect(page).toHaveURL(url);
-	await page.goto('/#/search?q=REVISE');
+	await page.goto('/#/search?q=APPLIED');
 	await page
 		.getByRole('region', { name: 'Chats' })
 		.getByRole('link', { name: /Revise the readme/ })
@@ -201,4 +203,70 @@ test('@smoke team routing saves preferences and limits planner suggestions befor
 			{ mode: 'plan', text: expect.stringContaining('sample') },
 			{ selection: { provider: 'codex', model: 'sample', effort: 'medium' } },
 		]);
+});
+
+test('@smoke chat dots follow background replies in tabs, sidebar and project avatar', async ({
+	page,
+}) => {
+	await installMockBridge(page, {
+		...fixtureOneProjectOneSession(),
+		chatPreview: { models: { codex: [] }, reply: 'Ready', delayMs: 3200 },
+	});
+	await page.goto('/#/projects/' + FOO_ID);
+	await openProjects(page);
+	const project = page.getByTestId('project-row-' + FOO_ID);
+	const expand = project.getByRole('button', { name: 'Expand foo', exact: true });
+	if (await expand.isVisible()) await expand.click();
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	await input.fill('Audit the project');
+	await chat.getByRole('button', { name: 'Send', exact: true }).click();
+	const tab = page.getByTestId('session-tabs').getByRole('tab').first();
+	const row = page
+		.getByTestId('sidebar')
+		.getByRole('button', { name: 'Audit the project', exact: true });
+	await expect(tab.getByTitle('Working')).toBeVisible();
+	await expect(row.getByTitle('Working')).toBeVisible();
+	await expect(project.getByTitle('Working')).toBeVisible();
+	await page.getByTestId('mode-action').getByRole('button', { name: 'New chat' }).click();
+	for (const target of [tab, row, project])
+		await expect(target.locator('[data-unseen]')).toBeVisible({ timeout: 10000 });
+	await expect(page.getByTestId('mode-sessions-count')).toHaveText('1');
+	await page.keyboard.press('Control+k');
+	await expect(
+		page.locator('[data-testid^="palette-item-chat:"]').filter({ hasText: 'Audit the project' }),
+	).toBeVisible();
+	await expect(page.getByTestId('palette-item-a:next')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.getByTestId('tab-group-chip').first().click();
+	await expect(page.getByTestId('tab-group-chip').first().locator('[data-unseen]')).toBeVisible();
+	await page.getByTestId('tab-group-chip').first().click();
+	if (process.env.DOT_CAPTURE)
+		await page.getByTestId('sidebar').screenshot({ path: process.env.DOT_CAPTURE });
+	await tab.click();
+	await expect(chat.getByText('Ready', { exact: true })).toBeVisible();
+	for (const target of [tab, row, project])
+		await expect(target.locator('[data-unseen]')).toHaveCount(0);
+	await expect(tab.getByTitle('Stopped')).toBeVisible();
+	await expect(page.getByTestId('mode-sessions-count')).toHaveCount(0);
+});
+
+test('@smoke unfocused chat notifies once without sharing message content', async ({ page }) => {
+	await installMockBridge(page, {
+		...fixtureOneProjectOneSession(),
+		chatPreview: { models: { codex: [] }, reply: 'Private answer', delayMs: 1000 },
+	});
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const input = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
+	await input.fill('Private prompt');
+	await page.evaluate(() => window.__LOCUS_EMIT__?.('tauri://blur', null));
+	await input.press('Enter');
+	const notices = () =>
+		page.evaluate(() => window.__LOCUS_TEST_CALLS__?.filter((c) => c.name === 'attention_show'));
+	await expect.poll(notices).toHaveLength(1);
+	expect(JSON.stringify(await notices())).not.toContain('Private');
+	await page.evaluate(() => window.__LOCUS_EMIT__?.('tauri://focus', null));
+	await expect(page.getByTestId('session-tabs').locator('[data-unseen]')).toHaveCount(0);
 });
