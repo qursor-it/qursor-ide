@@ -1,3 +1,5 @@
+import { useConversations } from '@store/conversations';
+import { useFolderChats } from '@store/chatLaunch';
 import { useQuery } from '@tanstack/react-query';
 import { createRoute, Link, useNavigate } from '@tanstack/react-router';
 import { AgentMark } from '@components/layout/AgentMark';
@@ -61,6 +63,14 @@ function SearchView() {
 	// Projects match on name or path locally: the list is already loaded and short.
 	const projectsQ = useQuery({ queryKey: queryKeys.projects(), queryFn: () => cmd.listProjects() });
 	const needle = query.toLowerCase();
+	const conversations = useConversations((s) => s.chats);
+	const folders = useFolderChats((s) => s.folders);
+	const names = new Map([...(projectsQ.data ?? []), ...folders].map((p) => [p.id, p.displayName]));
+	const chats = needle
+		? Object.values(conversations)
+				.filter((c) => names.has(c.projectId) && c.title.toLowerCase().includes(needle))
+				.sort((a, b) => b.updatedAt - a.updatedAt)
+		: [];
 	const projects = needle
 		? (projectsQ.data ?? []).filter(
 				(p) =>
@@ -68,6 +78,7 @@ function SearchView() {
 			)
 		: [];
 
+	const count = (hits?.length ?? 0) + chats.length + projects.length;
 	return (
 		<main className="flex h-full flex-col bg-background">
 			<header className="flex items-center gap-3 border-b border-border px-4 py-3">
@@ -79,14 +90,14 @@ function SearchView() {
 						type="search"
 						value={term}
 						onChange={(e) => setTerm(e.target.value)}
-						placeholder="Search projects and sessions…"
+						placeholder="Search projects, chats and sessions…"
 						data-testid="search-field"
 						className="pl-7"
 					/>
 				</div>
 				{hits && (
 					<span className="ml-auto shrink-0 tabular-nums text-muted-foreground text-xs">
-						{hits.length} {hits.length === 1 ? 'result' : 'results'}
+						{count} {count === 1 ? 'result' : 'results'}
 					</span>
 				)}
 			</header>
@@ -94,11 +105,33 @@ function SearchView() {
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				{!query && (
 					<p className="p-4 text-muted-foreground text-sm">
-						Type above to search projects and all session content.
+						Type above to search projects, chat titles and all session content.
 					</p>
 				)}
 				{query && hitsQ.isLoading && (
 					<p className="p-4 text-muted-foreground text-sm">Searching…</p>
+				)}
+				{chats.length > 0 && (
+					<section aria-label="Chats" className="border-b border-border">
+						<h3 className="px-4 pt-3 pb-1 font-medium text-muted-foreground text-xs uppercase tracking-wider">
+							Chats
+						</h3>
+						{chats.map((c) => (
+							<Link
+								key={c.id}
+								to="/projects/$projectId/chats/$chatId"
+								params={{ projectId: c.projectId, chatId: c.id }}
+								onClick={() => useConversations.getState().show(c.id)}
+								className="flex items-center gap-2 px-4 py-2 transition-colors hover:bg-secondary/50"
+							>
+								<ProjectIcon name={names.get(c.projectId) ?? 'Chat'} size={16} />
+								<span className="max-w-40 truncate text-muted-foreground text-xs">
+									{names.get(c.projectId)}
+								</span>
+								<span className="truncate font-medium text-sm">{c.title}</span>
+							</Link>
+						))}
+					</section>
 				)}
 				{projects.length > 0 && (
 					<section aria-label="Projects" className="border-b border-border">
@@ -124,7 +157,7 @@ function SearchView() {
 						</ul>
 					</section>
 				)}
-				{query && hits && hits.length === 0 && projects.length === 0 && (
+				{query && hits && count === 0 && (
 					<p className="p-4 text-muted-foreground text-sm">No matches for "{query}".</p>
 				)}
 
