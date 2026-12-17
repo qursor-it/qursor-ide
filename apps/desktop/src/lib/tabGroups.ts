@@ -59,8 +59,19 @@ interface PrRef {
 	number: number;
 }
 
+export type ToolTab =
+	| { kind: 'git'; projectId: string; dir: string }
+	| { kind: 'canvas'; projectId: string; path: string };
+export function toolKey(tab: ToolTab) {
+	return tab.kind === 'git'
+		? `git:${tab.dir}`
+		: tab.path
+			? `canvas:${tab.path}`
+			: `library:${tab.projectId}`;
+}
 type TabItem<S extends SessionRef, P extends PrRef> =
 	| { kind: 'session'; key: string; projectId: string; tab: S }
+	| { kind: 'tool'; key: string; projectId: string; tab: ToolTab }
 	| { kind: 'pr'; key: string; projectId: string; tab: P };
 
 interface TabGroupModel<S extends SessionRef, P extends PrRef> {
@@ -102,11 +113,13 @@ function arrange<T>(entries: readonly T[], keyOf: (e: T) => string, order: reado
 export function groupTabs<S extends SessionRef, P extends PrRef>({
 	sessions,
 	prs,
+	tools = [],
 	layout,
 	activeKey,
 }: {
 	sessions: readonly S[];
 	prs: readonly P[];
+	tools?: readonly ToolTab[];
 	layout: TabLayout;
 	activeKey: string | null;
 }): TabGroupModel<S, P>[] {
@@ -123,8 +136,13 @@ export function groupTabs<S extends SessionRef, P extends PrRef>({
 			projectId: tab.projectId,
 			tab,
 		})),
+		...tools.map((tab) => ({
+			kind: 'tool' as const,
+			key: toolKey(tab),
+			projectId: tab.projectId,
+			tab,
+		})),
 	];
-
 	const byProject = new Map<string, TabItem<S, P>[]>();
 	for (const item of all) {
 		const list = byProject.get(item.projectId);

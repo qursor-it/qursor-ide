@@ -28,19 +28,15 @@ export function ModeSidebar() {
 				className="flex shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card pt-2"
 			>
 				{/* F53: keep pending handoffs alive across mode changes. */}
-				<div className={mode === 'sessions' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+				<div
+					className={mode !== 'servers' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+					onClickCapture={(e) => {
+						if (mode !== 'sessions' && (e.target as Element).closest('a'))
+							useGitModeStore.getState().setMode('sessions');
+					}}
+				>
 					<Sidebar />
 				</div>
-				{mode === 'canvas' && (
-					<div className="flex min-h-0 flex-1 flex-col">
-						<CanvasSidebar />
-					</div>
-				)}
-				{mode === 'git' && !collapsed && (
-					<div className="flex min-h-0 flex-1 flex-col">
-						<GitSlot />
-					</div>
-				)}
 				{mode === 'servers' && (
 					<div className="flex min-h-0 flex-1 flex-col">
 						<ServerBook />
@@ -61,6 +57,13 @@ export function ModeSidebar() {
 	);
 }
 
+export function ToolPanel({ git }: { git: boolean }) {
+	return (
+		<div className="mr-2 mb-2 flex w-56 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
+			{git ? <GitSlot /> : <CanvasSidebar />}
+		</div>
+	);
+}
 /** The active Git tab's tree; its section is kept per repository in the store. */
 function GitSlot() {
 	const tab = useGitModeStore((s) => s.tabs.find((t) => t.dir === s.activeDir));
@@ -102,14 +105,16 @@ export function SidebarCollapseButton() {
 		}
 	}
 
-	const label = { sessions: 'Projects', canvas: 'Library', git: 'Refs', servers: 'Servers' }[mode];
+	const label = { sessions: 'Projects', canvas: 'Projects', git: 'Projects', servers: 'Servers' }[
+		mode
+	];
 	const action = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
 	return (
 		<Button
 			size="sm"
 			variant="ghost"
 			aria-expanded={!collapsed}
-			aria-label={mode === 'sessions' || mode === 'canvas' ? label : action}
+			aria-label={mode !== 'servers' ? label : action}
 			title={action}
 			data-testid="sidebar-collapse"
 			onClick={onClick}

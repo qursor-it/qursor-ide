@@ -1,9 +1,10 @@
+import { useGitModeStore, looseRepoId } from '@store/gitModeStore';
 import { useConversations } from '@store/conversations';
 import { useChatLaunch, useFolderChats } from '@store/chatLaunch';
 import { ProjectIcon } from '@components/layout/ProjectIcon';
 import { StatusDot } from '@components/layout/StatusDot';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, Input } from '@locus/ui';
-import { useActiveProject } from '@hooks/useActiveProject';
+import { useWorkspaceProject } from '@hooks/useActiveProject';
 import { useOpenSession } from '@hooks/useOpenSession';
 import { useSessionTitles } from '@hooks/useSessionTitles';
 import { useSettingsModal } from '@hooks/useSettingsModal';
@@ -11,14 +12,14 @@ import { useStartSession } from '@hooks/useStartSession';
 import { inboxSections } from '@lib/inbox';
 import { queryKeys } from '@lib/queryKeys';
 import { tabsInKnownProjects } from '@lib/sessionGroups';
-import { cmd } from '@lib/tauri';
+import { cmd, pickFolder } from '@lib/tauri';
 import { useAttentionStore } from '@store/attentionStore';
 import { usePaletteStore } from '@store/paletteStore';
 import { usePanelStore } from '@store/panelStore';
 import { useTerminalStore } from '@store/terminalStore';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Inbox, PanelRight, Plus, Search, Settings } from 'lucide-react';
+import { GitBranch, Inbox, PanelRight, Plus, Search, Settings } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 interface Item {
@@ -48,7 +49,7 @@ export function CommandPalette() {
 	const navigate = useNavigate();
 	const conversations = useConversations((s) => s.chats);
 	const goToSession = useOpenSession();
-	const { projectId } = useActiveProject();
+	const { projectId } = useWorkspaceProject();
 	const startSession = useStartSession();
 	const settings = useSettingsModal();
 	const togglePanel = usePanelStore((s) => s.toggle);
@@ -160,6 +161,7 @@ export function CommandPalette() {
 				run: () => {
 					close();
 					useConversations.getState().show(c.id);
+					useGitModeStore.getState().setMode('sessions');
 					void navigate({
 						to: '/projects/$projectId/chats/$chatId',
 						params: { projectId: c.projectId, chatId: c.id },
@@ -179,6 +181,7 @@ export function CommandPalette() {
 						icon: <ProjectIcon name={p.displayName} size={16} />,
 						run: () => {
 							close();
+							useGitModeStore.getState().setMode('sessions');
 							void navigate({ to: '/projects/$id', params: { id: p.id } });
 						},
 					}))
@@ -224,6 +227,21 @@ export function CommandPalette() {
 								},
 							},
 						]),
+				{
+					key: 'a:repository',
+					group: 'Actions',
+					label: 'Open repository…',
+					icon: <GitBranch />,
+					run: () => {
+						close();
+						void pickFolder('Open repository').then((dir) => {
+							if (!dir) return;
+							const git = useGitModeStore.getState();
+							git.openTab(projects.find((p) => p.realPath === dir)?.id ?? looseRepoId(dir), dir);
+							git.setMode('git');
+						});
+					},
+				},
 				{
 					key: 'a:panel',
 					group: 'Actions',

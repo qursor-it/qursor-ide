@@ -2470,3 +2470,8 @@ export async function saveAndCloseSettings(page: Page) {
 	await page.keyboard.press('Escape');
 	await save.waitFor({ state: 'hidden' });
 }
+
+export async function openProjectTool(page: Page, tool: 'Git' | 'Canvas', project = 'foo') {
+	await page.getByRole('button', { name: `Tools for ${project}`, exact: true }).click();
+	await page.getByRole('menuitem', { name: tool, exact: true }).click();
+}

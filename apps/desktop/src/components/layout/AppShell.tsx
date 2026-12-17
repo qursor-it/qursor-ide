@@ -31,7 +31,7 @@ import { useGitModeStore } from '@store/gitModeStore';
 import { useAddProjectStore } from '@store/addProjectStore';
 import { usePanelStore } from '@store/panelStore';
 import { tabsFor, type ViewerSubject, useViewerStore, viewerHandoff } from '@store/viewerStore';
-import { ModeSidebar } from './ModeSidebar';
+import { ModeSidebar, ToolPanel } from './ModeSidebar';
 import { PanelResizer } from './PanelResizer';
 import { RestartConfirm } from './RestartConfirm';
 import { StatusBar } from './StatusBar';
@@ -275,6 +275,11 @@ export function AppShell({ children }: AppShellProps) {
 							{/* Renders nothing when collapsed; follows the route's project. */}
 							{panelAvailable && <FileTreePanel />}
 						</div>
+						{(gitMode || canvasMode) && (
+							<ModeActionHost value={actions}>
+								<ToolPanel git={gitMode} />
+							</ModeActionHost>
+						)}
 						{gitMode && <GitModeView />}
 						{canvasMode && <CanvasModeView />}
 						{mode === 'servers' && <ServerModeView />}

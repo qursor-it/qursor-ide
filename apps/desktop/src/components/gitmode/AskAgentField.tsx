@@ -9,7 +9,7 @@ export function AskAgentField({ dir }: { dir: string }) {
 	if (!enabled) return null;
 	return (
 		<form
-			className="ml-auto w-72"
+			className="ml-auto min-w-36 flex-1"
 			onSubmit={(e) => {
 				e.preventDefault();
 				const request = text.trim();
@@ -20,7 +20,7 @@ export function AskAgentField({ dir }: { dir: string }) {
 		>
 			<Input
 				aria-label="Ask the agent"
-				placeholder="✦ Ask the agent to do something with git"
+				placeholder="Ask the agent"
 				value={text}
 				disabled={busy}
 				onChange={(e) => setText(e.target.value)}

@@ -1,3 +1,5 @@
+import { useGitModeStore } from '@store/gitModeStore';
+import { useCanvasStore } from '@store/canvasStore';
 import { useFolderChats } from '@store/chatLaunch';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
@@ -21,9 +23,9 @@ interface ActiveProject {
  * `/projects/$projectId/sessions/$sessionId` names it `projectId`; routes like
  * `/search` name neither, and get `undefined`.
  */
-export function useActiveProject(): ActiveProject {
+export function useActiveProject(override?: string): ActiveProject {
 	const params = useParams({ strict: false }) as { id?: string; projectId?: string };
-	const projectId = params.id ?? params.projectId;
+	const projectId = override ?? params.id ?? params.projectId;
 
 	const projectsQ = useQuery({
 		queryKey: queryKeys.projects(),
@@ -39,4 +41,12 @@ export function useActiveProject(): ActiveProject {
 		root: project?.realPath ?? null,
 		isLoading: projectsQ.isLoading,
 	};
+}
+
+export function useWorkspaceProject(): ActiveProject {
+	const mode = useGitModeStore((s) => s.mode);
+	const gitId = useGitModeStore((s) => s.tabs.find((t) => t.dir === s.activeDir)?.projectId);
+	const canvasId = useCanvasStore((s) => s.selected?.projectId ?? s.library);
+	const projectId = mode === 'git' ? gitId : mode === 'canvas' ? canvasId : undefined;
+	return useActiveProject(projectId);
 }

@@ -15,12 +15,12 @@ import { cmd, pickFolder } from '@lib/tauri';
 import { queryKeys } from '@lib/queryKeys';
 import { formatError } from '@lib/errors';
 import { useStartSession } from '@hooks/useStartSession';
-import { useActiveProject } from '@hooks/useActiveProject';
+import { useWorkspaceProject } from '@hooks/useActiveProject';
 import { useChatLaunch, useFolderChats, folderChat } from '@store/chatLaunch';
 import { ProjectIcon } from './ProjectIcon';
 export function ChatLauncher() {
 	const { target, hide } = useChatLaunch();
-	const { project } = useActiveProject();
+	const { project } = useWorkspaceProject();
 	const start = useStartSession();
 	const direct = target ?? project;
 	useEffect(() => {
@@ -32,7 +32,7 @@ export function ChatLauncher() {
 	return target === undefined || (direct && !direct.missing) ? null : <Picker hide={hide} />;
 }
 function Picker({ hide }: { hide: () => void }) {
-	const { project } = useActiveProject();
+	const { project } = useWorkspaceProject();
 	const projects =
 		useQuery({ queryKey: queryKeys.projects(), queryFn: () => cmd.listProjects() }).data ?? [];
 

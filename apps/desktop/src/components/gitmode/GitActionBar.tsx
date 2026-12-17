@@ -93,7 +93,7 @@ export function GitActionBar({
 		<div
 			data-testid="git-action-bar"
 			className={`flex shrink-0 items-center gap-1 px-3 ${
-				compact ? 'flex-wrap py-2' : 'h-12 border-b border-border'
+				compact ? 'flex-wrap py-2' : 'min-h-12 flex-wrap border-b border-border py-2'
 			}`}
 		>
 			<Button
@@ -171,7 +171,7 @@ export function GitActionBar({
 					</IconButton>
 					<AskAgentField dir={dir} />
 					<Input
-						className="h-8 w-40 shrink"
+						className="h-8 w-44 max-w-full"
 						aria-label="Find loaded commit"
 						placeholder="Message, author, SHA"
 						type="search"

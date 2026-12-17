@@ -1,3 +1,4 @@
+import { openProjectTool } from './fixtures';
 import { expect, test } from '@playwright/test';
 import {
 	chooseProject,
@@ -95,9 +96,7 @@ const callCount = (page: import('@playwright/test').Page, name: string) =>
 	);
 
 test.describe('git-mode', () => {
-	test('@smoke switching modes hides the session strip and keeps the terminal', async ({
-		page,
-	}) => {
+	test('@smoke opening Git shares the session strip and keeps the terminal', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto('/');
 		await chooseProject(page, 'foo');
@@ -105,10 +104,12 @@ test.describe('git-mode', () => {
 		await expect(page.locator('.xterm:visible')).toBeVisible();
 		await expect(page.getByTestId('session-tabs')).toBeVisible();
 
-		await page.getByRole('tab', { name: /^Git/ }).click();
-		await expect(page.getByTestId('session-tabs')).toBeHidden();
+		await openProjectTool(page, 'Git');
+		await expect(page.getByTestId('session-tabs')).toBeVisible();
 		await expect(page.getByTestId('git-tab')).toBeVisible();
-		await expect(page.getByTestId('git-tabs').getByTestId('tab-group-chip')).toContainText('foo');
+		await expect(page.getByTestId('session-tabs').getByTestId('tab-group-chip')).toContainText(
+			'foo',
+		);
 
 		await page.getByRole('tab', { name: /^Sessions/ }).click();
 		await expect(page.getByTestId('session-tabs')).toBeVisible();
@@ -123,12 +124,15 @@ test.describe('git-mode', () => {
 	test('@smoke a folder that is no project opens as a repository tab', async ({ page }) => {
 		await installMockBridge(page, { ...fixtureWithRefs(), folderPick: '/home/me/other-repo' });
 		await page.goto('/');
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByRole('button', { name: 'Open Git tab' }).click();
 		await page.getByTestId('git-open-repository').click();
-		await expect(page.getByTestId('git-tabs').getByTestId('tab-group-chip')).toContainText(
-			'other-repo',
-		);
+		await expect(
+			page
+				.getByTestId('session-tabs')
+				.getByTestId('tab-group-chip')
+				.filter({ hasText: 'other-repo' }),
+		).toContainText('other-repo');
 	});
 
 	test('@smoke typing in the + menu filters the projects', async ({ page }) => {
@@ -138,14 +142,14 @@ test.describe('git-mode', () => {
 		const other = { ...first, id: 'p-other', displayName: 'zeta', realPath: '/home/me/zeta' };
 		await installMockBridge(page, { ...base, projects: [first, other] });
 		await page.goto('/');
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByRole('button', { name: 'Open Git tab' }).click();
 		await page.getByTestId('git-open-filter').fill('zet');
 		await expect(page.getByRole('menuitem', { name: 'zeta' })).toBeVisible();
 		await expect(page.getByRole('menuitem', { name: first.displayName })).toBeHidden();
 		await page.getByTestId('git-open-filter').press('Enter');
 		await expect(
-			page.getByTestId('git-tabs').getByTestId('tab-group-chip').filter({ hasText: 'zeta' }),
+			page.getByTestId('session-tabs').getByTestId('tab-group-chip').filter({ hasText: 'zeta' }),
 		).toBeVisible();
 	});
 
@@ -154,7 +158,7 @@ test.describe('git-mode', () => {
 	}) => {
 		await installMockBridge(page, fixtureWithRefs());
 		await page.goto(PROJECT);
-		await page.getByTestId('mode-git').click();
+		await openProjectTool(page, 'Git');
 		await page.locator('[data-local-branch="side"]').click({ button: 'right' });
 		for (const name of ['Checkout side…', "Merge 'side' into 'main'…", "Rebase 'main' on 'side'…"])
 			await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
@@ -162,7 +166,7 @@ test.describe('git-mode', () => {
 	test('@smoke right-clicking a branch offers the Git client menu', async ({ page }) => {
 		await installMockBridge(page, fixtureWithRefs());
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.locator('[data-branch="side"]').click({ button: 'right' });
 		const menu = page.getByRole('menu');
 		for (const item of [
@@ -188,7 +192,7 @@ test.describe('git-mode', () => {
 	test('@smoke a running operation turns its button glyph into a spinner', async ({ page }) => {
 		await installMockBridge(page, fixtureWithRefs({ gitOpDelayMs: 1500 }));
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByRole('button', { name: 'Fetch' }).click();
 		await expect(page.getByTestId('git-busy-fetch')).toBeVisible();
 		await expect(page.getByTestId('git-busy-fetch')).toHaveCount(0);
@@ -201,7 +205,7 @@ test.describe('git-mode', () => {
 		if (refs) refs.headSha = SHA_MAIN;
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		const row = (sha: string) => page.locator(`[data-testid="commit-row"][data-sha="${sha}"]`);
 		await row(SHA_TIP).hover();
 		await page.waitForTimeout(800);
@@ -220,7 +224,7 @@ test.describe('git-mode', () => {
 	test('@smoke branches sit in folders by prefix, and sections collapse', async ({ page }) => {
 		await installMockBridge(page, fixtureWithRefs());
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		const sidebar = page.getByTestId('git-sidebar');
 		await expect(sidebar.getByRole('button', { name: 'design' })).toBeVisible();
 		await expect(page.locator('[data-branch="design/mockup"]')).toHaveText('mockup');
@@ -242,7 +246,7 @@ test.describe('git-mode', () => {
 	}) => {
 		await installMockBridge(page, fixtureWithRefs());
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 
 		await expect(page.getByTestId('commit-row')).toHaveCount(5);
 		await page.getByTestId('git-branch').filter({ hasText: 'main' }).dblclick();
@@ -264,7 +268,7 @@ test.describe('git-mode', () => {
 	}) => {
 		await installMockBridge(page, fixtureWithRefs());
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		const row = page.getByTestId('commit-row').nth(1);
 		const sha = await row.evaluate((el) => el.closest<HTMLElement>('[data-sha]')?.dataset.sha);
 		await row.click({ button: 'right' });
@@ -275,7 +279,7 @@ test.describe('git-mode', () => {
 	test('@smoke a project that is not a repository says so', async ({ page }) => {
 		await installMockBridge(page, fixtureOneProjectOneSession());
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await expect(page.getByText('Not a git repository.')).toBeVisible();
 	});
 
@@ -295,7 +299,7 @@ test.describe('git-mode', () => {
 			}),
 		);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByRole('button', { name: 'Push' }).click();
 		const dialog = page.getByTestId('git-error-dialog');
 		await expect(dialog).toContainText('Push rejected');
@@ -318,7 +322,7 @@ test.describe('git-mode', () => {
 			fixtureWithRefs({ gitOpFails: { kind: 'NotFound', message: 'git not found on PATH' } }),
 		);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByRole('button', { name: 'Fetch' }).click();
 		await expect(page.getByTestId('git-error-dialog')).toContainText(
 			'git is not installed or not on PATH',
@@ -336,7 +340,7 @@ test.describe('git-mode local changes', () => {
 		const { fx, root } = fixtureWithChanges([{ rel: 'a.ts', group: 'unstaged' }]);
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('git-local-changes').click();
 		await page.getByTestId('unstaged-list').getByRole('button', { name: 'Stage all' }).click();
 		await expect.poll(() => gitOps(page)).toEqual([{ kind: 'stage', paths: [`${root}/a.ts`] }]);
@@ -349,7 +353,7 @@ test.describe('git-mode local changes', () => {
 		]);
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('git-local-changes').click();
 		await page
 			.getByTestId('unstaged-list')
@@ -379,7 +383,7 @@ test.describe('git-mode local changes', () => {
 		]);
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('git-local-changes').click();
 		const rows = page.getByTestId('unstaged-list').getByTestId('change-row');
 		await rows.nth(0).getByRole('button').click();
@@ -397,7 +401,7 @@ test.describe('git-mode local changes', () => {
 		const { fx } = fixtureWithChanges([{ rel: 'a.ts', group: 'staged' }]);
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('git-local-changes').click();
 		await page.getByLabel('Commit subject').fill('fix: x');
 		await page.getByRole('button', { name: 'Commit on main' }).click();
@@ -410,7 +414,7 @@ test.describe('git-mode local changes', () => {
 		const { fx } = fixtureWithChanges([{ rel: 'a.ts', group: 'unstaged' }]);
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('git-local-changes').click();
 		await page.getByRole('button', { name: 'Discard all' }).click();
 		await expect(page.getByText('Are you sure?')).toBeVisible();
@@ -439,7 +443,7 @@ test.describe('git-mode merge and conflicts', () => {
 	}) => {
 		await installMockBridge(page, conflicted().fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await expect(page.getByTestId('conflict-banner')).toContainText('a.ts');
 		await page.waitForTimeout(500);
 		expect(await callCount(page, 'start_session')).toBe(0);
@@ -452,7 +456,7 @@ test.describe('git-mode merge and conflicts', () => {
 		const { root, fx } = conflicted();
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByRole('button', { name: /Resolve with agent/ }).click();
 		await expect(page).toHaveURL(new RegExp(`/projects/${FOO_ID}/chats/[\\da-f-]+`));
 		const draft = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
@@ -477,7 +481,7 @@ test.describe('git-mode merge and conflicts', () => {
 		const { fx } = fixtureWithChanges([{ rel: 'a.ts', group: 'unstaged' }]);
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByRole('button', { name: /^Merge/ }).click();
 		await page.getByRole('menuitem', { name: 'side' }).click();
 		await expect(page.getByRole('dialog')).toContainText('from side enter main');
@@ -496,7 +500,7 @@ test.describe('git-mode quick agent actions', () => {
 	const undo = async (page: import('@playwright/test').Page, answer: string) => {
 		await installMockBridge(page, fixtureWithRefs({ gitAskAgent: answer }));
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('commit-row').first().click({ button: 'right' });
 		await page.getByRole('menuitem', { name: /Undo this commit safely/ }).click();
 	};
@@ -528,7 +532,7 @@ test.describe('git-mode quick agent actions', () => {
 		});
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('git-local-changes').click();
 		await page.getByRole('button', { name: '✦ Write message' }).click();
 		await expect(page.getByLabel('Commit subject')).toHaveValue('feat: add x');
@@ -542,7 +546,7 @@ test.describe('git-mode quick agent actions', () => {
 		});
 		await installMockBridge(page, fx);
 		await page.goto(PROJECT);
-		await page.getByRole('tab', { name: /^Git/ }).click();
+		await openProjectTool(page, 'Git');
 		await page.getByTestId('git-local-changes').click();
 		await expect(page.getByTestId('commit-box')).toBeVisible();
 		await expect(page.getByRole('button', { name: '✦ Write message' })).toHaveCount(0);

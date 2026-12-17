@@ -1,3 +1,13 @@
+import { Ellipsis, GitBranch, Shapes } from 'lucide-react';
+import {
+	DropdownMenu,
+	DropdownMenuTrigger,
+	DropdownMenuContent,
+	DropdownMenuItem,
+} from '@locus/ui';
+import { useGitModeStore } from '@store/gitModeStore';
+import { useCanvasStore } from '@store/canvasStore';
+import { useConversations } from '@store/conversations';
 import { ChatRows, useProjectChats } from './ConversationHost';
 import { ProjectMenu } from '@components/layout/ProjectMenu';
 import { DropLine } from '@components/layout/DropLine';
@@ -227,6 +237,10 @@ export function SidebarProject({
 	// There is no longer an "unresolved path" case to gate on as well: a project
 	// is a folder you added, so it always has one (ADR-0011).
 	const canStart = !project.missing;
+	const busyChats = useConversations(
+		(state) =>
+			Object.values(state.chats).filter((c) => c.projectId === project.id && c.busy).length,
+	);
 	// The selected project keeps its controls on show: it is the row you act on
 	// repeatedly, so the affordance shouldn't need hunting for. Everything else
 	// stays quiet until hovered. This used to read `project.pinned || isActive`,
@@ -419,6 +433,40 @@ export function SidebarProject({
 							dwellProgress > 0 && <DwellRing progress={dwellProgress} />
 						)}
 
+						{busyChats > 0 && (
+							<span className="shrink-0 text-xs text-muted-foreground">{busyChats} active</span>
+						)}
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<IconButton
+									disabled={!canStart || !project.realPath}
+									aria-label={`Tools for ${project.displayName}`}
+								>
+									<Ellipsis />
+								</IconButton>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end">
+								<DropdownMenuItem
+									onSelect={() => {
+										const git = useGitModeStore.getState();
+										git.openTab(project.id, project.realPath);
+										git.setMode('git');
+									}}
+								>
+									<GitBranch />
+									Git
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									onSelect={() => {
+										useCanvasStore.getState().openProject(project.id);
+										useGitModeStore.getState().setMode('canvas');
+									}}
+								>
+									<Shapes />
+									Canvas
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
 						{/* The title lives on the wrapper: a disabled button sets
 						    pointer-events-none, which suppresses a native tooltip on the
 						    element itself — exactly when the explanation matters most. */}

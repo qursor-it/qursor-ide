@@ -4,6 +4,10 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 /** The open canvas, and the agent panel's geometry (specs/05-features.md F44). */
 interface CanvasState {
+	library?: string;
+	libraries: string[];
+	closeLibrary: (id: string) => void;
+	openProject: (id: string) => void;
 	selected: { projectId: string; path: string } | null;
 	select: (sel: { projectId: string; path: string } | null) => void;
 	/** The open canvases, in the order they were opened: the top bar's tab strip. */
@@ -23,9 +27,29 @@ export const useCanvasStore = create<CanvasState>()(
 	persist(
 		(set) => ({
 			selected: null,
+			libraries: [],
+			closeLibrary: (id) =>
+				set((s) => ({
+					libraries: s.libraries.filter((p) => p !== id),
+					library: s.library === id ? undefined : s.library,
+				})),
+			openProject: (id) =>
+				set((s) => ({
+					library: id,
+					libraries:
+						s.tabs.some((t) => t.projectId === id) || s.libraries.includes(id)
+							? s.libraries
+							: [...s.libraries, id],
+					selected:
+						s.selected?.projectId === id
+							? s.selected
+							: (s.tabs.find((t) => t.projectId === id) ?? null),
+				})),
 			select: (selected) =>
 				set((s) => ({
 					selected,
+					library: selected?.projectId ?? s.library,
+					libraries: s.libraries.filter((id) => id !== selected?.projectId),
 					tabs:
 						!selected || s.tabs.some((t) => t.path === selected.path)
 							? s.tabs
@@ -38,7 +62,8 @@ export const useCanvasStore = create<CanvasState>()(
 					if (i < 0) return s;
 					const tabs = s.tabs.filter((t) => t.path !== path);
 					if (s.selected?.path !== path) return { tabs };
-					return { tabs, selected: tabs[i] ?? tabs[i - 1] ?? null };
+					const selected = tabs[i] ?? tabs[i - 1] ?? null;
+					return { tabs, selected, library: selected?.projectId };
 				}),
 			panelWidth: 380,
 			setPanelWidth: (panelWidth) => set({ panelWidth }),

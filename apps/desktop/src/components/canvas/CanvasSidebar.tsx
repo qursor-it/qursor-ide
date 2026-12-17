@@ -32,7 +32,10 @@ export function CanvasSidebar() {
 	const { projectId: routeProjectId } = useActiveProject();
 	const sidebarQ = useQuery({ queryKey: queryKeys.sidebar(), queryFn: () => cmd.listSidebar() });
 	// A project with no folder on disk has nowhere to keep a canvas.
-	const eligible = flatProjects(sidebarQ.data ?? []).filter((p) => !!p.realPath && !p.missing);
+	const library = useCanvasStore((s) => s.selected?.projectId ?? s.library);
+	const eligible = flatProjects(sidebarQ.data ?? []).filter(
+		(p) => !!p.realPath && !p.missing && (!library || p.id === library),
+	);
 	const canvasQs = useQueries({
 		queries: eligible.map((p) => ({
 			queryKey: queryKeys.canvases(p.id),
@@ -100,7 +103,7 @@ export function CanvasSidebar() {
 			<SidebarSectionHeader title="Canvases" className="mt-2" />
 			<div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1.5 pb-1">
 				{!all.length && !anyLoading && (
-					<SidebarEmpty>No canvases yet. Create one in any project.</SidebarEmpty>
+					<SidebarEmpty>No canvases yet. Create one in this project.</SidebarEmpty>
 				)}
 				{withCanvases.map(({ project, canvases }) => (
 					<ProjectCanvases

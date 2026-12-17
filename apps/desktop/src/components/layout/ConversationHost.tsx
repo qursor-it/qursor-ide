@@ -1,3 +1,4 @@
+import { useGitModeStore } from '@store/gitModeStore';
 import { GitOriginStrip } from '@components/session/GitOriginStrip';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -129,6 +130,7 @@ export function ChatRows({ projectId, compact = false }: { projectId: string; co
 						variant="ghost"
 						className={`min-w-0 flex-1 justify-start gap-2 font-normal ${compact ? 'h-8 pl-8 text-xs' : 'h-10'}`}
 						onClick={() => {
+							useGitModeStore.getState().setMode('sessions');
 							useConversations.getState().show(c.id);
 							void navigate({
 								to: '/projects/$projectId/chats/$chatId',

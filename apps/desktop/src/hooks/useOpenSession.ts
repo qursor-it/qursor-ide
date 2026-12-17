@@ -1,3 +1,4 @@
+import { useGitModeStore } from '@store/gitModeStore';
 import { restartSession } from '@components/terminal/Terminal';
 import { useTerminalStore } from '@store/terminalStore';
 import { useNavigate } from '@tanstack/react-router';
@@ -9,6 +10,7 @@ export function useOpenSession(): (sessionId: string, projectId: string) => void
 	const navigate = useNavigate();
 	return useCallback(
 		(sessionId, projectId) => {
+			useGitModeStore.getState().setMode('sessions');
 			if (!useTerminalStore.getState().bySession[sessionId]) restartSession(sessionId);
 			void navigate({
 				to: '/projects/$projectId/sessions/$sessionId',
