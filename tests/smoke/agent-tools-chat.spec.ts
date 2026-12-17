@@ -12,6 +12,7 @@ test('@smoke chat tool commands stay local, respect project overrides and insert
 		delayMs: 1800,
 	};
 	await installMockBridge(page, fixture);
+	await page.addInitScript(() => localStorage.setItem('locus.mock.autonomy', 'null'));
 	await page.addInitScript(
 		(id) =>
 			localStorage.setItem(
@@ -53,18 +54,19 @@ test('@smoke chat tool commands stay local, respect project overrides and insert
 	const input = chat.getByRole('textbox', { name: 'Message' });
 	const panel = page.getByRole('dialog', { name: 'MCP servers' });
 	const demo = panel.getByRole('switch', { name: 'demo' });
+	await page.getByRole('button', { name: 'Enable extended access' }).click();
+	await input.fill('/plan');
+	await input.press('Enter');
 	await input.fill('/');
 	await chat.getByRole('button', { name: '/mcp' }).click();
 	await expect(demo).toBeDisabled();
 	await expect(panel.getByText(/Project .*Requires Full Access/)).toBeVisible();
 	await panel.getByRole('button', { name: 'Done' }).click();
-	await chat.getByTestId('chat-mode').click();
-	await page.getByTestId('chat-mode-full').click();
-	await page.getByRole('button', { name: 'Enable Full Access' }).click();
+	await input.fill('/au');
+	await chat.getByRole('button', { name: '/auto', exact: true }).click();
 	await input.fill(' /mcp ');
 	await input.press('Enter');
 	await expect(panel.getByRole('switch', { name: 'other' })).toBeDisabled();
-	await demo.click();
 	await expect(demo).toBeChecked();
 	await panel.getByRole('button', { name: 'Done' }).click();
 	await input.fill(`/skills ${'x'.repeat(63990)}`);
@@ -115,9 +117,29 @@ test('@smoke chat tool commands stay local, respect project overrides and insert
 	await expect(demo).not.toBeChecked();
 	await demo.click();
 	await panel.getByRole('button', { name: 'Done' }).click();
-	await chat.getByTestId('chat-mode').click();
-	await page.getByTestId('chat-mode-auto').click();
+	await input.fill('/plan');
+	await input.press('Enter');
 	await input.fill('/mcp');
 	await input.press('Enter');
 	await expect(demo).not.toBeChecked();
+});
+
+test('@smoke chat access can be declined, enabled and revoked globally', async ({ page }) => {
+	await installMockBridge(page, fixtureOneProjectOneSession());
+	await page.goto('/?settings=agents');
+	const control = page.getByRole('switch', { name: 'Extended chat access' });
+	await expect(control).not.toBeChecked();
+	await control.click();
+	const prompt = page.getByRole('dialog', { name: 'Enable extended access for all chats?' });
+	await prompt.getByRole('button', { name: 'Cancel' }).click();
+	await expect(control).not.toBeChecked();
+	await control.click();
+	await prompt.getByRole('button', { name: 'Enable extended access' }).click();
+	await expect(control).toBeChecked();
+	await page.reload();
+	await expect(control).toBeChecked();
+	await control.click();
+	await expect(control).not.toBeChecked();
+	await page.reload();
+	await expect(control).not.toBeChecked();
 });

@@ -1,3 +1,4 @@
+import { ChatAccess } from '../chat/ChatApprovals';
 import type { AgentId, ClaudeCliStatus } from '@locus/types';
 import { Button, Input, SettingRow } from '@locus/ui';
 import { useQueries } from '@tanstack/react-query';
@@ -63,6 +64,7 @@ export function AgentsSection({ values, onChange, probes, onProbed }: AgentsSect
 
 	return (
 		<div>
+			<ChatAccess settings />
 			<h3 className="text-sm font-medium">Agent connections</h3>
 			<p className="mb-3 text-xs text-muted-foreground">
 				Select an agent to check its installation or set the executable path.

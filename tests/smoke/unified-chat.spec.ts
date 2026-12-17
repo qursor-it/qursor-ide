@@ -527,7 +527,7 @@ test('@smoke Esc and Ctrl+C release hung turns and edit last restores only the c
 	expect(last).toMatchObject({ history: [], text: 'Replacement' });
 });
 
-test('@smoke Codex Full Access needs confirmation and ends at provider change or restart', async ({
+test('@smoke extended access requires confirmation and survives a restart across providers', async ({
 	page,
 }) => {
 	const fixture = fixtureOneProjectOneSession();
@@ -537,20 +537,19 @@ test('@smoke Codex Full Access needs confirmation and ends at provider change or
 		delayMs: 1200,
 	};
 	await installMockBridge(page, fixture);
+	await page.addInitScript(() => {
+		if (!localStorage.getItem('locus.mock.autonomy'))
+			localStorage.setItem('locus.mock.autonomy', 'null');
+	});
 	await page.goto('/#/projects/' + FOO_ID);
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	const chat = page.getByTestId('unified-chat');
-	const mode = chat.getByTestId('chat-mode');
-	const choose = async () => {
-		await mode.click();
-		await page.getByTestId('chat-mode-full').click();
-	};
-	await choose();
-	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-	await expect(mode).toHaveText('Auto');
-	await choose();
-	await page.getByRole('button', { name: 'Enable Full Access' }).click();
-	await expect(mode).toHaveText('Full Access');
+	await expect(chat.getByTestId('chat-mode')).toHaveCount(0);
+	if (process.env.CHAT_ACCESS_CAPTURE)
+		await page
+			.getByRole('dialog', { name: 'Enable extended access for all chats?' })
+			.screenshot({ path: process.env.CHAT_ACCESS_CAPTURE });
+	await page.getByRole('button', { name: 'Enable extended access' }).click();
 	const input = chat.getByRole('textbox', { name: 'Message' });
 	await page.setViewportSize({ width: 1920, height: 900 });
 	await input.fill('Check project files');
@@ -569,15 +568,16 @@ test('@smoke Codex Full Access needs confirmation and ends at provider change or
 		),
 	).toMatchObject({ mode: 'full' });
 	await page.reload();
-	await expect(mode).toHaveText('Auto');
-	await choose();
-	await page.getByRole('button', { name: 'Enable Full Access' }).click();
 	await chat.getByRole('combobox', { name: 'Agent' }).click();
 	await page.getByRole('option', { name: 'Claude Code' }).click();
-	await expect(mode).toHaveText('Auto');
-	await mode.click();
-	await expect(page.getByTestId('chat-mode-plan')).toBeVisible();
-	await expect(page.getByTestId('chat-mode-full')).toHaveCount(0);
+	await input.fill('Read the project');
+	await input.press('Enter');
+	await expect(chat.getByText('Done', { exact: true })).toHaveCount(2);
+	expect(
+		await page.evaluate(
+			() => window.__LOCUS_TEST_CALLS__?.find((c) => c.name === 'chat_send')?.args?.turn,
+		),
+	).toMatchObject({ mode: 'auto', autonomous: true });
 });
 
 test('@smoke OpenCode progress expires, recovers the draft and ignores late replies', async ({
@@ -686,11 +686,12 @@ test('@smoke native memory resumes after reload and sends only the other provide
 		await input.press('Enter');
 		await expect(chat.getByText('Received', { exact: true })).toHaveCount(count);
 	};
-	await chat.getByTestId('chat-mode').click();
-	await page.getByTestId('chat-mode-plan').click();
+	const planInput = chat.getByRole('textbox', { name: 'Message' });
+	await planInput.fill('/plan');
+	await planInput.press('Enter');
 	await send('Original', 1);
 	await page.reload();
-	await expect(chat.getByTestId('chat-mode')).toHaveText('Plan');
+	await expect(chat.getByTestId('chat-plan')).toHaveText('Plan');
 	await expect(chat.getByText('Received')).toBeVisible();
 	for (const [i, name] of ['Claude Code', 'Codex'].entries()) {
 		await chat.getByRole('combobox', { name: 'Agent' }).click();

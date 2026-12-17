@@ -95,7 +95,7 @@ export function AgentTools({
 				<DialogDescription>
 					{skills
 						? 'Choose a skill to add its instructions to your draft. Review them before sending.'
-						: 'Enable configured servers for this thread. A server may run commands or share data. Connection reports apply only to the last turn.'}
+						: 'Adjust enabled servers for this thread. Extended access starts eligible servers automatically. A server may run commands or share data. Connection reports apply only to the last turn.'}
 				</DialogDescription>
 				{skills && (
 					<Input

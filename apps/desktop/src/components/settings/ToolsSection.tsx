@@ -88,8 +88,9 @@ function Warning() {
 	return (
 		<p className="settings-note flex gap-2 text-xs">
 			<TriangleAlert className="size-4 shrink-0" />
-			Only enable tools you trust. MCP servers require Claude Auto or Codex Full Access and can run
-			commands outside the sandbox. Never enter credentials.
+			Extended access starts enabled servers automatically. Only enable tools you trust. MCP servers
+			require Claude Auto or Codex Full Access and can run commands outside the sandbox. Never enter
+			credentials.
 		</p>
 	);
 }

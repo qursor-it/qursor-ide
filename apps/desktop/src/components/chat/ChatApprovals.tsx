@@ -1,6 +1,6 @@
 import { formatError } from '@lib/errors';
-import { invoke } from '@lib/tauri';
-import type { ChatApproval, ChatMode, ChatProvider } from '@locus/types';
+import { cmd, invoke } from '@lib/tauri';
+import type { ChatApproval } from '@locus/types';
 import {
 	Button,
 	Dialog,
@@ -8,108 +8,90 @@ import {
 	DialogTitle,
 	DialogDescription,
 	DialogFooter,
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
+	SettingRow,
+	Switch,
 } from '@locus/ui';
-import { ListChecks, Sparkles, ShieldQuestion, ShieldAlert } from 'lucide-react';
+import { ShieldQuestion } from 'lucide-react';
 import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@lib/queryKeys';
 
-const editHint: Record<ChatProvider, string> = {
-	codex: 'Codex can write in the workspace without prompting. It asks for extra access.',
-	claude: 'Claude Code can request individual edits to files in the workspace.',
-	opencode: 'OpenCode can request actions in this project. Local permission rules apply.',
-	antigravity: 'Antigravity can use tools allowed by its local rules without prompting.',
-};
+export function useChatAutonomy() {
+	return useQuery({ queryKey: queryKeys.chatAutonomy(), queryFn: cmd.getChatAutonomy });
+}
 
-export function ChatModePicker({
-	mode,
-	provider,
-	disabled,
-	onChange,
-}: {
-	mode: ChatMode;
-	provider: ChatProvider;
-	disabled: boolean;
-	onChange: (mode: ChatMode) => void;
-}) {
-	const edit = mode === 'auto';
-	const full = mode === 'full';
-	const [confirming, setConfirming] = useState(false);
-	const Icon = full ? ShieldAlert : edit ? Sparkles : ListChecks;
-	const fullHint =
-		'Codex can run commands, access files outside this project and use the network without sandbox prompts.';
+export function ChatAccess({ settings = false }: { settings?: boolean }) {
+	const client = useQueryClient();
+	const access = useChatAutonomy();
+	const [confirm, setConfirm] = useState(false);
+	const save = useMutation({
+		mutationFn: cmd.setChatAutonomy,
+		onSuccess: (_, enabled) => {
+			client.setQueryData(queryKeys.chatAutonomy(), enabled);
+			setConfirm(false);
+		},
+	});
+	const first = !settings && access.data === null;
+	const error = save.error ?? access.error;
+	const message = error && (
+		<p role="alert" className="text-xs text-destructive">
+			{formatError(error)}
+		</p>
+	);
+	function cancel() {
+		if (!save.isPending) {
+			if (first) save.mutate(false);
+			else setConfirm(false);
+		}
+	}
 	return (
 		<>
-			<Select
-				value={mode}
-				disabled={disabled}
-				onValueChange={(v) => {
-					if (v === 'full') setConfirming(true);
-					else onChange(v === 'auto' ? 'auto' : 'plan');
+			{settings && (
+				<SettingRow
+					label="Extended chat access"
+					description="Applies to all projects and saves immediately. Turn off to restore standard Auto for future messages."
+				>
+					<Switch
+						aria-label="Extended chat access"
+						checked={access.data === true}
+						disabled={access.isPending || save.isPending}
+						onCheckedChange={(on) => (on ? setConfirm(true) : save.mutate(false))}
+					/>
+				</SettingRow>
+			)}
+			{!first && !confirm && message}
+			<Dialog
+				open={first || confirm}
+				onOpenChange={(open) => {
+					if (!open) cancel();
 				}}
 			>
-				<SelectTrigger
-					className={`h-7 w-auto gap-1.5 border-none bg-transparent px-2 text-xs shadow-none ${full ? 'text-destructive' : edit ? 'text-foreground' : 'text-muted-foreground'}`}
-					title={
-						full
-							? fullHint
-							: edit
-								? editHint[provider]
-								: 'Propose a plan without making changes. Locus declines tool approvals. Local agent rules still apply.'
-					}
-					aria-label="Chat mode"
-					data-testid="chat-mode"
-				>
-					<Icon size={13} aria-hidden="true" />
-					{full ? 'Full Access' : edit ? 'Auto' : 'Plan'}
-				</SelectTrigger>
-				<SelectContent className="w-72">
-					<SelectItem value="plan" data-testid="chat-mode-plan">
-						<span className="block font-medium">Plan</span>
-						<span className="block whitespace-normal text-muted-foreground text-xs">
-							Propose a plan without making changes. Locus declines tool approvals. Local agent
-							rules still apply.
-						</span>
-					</SelectItem>
-					<SelectItem value="auto" data-testid="chat-mode-auto">
-						<span className="block font-medium">Auto</span>
-						<span className="block whitespace-normal text-muted-foreground text-xs">
-							{editHint[provider]}
-						</span>
-					</SelectItem>
-					{provider === 'codex' && (
-						<SelectItem value="full" data-testid="chat-mode-full">
-							<span className="block font-medium text-destructive">Full Access</span>
-							<span className="block whitespace-normal text-muted-foreground text-xs">
-								{fullHint}
-							</span>
-						</SelectItem>
-					)}
-				</SelectContent>
-			</Select>
-			<Dialog open={confirming && provider === 'codex'} onOpenChange={setConfirming}>
 				<DialogContent>
-					<DialogTitle>Enable Full Access for Codex?</DialogTitle>
+					<DialogTitle>Enable extended access for all chats?</DialogTitle>
 					<DialogDescription>
-						{fullHint} This includes deleting files and sharing data. Changes outside this project
-						cannot be undone by Locus. Access ends when you change agent or checkout, close this
-						chat or restart Locus.
+						Codex gets Full Access and can run commands, delete files and share data outside the
+						project without asking. Claude, OpenCode and Antigravity can approve supported
+						operations automatically.
 					</DialogDescription>
+					<p className="text-sm">
+						Enabled MCP servers start automatically and can run code. Claude leaves Safe Mode to
+						load them. Only enable servers you trust.
+					</p>
+					<p className="text-sm">
+						This applies across projects and restarts. Change it in Settings → Agents. Use /plan to
+						plan without extended access.
+					</p>
+					{message}
 					<DialogFooter>
-						<Button variant="outline" onClick={() => setConfirming(false)}>
-							Cancel
+						<Button variant="outline" disabled={save.isPending} onClick={cancel}>
+							{first ? 'Keep standard Auto' : 'Cancel'}
 						</Button>
 						<Button
 							variant="destructive"
-							disabled={disabled}
-							onClick={() => {
-								setConfirming(false);
-								onChange('full');
-							}}
+							disabled={save.isPending}
+							onClick={() => save.mutate(true)}
 						>
-							Enable Full Access
+							Enable extended access
 						</Button>
 					</DialogFooter>
 				</DialogContent>

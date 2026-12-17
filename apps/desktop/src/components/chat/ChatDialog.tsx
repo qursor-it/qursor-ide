@@ -1,3 +1,4 @@
+import { ChatAccess, useChatAutonomy } from './ChatApprovals';
 import { localTool } from './AgentTools';
 import { TeamPlan } from './TeamPlan';
 import { parseTeam, readyJobs, type TeamJob } from './teamJobs';
@@ -368,29 +369,43 @@ function Thread({
 		selection.provider,
 		folderPath ?? project.realPath,
 	]);
-	const [grant, setGrant] = useState<string>();
-	if (grant && grant !== accessScope) setGrant(undefined);
+	const access = useChatAutonomy();
+	const autonomous = access.data === true && thread.id === main && thread.initialMode !== 'plan';
 	const mode: ChatMode =
-		grant === accessScope && selection.provider === 'codex'
-			? 'full'
-			: thread.initialMode === 'plan'
-				? 'plan'
+		thread.initialMode === 'plan'
+			? 'plan'
+			: autonomous && selection.provider === 'codex'
+				? 'full'
 				: 'auto';
 	const config = useQuery({
 		queryKey: queryKeys.agentTools(),
 		queryFn: () => cmd.getAgentTools(),
-		enabled: false,
+		enabled: autonomous,
 	});
+	const waitingForAccess =
+		thread.id === main &&
+		(access.isPending || access.data === null || (autonomous && config.isPending));
 	const [tools, setTools] = useState<{
 		scope: string;
 		names: string[];
 		config: typeof config.data;
 		status?: Record<string, string>;
 	}>();
-	const toolScope = JSON.stringify([accessScope, mode]);
-	if (tools && (tools.scope !== toolScope || tools.config !== config.data || config.isError))
-		setTools(undefined);
-	const enabledServers = tools?.scope === toolScope ? tools.names : [];
+	const toolScope = JSON.stringify([accessScope, mode, autonomous]);
+	if (tools && tools.scope !== toolScope) setTools(undefined);
+	else if (tools && tools.config !== config.data)
+		setTools({ scope: toolScope, config: config.data, names: [] });
+	const automaticServers =
+		autonomous && !config.isError
+			? (config.data?.servers ?? [])
+					.filter(
+						(s) =>
+							s.providers.some((id) => id === selection.provider) &&
+							(config.data?.projects[projectId]?.servers[s.name] ?? s.enabled),
+					)
+					.map((s) => s.name)
+			: [];
+	const enabledServers = tools?.scope === toolScope ? tools.names : automaticServers;
 	const [busy, setBusy] = useState(false);
 	const [queue, setQueue] = useState<Queued[]>([]);
 	const [paused, pause] = useState(false);
@@ -399,6 +414,7 @@ function Thread({
 		selection.model,
 		selection.effort,
 		mode,
+		autonomous,
 		enabledServers,
 		folderPath,
 	]);
@@ -409,6 +425,7 @@ function Thread({
 			selection.provider,
 			selection.model,
 			turnMode,
+			...(autonomous && turnMode === 'auto' ? ['extended'] : []),
 			...(enabledServers.length && turnMode === mode ? [enabledServers] : []),
 			folderPath ?? project.realPath,
 		]);
@@ -494,6 +511,7 @@ function Thread({
 		queued = false,
 		compact = false,
 	) {
+		if (waitingForAccess) return false;
 		if (pending.current || localTool(text) || (!compact && text.trim() === '/compact'))
 			return false;
 		const tasks = onTeam && !queued ? parseTeam(text) : [];
@@ -632,7 +650,7 @@ function Thread({
 			show(next);
 		};
 		if (enabledServers.length && !planning)
-			setTools((prev) => prev && { ...prev, status: undefined });
+			setTools({ scope: toolScope, names: enabledServers, config: config.data });
 		const stream = isTauri() ? new Channel<ChatChunk>(onmessage) : { onmessage };
 		try {
 			const [question, answer, received, finalUsage, sessionId, checkpoint] = await Promise.race([
@@ -648,9 +666,10 @@ function Thread({
 						folderPath,
 						selection,
 						mode: effectiveMode,
+						autonomous: autonomous && !planning,
 						enabledServers: planning
 							? []
-							: (tools?.config?.servers.filter((s) => enabledServers.includes(s.name)) ?? []),
+							: (config.data?.servers.filter((s) => enabledServers.includes(s.name)) ?? []),
 						text: promptText,
 						history,
 						shareHistory,
@@ -725,6 +744,7 @@ function Thread({
 					onCancel={() => setPlan([])}
 				/>
 			)}
+			{active && thread.id === main && <ChatAccess />}
 			<UnifiedChat
 				tools={{
 					projectId,
@@ -749,7 +769,6 @@ function Thread({
 				onDraft={(draft) => patch({ draft })}
 				mode={mode}
 				onMode={(next) => {
-					setGrant(next === 'full' ? accessScope : undefined);
 					patch({ initialMode: next === 'plan' ? 'plan' : 'auto' });
 				}}
 				includeHistory={thread.includeHistory !== false}
@@ -847,7 +866,7 @@ function Thread({
 						: undefined
 				}
 
-				checking={query.isFetching}
+				checking={query.isFetching || waitingForAccess}
 				onRetry={query.data?.error ? () => void query.refetch() : undefined}
 				onStop={() => guard.current?.stop()}
 				onRollback={() => {

@@ -7,7 +7,7 @@ import { TurnFailure } from './TurnFailure';
 import { formatError } from '@lib/errors';
 import { AgentMark } from '@components/layout/AgentMark';
 import { BrandIcon } from '@components/brand/Brand';
-import { ChatModePicker, ChatApprovals } from './ChatApprovals';
+import { ChatApprovals } from './ChatApprovals';
 import type { ChatApproval, ChatMode } from '@locus/types';
 import { ChatMarkdown } from './ChatMarkdown';
 import { Attachments, AddAttachment, useAttachments } from './ChatAttachments';
@@ -368,9 +368,12 @@ export function UnifiedChat({
 		);
 		setPanel(command);
 	}
+	const modeCommand = /^\s*\/(plan|auto)(?:\s+|$)/i;
+	const localFollow =
+		!!localTool(follow) || modeCommand.test(follow) || follow.trim() === '/compact';
 	async function send() {
 		if (busy) {
-			if (localTool(follow) || follow.trim() === '/compact') {
+			if (localFollow) {
 				setSteerError('Wait for this turn to finish before using this command.');
 				return;
 			}
@@ -383,9 +386,10 @@ export function UnifiedChat({
 		}
 		const command = localTool(draft);
 		if (command) return openTools(command);
-		if (draft === '/plan' || draft === '/auto') {
-			onMode?.(draft === '/plan' ? 'plan' : 'auto');
-			setDraft('');
+		const change = modeCommand.exec(draft);
+		if (change) {
+			onMode?.(change[1].toLowerCase() === 'plan' ? 'plan' : 'auto');
+			setDraft(draft.slice(change[0].length));
 			return;
 		}
 		if (
@@ -767,6 +771,12 @@ export function UnifiedChat({
 										variant="ghost"
 										onClick={() => {
 											if (c === '/skills' || c === '/mcp') return openTools(c);
+											if (c === '/auto' || c === '/plan') {
+												onMode?.(c === '/plan' ? 'plan' : 'auto');
+												setDraft('');
+												composer.current?.focus();
+												return;
+											}
 											setDraft(c === '/team' ? '/team ' : c);
 											composer.current?.focus();
 										}}
@@ -818,8 +828,14 @@ export function UnifiedChat({
 									onChange={(id) => onSelect({ ...selection, effort: id })}
 								/>
 							)}
-							{onMode && (
-								<ChatModePicker mode={mode} provider={provider} disabled={busy} onChange={onMode} />
+							{mode === 'plan' && (
+								<span
+									className="text-xs text-muted-foreground"
+									data-testid="chat-plan"
+									title="Use /auto to exit Plan"
+								>
+									Plan
+								</span>
 							)}
 						</div>
 						{tools && tools.enabledServers.length > 0 && (
@@ -842,14 +858,7 @@ export function UnifiedChat({
 									<Button
 										size="sm"
 										variant="secondary"
-										disabled={
-											!follow.trim() ||
-											!!localTool(follow) ||
-											follow.trim() === '/compact' ||
-											tooLong ||
-											steering ||
-											!!approval
-										}
+										disabled={!follow.trim() || localFollow || tooLong || steering || !!approval}
 										onClick={async () => {
 											setSteering(true);
 											setSteerError('');
