@@ -1880,12 +1880,14 @@ check whose only failure signal is a rejected promise in the webview.
 - `chat_checkpoint_review(id)` returns a local diff and eligible files. `chat_checkpoint_restore(id, paths)` applies the confirmed selection after workspace and file validation.
 - `chat_steer(requestId, text)` sends a correction to the matching active Codex turn. Append only confirmed input to the redacted prompt.
 - `chat_models(projectId, provider, requestId, folderPath?)` returns the CLI's selectable models and efforts.
-- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?, folderPath?, mode?, native?, resume?}, stream)`
+- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?, folderPath?, mode?, native?, resume?, contextWindow?, compact?}, stream)`
   starts a local structured turn, optionally resuming the selected native session and emits text, tool notices, temporary status labels, images
   and usage updates through a Tauri channel. On success it returns
   `[redacted prompt, redacted answer, output images, last usage or null, confirmed native session ID or null, checkpoint ID or null]`.
   An `accepted` event carries the redacted submitted text for interrupted-turn recovery. Status events carry `{kind: "status", text}` with a safe activity label. Never include raw payloads or reasoning. The server filters and bounds history before writing stdin. Only text is
   carried over to a later turn. Attachment contents are excluded from history.
+- A confirmed `compact` operation requires an existing native Codex session, no attachments and no pending history. Invoke `thread/compact/start` instead of sending a prompt. Otherwise the ordinary `/compact` shortcut prepares an editable summary request. Never resume interrupted compaction automatically.
+- The archive keeps up to 500 text messages per thread. Preserve the opening exchange and the newest exchanges when narrowing to 100 candidates. Replay includes the JSON wrapper. Allow 8,000 UTF-8 bytes without a window hint, otherwise at most 16,000 bytes and one eighth of the window in bytes, reserving room for the prompt and future work.
 - Attachments carry `{name, mimeType, data}` with standard base64 data.
   At most four, 5 MiB each and 8 MiB total, including at most 256 KiB of
   UTF-8 text or JSON documents. Supported images are PNG, JPEG, GIF and WebP.
@@ -1893,8 +1895,7 @@ check whose only failure signal is a rejected promise in the webview.
   or external URLs are dereferenced. Output image events use the same image
   contract. A completed Codex generation may reference a local regular file
   inside the current thread's generated_images directory under CODEX_HOME.
-- Usage carries `{used, limit}` in tokens. An unknown limit is null. Only
-  provider-reported readings are emitted. Claude, Codex, OpenCode and
+- Usage carries optional provider token counts `used`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens` and nullable `limit`. Input includes cache and output includes reasoning when reported. Local `replayBytes` and `replayMessages` measure serialized history separately. The optional `contextWindow` hint in tokens comes from the same configuration. ADR-0175 defines selection, retention and resume. Claude, Codex, OpenCode and
   Antigravity authentication stay under their respective CLI's control.
 - `mode` is `auto` by default in the UI and falls back to `plan` if omitted on the wire. In `auto`, a CLI may send an approval request
   through the active channel. An approval carries `requestId`, `approvalId`,

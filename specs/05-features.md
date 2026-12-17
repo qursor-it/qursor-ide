@@ -9426,7 +9426,9 @@ main provider automatically. Changing provider does not change the owner of
 existing work. Send and Enter include recent redacted text from the same thread across
 providers by default. Show the sources before sending and allow restricting
 history to the current provider. Exclude tool output and files.
-Keep up to 100 recent messages per thread. Failures restore the draft.
+Keep up to 500 text messages per thread. Preserve the opening exchange and
+newest exchanges, with up to 100 candidates for adaptive replay (ADR-0175).
+Failures restore the draft.
 Stop, Escape and Ctrl+C (unless copying a selection) interrupt the active
 turn and recover its draft without waiting for the CLI. After 90 seconds
 without output, request cancellation. Pause the idle timer for approvals
@@ -9474,7 +9476,15 @@ eligible text. Excluding mixed-provider history forces a fresh isolated turn.
 Rollback, clearing and disconnecting forget the links. A failed or interrupted
 resume invalidates its link. A missing cursor starts a fresh session. Temporary
 folders and attachment turns use bounded text and never request native resume.
-Never silently retry a rejected session. The provider can retain its own logs.
+Keep the last confirmed cursor across a separate attachment turn. Invalidate
+cursors that precede an archive gap. Never silently retry a rejected session.
+The provider can retain its own logs.
+
+Show the last matching configuration's reported token counts separately from
+local replay bytes and message count. Preserve explicit zero and omit unavailable
+counts. For a confirmed Codex session with no pending delta, /compact requires
+confirmation before native compaction. Otherwise retain the editable summary
+shortcut. Never compact automatically on reload or retry.
 
 ### F54.3 — Review and branch
 
