@@ -12,6 +12,7 @@ vi.mock('@hooks/useSettingsModal', () => ({ useSettingsModal: () => ({ open: vi.
 function render(props: Partial<UnifiedChatProps> = {}) {
 	const input: UnifiedChatProps = {
 		projectName: 'Demo',
+		memoryScope: 'test-scope',
 		choices: [{ id: 'codex', name: 'Codex', models: [], unavailable: null }],
 		selection: { provider: 'codex', model: '', effort: '' },
 		busy: false,
@@ -123,6 +124,7 @@ describe('Unified chat', () => {
 					provider: 'codex',
 					role: 'assistant',
 					attachments: [{ mimeType: 'image/png', name: 'plot.png', data: 'eA==' }],
+					usageScope: 'test-scope',
 					usage: { used: 500, limit: 1000 },
 				},
 			],

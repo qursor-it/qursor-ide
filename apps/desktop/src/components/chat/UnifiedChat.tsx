@@ -71,7 +71,7 @@ export interface UnifiedChatProps {
 	selection: ChatSelection;
 	onSelect: (selection: ChatSelection) => void;
 	messages: ChatMessage[];
-	memoryScope?: string;
+	memoryScope: string;
 	busy: boolean;
 	error: string | null;
 	onSend: (
@@ -254,7 +254,7 @@ export function UnifiedChat({
 	const setDraft = onDraft ?? setLocalDraft;
 	const busy = running || stopping;
 	const attachments = useAttachments(busy || !active);
-	const context = memoryScope ? latestUsage(messages, memoryScope) : undefined;
+	const context = latestUsage(messages, memoryScope);
 	const [historyIndex, recall] = useState(-1);
 	const [follow, setFollow] = useState('');
 	const [steering, setSteering] = useState(false);
