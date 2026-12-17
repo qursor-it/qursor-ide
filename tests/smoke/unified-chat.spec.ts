@@ -527,6 +527,59 @@ test('@smoke Esc and Ctrl+C release hung turns and edit last restores only the c
 	expect(last).toMatchObject({ history: [], text: 'Replacement' });
 });
 
+test('@smoke Codex Full Access needs confirmation and ends at provider change or restart', async ({
+	page,
+}) => {
+	const fixture = fixtureOneProjectOneSession();
+	fixture.chatPreview = {
+		models: { codex: [], claude: [{ id: 'default', name: 'Claude', efforts: [] }] },
+		reply: 'Done',
+		delayMs: 1200,
+	};
+	await installMockBridge(page, fixture);
+	await page.goto('/#/projects/' + FOO_ID);
+	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
+	const chat = page.getByTestId('unified-chat');
+	const mode = chat.getByTestId('chat-mode');
+	const choose = async () => {
+		await mode.click();
+		await page.getByTestId('chat-mode-full').click();
+	};
+	await choose();
+	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(mode).toHaveText('Auto');
+	await choose();
+	await page.getByRole('button', { name: 'Enable Full Access' }).click();
+	await expect(mode).toHaveText('Full Access');
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	await page.setViewportSize({ width: 1920, height: 900 });
+	await input.fill('Check project files');
+	await input.press('Enter');
+	const log = chat.getByRole('log');
+	await expect(log.getByTestId('turn-activity')).toBeVisible();
+	const width = await chat.evaluate((el) => el.clientWidth);
+	expect(await log.evaluate((el) => el.clientWidth)).toBeGreaterThan(width - 60);
+	expect(await input.evaluate((el) => el.clientWidth)).toBeGreaterThan(width - 120);
+	if (process.env.CHAT_CAPTURE) await chat.screenshot({ path: 'full-access.png' });
+	await expect(chat.getByText('Done', { exact: true })).toBeVisible();
+	await expect(log.getByTestId('turn-activity')).toHaveCount(0);
+	expect(
+		await page.evaluate(
+			() => window.__LOCUS_TEST_CALLS__?.find((c) => c.name === 'chat_send')?.args?.turn,
+		),
+	).toMatchObject({ mode: 'full' });
+	await page.reload();
+	await expect(mode).toHaveText('Auto');
+	await choose();
+	await page.getByRole('button', { name: 'Enable Full Access' }).click();
+	await chat.getByRole('combobox', { name: 'Agent' }).click();
+	await page.getByRole('option', { name: 'Claude Code' }).click();
+	await expect(mode).toHaveText('Auto');
+	await mode.click();
+	await expect(page.getByTestId('chat-mode-plan')).toBeVisible();
+	await expect(page.getByTestId('chat-mode-full')).toHaveCount(0);
+});
+
 test('@smoke OpenCode progress expires, recovers the draft and ignores late replies', async ({
 	page,
 }) => {

@@ -143,7 +143,9 @@ function restore(row: Row): Conversation {
 function titleOf(c: Conversation) {
 	const text =
 		c.messages.find((m) => m.role === 'user')?.text ||
-		c.delegates?.find((d) => d.messages.length)?.messages[0]?.text;
+		c.delegates?.find((d) => d.messages.length)?.messages[0]?.text ||
+		c.recovery ||
+		c.delegates?.find((d) => d.recovery)?.recovery;
 	return Array.from(text?.trim().replace(/\s+/g, ' ') || 'New chat')
 		.slice(0, 68)
 		.join('');

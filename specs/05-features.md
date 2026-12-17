@@ -9407,12 +9407,16 @@ or `null`. The renderer starts the target with `prompt` as `initialPrompt`
 New chat in a local project starts a separate conversation in the central
 workspace. Global creation asks for a project only if none is active.
 The sidebar, project, tab strip, shortcut and palette share this path.
+The transcript and composer fill the available workspace width with side padding.
 Selecting a model or provider happens inside the conversation. Native
 agent terminals are not a creation option. The manual shell, old transcripts
 and specialized remote and review workflows remain separate during migration.
 
 Conversations have their own route, title, messages, selection and child
-tasks. Persist completed text in SQLite, exclude tool output, raw files and
+tasks. Use the first accepted user text for the title while a turn is pending,
+then the first saved user message. Collapse whitespace and keep up to 68
+characters locally. Search and the command palette open chats by title.
+Persist completed text in SQLite, exclude tool output, raw files and
 unfinished drafts. Import the old per-project preview once, retaining its
 source. A folder opened once is window-local. Switching tabs must preserve
 drafts and pending work. Hiding a tab does not cancel a running turn.
@@ -9437,7 +9441,10 @@ the last completed exchange requires confirmation and an empty composer.
 It only changes this thread, never workspace files or provider records.
 
 Show provider, model, effort when available, stream responses and support Stop.
-Display live provider phases, elapsed time and silence in the current thread.
+Display live provider phases, elapsed time and silence after the last message
+inside the scrolling conversation. Keep approval actions accessible by the composer.
+Offer Codex Full Access only after explicit confirmation (ADR-0176). Keep the
+active permission level visible and fall back to Auto when the grant ends.
 Never persist these labels or pass them to another turn. Use fixed labels for
 tool categories and provider activity. Do not expose private reasoning.
 Unavailable runtimes explain why. No automatic provider or API-key fallback.

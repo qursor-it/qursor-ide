@@ -358,7 +358,21 @@ function Thread({
 	const folderPath = projectId.startsWith('folder-') ? project.realPath : thread.checkoutPath;
 	const { messages, selection, error } = thread;
 	const [streamed, show] = useState<ChatMessage[] | null>(null);
-	const mode = thread.initialMode ?? 'auto';
+	const accessScope = JSON.stringify([
+		chatId,
+		thread.id,
+		project.profileId,
+		selection.provider,
+		folderPath ?? project.realPath,
+	]);
+	const [grant, setGrant] = useState<string>();
+	if (grant && grant !== accessScope) setGrant(undefined);
+	const mode: ChatMode =
+		grant === accessScope && selection.provider === 'codex'
+			? 'full'
+			: thread.initialMode === 'plan'
+				? 'plan'
+				: 'auto';
 	const [busy, setBusy] = useState(false);
 	const [queue, setQueue] = useState<Queued[]>([]);
 	const [paused, pause] = useState(false);
@@ -696,7 +710,10 @@ function Thread({
 				draft={thread.draft ?? ''}
 				onDraft={(draft) => patch({ draft })}
 				mode={mode}
-				onMode={(initialMode) => patch({ initialMode })}
+				onMode={(next) => {
+					setGrant(next === 'full' ? accessScope : undefined);
+					patch({ initialMode: next === 'plan' ? 'plan' : 'auto' });
+				}}
 				includeHistory={thread.includeHistory !== false}
 				onHistoryChange={(includeHistory) =>
 					patch(includeHistory ? { includeHistory } : { includeHistory, links: [] })
