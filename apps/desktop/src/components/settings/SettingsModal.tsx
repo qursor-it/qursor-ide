@@ -1125,7 +1125,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 							<SettingRow
 								label="Forward Claude limits through the status line"
 								htmlFor="settings-usage-status-line"
-								description="Locus adds a status line to the Claude sessions it starts, to read your plan limits from it. Your own status line keeps working. If you have none, Claude Code hides some footer hints (like esc to interrupt) while a status line is set — turn this off to get them back; Claude limits then only come from the endpoint below. Takes effect for sessions started after the change."
+								description="Locus adds a status line to the Claude sessions it starts, to read your plan limits from it. Your own status line keeps working. If you have none, Claude Code hides some footer hints (like esc to interrupt) while a status line is set — turn this off to get them back. Unified Chat also reads limits directly when Claude Code reports them. Takes effect for sessions started after the change."
 							>
 								<Switch
 									id="settings-usage-status-line"

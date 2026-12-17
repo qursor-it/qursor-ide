@@ -473,8 +473,8 @@ function OrbitPreview({ value }: { value: TaskbarWidgetConfig }) {
 				>
 					{!rows.length && <span>No readings yet</span>}
 					{rows.map((u) => {
-						const primary = windowAt(u.fiveHour, now);
-						const week = windowAt(u.weekly, now);
+						const primary = windowAt(u.fiveHour, now, u.agent);
+						const week = windowAt(u.weekly, now, u.agent);
 						const letter = { claude: 'C', codex: 'X', opencode: 'O', antigravity: 'A' }[u.agent];
 						const pct = micro && weekly && !dual ? week?.usedPercent : primary?.usedPercent;
 						const color = (p: number) =>

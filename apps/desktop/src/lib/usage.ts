@@ -56,10 +56,15 @@ export function isStale(updatedAt: number, now: number): boolean {
 }
 
 /** A window whose reset time has passed reads as reset — 0% and no reset
- *  time — rather than as the old number. Rust applies the same rule when it
+ *  time — except for Claude where it becomes unknown (ADR-0180). Rust applies the same rule when it
  *  answers; this covers a snapshot that sat on screen across its own reset. */
-export function windowAt(window: UsageWindow | null, now: number): UsageWindow | null {
+export function windowAt(
+	window: UsageWindow | null,
+	now: number,
+	agent?: string,
+): UsageWindow | null {
 	if (window?.resetsAt != null && window.resetsAt <= now) {
+		if (agent === 'claude') return null;
 		return { usedPercent: 0, resetsAt: null };
 	}
 	return window;
@@ -113,6 +118,8 @@ export function barRows(usage: readonly ProviderUsage[], installed: readonly Age
 /** Where a reading came from, in the popover's words. */
 export function sourceLabel(source: UsageSource): string {
 	switch (source) {
+		case 'claudeChat':
+			return 'Claude Code chat';
 		case 'statusLine':
 			return 'Claude Code status line';
 		case 'claudeApi':

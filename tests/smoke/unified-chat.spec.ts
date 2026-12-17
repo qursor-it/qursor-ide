@@ -105,6 +105,8 @@ test('@smoke Claude chat previews pasted images, renders code and sends attachme
 }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	const fixture = fixtureWithUsage();
+	const profile = fixture.usage?.find((item) => item.agent === 'claude');
+	if (profile) profile.source = 'claudeChat';
 	fixture.chatPreview = {
 		models: { codex: [], claude: [{ id: 'sonnet', name: 'Sonnet', efforts: ['medium', 'high'] }] },
 		reply: [
@@ -132,6 +134,9 @@ test('@smoke Claude chat previews pasted images, renders code and sends attachme
 	await chat.getByRole('combobox', { name: 'Reasoning' }).click();
 	await page.getByRole('option', { name: 'high' }).click();
 	await expect(chat.getByLabel('Plan usage')).toContainText('62%');
+	await expect(chat.getByLabel('Plan usage')).toContainText('31%');
+	if (process.env.PLAN_CAPTURE)
+		await chat.getByLabel('Plan usage').screenshot({ path: process.env.PLAN_CAPTURE });
 	await expect(chat.getByLabel('Context usage unavailable')).toHaveCount(0);
 	await chat.getByRole('button', { name: 'Refresh plan limits' }).click();
 	await expect

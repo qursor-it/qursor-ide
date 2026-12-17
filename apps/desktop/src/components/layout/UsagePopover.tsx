@@ -175,11 +175,16 @@ function ProfileBlock({
 			</div>
 			<WindowRow
 				label="5-hour"
-				window={windowAt(usage.fiveHour, now)}
+				window={windowAt(usage.fiveHour, now, usage.agent)}
 				clock24={clock24}
 				now={now}
 			/>
-			<WindowRow label="Weekly" window={windowAt(usage.weekly, now)} clock24={clock24} now={now} />
+			<WindowRow
+				label="Weekly"
+				window={windowAt(usage.weekly, now, usage.agent)}
+				clock24={clock24}
+				now={now}
+			/>
 			{usage.perModel.map((m) => (
 				<WindowRow
 					key={m.label}

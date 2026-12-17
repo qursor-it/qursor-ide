@@ -97,6 +97,7 @@ describe('windowAt', () => {
 	it('reads a window whose reset time has passed as reset', () => {
 		const w = { usedPercent: 95, resetsAt: 1000 };
 		expect(windowAt(w, 999)).toBe(w);
+		expect(windowAt(w, 1000, 'claude')).toBeNull();
 		expect(windowAt(w, 1000)).toEqual({ usedPercent: 0, resetsAt: null });
 		expect(windowAt({ usedPercent: 40, resetsAt: null }, 5000)).toEqual({
 			usedPercent: 40,
@@ -185,6 +186,7 @@ describe('barRows', () => {
 
 describe('sourceLabel', () => {
 	it('names every source', () => {
+		expect(sourceLabel('claudeChat')).toBe('Claude Code chat');
 		expect(sourceLabel('statusLine')).toBe('Claude Code status line');
 		expect(sourceLabel('claudeApi')).toBe('Anthropic usage endpoint');
 		expect(sourceLabel('codexAppServer')).toBe('Codex app-server');

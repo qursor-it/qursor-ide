@@ -127,8 +127,8 @@ function ProviderGroup({ agent, usage, clock24, now }: BarRow & { clock24: boole
 			</span>
 		);
 	}
-	const fiveHour = windowAt(usage.fiveHour, now);
-	const weekly = windowAt(usage.weekly, now);
+	const fiveHour = windowAt(usage.fiveHour, now, usage.agent);
+	const weekly = windowAt(usage.weekly, now, usage.agent);
 	return (
 		<span
 			data-testid={`usage-group-${agent}`}
