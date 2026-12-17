@@ -82,10 +82,15 @@ fn eligible(path: &str) -> bool {
 			!matches!(
 				name.as_str(),
 				"" | "."
-					| ".." | ".git" | ".ssh"
-					| ".npmrc" | ".netrc"
-					| "credentials" | "credentials.json"
-					| "id_rsa" | "id_ed25519"
+					| ".."
+					| ".git"
+					| ".ssh"
+					| ".npmrc"
+					| ".netrc"
+					| "credentials"
+					| "credentials.json"
+					| "id_rsa"
+					| "id_ed25519"
 			) && !name.ends_with([' ', '.'])
 				&& !name.starts_with(".env")
 				&& !name.ends_with(".pem")

@@ -217,7 +217,8 @@ pub(super) mod quota {
 				vec!["/d", "/c", "exit", "2"],
 			);
 			#[cfg(not(windows))]
-			let (bin, ok, err) = (Path::new("/bin/sh"), vec!["-c", "echo 1.5.22"], vec!["-c", "exit 2"]);
+			let (bin, ok, err) =
+				(Path::new("/bin/sh"), vec!["-c", "echo 1.5.22"], vec!["-c", "exit 2"]);
 			let timeout = Duration::from_secs(5);
 			assert!(supported(&run(bin, &ok, timeout).unwrap()));
 			assert!(run(bin, &err, timeout).is_none());
