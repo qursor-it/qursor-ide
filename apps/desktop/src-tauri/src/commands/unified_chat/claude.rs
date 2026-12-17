@@ -143,7 +143,12 @@ fn command(bin: &Path, home: &Path, cwd: &str, args: &[&str]) -> Result<Command>
 			"Claude Code has an authentication override. Use the native terminal or start Locus with your Claude plan sign-in only."
 		);
 	}
-	let args: Vec<_> = SAFE.iter().chain(args).map(OsString::from).collect();
+	let args: Vec<_> = SAFE
+		.iter()
+		.filter(|flag| **flag != "--safe-mode" || !args.contains(&"--mcp-config"))
+		.chain(args)
+		.map(OsString::from)
+		.collect();
 	let (exe, args) = agent_cli::launch_command(bin, &args)?;
 	let mut cmd = Command::new(exe);
 	cmd.args(args)
@@ -371,16 +376,32 @@ fn checked_tool<'a>(cwd: &Path, request: &'a Value) -> Option<(&'static str, &'a
 	Some((title, input))
 }
 
-fn permission(rpc: &mut Rpc, cwd: &Path, event: &Value) -> Result<()> {
+fn selected_tool<'a>(
+	request: &'a Value,
+	servers: &serde_json::Map<String, Value>,
+) -> Option<(&'a str, &'a Value)> {
+	let name = request["mcp_server"]["name"].as_str()?;
+	let tool = request["tool_name"].as_str()?;
+	(request["subtype"] == "can_use_tool"
+		&& request["mcp_server"]["source"] == "dynamic"
+		&& servers.contains_key(name)
+		&& tool.starts_with(&format!("mcp__{name}__"))
+		&& request["input"].is_object())
+	.then_some((tool, &request["input"]))
+}
+
+fn permission(rpc: &mut Rpc, cwd: &Path, event: &Value, ticket: &Ticket) -> Result<()> {
 	let id = event["request_id"].as_str().context("Malformed Claude Code request.")?;
 	let request = &event["request"];
 	let mut response = json!({"behavior":"deny","message":"Not approved for this chat."});
 	if rpc.mode == Mode::Auto {
-		if let Some((title, input)) = checked_tool(cwd, request) {
+		let candidate =
+			|| selected_tool(request, &ticket.servers).or_else(|| checked_tool(cwd, request));
+		if let Some((title, input)) = candidate() {
 			let detail = serde_json::to_string_pretty(input)?;
-			if detail.len() <= 12_000
-				&& rpc.approve(title, &detail)?
-				&& checked_tool(cwd, request).is_some()
+			let automatic = ticket.autonomous && checked_tool(cwd, request).is_some();
+			if (automatic || (detail.len() <= 12_000 && rpc.approve(title, &detail)?))
+				&& candidate().is_some()
 			{
 				response = json!({"behavior":"allow","updatedInput":input});
 			}
@@ -407,7 +428,21 @@ pub(super) fn run(
 	let home = profiles::config_dir_for_spawn(db, agents::CLAUDE, project, None)
 		.filter(|p| p.is_absolute())
 		.context("Choose a local Claude Code profile.")?;
-	let args = turn_args(selection, ticket.mode, prompt)?;
+	let mut args = turn_args(selection, ticket.mode, prompt)?;
+	let (settings_json, config_json);
+	if !ticket.servers.is_empty() {
+		let mut ask = vec!["Read".to_owned(), "Edit".to_owned()];
+		ask.extend(ticket.servers.keys().map(|name| format!("mcp__{name}")));
+		settings_json = json!({"disableAllHooks":true,"permissions":{"ask":ask}}).to_string();
+		config_json = json!({"mcpServers":ticket.servers}).to_string();
+		args.retain(|a| *a != "--disallowedTools=mcp__*");
+		let index = args
+			.iter()
+			.position(|a| *a == "--settings")
+			.context("Missing Claude permission settings")?;
+		args[index + 1] = &settings_json;
+		args.extend(["--mcp-config", config_json.as_str()]);
+	}
 	if let Some(channel) = &stream {
 		channel
 			.send(Chunk::Status { text: "Checking sign-in".into() })
@@ -439,6 +474,22 @@ pub(super) fn run(
 				if prompt.native && prompt.resume.is_some() && event.get("session_id").is_some() {
 					result_session(prompt, &event)?;
 				}
+				for name in ticket.servers.keys() {
+					let state = event["mcp_servers"]
+						.as_array()
+						.and_then(|rows| rows.iter().find(|row| row["name"] == *name))
+						.and_then(|v| v["status"].as_str())
+						.unwrap_or("unknown");
+					let prefix = format!("mcp__{name}__");
+					let tools = event["tools"]
+						.as_array()
+						.into_iter()
+						.flatten()
+						.filter_map(|tool| tool.as_str()?.strip_prefix(&prefix))
+						.collect::<Vec<_>>()
+						.join(", ");
+					rpc.emit("status", &format!("MCP · {name} · {state} · {tools}"))?;
+				}
 				rpc.emit("status", "Session ready")?;
 			}
 			(Some("system"), Some("api_retry")) => {
@@ -465,7 +516,7 @@ pub(super) fn run(
 			_ => {}
 		}
 		if event["type"] == "control_request" {
-			permission(&mut rpc, Path::new(cwd), &event)?;
+			permission(&mut rpc, Path::new(cwd), &event, ticket)?;
 			continue;
 		}
 		if let Some(text) = delta(&event) {
@@ -554,6 +605,16 @@ mod tests {
 		assert_eq!(items[0].efforts, ["high"]);
 	}
 
+	#[test]
+	fn only_selected_dynamic_mcp_requests_can_be_approved() {
+		let mut req = json!({"subtype":"can_use_tool","tool_name":"mcp__demo__hello","input":{},"mcp_server":{"name":"demo","source":"dynamic"}});
+		let mut servers = serde_json::Map::new();
+		assert!(selected_tool(&req, &servers).is_none());
+		servers.insert("demo".into(), json!({}));
+		assert!(selected_tool(&req, &servers).is_some());
+		req["tool_name"] = json!("Bash");
+		assert!(selected_tool(&req, &servers).is_none());
+	}
 	#[test]
 	fn haiku_accepts_medium_effort_when_selected() {
 		let selection = Selection {

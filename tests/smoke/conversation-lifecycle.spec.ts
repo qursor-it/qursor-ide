@@ -25,7 +25,7 @@ test('@smoke project opens chat directly, keeps approvals through tab changes an
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	await expect(page).toHaveURL(/\/chats\//);
 	const chat = page.getByTestId('unified-chat');
-	await expect(chat.getByTestId('chat-mode')).toHaveText('Auto');
+	await expect(chat.getByTestId('chat-mode')).toHaveCount(0);
 	const input = chat.getByRole('textbox', { name: 'Message' });
 	await input.fill('Revise the readme');
 	const send = chat.getByRole('button', { name: 'Send', exact: true });
@@ -124,10 +124,12 @@ test('@smoke Auto starts each chat, Plan survives provider switches and catalogs
 	await page.goto(`/#/projects/${FOO_ID}`);
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	const chat = page.getByTestId('unified-chat');
-	const mode = chat.getByTestId('chat-mode');
-	await expect(mode).toHaveText('Auto');
-	await mode.click();
-	await page.getByTestId('chat-mode-plan').click();
+	const mode = chat.getByTestId('chat-plan');
+	await expect(mode).toHaveCount(0);
+	const input = chat.getByRole('textbox', { name: 'Message' });
+	await input.fill('/plan Review the patch');
+	await input.press('Enter');
+	await expect(input).toHaveValue('Review the patch');
 	for (const name of ['Claude Code', 'Codex', 'Claude Code']) {
 		await chat.getByRole('combobox', { name: 'Agent' }).click();
 		await page.getByRole('option', { name, exact: true }).click();

@@ -1,3 +1,4 @@
+import { AgentTools, localTool, type ToolSettings } from './AgentTools';
 import { latestUsage } from './nativeMemory';
 import { ModelPicker } from './ModelPicker';
 import { FileMention } from './FileMention';
@@ -6,7 +7,7 @@ import { TurnFailure } from './TurnFailure';
 import { formatError } from '@lib/errors';
 import { AgentMark } from '@components/layout/AgentMark';
 import { BrandIcon } from '@components/brand/Brand';
-import { ChatModePicker, ChatApprovals } from './ChatApprovals';
+import { ChatApprovals } from './ChatApprovals';
 import type { ChatApproval, ChatMode } from '@locus/types';
 import { ChatMarkdown } from './ChatMarkdown';
 import { Attachments, AddAttachment, useAttachments } from './ChatAttachments';
@@ -52,6 +53,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } fr
 
 export interface UnifiedChatProps {
 	cwd?: string;
+	tools?: ToolSettings;
 	projectName: string;
 	active?: boolean;
 	draft?: string;
@@ -209,6 +211,7 @@ function Picker({
 }
 
 export function UnifiedChat({
+	tools,
 	cwd,
 	projectName,
 	active = true,
@@ -256,6 +259,7 @@ export function UnifiedChat({
 	const attachments = useAttachments(busy || !active);
 	const context = latestUsage(messages, memoryScope);
 	const [historyIndex, recall] = useState(-1);
+	const [panel, setPanel] = useState<ReturnType<typeof localTool>>();
 	const [follow, setFollow] = useState('');
 	const [steering, setSteering] = useState(false);
 	const [steerError, setSteerError] = useState('');
@@ -355,10 +359,22 @@ export function UnifiedChat({
 	}, [messages, following, busy, active, approval]);
 
 	if (!active) return null;
+	function openTools(command: '/skills' | '/mcp') {
+		setDraft(
+			draft
+				.trimStart()
+				.replace(/^\/\w*/, '')
+				.trimStart(),
+		);
+		setPanel(command);
+	}
+	const modeCommand = /^\s*\/(plan|auto)(?:\s+|$)/i;
+	const localFollow =
+		!!localTool(follow) || modeCommand.test(follow) || follow.trim() === '/compact';
 	async function send() {
 		if (busy) {
-			if (follow.trim() === '/compact') {
-				setSteerError('Wait for this turn to finish before using /compact.');
+			if (localFollow) {
+				setSteerError('Wait for this turn to finish before using this command.');
 				return;
 			}
 			if (onQueue && follow.trim() && !tooLong && !steering) {
@@ -368,9 +384,12 @@ export function UnifiedChat({
 			}
 			return;
 		}
-		if (draft === '/plan' || draft === '/auto') {
-			onMode?.(draft === '/plan' ? 'plan' : 'auto');
-			setDraft('');
+		const command = localTool(draft);
+		if (command) return openTools(command);
+		const change = modeCommand.exec(draft);
+		if (change) {
+			onMode?.(change[1].toLowerCase() === 'plan' ? 'plan' : 'auto');
+			setDraft(draft.slice(change[0].length));
 			return;
 		}
 		if (
@@ -738,6 +757,8 @@ export function UnifiedChat({
 								'/auto',
 								'/model',
 								'/review',
+								'/mcp',
+								'/skills',
 								'/compact',
 								'/undo',
 								...(!delegate ? ['/team'] : []),
@@ -749,6 +770,13 @@ export function UnifiedChat({
 										size="sm"
 										variant="ghost"
 										onClick={() => {
+											if (c === '/skills' || c === '/mcp') return openTools(c);
+											if (c === '/auto' || c === '/plan') {
+												onMode?.(c === '/plan' ? 'plan' : 'auto');
+												setDraft('');
+												composer.current?.focus();
+												return;
+											}
 											setDraft(c === '/team' ? '/team ' : c);
 											composer.current?.focus();
 										}}
@@ -800,10 +828,21 @@ export function UnifiedChat({
 									onChange={(id) => onSelect({ ...selection, effort: id })}
 								/>
 							)}
-							{onMode && (
-								<ChatModePicker mode={mode} provider={provider} disabled={busy} onChange={onMode} />
+							{mode === 'plan' && (
+								<span
+									className="text-xs text-muted-foreground"
+									data-testid="chat-plan"
+									title="Use /auto to exit Plan"
+								>
+									Plan
+								</span>
 							)}
 						</div>
+						{tools && tools.enabledServers.length > 0 && (
+							<Button variant="ghost" size="sm" disabled={busy} onClick={() => setPanel('/mcp')}>
+								MCP · {tools.enabledServers.length}
+							</Button>
+						)}
 						{context && <ContextMeter usage={context} />}
 						{busy && onQueue && (
 							<>
@@ -819,13 +858,7 @@ export function UnifiedChat({
 									<Button
 										size="sm"
 										variant="secondary"
-										disabled={
-											!follow.trim() ||
-											follow.trim() === '/compact' ||
-											tooLong ||
-											steering ||
-											!!approval
-										}
+										disabled={!follow.trim() || localFollow || tooLong || steering || !!approval}
 										onClick={async () => {
 											setSteering(true);
 											setSteerError('');
@@ -860,7 +893,7 @@ export function UnifiedChat({
 								aria-label="Send"
 								title="Send"
 								className="size-8 rounded-md p-0"
-								disabled={!canSend}
+								disabled={!canSend && !localTool(draft)}
 								onClick={() => void send()}
 							>
 								<ArrowUp />
@@ -881,6 +914,21 @@ export function UnifiedChat({
 					/>
 				</div>
 			</div>
+			{panel && tools && !busy && (
+				<AgentTools
+					{...tools}
+					provider={provider}
+					mode={mode}
+					panel={panel}
+					close={() => setPanel(undefined)}
+					insert={(text) => {
+						const next = [draft, text].filter(Boolean).join('\n\n');
+						if (exceedsMessageLimit(next)) return false;
+						setDraft(next);
+						return true;
+					}}
+				/>
+			)}
 			<Dialog
 				open={!!compactScope && compactScope === memoryScope}
 				onOpenChange={() => setCompactScope(undefined)}

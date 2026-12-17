@@ -10,6 +10,8 @@
 
 use crate::error::{AppError, AppResult};
 
+pub mod agent_skills;
+pub mod agent_tools;
 pub mod canvas;
 pub mod core;
 pub mod files;

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 
 pub(super) struct Rpc {
+	pub(super) autonomous: bool,
 	pub(super) mode: Mode,
 	processes: Processes,
 	request_id: String,
@@ -116,6 +117,7 @@ impl Rpc {
 		})?;
 		Ok(Self {
 			mode: ticket.mode,
+			autonomous: ticket.autonomous,
 			processes: ticket.processes.clone(),
 			request_id: ticket.id.clone(),
 			codex_scope: None,
@@ -228,7 +230,13 @@ impl Rpc {
 							acp_session,
 							self.codex_scope.as_ref(),
 						) {
-							if self.approve(action.title, &action.detail)? {
+							let automatic = self.autonomous
+								&& method == "session/request_permission"
+								&& matches!(
+									v["params"]["toolCall"]["kind"].as_str(),
+									Some("read" | "search" | "edit")
+								);
+							if automatic || self.approve(action.title, &action.detail)? {
 								reply = action.grant;
 								allowed = true;
 							}
@@ -375,6 +383,7 @@ mod tests {
 		let (tx, output) = mpsc::sync_channel(8);
 		let rpc = Rpc {
 			mode: Mode::Plan,
+			autonomous: false,
 			processes: Processes::default(),
 			request_id: String::new(),
 			codex_scope: None,
@@ -528,6 +537,32 @@ mod tests {
 	fn ask_rejects_all_interactive_requests() {
 		let (mut rpc, _rx, _tx) = test_rpc();
 		assert!(!rpc.approve("Approval", "detail").expect("Ask decision"));
+	}
+	#[test]
+	fn automatic_acp_permissions_require_an_eligible_operation_in_the_active_session() {
+		for (mode, enabled, session, kind, allowed) in [
+			(Mode::Plan, true, "a", "read", false),
+			(Mode::Auto, false, "a", "read", false),
+			(Mode::Auto, true, "a", "read", true),
+			(Mode::Auto, true, "a", "edit", true),
+			(Mode::Auto, true, "b", "read", false),
+			(Mode::Auto, true, "a", "delete", false),
+			(Mode::Auto, true, "a", "execute", false),
+		] {
+			let (mut rpc, replies, events) = test_rpc();
+			rpc.mode = mode;
+			rpc.autonomous = enabled;
+			events
+				.send(json!({"id":1,"method":"session/request_permission","params":{
+				"sessionId":session,"toolCall":{"title":"Action","toolCallId":"tool","kind":kind},
+				"options":[{"optionId":"forever","kind":"allow_always"},{"optionId":"once","kind":"allow_once"}]
+				}}))
+				.expect("queue permission");
+			events.send(json!({"id":2,"result":{}})).expect("queue response");
+			rpc.receive(Some("a")).expect("read result");
+			let reply = replies.recv().expect("decision");
+			assert_eq!(reply["result"]["outcome"]["optionId"] == "once", allowed);
+		}
 	}
 	#[test]
 	fn acp_approval_round_trip_respects_the_current_turn() {

@@ -24,6 +24,7 @@ import {
 	Check,
 	Search,
 	Monitor,
+	Wrench,
 	SquareTerminal,
 	Keyboard,
 	Bot,
@@ -46,6 +47,7 @@ import { AboutSection } from '@components/settings/AboutSection';
 import { AgentsSection, BINARY_KEY, type BinaryProbe } from '@components/settings/AgentsSection';
 import { IntelligenceSection } from '@components/settings/IntelligenceSection';
 import { KeyboardSection } from '@components/settings/KeyboardSection';
+import { ToolsSection } from '@components/settings/ToolsSection';
 import { ProfilesSection } from '@components/settings/ProfilesSection';
 import { TaskbarWidgetSettings } from '@components/settings/TaskbarWidgetSettings';
 import { desktopNotificationsOf, desktopNotificationsSetting } from '@lib/attention';
@@ -102,6 +104,7 @@ const SECTION_LABELS: Record<SettingsSection, string> = {
 	keyboard: 'Keyboard',
 	agents: 'Agents',
 	profiles: 'Profiles',
+	tools: 'Tools',
 	editor: 'Editor',
 	confirmations: 'Confirmations',
 	sessions: 'Sessions',
@@ -119,6 +122,7 @@ const navigation = {
 	keyboard: [0, Keyboard, 'shortcuts bindings hotkeys'],
 	agents: [1, Bot, 'claude codex opencode binary path api key'],
 	profiles: [1, UserRound, 'environment variables secrets vault'],
+	tools: [1, Wrench, 'mcp servers skills codex claude'],
 	editor: [1, CodeXml, 'diff inline markdown frontmatter'],
 	confirmations: [1, ShieldCheck, 'ask closing tab delegated session'],
 	sessions: [1, PanelsTopLeft, 'restore tabs desktop notifications suspend idle quit'],
@@ -589,6 +593,7 @@ function SettingsForm({ section, onSection, onClose, savedSqlite, dirtyRef }: Se
 					{/* No draft, no Save: this section writes as you click, which is why
 					    it takes nothing from `draft` and gives nothing back (F25). */}
 					{section === 'profiles' && <ProfilesSection />}
+					{section === 'tools' && <ToolsSection />}
 
 					{/* The other section with no draft — this one writes nothing at all
 					    (F29). */}

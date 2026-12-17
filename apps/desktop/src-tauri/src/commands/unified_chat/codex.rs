@@ -200,6 +200,7 @@ pub(super) fn run(
 	s: &Selection,
 	prompt: Option<&Prompt>,
 	home: Option<&std::path::Path>,
+	servers: &serde_json::Map<String, Value>,
 ) -> Result<Vec<Model>> {
 	rpc.request(
 		"initialize",
@@ -241,7 +242,7 @@ pub(super) fn run(
 		"sandbox": sandbox,
 		"config": {
 			"web_search": "disabled",
-			"mcp_servers": {},
+			"mcp_servers": servers,
 			"features.multi_agent": false,
 			"sandbox_workspace_write": {
 				"network_access": false,
@@ -271,6 +272,21 @@ pub(super) fn run(
 		rpc.request("thread/start", options)?
 	};
 	check_thread(&start, &s.model, rpc.mode)?;
+	if !servers.is_empty() {
+		let status =
+			rpc.request("mcpServerStatus/list", json!({"threadId":start["thread"]["id"]}))?;
+		for name in servers.keys() {
+			let row = status["data"]
+				.as_array()
+				.and_then(|rows| rows.iter().find(|row| row["name"] == *name));
+			let state = row.and_then(|v| v["runtimeStatus"].as_str()).unwrap_or("unknown");
+			let names = row
+				.and_then(|v| v["tools"].as_object())
+				.map(|m| m.keys().cloned().collect::<Vec<_>>().join(", "))
+				.unwrap_or_default();
+			rpc.emit("status", &format!("MCP · {name} · {state} · {names}"))?;
+		}
+	}
 	let session = if prompt.native {
 		let policy = &start["sandbox"];
 		ensure!(

@@ -9451,8 +9451,9 @@ It only changes this thread, never workspace files or provider records.
 Show provider, model, effort when available, stream responses and support Stop.
 Display live provider phases, elapsed time and silence after the last message
 inside the scrolling conversation. Keep approval actions accessible by the composer.
-Offer Codex Full Access only after explicit confirmation (ADR-0176). Keep the
-active permission level visible and fall back to Auto when the grant ends.
+Confirm extended access once across interactive chats (ADR-0179). Settings →
+Agents can revoke it. Hide the mode picker and indicate Plan when active.
+Use /plan to suspend extended access and MCP and /auto to restore defaults.
 Never persist these labels or pass them to another turn. Use fixed labels for
 tool categories and provider activity. Do not expose private reasoning.
 Unavailable runtimes explain why. No automatic provider or API-key fallback.
@@ -9548,3 +9549,11 @@ global launcher elsewhere in Sessions. Show the selected profile’s plan usage
 beside the composer before a prompt, using the startup snapshot and polling
 events. Offer manual refresh and a link to Usage settings when unavailable.
 Only show context consumption after a report. Respect existing endpoint opt-ins.
+
+
+### F54 — Chat tools (ADR-0178)
+
+Settings → Tools manages MCP servers and reusable skills. Project → Tools
+overrides eligibility. Extended access starts eligible servers automatically. /mcp adjusts them
+for the current chat. /skills searches configured and installed skills and
+inserts the selection into the draft without sending. Listing starts no server.

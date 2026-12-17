@@ -1880,7 +1880,7 @@ check whose only failure signal is a rejected promise in the webview.
 - `chat_checkpoint_review(id)` returns a local diff and eligible files. `chat_checkpoint_restore(id, paths)` applies the confirmed selection after workspace and file validation.
 - `chat_steer(requestId, text)` sends a correction to the matching active Codex turn. Append only confirmed input to the redacted prompt.
 - `chat_models(projectId, provider, requestId, folderPath?)` returns the CLI's selectable models and efforts.
-- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?, folderPath?, mode?, native?, resume?, contextWindow?, compact?}, stream)`
+- `chat_send(turn: {projectId, selection, text, history, shareHistory, requestId, attachments?, folderPath?, mode?, autonomous?, native?, resume?, contextWindow?, compact?}, stream)`
   starts a local structured turn, optionally resuming the selected native session and emits text, tool notices, temporary status labels, images
   and usage updates through a Tauri channel. On success it returns
   `[redacted prompt, redacted answer, output images, last usage or null, confirmed native session ID or null, checkpoint ID or null]`.
@@ -1897,7 +1897,7 @@ check whose only failure signal is a rejected promise in the webview.
   inside the current thread's generated_images directory under CODEX_HOME.
 - Usage carries optional provider token counts `used`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens` and nullable `limit`. Input includes cache and output includes reasoning when reported. Local `replayBytes` and `replayMessages` measure serialized history separately. The optional `contextWindow` hint in tokens comes from the same configuration. ADR-0175 defines selection, retention and resume. Claude, Codex, OpenCode and
   Antigravity authentication stay under their respective CLI's control.
-- `mode` is `auto` by default in the UI and falls back to `plan` if omitted on the wire. Codex alone accepts `full` for explicitly confirmed unrestricted filesystem and network access (ADR-0176). Both write modes share the same checkout lock and checkpoint behavior. In `auto`, a CLI may send an approval request
+- `mode` is `auto` by default in the UI and falls back to `plan` if omitted on the wire. Codex alone accepts `full` for explicitly confirmed unrestricted filesystem and network access (ADR-0179). get_chat_autonomy returns the optional global choice and set_chat_autonomy(enabled) records it. Extended turns require autonomous and saved consent. Both write modes share the same checkout lock and checkpoint behavior. In `auto`, a CLI may send an approval request
   through the active channel. An approval carries `requestId`, `approvalId`,
   `title` and `detail`. It belongs to exactly one live operation.
 - At most eight sends may share a project or a canonical workspace directory.
@@ -1914,3 +1914,12 @@ check whose only failure signal is a rejected promise in the webview.
 - `chat_list()` returns saved conversations. `chat_save(conversation)` stores
   one conversation with opaque string data. Limit 16 MiB per conversation
   and 64 MiB total. `chat_delete(id)` deletes one saved conversation.
+
+
+### F54 — Chat tools (ADR-0178)
+
+get_agent_tools and set_agent_tools read and replace local servers, skills and
+project overrides. list_agent_skills(scope) returns metadata for project and
+profile skills. read_agent_skill(scope,id) rechecks identity before returning
+text. chat_send accepts optional enabledServers definitions matched against saved entries. Reject stale, disabled
+or incompatible selections before dispatch.

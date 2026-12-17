@@ -150,6 +150,12 @@ pub(super) fn run(
 		let requested = match selection.provider {
 			Provider::Opencode if rpc.mode == Mode::Auto => "build",
 			Provider::Opencode => "plan",
+			_ if rpc.autonomous
+				&& rpc.mode == Mode::Auto
+				&& choices(mode).any(|(v, _)| v == "auto") =>
+			{
+				"auto"
+			}
 			_ if rpc.mode == Mode::Plan && choices(mode).any(|(v, _)| v == "plan") => "plan",
 			_ => "default",
 		};

@@ -1,6 +1,8 @@
 import type { SettingKey, AgentId } from '@locus/types';
 
 export const queryKeys = {
+	chatAutonomy: () => ['chatAutonomy'] as const,
+	agentTools: () => ['agentTools'] as const,
 	projects: () => ['projects'] as const,
 	/** The saved-server address book and its folders (F45). */
 	servers: () => ['servers'] as const,
