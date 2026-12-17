@@ -352,7 +352,7 @@ export function UnifiedChat({
 	useLayoutEffect(() => {
 		const el = viewport.current;
 		if (active && el && following) el.scrollTop = el.scrollHeight;
-	}, [messages, following, busy, active]);
+	}, [messages, following, busy, active, approval]);
 
 	if (!active) return null;
 	async function send() {
@@ -502,7 +502,7 @@ export function UnifiedChat({
 						role="log"
 						aria-label="Conversation"
 						aria-busy={busy}
-						className="mx-auto max-w-5xl space-y-3 py-4 font-mono leading-5"
+						className="w-full space-y-3 py-4 font-mono leading-5"
 					>
 						{messages.map((item) => (
 							<div key={item.id}>
@@ -510,6 +510,9 @@ export function UnifiedChat({
 								{item.role === 'assistant' && exchangeActions?.(item)}
 							</div>
 						))}
+						{busy && activity && (
+							<TurnActivity activity={activity} provider={nameOf(provider)} waiting={!!approval} />
+						)}
 						{busy && !activity && (
 							<div role="status" className="flex items-center gap-2 text-muted-foreground text-xs">
 								<LoaderCircle className="size-3.5 motion-safe:animate-spin" />
@@ -519,7 +522,7 @@ export function UnifiedChat({
 					</div>
 				)}
 			</div>
-			<div className="mx-auto w-full max-w-[66rem] shrink-0 px-4 pb-2 pt-1">
+			<div className="w-full shrink-0 px-4 pb-2 pt-1">
 				{!following && messages.length > 0 && (
 					<Button
 						size="sm"
@@ -530,9 +533,6 @@ export function UnifiedChat({
 						<ArrowDown />
 						Latest message
 					</Button>
-				)}
-				{busy && activity && (
-					<TurnActivity activity={activity} provider={nameOf(provider)} waiting={!!approval} />
 				)}
 				{approval && onResolved && <ChatApprovals approval={approval} onResolved={onResolved} />}
 				{onInsert && !busy && (

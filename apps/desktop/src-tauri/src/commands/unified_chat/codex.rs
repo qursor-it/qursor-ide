@@ -73,12 +73,15 @@ impl Mode {
 		match self {
 			Self::Plan => ("read-only", "never"),
 			Self::Auto => ("workspace-write", "on-request"),
+			Self::Full => ("danger-full-access", "never"),
 		}
 	}
 }
 fn check_thread(start: &Value, requested: &str, mode: Mode) -> Result<()> {
 	let sandbox = &start["sandbox"];
-	if mode == Mode::Auto {
+	if mode == Mode::Full {
+		ensure!(sandbox["type"] == "dangerFullAccess", "Codex did not confirm Full Access.");
+	} else if mode == Mode::Auto {
 		ensure!(
 			sandbox["type"] == "workspaceWrite",
 			"Codex could not enable workspace edits. Check its local sandbox setup or use Plan."
@@ -93,8 +96,8 @@ fn check_thread(start: &Value, requested: &str, mode: Mode) -> Result<()> {
 	ensure!(
 		start["modelProvider"] == "openai"
 			&& start["approvalPolicy"] == mode.codex_flags().1
-			&& (mode == Mode::Plan || start["approvalsReviewer"] == "user")
-			&& sandbox["networkAccess"] != true,
+			&& (mode != Mode::Auto || start["approvalsReviewer"] == "user")
+			&& (mode == Mode::Full || sandbox["networkAccess"] != true),
 		"Codex did not confirm the requested provider, sandbox and approval policy."
 	);
 	ensure!(
@@ -271,9 +274,9 @@ pub(super) fn run(
 	let session = if prompt.native {
 		let policy = &start["sandbox"];
 		ensure!(
-			start["cwd"] == cwd && policy["networkAccess"] == false
+			start["cwd"] == cwd && (rpc.mode == Mode::Full || (policy["networkAccess"] == false
 				&& (rpc.mode == Mode::Plan
-					|| (policy["excludeSlashTmp"] == true && policy["excludeTmpdirEnvVar"] == true)),
+					|| (policy["excludeSlashTmp"] == true && policy["excludeTmpdirEnvVar"] == true)))),
 			"Codex could not confirm the requested folder and sandbox. Check the profile or use Plan."
 		);
 		let effective = start["model"].as_str().context(RESUME_ERROR)?;
@@ -450,6 +453,17 @@ mod tests {
 		account["account"]["email"] = Value::Null;
 		assert!(session_id(&thread, &account, "/repo", "a", Mode::Plan).is_err());
 		Ok(())
+	}
+
+	#[test]
+	fn full_access_requires_the_requested_policy() {
+		assert_eq!(Mode::Full.codex_flags(), ("danger-full-access", "never"));
+		let mut start = json!({"modelProvider":"openai","approvalPolicy":"never","sandbox":{"type":"dangerFullAccess"}});
+		assert!(check_thread(&start, "", Mode::Full).is_ok());
+		assert!(check_thread(&start, "", Mode::Plan).is_err());
+		assert!(check_thread(&start, "", Mode::Auto).is_err());
+		start["sandbox"]["type"] = json!("workspaceWrite");
+		assert!(check_thread(&start, "", Mode::Full).is_err());
 	}
 
 	#[test]

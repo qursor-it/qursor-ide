@@ -50,6 +50,7 @@ enum Mode {
 	Plan,
 	#[serde(alias = "edit")]
 	Auto,
+	Full,
 }
 
 #[derive(Deserialize)]
@@ -186,8 +187,8 @@ impl Ticket {
 			}
 			if dir.starts_with(&path) || path.starts_with(dir) {
 				ensure!(
-					self.mode != Mode::Auto || *mode != Mode::Auto,
-					"This workspace already has an Auto turn in progress. Wait for it to finish or use Plan."
+					self.mode == Mode::Plan || *mode == Mode::Plan,
+					"This workspace already has a writable turn in progress. Wait for it to finish or use Plan."
 				);
 				count += 1;
 			}
@@ -332,7 +333,7 @@ fn run(
 	if prompt.is_some() {
 		ticket.claim_workspace(&cwd, &project)?;
 	}
-	let before = if prompt.as_ref().is_some_and(|p| !p.compact) && ticket.mode == Mode::Auto {
+	let before = if prompt.as_ref().is_some_and(|p| !p.compact) && ticket.mode != Mode::Plan {
 		if let Some(channel) = &stream {
 			channel
 				.send(Chunk::Status { text: "Checking tracked files".into() })
@@ -449,6 +450,9 @@ pub async fn chat_send(
 	turn: Turn,
 	stream: Channel<Chunk>,
 ) -> AppResult<TurnResult> {
+	if turn.mode == Mode::Full && turn.selection.provider != Provider::Codex {
+		return Err(AppError::Conflict("Full Access is available only for Codex.".into()));
+	}
 	let mut ticket = state.chat.reserve(turn.request_id)?;
 	ticket.mode = turn.mode;
 	ticket.folder = turn.folder_path;
@@ -568,6 +572,8 @@ mod tests {
 		first.mode = Mode::Auto;
 		first.claim_workspace(cwd, "p").expect("first edit");
 		let mut another = reserve();
+		another.mode = Mode::Full;
+		assert!(another.claim_workspace(cwd, "p").is_err());
 		another.mode = Mode::Auto;
 		assert!(another
 			.claim_workspace(a.path().join(".").to_str().expect("UTF-8 alias"), "other")
