@@ -22,7 +22,7 @@
 //!   spoken through `dbus-send` rather than a D-Bus crate: one method call with
 //!   no reply to read is not worth a dependency, and `dbus-send` is part of the
 //!   same package as the bus this app is already talking to through GTK.
-//! - Windows: Explorer's `/select,` option, which opens the containing folder
+//! - Windows: the Shell API `SHOpenFolderAndSelectItems`, which opens the containing folder
 //!   and highlights the requested file.
 //!
 //! The Linux fallback is `xdg-open` on the **parent directory**, for a desktop
@@ -33,6 +33,123 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::error::{AppError, AppResult};
+
+fn browser_file_url(path: &Path) -> AppResult<tauri::Url> {
+	fn supported(path: &Path) -> bool {
+		let ext =
+			path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+		matches!(
+			ext.as_str(),
+			"htm"
+				| "html"
+				| "xhtml"
+				| "svg"
+				| "pdf"
+				| "txt"
+				| "json"
+				| "xml"
+				| "png"
+				| "jpg"
+				| "jpeg"
+				| "gif"
+				| "webp"
+				| "avif"
+				| "bmp"
+				| "ico"
+				| "mp3"
+				| "wav"
+				| "ogg"
+				| "mp4"
+				| "webm"
+				| "m4a"
+		)
+	}
+	let invalid =
+		|| AppError::InvalidInput("Choose a supported local file to open in the browser.".into());
+	if !path.is_absolute() || !supported(path) {
+		return Err(invalid());
+	}
+	#[cfg(windows)]
+	if windows_shell_path(path).starts_with(r"\\") {
+		return Err(invalid());
+	}
+	let resolved =
+		path.canonicalize().map_err(|_| AppError::NotFound(path.display().to_string()))?;
+	if !resolved.is_file() || !supported(&resolved) {
+		return Err(invalid());
+	}
+	#[cfg(windows)]
+	let resolved = std::path::PathBuf::from(windows_shell_path(&resolved));
+	let url = tauri::Url::from_file_path(resolved).map_err(|_| invalid())?;
+	if url.host().is_some() {
+		return Err(invalid());
+	}
+	Ok(url)
+}
+
+pub fn open_in_browser(path: &str) -> AppResult<()> {
+	let url = browser_file_url(Path::new(path))?;
+	#[cfg(windows)]
+	{
+		let mut command = Command::new(browser_executable()?);
+		command.arg(url.as_str()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+		command
+			.spawn()
+			.map(|_| ())
+			.map_err(|err| AppError::Process(format!("Could not launch browser: {err}")))
+	}
+	#[cfg(target_os = "macos")]
+	{
+		run(Command::new("/usr/bin/open").args(["-a", "Safari", url.as_str()]))
+	}
+	#[cfg(target_os = "linux")]
+	{
+		let mut settings = Command::new("xdg-settings");
+		super::child_env::changes_for_current_env().apply_to_command(&mut settings);
+		let result = settings
+			.args(["get", "default-web-browser"])
+			.output()
+			.map_err(|e| AppError::Process(e.to_string()))?;
+		let browser = String::from_utf8_lossy(&result.stdout);
+		let id = browser.trim();
+		if !result.status.success()
+			|| !id.ends_with(".desktop")
+			|| id.starts_with('-')
+			|| id.contains('/')
+		{
+			return Err(AppError::Process("No default browser found".into()));
+		}
+		run(Command::new("gtk-launch").args([id, url.as_str()]))
+	}
+}
+
+#[cfg(windows)]
+fn browser_executable() -> AppResult<std::path::PathBuf> {
+	use std::os::windows::ffi::OsStringExt;
+	use windows_sys::Win32::UI::Shell::{
+		AssocQueryStringW, ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE,
+	};
+	let mut buf = vec![0u16; 32768];
+	let mut size = buf.len() as u32;
+	// SAFETY: the protocol is NUL terminated and size counts writable UTF-16 units.
+	let hr = unsafe {
+		AssocQueryStringW(
+			ASSOCF_IS_PROTOCOL,
+			ASSOCSTR_EXECUTABLE,
+			windows_sys::w!("https"),
+			std::ptr::null(),
+			buf.as_mut_ptr(),
+			&mut size,
+		)
+	};
+	let exe = std::path::PathBuf::from(std::ffi::OsString::from_wide(
+		&buf[..buf.iter().position(|c| *c == 0).unwrap_or_default()],
+	));
+	if hr != 0 || !exe.is_absolute() || !exe.is_file() {
+		return Err(AppError::Process("No default browser found".into()));
+	}
+	Ok(exe)
+}
 
 /// Reveal `path` — the containing folder, with `path` selected in it.
 ///
@@ -97,7 +214,36 @@ fn platform_reveal(path: &Path) -> AppResult<()> {
 
 #[cfg(windows)]
 fn platform_reveal(path: &Path) -> AppResult<()> {
-	run(Command::new("explorer.exe").arg(explorer_select_argument(path)))
+	use windows_sys::Win32::{
+		Foundation::RPC_E_CHANGED_MODE,
+		System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
+		UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems},
+	};
+	let wide: Vec<_> = windows_shell_path(path).encode_utf16().chain([0]).collect();
+	// SAFETY: this thread balances each successful COM initialization. The NUL-terminated
+	// path lives through parsing and the shell owns no reference after the call returns.
+	unsafe {
+		let init = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+		if init < 0 && init != RPC_E_CHANGED_MODE {
+			return Err(AppError::Process(format!("COM initialization failed ({init:#x})")));
+		}
+		let item = ILCreateFromPathW(wide.as_ptr());
+		let result = if item.is_null() {
+			Err(AppError::NotFound(path.display().to_string()))
+		} else {
+			let hr = SHOpenFolderAndSelectItems(item, 0, std::ptr::null(), 0);
+			ILFree(item);
+			if hr < 0 {
+				Err(AppError::Process(format!("Explorer could not select the file ({hr:#x})")))
+			} else {
+				Ok(())
+			}
+		};
+		if init >= 0 {
+			CoUninitialize()
+		}
+		result
+	}
 }
 
 /// Explorer does not accept the extended-length prefix Rust may return from
@@ -115,12 +261,7 @@ fn windows_shell_path(path: &Path) -> String {
 	}
 }
 
-/// Explorer expects the selected item joined to `/select,` in one argument.
-#[cfg(windows)]
-fn explorer_select_argument(path: &Path) -> String {
-	format!("/select,{}", windows_shell_path(path))
-}
-
+#[cfg(not(windows))]
 /// Run `cmd` to completion with the environment a child of this process should
 /// get, and turn anything but success into a `Process` error.
 ///
@@ -186,6 +327,25 @@ fn file_uri(path: &Path) -> String {
 mod tests {
 	use super::*;
 
+	#[test]
+	fn browser_only_opens_local_supported_files() -> anyhow::Result<()> {
+		let dir = tempfile::tempdir()?;
+		let html = dir.path().join("a #100%.HTML");
+		std::fs::write(&html, "test")?;
+		let url = browser_file_url(&html)?;
+		assert_eq!(url.scheme(), "file");
+		assert!(url.as_str().ends_with("a%20%23100%25.HTML"));
+		assert!(browser_file_url(Path::new("relative.html")).is_err());
+		assert!(browser_file_url(Path::new("https://example.test/a.html")).is_err());
+		let exe = dir.path().join("test.html.exe");
+		std::fs::write(&exe, "test")?;
+		assert!(browser_file_url(&exe).is_err());
+		let folder = dir.path().join("folder.html");
+		std::fs::create_dir(&folder)?;
+		assert!(browser_file_url(&folder).is_err());
+		Ok(())
+	}
+
 	#[cfg(windows)]
 	#[test]
 	fn explorer_paths_drop_extended_drive_and_unc_prefixes() {
@@ -196,10 +356,6 @@ mod tests {
 		assert_eq!(
 			windows_shell_path(Path::new(r"\\?\UNC\server\share\repo\file.txt")),
 			r"\\server\share\repo\file.txt"
-		);
-		assert_eq!(
-			explorer_select_argument(Path::new(r"C:\Users\Alice\my repo\file.txt")),
-			r"/select,C:\Users\Alice\my repo\file.txt"
 		);
 	}
 

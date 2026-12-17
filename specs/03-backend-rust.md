@@ -495,6 +495,7 @@ sops_encrypt(path: String, plaintext: String) -> FileContents
 // gone, InvalidInput on a relative one, Process when the desktop has no way to
 // be asked at all.
 reveal_in_file_manager(path: String) -> ()
+open_file_in_browser(path: String) -> ()
 // NOTE: file_diff(path, original, modified) -> DiffPayload was specced and
 // never built. Monaco's createDiffEditor (ADR-0007) diffs two strings itself,
 // so a Rust hunk list has no consumer. Dropped in ADR-0009; the diff viewer is
@@ -1354,12 +1355,20 @@ check, and opening a file must not become a network call. Cached in a
 
 ### `reveal`
 
+`open_file_in_browser(path)` accepts existing absolute local files only.
+Check the requested and resolved extensions against common web documents,
+images, PDF, plain text, JSON, XML, audio and video. Pass a percent-encoded
+file URL as a single argument to the HTTPS browser on Windows, Safari on
+macOS or the configured desktop browser on Linux. No HTTP server or upload.
+Report failures instead of falling back to an arbitrary file association.
+
 `reveal_in_file_manager(path)` shows a path in the desktop's own file manager
-**with the file selected** (F7). One function, two platform arms, and the
+**with the file selected** (F7). One function, three platform arms, and the
 selection is the whole point of it — opening the containing folder and leaving
 the reader to find the row again in a directory of two hundred is most of the
 work still to do.
 
+- **Windows:** `SHOpenFolderAndSelectItems` selects the file in Explorer.
 - **macOS:** `open -R`, which is Finder's own reveal.
 - **Linux:** `org.freedesktop.FileManager1.ShowItems` on the session bus, the
   freedesktop interface Nautilus, Dolphin, Nemo, Thunar and PCManFM implement,
