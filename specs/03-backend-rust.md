@@ -1897,7 +1897,7 @@ check whose only failure signal is a rejected promise in the webview.
   inside the current thread's generated_images directory under CODEX_HOME.
 - Usage carries optional provider token counts `used`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens` and nullable `limit`. Input includes cache and output includes reasoning when reported. Local `replayBytes` and `replayMessages` measure serialized history separately. The optional `contextWindow` hint in tokens comes from the same configuration. ADR-0175 defines selection, retention and resume. Claude, Codex, OpenCode and
   Antigravity authentication stay under their respective CLI's control.
-- `mode` is `auto` by default in the UI and falls back to `plan` if omitted on the wire. In `auto`, a CLI may send an approval request
+- `mode` is `auto` by default in the UI and falls back to `plan` if omitted on the wire. Codex alone accepts `full` for explicitly confirmed unrestricted filesystem and network access (ADR-0176). Both write modes share the same checkout lock and checkpoint behavior. In `auto`, a CLI may send an approval request
   through the active channel. An approval carries `requestId`, `approvalId`,
   `title` and `detail`. It belongs to exactly one live operation.
 - At most eight sends may share a project or a canonical workspace directory.

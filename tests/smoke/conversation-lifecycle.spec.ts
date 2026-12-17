@@ -31,6 +31,8 @@ test('@smoke project opens chat directly, keeps approvals through tab changes an
 	const send = chat.getByRole('button', { name: 'Send', exact: true });
 	await send.click();
 	await expect(chat.getByTestId('chat-approval')).toContainText('README.md');
+	const url = page.url();
+	await expect(page.getByTestId('session-tabs')).toContainText('Revise the readme');
 	await page.getByTestId('mode-action').getByRole('button', { name: 'New chat' }).click();
 	const tabs = page.getByTestId('session-tabs').getByRole('tab');
 	await expect(tabs).toHaveCount(2);
@@ -42,6 +44,21 @@ test('@smoke project opens chat directly, keeps approvals through tab changes an
 	await chat.getByTestId('chat-allow').click();
 	await expect(chat.getByText('Applied')).toBeVisible();
 	await page.reload();
+	await expect(chat.getByText('Applied')).toBeVisible();
+	await page.goto(`/#/projects/${FOO_ID}`);
+	await page.keyboard.press('Control+k');
+	await page.getByTestId('command-palette').getByRole('combobox').fill('REVISE');
+	await page
+		.locator('[data-testid^="palette-item-chat:"]')
+		.filter({ hasText: 'Revise the readme' })
+		.click();
+	await expect(page).toHaveURL(url);
+	await page.goto('/#/search?q=REVISE');
+	await page
+		.getByRole('region', { name: 'Chats' })
+		.getByRole('link', { name: /Revise the readme/ })
+		.click();
+	await expect(page).toHaveURL(url);
 	await expect(chat.getByText('Applied')).toBeVisible();
 	await page.goto(`/#/projects/${FOO_ID}`);
 	const main = page.getByRole('main');
