@@ -112,6 +112,11 @@ pub fn path_kinds(paths: Vec<String>) -> Vec<PathKind> {
 	files::path_kinds(&paths)
 }
 
+#[tauri::command]
+pub async fn open_file_in_browser(path: String) -> AppResult<()> {
+	off_main(move || reveal::open_in_browser(&path)).await
+}
+
 /// Show `path` in the desktop's file manager, with the file selected (F7).
 ///
 /// Not the same question as "Open in default app", which hands the file to

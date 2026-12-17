@@ -393,6 +393,7 @@ pub fn run() {
 			commands::files::read_pdf,
 			commands::files::path_kinds,
 			commands::files::reveal_in_file_manager,
+			commands::files::open_file_in_browser,
 			commands::files::watch_file,
 			commands::files::unwatch_file,
 			commands::canvas::list_canvases,

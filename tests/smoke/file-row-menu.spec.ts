@@ -37,6 +37,43 @@ test.beforeEach(async ({ context }) => {
 });
 
 test.describe('file tree row menu', () => {
+	test('@smoke browser and reveal use the clicked file in the tree and viewer', async ({
+		page,
+	}) => {
+		await installMockBridge(page, fixtureWithFileTree());
+		await page.goto('/');
+		const panel = await openPanelOnProject(page);
+		const browser = page.getByRole('menuitem', { name: 'Open in browser' });
+		await rightClick(page, 'logo.png');
+		await browser.click();
+		await panel.getByRole('button', { name: 'logo.png' }).dblclick();
+		await panel.getByRole('button', { name: 'Cargo.toml' }).click();
+		const tabs = page.getByTestId('file-tab');
+		await tabs.filter({ hasText: 'Cargo.toml' }).click({ button: 'right' });
+		await expect(browser).toHaveCount(0);
+		await page.getByRole('menuitem', { name: /Reveal in/ }).click();
+		await tabs.filter({ hasText: 'logo.png' }).click({ button: 'right' });
+		await browser.click();
+		await expect(tabs.filter({ hasText: 'Cargo.toml' })).toHaveAttribute('aria-selected', 'true');
+		await page.getByTestId('viewer-expand').click();
+		await page
+			.getByTestId('file-viewer-modal')
+			.getByRole('heading', { name: 'Cargo.toml' })
+			.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: /Reveal in/ }).click();
+		const calls = await page.evaluate(() =>
+			(window.__LOCUS_TEST_CALLS__ ?? [])
+				.filter((c) => ['open_file_in_browser', 'reveal_in_file_manager'].includes(c.name))
+				.map((c) => [c.name, c.args?.path]),
+		);
+		expect(calls).toEqual([
+			['open_file_in_browser', `${ROOT}/logo.png`],
+			['reveal_in_file_manager', `${ROOT}/Cargo.toml`],
+			['open_file_in_browser', `${ROOT}/logo.png`],
+			['reveal_in_file_manager', `${ROOT}/Cargo.toml`],
+		]);
+	});
+
 	test('@smoke right-click opens the menu and selects the row it acts on', async ({ page }) => {
 		await installMockBridge(page, fixtureWithFileTree());
 		await page.goto('/');

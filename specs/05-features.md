@@ -1216,6 +1216,11 @@ see `specs/03-backend-rust.md` § "Session ids".
 
 ## F7 — File viewer
 
+Right-click an open file tab or the expanded viewer title to reveal the file in
+its folder or open a browser-compatible file in a browser. Use the clicked
+path on disk, including for inactive tabs and diffs. Never save a draft as
+a side effect. Keep the editor's own context menu intact.
+
 **Behavior.** Open a file from the tree (F12) with syntax highlighting, in
 Monaco (ADR-0007 — this supersedes the CodeMirror 6 plan).
 
@@ -2559,11 +2564,12 @@ Restore the previous open state when returning to a project.
   row can have no hover actions and still let you do more than open a file —
   at 288px a permanent control is a permanent accident. Right-clicking also
   **selects** the row: `panelStore` holds one `selectedPath` and there is no
-  multi-select, so the row being acted on has to be the one you can see. Five
-  rows, in order:
+  multi-select, so the row being acted on has to be the one you can see. Available actions:
   - **Open** — the viewer, same as a click. Disabled on a directory.
   - **Open in default app** — `openExternally`. Enabled on a directory, where
     it hands the folder to the file manager.
+  - **Open in browser** for supported local files, and **Reveal in file manager**
+    for files and directories, shared with the viewer (F7).
   - **Copy contents** — the file as text. Disabled, *with the reason in the
     label*, for a directory, a binary, or a file `read_file` returned
     truncated: half a file on the clipboard that looks like a whole one is

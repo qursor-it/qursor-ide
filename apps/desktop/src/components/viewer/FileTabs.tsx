@@ -1,14 +1,10 @@
+import { splitFilePath } from '@lib/paths';
+import { FileLocationMenu } from '@components/files/FileLocationMenu';
 import { wheelScrollsX } from '@lib/wheel';
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { FileIcon } from '@components/files/FileIcon';
 import { nextActivePath, type ViewerTab } from '@store/viewerStore';
-
-/** The file name, which is what a tab is labelled by. */
-function baseName(path: string): string {
-	const i = path.lastIndexOf('/');
-	return i >= 0 ? path.slice(i + 1) : path;
-}
 
 interface FileTabsProps {
 	tabs: ViewerTab[];
@@ -86,74 +82,77 @@ export function FileTabs({ tabs, active, onOpen, onPin, onClose }: FileTabsProps
 			onWheel={wheelScrollsX}
 		>
 			{tabs.map((tab) => {
-				const name = baseName(tab.path);
+				const name = splitFilePath(tab.path).name;
 				const isActive = tab.path === active;
 				return (
-					<div
-						key={tab.path}
-						role="tab"
-						aria-selected={isActive}
-						aria-keyshortcuts="Escape"
-						tabIndex={0}
-						data-testid="file-tab"
-						data-path={tab.path}
-						data-preview={tab.preview}
-						data-active={isActive}
-						title={tab.path}
-						className={`group flex h-7.5 max-w-60 shrink-0 cursor-pointer items-center gap-1.5 rounded px-2 text-sm ${
-							isActive
-								? 'bg-secondary text-foreground transition-colors'
-								: 'text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground'
-						}`}
-						onClick={() => onOpen(tab)}
-						// Double-click pins, on the tab as well as on the tree row, so
-						// the gesture that promotes a preview is the same one wherever
-						// you happen to be looking.
-						onDoubleClick={() => onPin(tab.path)}
-						// Middle-click closes, the way every tab strip does.
-						onAuxClick={(e) => {
-							if (e.button !== 1) return;
-							e.preventDefault();
-							onClose(tab.path);
-						}}
-						onKeyDown={(e) => {
-							// **`Escape` closes this tab** (F7, ADR-0047), and only from the
-							// tab itself: over the file being read it still closes nothing,
-							// which is what ADR-0037 settled when the viewer stopped being a
-							// modal over the session. Stopped here so the keystroke stays the
-							// strip's — nothing above this row may read a close as a dismiss
-							// of its own.
-							if (e.key === 'Escape') {
-								e.preventDefault();
-								e.stopPropagation();
-								focusNeighbour(tab.path);
-								onClose(tab.path);
-								return;
-							}
-							if (e.key === 'Enter' || e.key === ' ') {
-								e.preventDefault();
-								onOpen(tab);
-							}
-						}}
-					>
-						<FileIcon fileName={name} className="size-3.5 shrink-0" />
-						<span className={`min-w-0 flex-1 truncate ${tab.preview ? 'italic' : ''}`}>{name}</span>
-						{/* Only where the pointer already is, or on the active tab — a row
-						    of permanent × buttons is a row of accidents waiting (F16). */}
-						<button
-							type="button"
-							aria-label={`Close ${name}`}
-							className={`-mr-1 rounded p-0.5 text-muted-foreground/70 transition-all hover:text-primary focus-visible:opacity-100 ${
-								isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+					<FileLocationMenu key={tab.path} path={tab.path}>
+						<div
+							role="tab"
+							aria-selected={isActive}
+							aria-keyshortcuts="Escape"
+							tabIndex={0}
+							data-testid="file-tab"
+							data-path={tab.path}
+							data-preview={tab.preview}
+							data-active={isActive}
+							title={tab.path}
+							className={`group flex h-7.5 max-w-60 shrink-0 cursor-pointer items-center gap-1.5 rounded px-2 text-sm ${
+								isActive
+									? 'bg-secondary text-foreground transition-colors'
+									: 'text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground'
 							}`}
-							onClick={(e) => {
-								e.stopPropagation();
+							onClick={() => onOpen(tab)}
+							// Double-click pins, on the tab as well as on the tree row, so
+							// the gesture that promotes a preview is the same one wherever
+							// you happen to be looking.
+							onDoubleClick={() => onPin(tab.path)}
+							// Middle-click closes, the way every tab strip does.
+							onAuxClick={(e) => {
+								if (e.button !== 1) return;
+								e.preventDefault();
 								onClose(tab.path);
 							}}
+							onKeyDown={(e) => {
+								// **`Escape` closes this tab** (F7, ADR-0047), and only from the
+								// tab itself: over the file being read it still closes nothing,
+								// which is what ADR-0037 settled when the viewer stopped being a
+								// modal over the session. Stopped here so the keystroke stays the
+								// strip's — nothing above this row may read a close as a dismiss
+								// of its own.
+								if (e.key === 'Escape') {
+									e.preventDefault();
+									e.stopPropagation();
+									focusNeighbour(tab.path);
+									onClose(tab.path);
+									return;
+								}
+								if (e.key === 'Enter' || e.key === ' ') {
+									e.preventDefault();
+									onOpen(tab);
+								}
+							}}
 						>
-							<X className="size-3.5" />
-						</button>
-					</div>
+							<FileIcon fileName={name} className="size-3.5 shrink-0" />
+							<span className={`min-w-0 flex-1 truncate ${tab.preview ? 'italic' : ''}`}>
+								{name}
+							</span>
+							{/* Only where the pointer already is, or on the active tab — a row
+						    of permanent × buttons is a row of accidents waiting (F16). */}
+							<button
+								type="button"
+								aria-label={`Close ${name}`}
+								className={`-mr-1 rounded p-0.5 text-muted-foreground/70 transition-all hover:text-primary focus-visible:opacity-100 ${
+									isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+								}`}
+								onClick={(e) => {
+									e.stopPropagation();
+									onClose(tab.path);
+								}}
+							>
+								<X className="size-3.5" />
+							</button>
+						</div>
+					</FileLocationMenu>
 				);
 			})}
 		</div>
