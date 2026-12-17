@@ -9469,6 +9469,10 @@ A rejected steer leaves text available for editing. No automatic retry.
 
 ### F54.2 — Native memory
 
+Restore each thread's selected mode and history-sharing preference after restart.
+Excluding mixed history disconnects previous native links so eviction of older
+messages cannot reactivate a session with excluded context. A delta exceeding
+100 candidates starts fresh with bounded replay.
 Each thread can opt into native persistence in Context. Explain provider
 retention first. Remember confirmed session identifiers and message cursors
 per checkout, profile, provider, mode and model. Resume sends only subsequent

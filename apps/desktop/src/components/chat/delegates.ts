@@ -5,7 +5,6 @@ export interface ChatDelegate extends NativeMemory {
 	id: string;
 	recovery?: string;
 	scheduled?: boolean;
-	initialMode?: import('@locus/types').ChatMode;
 	batch?: string;
 	selection: ChatSelection;
 	messages: ChatMessage[];

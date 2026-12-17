@@ -8,7 +8,7 @@ import {
 } from '@locus/ui';
 import { Database } from 'lucide-react';
 import { useState } from 'react';
-import { nativeContext, textHistory, type NativeMemory } from './nativeMemory';
+import { latestUsage, nativeContext, textHistory, type NativeMemory } from './nativeMemory';
 import type { ChatMessage, ChatProvider } from '@locus/types';
 export function ContextInspector({
 	memory,
@@ -42,10 +42,7 @@ export function ContextInspector({
 		!planning && !attached && !excluded && !temporary,
 	);
 	const items = textHistory(recent.filter((m) => include || m.provider === provider));
-	const usage = messages
-		.slice()
-		.reverse()
-		.find((m) => m.role === 'assistant' && m.usageScope === scope)?.usage;
+	const usage = latestUsage(messages, scope);
 	const readings = [
 		['Input', usage?.inputTokens],
 		['Cache read', usage?.cacheReadTokens],

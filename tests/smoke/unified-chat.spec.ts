@@ -48,7 +48,12 @@ test('@smoke unified chat continues across providers, supports isolated sends, a
 	expect(turns[1].shareHistory).toBe(false);
 	expect(turns[2].history).toHaveLength(4);
 	expect(turns[2].shareHistory).toBe(true);
+	await chat.getByRole('button', { name: /Include other providers/ }).click();
 	await page.reload();
+	await expect(chat.getByRole('button', { name: /Include other providers/ })).toHaveAttribute(
+		'aria-pressed',
+		'false',
+	);
 	await expect(chat.getByText('Original task')).toBeVisible();
 	await chat.getByRole('button', { name: 'Clear conversation' }).click();
 	await page.getByRole('button', { name: 'Clear chat' }).click();
@@ -628,8 +633,11 @@ test('@smoke native memory resumes after reload and sends only the other provide
 		await input.press('Enter');
 		await expect(chat.getByText('Received', { exact: true })).toHaveCount(count);
 	};
+	await chat.getByTestId('chat-mode').click();
+	await page.getByTestId('chat-mode-plan').click();
 	await send('Original', 1);
 	await page.reload();
+	await expect(chat.getByTestId('chat-mode')).toHaveText('Plan');
 	await expect(chat.getByText('Received')).toBeVisible();
 	for (const [i, name] of ['Claude Code', 'Codex'].entries()) {
 		await chat.getByRole('combobox', { name: 'Agent' }).click();
@@ -808,7 +816,7 @@ test('@smoke interrupted chat restores the accepted prompt without resending', a
 	await page.goto('/#/projects/' + FOO_ID);
 	await page.getByRole('main').getByRole('button', { name: 'New chat', exact: true }).click();
 	const input = page.getByTestId('unified-chat').getByRole('textbox', { name: 'Message' });
-	await input.fill('Recover interrupted');
+	await input.fill('/team Recover interrupted');
 	await input.press('Enter');
 	await expect
 		.poll(() =>
@@ -820,7 +828,7 @@ test('@smoke interrupted chat restores the accepted prompt without resending', a
 		)
 		.toBe(true);
 	await page.reload();
-	await expect(input).toHaveValue('Recover interrupted');
+	await expect(input).toHaveValue('/team Recover interrupted');
 	await expect(page.getByText(/Interrupted turn recovered/)).toBeVisible();
 	expect(
 		await page.evaluate(() =>

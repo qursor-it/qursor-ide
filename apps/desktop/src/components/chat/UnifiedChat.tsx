@@ -1,3 +1,4 @@
+import { latestUsage } from './nativeMemory';
 import { ModelPicker } from './ModelPicker';
 import { FileMention } from './FileMention';
 import { TurnActivity, type Activity } from './TurnActivity';
@@ -80,6 +81,8 @@ export interface UnifiedChatProps {
 		compact?: boolean,
 	) => Promise<boolean>;
 	canCompact?: boolean;
+	includeHistory: boolean;
+	onHistoryChange: (include: boolean) => void;
 	checking?: boolean;
 	stopping?: boolean;
 	onRetry?: () => void;
@@ -233,6 +236,8 @@ export function UnifiedChat({
 	error,
 	onSend,
 	canCompact,
+	includeHistory,
+	onHistoryChange,
 	onStop,
 	onClose,
 	onClear,
@@ -249,21 +254,12 @@ export function UnifiedChat({
 	const setDraft = onDraft ?? setLocalDraft;
 	const busy = running || stopping;
 	const attachments = useAttachments(busy || !active);
-	const context = messages
-		.slice()
-		.reverse()
-		.find(
-			(m) =>
-				m.provider === selection.provider &&
-				m.usageScope === memoryScope &&
-				m.usage?.used !== undefined,
-		)?.usage;
+	const context = memoryScope ? latestUsage(messages, memoryScope) : undefined;
 	const [historyIndex, recall] = useState(-1);
 	const [follow, setFollow] = useState('');
 	const [steering, setSteering] = useState(false);
 	const [steerError, setSteerError] = useState('');
 	const tooLong = exceedsMessageLimit(busy ? follow : draft);
-	const [includeHistory, setIncludeHistory] = useState(true);
 	const [rollback, setRollback] = useState(false);
 	const lastQuestion = messages.at(-2);
 	const canRollback =
@@ -634,8 +630,8 @@ export function UnifiedChat({
 						className="mb-1 h-auto max-w-full justify-start gap-1.5 whitespace-normal px-1 py-1 text-left text-muted-foreground text-xs"
 						aria-pressed={includeHistory}
 						aria-label="Include other providers’ recent text"
-						onClick={() => setIncludeHistory((v) => !v)}
-						title="Toggle whether to include other providers’ recent text. Files and tool output stay out."
+						onClick={() => onHistoryChange(!includeHistory)}
+						title="Excluding other providers disconnects native sessions for this thread. Files and tool output stay out."
 					>
 						<Share2 className={includeHistory ? 'text-primary' : 'opacity-50'} />
 						{includeHistory

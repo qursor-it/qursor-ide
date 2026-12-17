@@ -140,6 +140,8 @@ export function ChatWorkspace({ project, chatId, active }: WorkspaceProps) {
 			id: main,
 			messages: chat.messages,
 			native: chat.native,
+			initialMode: chat.initialMode,
+			includeHistory: chat.includeHistory,
 			recovery: chat.recovery,
 			links: chat.links,
 			checkoutPath: chat.checkoutPath,
@@ -356,7 +358,7 @@ function Thread({
 	const folderPath = projectId.startsWith('folder-') ? project.realPath : thread.checkoutPath;
 	const { messages, selection, error } = thread;
 	const [streamed, show] = useState<ChatMessage[] | null>(null);
-	const [mode, setMode] = useState<ChatMode>(thread.initialMode ?? 'auto');
+	const mode = thread.initialMode ?? 'auto';
 	const [busy, setBusy] = useState(false);
 	const [queue, setQueue] = useState<Queued[]>([]);
 	const [paused, pause] = useState(false);
@@ -470,7 +472,8 @@ function Thread({
 		}
 		const planning = !!onTeam && !queued && text.startsWith('/team ');
 		const effectiveMode = planning ? 'plan' : mode;
-		const promptText = planning ? planner(routing, teamCatalogs, text.slice(6)) : text;
+		const planPrefix = planning ? planner(routing, teamCatalogs, '') : '';
+		const promptText = planning ? planPrefix + text.slice(6) : text;
 		if (thread.id !== main) {
 			const issue = problem(selection, usePrefsStore.getState().routing, query.data?.models ?? []);
 			if (issue) {
@@ -532,7 +535,13 @@ function Thread({
 		const onmessage = (chunk: ChatChunk) => {
 			if (pending.current !== requestId || control.closed) return;
 			if (chunk.kind === 'accepted') {
-				patch({ recovery: chunk.text });
+				// F54: restore the redacted command so a retry still uses the planner in Plan mode.
+				const recovery = planning
+					? `/team ${
+							chunk.text.startsWith(planPrefix) ? chunk.text.slice(planPrefix.length) : chunk.text
+						}`
+					: chunk.text;
+				patch({ recovery });
 				return;
 			}
 			control.activity(chunk.kind === 'approval');
@@ -687,10 +696,11 @@ function Thread({
 				draft={thread.draft ?? ''}
 				onDraft={(draft) => patch({ draft })}
 				mode={mode}
-				onMode={(value) => {
-					setMode(value);
-					if (thread.id !== main) patch({ initialMode: value });
-				}}
+				onMode={(initialMode) => patch({ initialMode })}
+				includeHistory={thread.includeHistory !== false}
+				onHistoryChange={(includeHistory) =>
+					patch(includeHistory ? { includeHistory } : { includeHistory, links: [] })
+				}
 				activity={activity}
 				approval={approval}
 				onResolved={(approvalId) => {

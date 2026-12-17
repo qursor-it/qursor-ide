@@ -1,7 +1,13 @@
-import type { ChatMessage } from '@locus/types';
+import type { ChatMessage, ChatMode } from '@locus/types';
 type NativeLink = { scope: string; id: string; cursor: string };
-export type NativeMemory = { native?: boolean; links?: NativeLink[] };
+export type NativeMemory = {
+	native?: boolean;
+	links?: NativeLink[];
+	initialMode?: ChatMode;
+	includeHistory?: boolean;
+};
 export const archiveLimit = 500;
+const candidateLimit = 100;
 
 // ADR-0175: keep the original exchange together when trimming older pairs.
 export function retainedMessages(messages: ChatMessage[], limit = archiveLimit) {
@@ -13,7 +19,7 @@ export function retainedMessages(messages: ChatMessage[], limit = archiveLimit) 
 	return [...initial, ...items.slice(initial.length - limit)];
 }
 
-export function textHistory(messages: ChatMessage[], limit = 100) {
+export function textHistory(messages: ChatMessage[], limit = candidateLimit) {
 	return retainedMessages(messages, limit).map(({ id, provider, model, role, text }) => ({
 		id,
 		provider,
@@ -21,6 +27,13 @@ export function textHistory(messages: ChatMessage[], limit = 100) {
 		role,
 		text,
 	}));
+}
+
+export function latestUsage(messages: ChatMessage[], scope: string) {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const m = messages[i];
+		if (m.role === 'assistant' && m.usageScope === scope) return m.usage;
+	}
 }
 
 export function contextWindow(messages: ChatMessage[], scope: string) {
@@ -50,7 +63,11 @@ export function nativeContext(
 		? messages.findIndex((m) => m.id === link.cursor && m.role === 'assistant')
 		: -1;
 	// The first exchange can precede a gap in a full archive (ADR-0175).
-	if (cursor < 0 || (cursor < 2 && messages.length >= archiveLimit))
+	if (
+		cursor < 0 ||
+		messages.length - cursor - 1 > candidateLimit ||
+		(cursor < 2 && messages.length >= archiveLimit)
+	)
 		return { native, resume: undefined, recent: messages };
 	return { native, resume: link?.id, recent: messages.slice(cursor + 1) };
 }

@@ -18,6 +18,8 @@ function render(props: Partial<UnifiedChatProps> = {}) {
 		error: null,
 		messages: [{ id: '1', role: 'assistant', provider: 'codex', model: '', text: 'Hi' }],
 		onSelect: vi.fn(),
+		includeHistory: true,
+		onHistoryChange: vi.fn(),
 		onSend: vi.fn(),
 		onStop: vi.fn(),
 		onClose: vi.fn(),

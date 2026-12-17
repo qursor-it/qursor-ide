@@ -37,6 +37,15 @@ interface State {
 }
 const empty: ChatSelection = { provider: 'codex', model: '', effort: '' };
 const temporary = (id: string) => id.startsWith('folder-');
+function memorySettings(thread: NativeMemory): NativeMemory {
+	return {
+		native: thread.native,
+		initialMode: thread.initialMode === 'plan' ? 'plan' : undefined,
+		includeHistory: thread.includeHistory !== false,
+		links: thread.links,
+	};
+}
+
 function usageReport(report: ChatUsage) {
 	const usage: ChatUsage = { limit: null };
 	for (const key of [
@@ -81,8 +90,7 @@ export function serializeConversation(c: Conversation): Row {
 		id: d.id,
 		selection: d.selection,
 		checkoutPath: d.checkoutPath,
-		native: d.native,
-		links: d.links,
+		...memorySettings(d),
 		messages: history(d.messages),
 	}));
 	return {
@@ -93,8 +101,7 @@ export function serializeConversation(c: Conversation): Row {
 		data: JSON.stringify({
 			recovery: c.recovery,
 			checkoutPath: c.checkoutPath,
-			native: c.native,
-			links: c.links,
+			...memorySettings(c),
 			selection,
 			messages: history(c.messages),
 			delegates,
@@ -120,8 +127,7 @@ function restore(row: Row): Conversation {
 		...recovered(parsed.recovery),
 		selection: parsed.selection,
 		checkoutPath: parsed.checkoutPath,
-		native: parsed.native,
-		links: parsed.links,
+		...memorySettings(parsed),
 		messages: history(parsed.messages),
 		delegates: parsed.delegates?.map((d) => ({
 			batch: d.batch,
@@ -129,8 +135,7 @@ function restore(row: Row): Conversation {
 			id: d.id,
 			selection: d.selection,
 			checkoutPath: d.checkoutPath,
-			native: d.native,
-			links: d.links,
+			...memorySettings(d),
 			messages: history(d.messages),
 		})),
 	};
@@ -240,6 +245,8 @@ export const useConversations = create<State>((set, get) => ({
 		const changed =
 			c.recovery !== before.recovery ||
 			c.native !== before.native ||
+			c.initialMode !== before.initialMode ||
+			c.includeHistory !== before.includeHistory ||
 			c.links !== before.links ||
 			c.checkoutPath !== before.checkoutPath ||
 			c.messages !== before.messages ||
@@ -251,6 +258,8 @@ export const useConversations = create<State>((set, get) => ({
 					d.id !== prev?.id ||
 					d.recovery !== prev.recovery ||
 					d.native !== prev.native ||
+					d.initialMode !== prev.initialMode ||
+					d.includeHistory !== prev.includeHistory ||
 					d.links !== prev.links ||
 					d.checkoutPath !== prev.checkoutPath ||
 					d.messages !== prev.messages ||

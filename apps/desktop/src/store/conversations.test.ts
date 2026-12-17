@@ -31,6 +31,8 @@ describe('conversation storage', () => {
 			id: 'chat',
 			projectId: 'project',
 			title: 'Example',
+			initialMode: 'plan',
+			includeHistory: false,
 			updatedAt: 10,
 			selection,
 			messages,
@@ -43,6 +45,8 @@ describe('conversation storage', () => {
 		const row = serializeConversation(c);
 		expect(row.data).not.toMatch(/private|AA==|attachments|draft|busy|waiting|error/);
 		const saved = JSON.parse(row.data);
+		expect(saved.initialMode).toBe('plan');
+		expect(saved.includeHistory).toBe(false);
 		expect(saved.messages).toHaveLength(1);
 		expect(saved.messages[0].usage).toEqual({
 			used: 32,
