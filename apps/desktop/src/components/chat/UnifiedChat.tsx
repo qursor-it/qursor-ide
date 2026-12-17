@@ -1,3 +1,4 @@
+import { AgentTools, localTool, type ToolSettings } from './AgentTools';
 import { latestUsage } from './nativeMemory';
 import { ModelPicker } from './ModelPicker';
 import { FileMention } from './FileMention';
@@ -52,6 +53,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } fr
 
 export interface UnifiedChatProps {
 	cwd?: string;
+	tools?: ToolSettings;
 	projectName: string;
 	active?: boolean;
 	draft?: string;
@@ -209,6 +211,7 @@ function Picker({
 }
 
 export function UnifiedChat({
+	tools,
 	cwd,
 	projectName,
 	active = true,
@@ -256,6 +259,7 @@ export function UnifiedChat({
 	const attachments = useAttachments(busy || !active);
 	const context = latestUsage(messages, memoryScope);
 	const [historyIndex, recall] = useState(-1);
+	const [panel, setPanel] = useState<ReturnType<typeof localTool>>();
 	const [follow, setFollow] = useState('');
 	const [steering, setSteering] = useState(false);
 	const [steerError, setSteerError] = useState('');
@@ -355,10 +359,19 @@ export function UnifiedChat({
 	}, [messages, following, busy, active, approval]);
 
 	if (!active) return null;
+	function openTools(command: '/skills' | '/mcp') {
+		setDraft(
+			draft
+				.trimStart()
+				.replace(/^\/\w*/, '')
+				.trimStart(),
+		);
+		setPanel(command);
+	}
 	async function send() {
 		if (busy) {
-			if (follow.trim() === '/compact') {
-				setSteerError('Wait for this turn to finish before using /compact.');
+			if (localTool(follow) || follow.trim() === '/compact') {
+				setSteerError('Wait for this turn to finish before using this command.');
 				return;
 			}
 			if (onQueue && follow.trim() && !tooLong && !steering) {
@@ -368,6 +381,8 @@ export function UnifiedChat({
 			}
 			return;
 		}
+		const command = localTool(draft);
+		if (command) return openTools(command);
 		if (draft === '/plan' || draft === '/auto') {
 			onMode?.(draft === '/plan' ? 'plan' : 'auto');
 			setDraft('');
@@ -738,6 +753,8 @@ export function UnifiedChat({
 								'/auto',
 								'/model',
 								'/review',
+								'/mcp',
+								'/skills',
 								'/compact',
 								'/undo',
 								...(!delegate ? ['/team'] : []),
@@ -749,6 +766,7 @@ export function UnifiedChat({
 										size="sm"
 										variant="ghost"
 										onClick={() => {
+											if (c === '/skills' || c === '/mcp') return openTools(c);
 											setDraft(c === '/team' ? '/team ' : c);
 											composer.current?.focus();
 										}}
@@ -804,6 +822,11 @@ export function UnifiedChat({
 								<ChatModePicker mode={mode} provider={provider} disabled={busy} onChange={onMode} />
 							)}
 						</div>
+						{tools && tools.enabledServers.length > 0 && (
+							<Button variant="ghost" size="sm" disabled={busy} onClick={() => setPanel('/mcp')}>
+								MCP · {tools.enabledServers.length}
+							</Button>
+						)}
 						{context && <ContextMeter usage={context} />}
 						{busy && onQueue && (
 							<>
@@ -821,6 +844,7 @@ export function UnifiedChat({
 										variant="secondary"
 										disabled={
 											!follow.trim() ||
+											!!localTool(follow) ||
 											follow.trim() === '/compact' ||
 											tooLong ||
 											steering ||
@@ -860,7 +884,7 @@ export function UnifiedChat({
 								aria-label="Send"
 								title="Send"
 								className="size-8 rounded-md p-0"
-								disabled={!canSend}
+								disabled={!canSend && !localTool(draft)}
 								onClick={() => void send()}
 							>
 								<ArrowUp />
@@ -881,6 +905,21 @@ export function UnifiedChat({
 					/>
 				</div>
 			</div>
+			{panel && tools && !busy && (
+				<AgentTools
+					{...tools}
+					provider={provider}
+					mode={mode}
+					panel={panel}
+					close={() => setPanel(undefined)}
+					insert={(text) => {
+						const next = [draft, text].filter(Boolean).join('\n\n');
+						if (exceedsMessageLimit(next)) return false;
+						setDraft(next);
+						return true;
+					}}
+				/>
+			)}
 			<Dialog
 				open={!!compactScope && compactScope === memoryScope}
 				onOpenChange={() => setCompactScope(undefined)}

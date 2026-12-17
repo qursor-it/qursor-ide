@@ -1,3 +1,4 @@
+import { localTool } from './AgentTools';
 import { TeamPlan } from './TeamPlan';
 import { parseTeam, readyJobs, type TeamJob } from './teamJobs';
 import { ExchangeActions } from './ExchangeActions';
@@ -29,7 +30,9 @@ import { Channel } from '@tauri-apps/api/core';
 import { useEffectEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useChatCatalogs, providers, names } from '@hooks/useChatCatalogs';
 import { planner, problem } from '@lib/routing';
-import { invoke, isTauri } from '@lib/tauri';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '@lib/queryKeys';
+import { cmd, invoke, isTauri } from '@lib/tauri';
 import { formatError } from '@lib/errors';
 import { turnGuard, TurnInterrupted } from './turnGuard';
 import { recordActivity, type Activity } from './TurnActivity';
@@ -373,6 +376,21 @@ function Thread({
 			: thread.initialMode === 'plan'
 				? 'plan'
 				: 'auto';
+	const config = useQuery({
+		queryKey: queryKeys.agentTools(),
+		queryFn: () => cmd.getAgentTools(),
+		enabled: false,
+	});
+	const [tools, setTools] = useState<{
+		scope: string;
+		names: string[];
+		config: typeof config.data;
+		status?: Record<string, string>;
+	}>();
+	const toolScope = JSON.stringify([accessScope, mode]);
+	if (tools && (tools.scope !== toolScope || tools.config !== config.data || config.isError))
+		setTools(undefined);
+	const enabledServers = tools?.scope === toolScope ? tools.names : [];
 	const [busy, setBusy] = useState(false);
 	const [queue, setQueue] = useState<Queued[]>([]);
 	const [paused, pause] = useState(false);
@@ -381,6 +399,7 @@ function Thread({
 		selection.model,
 		selection.effort,
 		mode,
+		enabledServers,
 		folderPath,
 	]);
 	const scopeFor = (turnMode: ChatMode) =>
@@ -390,6 +409,7 @@ function Thread({
 			selection.provider,
 			selection.model,
 			turnMode,
+			...(enabledServers.length && turnMode === mode ? [enabledServers] : []),
 			folderPath ?? project.realPath,
 		]);
 	const memoryScope = scopeFor(mode);
@@ -474,7 +494,8 @@ function Thread({
 		queued = false,
 		compact = false,
 	) {
-		if (pending.current || (!compact && text.trim() === '/compact')) return false;
+		if (pending.current || localTool(text) || (!compact && text.trim() === '/compact'))
+			return false;
 		const tasks = onTeam && !queued ? parseTeam(text) : [];
 		if (tasks.length) {
 			if (attachments.length) {
@@ -560,6 +581,11 @@ function Thread({
 			}
 			control.activity(chunk.kind === 'approval');
 			if (chunk.kind === 'status') {
+				const match = /^MCP · (.+?) · (.+)$/.exec(chunk.text);
+				if (match && enabledServers.includes(match[1])) {
+					const [, name, report] = match;
+					setTools((prev) => prev && { ...prev, status: { ...prev.status, [name]: report } });
+				}
 				progress(chunk.text);
 				return;
 			}
@@ -605,6 +631,8 @@ function Thread({
 			}
 			show(next);
 		};
+		if (enabledServers.length && !planning)
+			setTools((prev) => prev && { ...prev, status: undefined });
 		const stream = isTauri() ? new Channel<ChatChunk>(onmessage) : { onmessage };
 		try {
 			const [question, answer, received, finalUsage, sessionId, checkpoint] = await Promise.race([
@@ -620,6 +648,9 @@ function Thread({
 						folderPath,
 						selection,
 						mode: effectiveMode,
+						enabledServers: planning
+							? []
+							: (tools?.config?.servers.filter((s) => enabledServers.includes(s.name)) ?? []),
 						text: promptText,
 						history,
 						shareHistory,
@@ -695,6 +726,13 @@ function Thread({
 				/>
 			)}
 			<UnifiedChat
+				tools={{
+					projectId,
+					folderPath,
+					enabledServers,
+					status: tools?.status,
+					changeServers: (names) => setTools({ scope: toolScope, names, config: config.data }),
+				}}
 				memoryScope={memoryScope}
 				cwd={folderPath ?? project.realPath}
 				projectName={project.displayName}
